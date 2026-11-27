@@ -9,6 +9,7 @@ import { HeroScene } from './hero/HeroScene';
 import { useAppearance } from '../hooks/useAppearance';
 import { useHeroData } from '../hooks/useHeroData';
 import { useTimerClock } from '../hooks/useTimerClock';
+import { liveTasks } from '../domain/projectStatus';
 
 /**
  * Lightweight macOS Menu Bar Popover Panel in micro-pixel dot-matrix craft.
@@ -42,7 +43,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
   const today = todayIso();
   const activeTop = useMemo(
     () =>
-      tasks
+      liveTasks(tasks, projects)
         .filter((t) => !t.done)
         .sort((a, b) => {
           const aOver = a.dueDate !== null && a.dueDate < today ? 1 : 0;
@@ -52,7 +53,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
           return (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999');
         })
         .slice(0, 4),
-    [tasks, today],
+    [projects, tasks, today],
   );
 
   const { timer, displaySeconds: displaySec, active: timerActive, elapsedSeconds } = useTimerClock();

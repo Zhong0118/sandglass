@@ -31,7 +31,8 @@ import {
   Pencil,
   CircleAlert,
 } from 'lucide-react';
-import { computeProjectHealth, type ProjectHealthItem } from '../domain/telemetry';
+import { ProjectSwitcherMenu, ProjectTabScroller } from '../components/projects/ProjectTabStrip';
+import { computeProjectHealth, phaseTaskCounts, type ProjectHealthItem } from '../domain/telemetry';
 import {
   DELIVERABLE_STATUS_LABEL,
   LINK_KIND_LABEL,
@@ -186,6 +187,7 @@ function ProjectTab({
     <button
       ref={sort.setNodeRef}
       type="button"
+      data-ptab={item.project.id}
       onClick={onSelect}
       {...sort.attributes}
       {...sort.listeners}
@@ -366,7 +368,6 @@ export function ProjectsView() {
   const [templateDraft, setTemplateDraft] = useState<{ projectId: string; name: string } | null>(null);
   // 「阻塞」原因输入框；带上项目 id
   const [blockDraft, setBlockDraft] = useState<{ projectId: string; reason: string } | null>(null);
-  const [showArchive, setShowArchive] = useState(false);
 
   // Add Milestone Dialog state
   const [msTitle, setMsTitle] = useState('');
@@ -612,7 +613,7 @@ export function ProjectsView() {
       <div className="flex items-end justify-between gap-3" style={{ borderBottom: '1px solid var(--hairline)' }}>
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleProjectDragEnd}>
           <SortableContext items={openHealth.map((h) => `ptab:${h.project.id}`)} strategy={horizontalListSortingStrategy}>
-          <div className="-mb-px flex min-w-0 gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <ProjectTabScroller selectedId={activeProject?.id ?? null}>
             {openHealth.map((h) => (
               <ProjectTab
                 key={h.project.id}
@@ -624,58 +625,21 @@ export function ProjectsView() {
                 }}
               />
             ))}
-          </div>
+          </ProjectTabScroller>
           </SortableContext>
         </DndContext>
 
         <div className="mb-2 flex shrink-0 items-center gap-1">
-          {archivedHealth.length > 0 && (
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setShowArchive((v) => !v)}
-                aria-expanded={showArchive}
-                className="flex h-7 items-center gap-1 rounded-[var(--radius-btn)] px-2.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
-                style={{
-                  color: activeProject?.status === 'done' ? 'var(--ink-primary)' : 'var(--ink-muted)',
-                  background: activeProject?.status === 'done' ? 'var(--badge-bg)' : undefined,
-                }}
-              >
-                <Archive size={13} />
-                已归档 {archivedHealth.length}
-              </button>
-              {showArchive && (
-                <>
-                  <div className="fixed inset-0 z-30" onClick={() => setShowArchive(false)} />
-                  <div
-                    className="absolute right-0 top-8 z-40 w-[280px] rounded-[var(--radius-lg)] p-1.5"
-                    style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline-strong)', boxShadow: 'var(--shadow-float)' }}
-                  >
-                    <div className="px-2 pb-1 pt-0.5 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                      已完成的项目，点开可以查看或重新启用
-                    </div>
-                    {archivedHealth.map((h) => (
-                      <button
-                        key={h.project.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedProjectId(h.project.id);
-                          setMilestoneFilter('all');
-                          setShowArchive(false);
-                        }}
-                        className="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1.5 text-left text-xs hover:bg-[var(--bg-hover)]"
-                      >
-                        <span className="h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: h.project.color }} />
-                        <span className="min-w-0 flex-1 truncate">{h.project.title}</span>
-                        <span className="font-mono-num shrink-0 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                          {h.project.completedAt ? isoDateOfTs(h.project.completedAt) : ''}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
+          {healthList.length > 1 && (
+            <ProjectSwitcherMenu
+              open={openHealth}
+              archived={archivedHealth}
+              selectedId={activeProject?.id ?? null}
+              onSelect={(id) => {
+                setSelectedProjectId(id);
+                setMilestoneFilter('all');
+              }}
+            />
           )}
           <button
             type="button"
@@ -998,6 +962,7 @@ export function ProjectsView() {
                       setDelTitle('');
                       setDelLocalPath('');
                       setDelLinkUrl('');
+                      setDelTargetDate(shiftIso(todayIso(), 7));
                       setDelMsId(activeProject.milestones.find((m) => !m.done)?.id ?? '');
                       setShowAddDeliverable(true);
                     }}
@@ -1050,8 +1015,13 @@ export function ProjectsView() {
                   <button
                     type="button"
                     onClick={() => {
+                      // 新阶段默认接在最后一个阶段后面（不早于今天），时长一周
+                      const last = activeProject.milestones[activeProject.milestones.length - 1];
+                      const start = last && shiftIso(last.date, 1) > todayIso() ? shiftIso(last.date, 1) : todayIso();
                       setEditMsId(null);
                       setMsTitle('');
+                      setMsStart(start);
+                      setMsEnd(shiftIso(start, 7));
                       setShowAddMilestone(true);
                     }}
                     className="px-btn-primary flex h-8 items-center gap-1.5 rounded-[var(--radius-md)] px-3 text-xs font-semibold text-[var(--on-accent)]"
@@ -1064,13 +1034,8 @@ export function ProjectsView() {
               </div>
 
               {activeProject.milestones.map((ms, idx) => {
-                const msTasks = projectTasks.filter((t) => t.milestoneId === ms.id && t.recurrence === 'none');
-                const msDone = msTasks.filter((t) => t.done).length;
-                const msPct = ms.done
-                  ? 100
-                  : msTasks.length === 0
-                    ? 0
-                    : Math.round((msDone / msTasks.length) * 100);
+                const { done: msDone, total: msTotal } = phaseTaskCounts(projectTasks, ms.id);
+                const msPct = ms.done ? 100 : msTotal === 0 ? 0 : Math.round((msDone / msTotal) * 100);
                 const msDeliverables = activeProject.deliverables.filter((d) => d.milestoneId === ms.id);
 
                 return (
@@ -1100,7 +1065,7 @@ export function ProjectsView() {
 
                       <div className="flex flex-wrap items-center gap-2 text-xs">
                         <span className="font-mono-num" style={{ color: 'var(--ink-muted)' }}>
-                          {ms.startDate} ~ {ms.date} · 任务 {msDone}/{msTasks.length}
+                          {ms.startDate} ~ {ms.date} · 任务 {msDone}/{msTotal}
                         </span>
                         <button
                           type="button"
@@ -1783,11 +1748,11 @@ export function ProjectsView() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (!activeProject || !msTitle.trim()) return;
+            if (!activeProject || !msTitle.trim() || !msStart || !msEnd) return;
+            const [start, end] = msStart <= msEnd ? [msStart, msEnd] : [msEnd, msStart];
             if (editMsId) {
-              const [start, end] = msStart <= msEnd ? [msStart, msEnd] : [msEnd, msStart];
               void updateMilestone(activeProject.id, editMsId, { title: msTitle.trim(), startDate: start, date: end });
-            } else void addMilestone(activeProject.id, msTitle, msEnd, msStart);
+            } else void addMilestone(activeProject.id, msTitle, end, start);
             setMsTitle('');
             setEditMsId(null);
             setShowAddMilestone(false);
@@ -1796,7 +1761,7 @@ export function ProjectsView() {
         >
           <div className="flex items-center justify-between px-6 pb-2 pt-5">
             <span className="font-mono-num text-xs font-medium" style={{ color: 'var(--ink-muted)' }}>
-              {editMsId ? 'EDIT MILESTONE' : 'NEW MILESTONE'}
+              {editMsId ? 'EDIT PHASE' : 'NEW PHASE'}
             </span>
             <button type="button" onClick={() => setShowAddMilestone(false)} aria-label="关闭弹窗">
               <X size={16} />
@@ -1817,6 +1782,7 @@ export function ProjectsView() {
                 <label className="mb-1 block" style={{ color: 'var(--ink-muted)' }}>阶段开始</label>
                 <input
                   type="date"
+                  required
                   value={msStart}
                   onChange={(e) => setMsStart(e.target.value)}
                   className="font-mono-num w-full rounded-[var(--radius-sm)] px-2.5 py-1.5 outline-none"
@@ -1827,6 +1793,7 @@ export function ProjectsView() {
                 <label className="mb-1 block" style={{ color: 'var(--ink-muted)' }}>阶段截止</label>
                 <input
                   type="date"
+                  required
                   value={msEnd}
                   onChange={(e) => setMsEnd(e.target.value)}
                   className="font-mono-num w-full rounded-[var(--radius-sm)] px-2.5 py-1.5 outline-none"

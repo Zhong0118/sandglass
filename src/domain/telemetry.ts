@@ -8,6 +8,7 @@ import {
   todayIso,
 } from '../utils/date';
 import { MOTIFS } from './motifs';
+import { archivedProjectIds, inArchivedProject, isArchived, onHomeTracks } from './projectStatus';
 import type { TrayContext } from '../platform/timerService';
 import type {
   AppSettings,
@@ -51,9 +52,11 @@ export function computeTodayStats(
     .filter((t) => t.done && t.completedAt !== null && isoDateOfTs(t.completedAt) === today)
     .sort((a, b) => (a.completedAt ?? 0) - (b.completedAt ?? 0));
 
+  const archived = archivedProjectIds(projects);
   const activeToday = tasks.filter(
     (t) =>
       !t.done &&
+      !inArchivedProject(t, archived) &&
       (t.isFocus ||
         (t.dueDate !== null && t.dueDate <= today) ||
         t.scheduledDate === today),
@@ -100,7 +103,7 @@ export function computeTodayStats(
 
   // Next scheduled event today
   const upcomingScheduled = tasks
-    .filter((t) => !t.done && t.scheduledDate === today && t.scheduledStart)
+    .filter((t) => !t.done && !inArchivedProject(t, archived) && t.scheduledDate === today && t.scheduledStart)
     .map((task) => ({ task, minutesUntil: minutesUntilTime(task.scheduledStart!, now) }))
     .filter((item) => item.minutesUntil >= -10)
     .sort((a, b) => a.minutesUntil - b.minutesUntil);
@@ -379,11 +382,16 @@ export function countsForProgress(t: Task): boolean {
   return t.recurrence === 'none';
 }
 
+/** 某个阶段里计入进度的任务：完成数 / 总数（重复任务不算） */
+export function phaseTaskCounts(tasks: Task[], milestoneId: string): { done: number; total: number } {
+  const list = tasks.filter((t) => t.milestoneId === milestoneId && countsForProgress(t));
+  return { done: list.filter((t) => t.done).length, total: list.length };
+}
+
 export function computeProjectProgress(project: Project, tasks: Task[]): ProjectProgress {
   const projTasks = tasks.filter((t) => t.projectId === project.id && countsForProgress(t));
-  const phases = [...project.milestones].sort(
-    (a, b) => (a.startDate || a.date).localeCompare(b.startDate || b.date) || a.date.localeCompare(b.date),
-  );
+  // 阶段在存储时已按 sortPhases 排好，这里直接按数组顺序，和界面编号一致
+  const phases = project.milestones;
   const ratio = (list: Task[]) => (list.length === 0 ? 0 : list.filter((t) => t.done).length / list.length);
 
   if (phases.length === 0) {
@@ -395,7 +403,7 @@ export function computeProjectProgress(project: Project, tasks: Task[]): Project
       phaseCount: 0,
       phaseTasksDone: done,
       phaseTasksTotal: projTasks.length,
-      label: projTasks.length > 0 ? `任务 ${done}/${projTasks.length}` : '还没有任务',
+      label: project.status === 'done' ? '已完成' : projTasks.length > 0 ? `任务 ${done}/${projTasks.length}` : '还没有任务',
     };
   }
 
@@ -406,9 +414,12 @@ export function computeProjectProgress(project: Project, tasks: Task[]): Project
   const raw = project.status === 'done' ? 1 : (doneCount + (current ? ratio(currentTasks) : 0)) / phases.length;
   const percent = Math.min(100, Math.round(raw * 100));
   const phaseIndex = current ? phases.indexOf(current) + 1 : phases.length;
-  const label = current
-    ? `阶段 ${phaseIndex}/${phases.length}` + (currentTasks.length > 0 ? ` · 任务 ${currentDone}/${currentTasks.length}` : '')
-    : `${phases.length} 个阶段全部完成`;
+  const label =
+    project.status === 'done'
+      ? '已完成'
+      : current
+        ? `阶段 ${phaseIndex}/${phases.length}` + (currentTasks.length > 0 ? ` · 任务 ${currentDone}/${currentTasks.length}` : '')
+        : `${phases.length} 个阶段全部完成`;
   return {
     percent,
     phaseIndex,
@@ -464,7 +475,7 @@ export function computeProjectHealth(
     const daysLeft = project.deadline ? daysFromToday(project.deadline, today) : null;
     const stagnant = project.status === 'active' && daysSinceActivity >= 5;
     const atRisk =
-      (project.status === 'active' || project.status === 'blocked') &&
+      onHomeTracks(project.status) &&
       daysLeft !== null &&
       daysLeft <= 7 &&
       progressPercent < 85;
@@ -580,10 +591,10 @@ export function buildStatusBarContext(
   if (cfg.showPinnedDdl) {
     const ddlProj =
       (cfg.pinnedDdlProjectId
-        ? projects.find((p) => p.id === cfg.pinnedDdlProjectId && p.deadline)
+        ? projects.find((p) => p.id === cfg.pinnedDdlProjectId && p.deadline && !isArchived(p))
         : null) ??
       projects
-        .filter((p) => p.status !== 'done' && p.deadline)
+        .filter((p) => !isArchived(p) && p.deadline)
         .sort((a, b) => a.deadline!.localeCompare(b.deadline!))[0];
     if (ddlProj && ddlProj.deadline) {
       const left = daysFromToday(ddlProj.deadline, todayStats.todayDate);

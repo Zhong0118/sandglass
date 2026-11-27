@@ -22,6 +22,7 @@ import { currentWindowLabel, desktopBridge } from './platform/desktop';
 import { hasPendingSave, useSandglassStore } from './store/useSandglassStore';
 import { soundEngine } from './utils/soundEngine';
 import { attachAgentBridge, setAgentApi } from './platform/agentService';
+import { onHomeTracks } from './domain/projectStatus';
 import { formatFriendlyDate, formatHoursShort, todayIso } from './utils/date';
 import { MotifIcon } from './components/MotifIcon';
 import { PixelMeter } from './components/PixelMeter';
@@ -349,7 +350,7 @@ export default function App() {
       key: 'today',
       label: '总览与推进',
       icon: <MotifIcon motif={settings.motif} size={16} />,
-      badge: projects.filter((p) => p.status === 'active' || p.status === 'blocked').length,
+      badge: projects.filter((p) => onHomeTracks(p.status)).length,
     },
     {
       key: 'projects',

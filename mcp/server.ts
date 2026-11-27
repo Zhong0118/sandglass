@@ -12,9 +12,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { AGENT_WRITE_METHODS, runAgentRead } from '../src/domain/agentApi';
-import { normalizeSnapshot } from '../src/data/repository';
-
-declare const __APP_VERSION__: string;
+import { normalizeSnapshot } from '../src/data/normalize';
 
 const DATA_DIR = process.env.SANDGLASS_DATA_DIR ?? join(homedir(), 'Library', 'Application Support', 'com.sandglass.workbench');
 const AGENT_FILE = join(DATA_DIR, 'agent.json');
@@ -153,13 +151,17 @@ async function runTool(name: string, args: Args): Promise<{ data: unknown; note?
   } catch (err) {
     if (!(err instanceof AppNotRunning)) throw err;
     if (isWrite) {
-      throw new Error('流沙没在运行，或者没打开「本地 Agent 接口」。请先打开流沙，在 设置 → 本地 Agent（MCP）里打开它，再试一次。');
+      throw new Error('写入需要流沙正在运行，并且打开了「本地 Agent 接口」（设置 → 本地 Agent（MCP））。');
     }
   }
   const raw = await readSnapshotFromDb();
   if (!raw.trim()) throw new Error('数据库里还没有数据：先打开一次流沙。');
   const snap = normalizeSnapshot(JSON.parse(raw));
-  return { data: runAgentRead(snap, name, args), note: '（流沙没在运行：以上是数据库里最近一次保存的内容，只读）' };
+  // 设置里关着「本地 Agent 接口」= 不对外提供任何数据，读也不行
+  if (!snap.settings.agentApiEnabled) {
+    throw new Error('流沙的「本地 Agent 接口」是关着的。需要的话在流沙的 设置 → 本地 Agent（MCP）里打开它。');
+  }
+  return { data: runAgentRead(snap, name, args), note: '（流沙没在运行：以上是最近一次保存的内容，只读）' };
 }
 
 /* ---------------- MCP stdio：每行一条 JSON-RPC ---------------- */

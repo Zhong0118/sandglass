@@ -1,8 +1,10 @@
 import { create } from 'zustand';
 import { normalizeSnapshot, sandglassRepository } from '../data/repository';
 import { createSeedSnapshot, DEFAULT_SETTINGS } from '../data/seed';
-import { buildStatusBarContext, computeTodayStats } from '../domain/telemetry';
+import { buildStatusBarContext, computeTodayStats, countsForProgress } from '../domain/telemetry';
 import { cleanTagInput, phasesFromTemplate, templateFromProject } from '../domain/projectTemplates';
+import { sortPhases } from '../domain/phase';
+import { pickFocusTask } from '../domain/projectStatus';
 import type {
   AppSettings,
   CompletedFocus,
@@ -338,8 +340,8 @@ export function applyTaskPatch(
   };
 }
 
-function defaultFocusTaskId(tasks: Task[]): string | null {
-  return (tasks.find((t) => !t.done && t.isFocus) ?? tasks.find((t) => !t.done))?.id ?? null;
+function defaultFocusTaskId(tasks: Task[], projects: Project[]): string | null {
+  return pickFocusTask(tasks, projects)?.id ?? null;
 }
 
 export const useSandglassStore = create<SandglassStore>((set, get) => ({
@@ -834,7 +836,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     if (!proj) return false;
     if (status === 'blocked' && !reason?.trim()) return false;
     if (status === 'done' && proj.status !== 'done') {
-      const open = get().tasks.filter((t) => t.projectId === id && !t.done && t.recurrence === 'none').length;
+      const open = get().tasks.filter((t) => t.projectId === id && !t.done && countsForProgress(t)).length;
       const ok = await get().requestConfirm({
         title: `把「${proj.title}」标为已完成？`,
         message:
@@ -909,10 +911,10 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
         p.id === projectId
           ? {
               ...p,
-              milestones: [
+              milestones: sortPhases([
                 ...p.milestones,
                 { id: uid('ms'), title: trimmed, startDate: msStart, date, done: false, summary },
-              ],
+              ]),
               updatedAt: Date.now(),
             }
           : p,
@@ -927,7 +929,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
         p.id === projectId
           ? {
               ...p,
-              milestones: p.milestones.map((m) => (m.id === milestoneId ? { ...m, ...patch } : m)),
+              milestones: sortPhases(p.milestones.map((m) => (m.id === milestoneId ? { ...m, ...patch } : m))),
               updatedAt: Date.now(),
             }
           : p,
@@ -1132,7 +1134,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
   toggleFocusRunning: async () => {
     const { timer, tasks } = get();
     if (!timerIsActive(timer)) {
-      await get().startFocus(timer.taskId ?? defaultFocusTaskId(tasks), timer.mode);
+      await get().startFocus(timer.taskId ?? defaultFocusTaskId(tasks, get().projects), timer.mode);
       return;
     }
     set({ timer: await timerService().toggle() });

@@ -45,6 +45,7 @@ import { useAppearance } from '../hooks/useAppearance';
 import { useHeroData } from '../hooks/useHeroData';
 import { CLOCK_ROUND, THEME_MOTION } from '../theme/motion';
 import { phaseName } from '../domain/phase';
+import { archivedProjectIds, inArchivedProject, isTodayTodo, onHomeTracks, pickFocusTask } from '../domain/projectStatus';
 
 const DELIVERABLE_TONE: Record<DeliverableStatus, { bg: string; fg: string }> = {
   not_started: { bg: 'var(--badge-bg)', fg: 'var(--ink-muted)' },
@@ -80,11 +81,7 @@ function useHomeModel() {
   const weekly = useMemo(() => computeWeeklyTelemetry(tasks, sessions), [sessions, tasks]);
   const health = useMemo(() => computeProjectHealth(projects, tasks, sessions), [projects, sessions, tasks]);
 
-  const focusTask: Task | null =
-    (timer.taskId ? tasks.find((t) => t.id === timer.taskId) : null) ??
-    tasks.find((t) => !t.done && t.isFocus) ??
-    tasks.find((t) => !t.done) ??
-    null;
+  const focusTask: Task | null = pickFocusTask(tasks, projects, timer.taskId);
   const focusProject: Project | null = focusTask?.projectId
     ? projects.find((p) => p.id === focusTask.projectId) ?? null
     : null;
@@ -614,7 +611,7 @@ function TracksColumn({ m }: { m: HomeModel }) {
     () =>
       health
         // 规划中的项目还没开工，已完成的已归档：首页只摆推进中和阻塞的
-        .filter((h) => h.project.status === 'active' || h.project.status === 'blocked')
+        .filter((h) => onHomeTracks(h.project.status))
         .sort((a, b) => Number(b.project.status === 'active') - Number(a.project.status === 'active')),
     [health],
   );
@@ -943,8 +940,9 @@ function TodayTodo({ m }: { m: HomeModel }) {
   const today = todayIso();
   const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
   const list = useMemo(() => {
+    const archived = archivedProjectIds(projects);
     const rows = tasks
-      .filter((t) => !t.done && ((t.dueDate && t.dueDate <= today) || t.scheduledDate === today))
+      .filter((t) => isTodayTodo(t, today) && !inArchivedProject(t, archived))
       .map((t) => {
         const overdue = !!t.dueDate && t.dueDate < today;
         const rank = overdue ? 0 : t.scheduledDate === today ? 1 : 2;
@@ -957,7 +955,7 @@ function TodayTodo({ m }: { m: HomeModel }) {
         (a.t.dueDate ?? '').localeCompare(b.t.dueDate ?? ''),
     );
     return rows;
-  }, [tasks, today]);
+  }, [projects, tasks, today]);
   const [expanded, setExpanded] = useState(false);
   const shown = expanded ? list : list.slice(0, 5);
 

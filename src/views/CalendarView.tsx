@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ChevronLeft,
@@ -11,8 +11,9 @@ import {
   ArrowUpRight,
   PackageCheck,
   Flag,
+  X,
 } from 'lucide-react';
-import { computeProjectDailyPulse, computeProjectHealth } from '../domain/telemetry';
+import { computeProjectDailyPulse, computeProjectHealth, phaseTaskCounts } from '../domain/telemetry';
 import { DELIVERABLE_STATUS_LABEL, type DeliverableStatus } from '../domain/types';
 import { desktopBridge } from '../platform/desktop';
 import { useSandglassStore } from '../store/useSandglassStore';
@@ -49,11 +50,7 @@ export function CalendarView() {
   const [inspectedStage, setInspectedStage] = useState<{
     projectId: string;
     milestoneId: string;
-  } | null>(() => {
-    const firstProj = projects.find((p) => p.status === 'active' && p.milestones.length > 0);
-    const activeMs = firstProj?.milestones.find((m) => !m.done) ?? firstProj?.milestones[0];
-    return firstProj && activeMs ? { projectId: firstProj.id, milestoneId: activeMs.id } : null;
-  });
+  } | null>(null);
 
   const today = todayIso();
   const allHealth = useMemo(
@@ -62,6 +59,21 @@ export function CalendarView() {
   );
   const doneCount = allHealth.filter((h) => h.project.status === 'done').length;
   const healthList = showDone ? allHealth : allHealth.filter((h) => h.project.status !== 'done');
+  // 项目多了默认只看项目总条，阶段按需展开；手动展开 / 折叠过的以手动为准
+  const collapseByDefault = healthList.length > 4;
+  const isProjectExpanded = (id: string) => expandedProjects[id] ?? !collapseByDefault;
+  const allExpanded = healthList.every((h) => isProjectExpanded(h.project.id));
+  const setAllExpanded = (expanded: boolean) =>
+    setExpandedProjects(Object.fromEntries(healthList.map((h) => [h.project.id, expanded])));
+
+  useEffect(() => {
+    if (!inspectedStage) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setInspectedStage(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [inspectedStage]);
 
   const ganttDates = useMemo(
     () => Array.from({ length: spanDays }, (_, i) => shiftIso(windowStart, i)),
@@ -91,6 +103,9 @@ export function CalendarView() {
     inspectedProject && inspectedStage
       ? inspectedProject.milestones.find((m) => m.id === inspectedStage.milestoneId) ?? null
       : null;
+
+  // 右侧阶段面板打开时让出一点名称列，时间轴尽量不出横向滚动
+  const labelCol = inspectedMilestone ? '200px minmax(0, 1fr)' : '248px minmax(0, 1fr)';
 
   const handleCopyStageReport = async () => {
     if (!inspectedProject || !inspectedMilestone) return;
@@ -148,6 +163,17 @@ export function CalendarView() {
               <span className="font-mono-num ml-1 text-xs font-semibold" style={{ color: 'var(--ink-secondary)' }}>
                 {ganttDates[0]} ~ {ganttDates[ganttDates.length - 1]}
               </span>
+              {healthList.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setAllExpanded(!allExpanded)}
+                  className="ml-2 flex h-8 items-center gap-1 rounded-[var(--radius-md)] px-2.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
+                  style={{ color: 'var(--ink-secondary)' }}
+                >
+                  {allExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                  {allExpanded ? '全部折叠' : '全部展开阶段'}
+                </button>
+              )}
               {doneCount > 0 && (
                 <label className="ml-3 flex cursor-pointer items-center gap-1.5 text-xs" style={{ color: 'var(--ink-muted)' }}>
                   <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} />
@@ -209,21 +235,21 @@ export function CalendarView() {
 
       {/* ==================== VIEW 1: DUAL-LAYER GANTT + REAL EFFORT PULSE ==================== */}
       {viewMode === 'gantt' ? (
-        <>
+        <div className="flex items-start gap-4">
           <div
-            className="overflow-x-auto rounded-[var(--radius-lg)]"
+            className="min-w-0 flex-1 overflow-x-auto rounded-[var(--radius-lg)]"
             style={{
               background: 'var(--bg-surface)',
               border: '1px solid var(--hairline-strong)',
               boxShadow: 'var(--shadow-card)',
             }}
           >
-            <div className="min-w-[820px]">
+            <div className={inspectedMilestone ? 'min-w-[600px]' : 'min-w-[820px]'}>
               {/* Calendar Header Row */}
               <div
                 className="grid items-center px-4 py-2.5 text-xs"
                 style={{
-                  gridTemplateColumns: '248px minmax(0, 1fr)',
+                  gridTemplateColumns: labelCol,
                   borderBottom: '1px solid var(--hairline-strong)',
                   background: 'var(--bg-elevated)',
                 }}
@@ -257,7 +283,7 @@ export function CalendarView() {
               <div className="relative">
                 {healthList.map((item) => {
                   const p = item.project;
-                  const isExpanded = expandedProjects[p.id] ?? true;
+                  const isExpanded = isProjectExpanded(p.id);
                   const projEnd = p.deadline ?? shiftIso(p.startDate, 21);
                   const projBar = calcBarGeometry(p.startDate, projEnd);
                   const dailyPulse = computeProjectDailyPulse(p.id, tasks, focusSessions, ganttDates);
@@ -275,7 +301,7 @@ export function CalendarView() {
                       <div
                         className="grid items-center px-4 py-3"
                         style={{
-                          gridTemplateColumns: '248px minmax(0, 1fr)',
+                          gridTemplateColumns: labelCol,
                           background: `color-mix(in srgb, ${p.color} 7%, transparent)`,
                         }}
                       >
@@ -382,13 +408,8 @@ export function CalendarView() {
                       {isExpanded &&
                         p.milestones.map((ms, mIdx) => {
                           const bar = calcBarGeometry(ms.startDate, ms.date);
-                          const msTasks = tasks.filter((t) => t.milestoneId === ms.id);
-                          const msDone = msTasks.filter((t) => t.done).length;
-                          const msPct = ms.done
-                            ? 100
-                            : msTasks.length === 0
-                              ? 0
-                              : Math.round((msDone / msTasks.length) * 100);
+                          const { done: msDone, total: msTotal } = phaseTaskCounts(tasks, ms.id);
+                          const msPct = ms.done ? 100 : msTotal === 0 ? 0 : Math.round((msDone / msTotal) * 100);
                           const isSelected =
                             inspectedStage?.projectId === p.id &&
                             inspectedStage?.milestoneId === ms.id;
@@ -397,11 +418,12 @@ export function CalendarView() {
                             <div
                               key={ms.id}
                               onClick={() =>
-                                setInspectedStage({ projectId: p.id, milestoneId: ms.id })
+                                setInspectedStage(isSelected ? null : { projectId: p.id, milestoneId: ms.id })
                               }
+                              title={isSelected ? '再点一次收起右侧的阶段面板' : '在右侧查看和编辑这个阶段'}
                               className="grid cursor-pointer items-center px-4 py-2 transition-colors hover:bg-[var(--bg-elevated)]"
                               style={{
-                                gridTemplateColumns: '248px minmax(0, 1fr)',
+                                gridTemplateColumns: labelCol,
                                 background: isSelected ? `color-mix(in srgb, ${p.color} 12%, transparent)` : undefined,
                                 borderTop: '1px solid var(--hairline)',
                               }}
@@ -464,7 +486,7 @@ export function CalendarView() {
                                       }}
                                     />
                                     <span className="relative z-10 truncate">
-                                      {ms.startDate.slice(5)}–{ms.date.slice(5)} · {msDone}/{msTasks.length}
+                                      {ms.startDate.slice(5)}–{ms.date.slice(5)} · {msDone}/{msTotal}
                                     </span>
                                   </div>
                                 )}
@@ -479,95 +501,132 @@ export function CalendarView() {
             </div>
           </div>
 
-          {/* ==================== BOTTOM STAGE INSPECTOR DOCK ==================== */}
-          <AnimatePresence>
+          {/* ==================== 右侧阶段面板：点哪个阶段就在旁边编辑，不用滚到底 ==================== */}
+          <AnimatePresence initial={false}>
             {inspectedProject && inspectedMilestone && (
-              <motion.section
-                key={inspectedMilestone.id}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 6 }}
+              <motion.aside
+                key="stage-inspector"
+                initial={{ opacity: 0, x: 12 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 12 }}
                 transition={{ duration: 0.16 }}
-                className="sg-l2 pt-2"
+                className="sticky top-1 flex max-h-[calc(100vh-7.5rem)] w-[340px] shrink-0 flex-col overflow-hidden rounded-[var(--radius-lg)]"
+                style={{
+                  background: 'var(--bg-surface)',
+                  border: '1px solid var(--hairline-strong)',
+                  boxShadow: 'var(--shadow-card)',
+                  borderTop: `3px solid ${inspectedProject.color}`,
+                }}
                 aria-label="阶段检查"
               >
-                <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className="h-2.5 w-2.5 rounded-[var(--radius-dot)]"
-                      style={{ background: inspectedProject.color }}
-                    />
-                    <strong className="sg-section-title">
-                      {inspectedProject.title} · {phaseCode(inspectedProject.milestones.indexOf(inspectedMilestone))} {phaseName(inspectedMilestone.title)}
-                    </strong>
-                    <span className="font-mono-num text-xs" style={{ color: 'var(--ink-muted)' }}>
-                      {inspectedMilestone.startDate} ~ {inspectedMilestone.date}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {inspectedProject.localPaths[0] && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void desktopBridge
-                            .openLocalPath(inspectedProject.localPaths[0].path)
-                            .then((r) => showToast(r.message))
-                        }
-                        className="flex h-7 items-center gap-1 rounded-[var(--radius-sm)] px-2.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
-                        style={{ background: 'var(--badge-bg)', color: 'var(--ink-secondary)' }}
-                      >
-                        <FolderOpen size={12} />
-                        打开目录
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        openTaskDialog({
-                          defaultProjectId: inspectedProject.id,
-                          defaultMilestoneId: inspectedMilestone.id,
-                        })
-                      }
-                      className="flex h-7 items-center gap-1 rounded-[var(--radius-sm)] px-2.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
-                      style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
-                    >
-                      <Plus size={12} />
-                      阶段小任务
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyStageReport()}
-                      className="sg-link flex h-7 items-center gap-1 px-1.5"
-                    >
-                      <Copy size={11} />
-                      复制汇报
-                    </button>
+                <div className="flex items-start gap-2 px-4 pb-3 pt-3.5" style={{ borderBottom: '1px solid var(--hairline)' }}>
+                  <div className="min-w-0 flex-1">
                     <button
                       type="button"
                       onClick={() => openProject(inspectedProject.id, inspectedMilestone.id)}
+                      className="flex max-w-full items-center gap-1.5 text-[11px] font-medium hover:text-[var(--accent-ink)]"
+                      style={{ color: 'var(--ink-muted)' }}
+                      title="进入项目工作台"
+                    >
+                      <span className="h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: inspectedProject.color }} />
+                      <span className="truncate">{inspectedProject.title}</span>
+                      <ArrowUpRight size={11} className="shrink-0" />
+                    </button>
+                    <div className="mt-1 text-sm font-semibold leading-snug">
+                      <span className="font-mono-num mr-1.5" style={{ color: inspectedProject.color }}>
+                        {phaseCode(inspectedProject.milestones.indexOf(inspectedMilestone))}
+                      </span>
+                      {phaseName(inspectedMilestone.title)}
+                    </div>
+                    <div className="font-mono-num mt-0.5 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                      {inspectedMilestone.startDate} ~ {inspectedMilestone.date}
+                      {inspectedMilestone.done ? ' · 已完成' : ''}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setInspectedStage(null)}
+                    aria-label="关闭阶段面板"
+                    title="关闭（Esc）"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] hover:bg-[var(--bg-hover)]"
+                    style={{ color: 'var(--ink-muted)' }}
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 px-4 py-2.5" style={{ borderBottom: '1px solid var(--hairline)' }}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openTaskDialog({
+                        defaultProjectId: inspectedProject.id,
+                        defaultMilestoneId: inspectedMilestone.id,
+                      })
+                    }
+                    className="flex h-7 items-center gap-1 rounded-[var(--radius-sm)] px-2.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
+                    style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
+                  >
+                    <Plus size={12} />
+                    阶段小任务
+                  </button>
+                  {inspectedProject.localPaths[0] && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void desktopBridge
+                          .openLocalPath(inspectedProject.localPaths[0].path)
+                          .then((r) => showToast(r.message))
+                      }
                       className="flex h-7 items-center gap-1 rounded-[var(--radius-sm)] px-2.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
                       style={{ color: 'var(--ink-secondary)' }}
                     >
-                      进入工作台
-                      <ArrowUpRight size={12} />
+                      <FolderOpen size={12} />
+                      打开目录
                     </button>
-                  </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyStageReport()}
+                    className="sg-link flex h-7 items-center gap-1 px-1.5"
+                  >
+                    <Copy size={11} />
+                    复制汇报
+                  </button>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-                  {/* Stage Tasks */}
+                <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-3.5">
+                  {/* 阶段结论放最上面：在甘特图上回看时最常写的就是它 */}
                   <div>
-                    <div className="sg-label mb-2">
-                      本阶段任务
-                    </div>
-                    <div className="flex flex-col gap-1">
+                    <div className="sg-label mb-1.5">阶段结论</div>
+                    <textarea
+                      value={inspectedMilestone.summary}
+                      onChange={(e) =>
+                        void updateMilestone(inspectedProject.id, inspectedMilestone.id, {
+                          summary: e.target.value,
+                        })
+                      }
+                      rows={4}
+                      placeholder="写下本阶段验收情况、实验结论或卡点…"
+                      className="w-full resize-y rounded-[var(--radius-md)] p-2.5 text-xs leading-relaxed outline-none"
+                      style={{ background: 'var(--bg-field, var(--bg-surface))', border: '1px solid var(--hairline)', color: 'var(--ink-primary)' }}
+                    />
+                  </div>
+
+                  <div>
+                    <div className="sg-label mb-1.5">本阶段任务</div>
+                    <div className="flex flex-col gap-0.5">
+                      {tasks.filter((t) => t.milestoneId === inspectedMilestone.id).length === 0 && (
+                        <span className="text-xs" style={{ color: 'var(--ink-muted)' }}>还没有任务</span>
+                      )}
                       {tasks
                         .filter((t) => t.milestoneId === inspectedMilestone.id)
                         .map((t) => (
-                          <div key={t.id} className="flex items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1 hover:bg-[var(--bg-hover)]">
+                          <div key={t.id} className="flex items-center gap-2 rounded-[var(--radius-sm)] px-1.5 py-1 hover:bg-[var(--bg-hover)]">
                             <button
                               type="button"
                               onClick={() => void toggleTaskDone(t.id)}
+                              aria-label={t.done ? `取消完成：${t.title}` : `完成：${t.title}`}
                               className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border"
                               style={{
                                 borderColor: t.done ? 'var(--accent)' : 'var(--hairline-strong)',
@@ -589,17 +648,19 @@ export function CalendarView() {
                     </div>
                   </div>
 
-                  {/* Stage Deliverables */}
                   <div>
-                    <div className="sg-label mb-2 flex items-center gap-1">
+                    <div className="sg-label mb-1.5 flex items-center gap-1">
                       <PackageCheck size={12} />
                       关联交付物
                     </div>
-                    <div className="flex flex-col gap-1.5">
+                    <div className="flex flex-col gap-1">
+                      {inspectedProject.deliverables.filter((d) => d.milestoneId === inspectedMilestone.id).length === 0 && (
+                        <span className="text-xs" style={{ color: 'var(--ink-muted)' }}>这个阶段没有挂交付物</span>
+                      )}
                       {inspectedProject.deliverables
                         .filter((d) => d.milestoneId === inspectedMilestone.id)
                         .map((d) => (
-                          <div key={d.id} className="sg-row flex items-center justify-between gap-2 py-1.5 text-xs">
+                          <div key={d.id} className="flex items-center justify-between gap-2 py-1 text-xs">
                             <span className="truncate">{d.title}</span>
                             <select
                               value={d.status}
@@ -622,30 +683,11 @@ export function CalendarView() {
                         ))}
                     </div>
                   </div>
-
-                  {/* Stage Summary */}
-                  <div>
-                    <div className="sg-label mb-2">
-                      阶段结论
-                    </div>
-                    <textarea
-                      value={inspectedMilestone.summary}
-                      onChange={(e) =>
-                        void updateMilestone(inspectedProject.id, inspectedMilestone.id, {
-                          summary: e.target.value,
-                        })
-                      }
-                      rows={3}
-                      placeholder="写下本阶段验收情况、实验结论或卡点…"
-                      className="w-full rounded-[var(--radius-md)] p-2.5 text-xs leading-relaxed outline-none"
-                      style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline)', color: 'var(--ink-primary)' }}
-                    />
-                  </div>
                 </div>
-              </motion.section>
+              </motion.aside>
             )}
           </AnimatePresence>
-        </>
+        </div>
       ) : (
         /* ==================== VIEW 2: LIGHTWEIGHT 7-DAY SCHEDULE ==================== */
         <div

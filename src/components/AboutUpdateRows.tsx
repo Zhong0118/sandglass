@@ -1,7 +1,6 @@
-import { ArrowUpRight, BookOpen, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, RefreshCw } from 'lucide-react';
 import { useUpdateStore } from '../hooks/useUpdateCheck';
 import { desktopBridge } from '../platform/desktop';
-import { useGuideStore } from '../hooks/useGuide';
 
 const REPO = 'https://github.com/Zhong0118/sandglass';
 
@@ -24,13 +23,9 @@ export function UpdateButton({ className }: { className: string }) {
 }
 
 export function AboutLinks({ className }: { className: string }) {
-  const openGuide = useGuideStore((s) => s.open);
+  // 使用指南在侧边栏和 ⌘K 里，这里不再重复
   return (
     <div className="flex flex-wrap items-center gap-1">
-      <button type="button" onClick={() => openGuide()} className={className}>
-        <BookOpen size={13} />
-        使用指南
-      </button>
       <button type="button" onClick={() => void desktopBridge.openExternal(`${REPO}/blob/main/CHANGELOG.md`)} className={className}>
         更新日志
       </button>

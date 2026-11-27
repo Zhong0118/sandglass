@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useSandglassStore } from '../store/useSandglassStore';
+import { onHomeTracks } from '../domain/projectStatus';
 import { isoDateOfTs, shiftIso, todayIso } from '../utils/date';
 
 /**
@@ -28,7 +29,7 @@ export function useHeroData(runningExtraSeconds = 0) {
         weekByProj.set(s.projectId, (weekByProj.get(s.projectId) ?? 0) + s.durationMinutes);
       }
     }
-    const active = projects.filter((p) => p.status === 'active' || p.status === 'blocked');
+    const active = projects.filter((p) => onHomeTracks(p.status));
     const maxToday = Math.max(30, ...active.map((p) => todayByProj.get(p.id) ?? 0));
     const satellites = active
       .map((p) => ({

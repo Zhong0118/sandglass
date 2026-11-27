@@ -27,6 +27,7 @@ import { Dialog } from './Dialog';
 import { phaseCode, phaseName } from '../domain/phase';
 import { RelatedNotes } from './RelatedNotes';
 import { notesLinkedTo } from '../domain/noteRefs';
+import { defaultProjectForNewTask } from '../domain/projectStatus';
 
 const BOARD_STATUSES: TaskBoardStatus[] = ['todo', 'doing', 'review', 'done'];
 const PRIORITIES: Array<{ key: TaskPriority; label: string; dot: string }> = [
@@ -115,7 +116,7 @@ export function TaskDialog() {
       setSubtasks(editingTask.subtasks);
     } else {
       const today = todayIso();
-      const defProjId = taskDialog.defaultProjectId ?? projects[0]?.id ?? null;
+      const defProjId = taskDialog.defaultProjectId ?? defaultProjectForNewTask(projects)?.id ?? null;
       const defProj = defProjId ? projects.find((p) => p.id === defProjId) : null;
       const defMsId =
         taskDialog.defaultMilestoneId ?? defProj?.milestones.find((m) => !m.done)?.id ?? null;

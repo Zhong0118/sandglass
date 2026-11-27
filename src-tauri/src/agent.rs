@@ -18,6 +18,8 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 const MAX_BODY: usize = 64 * 1024;
+const MAX_HEADERS: usize = 16 * 1024;
+const READ_DEADLINE: Duration = Duration::from_secs(10);
 const REPLY_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Default)]
@@ -67,12 +69,17 @@ fn write_config(path: &PathBuf, port: u16, token: &str) -> Result<(), String> {
         "app": "sandglass",
     })
     .to_string();
-    fs::write(path, body).map_err(|e| format!("无法写入 agent.json：{e}"))?;
+    // 先删旧文件再以 0600 新建：令牌从写入的第一刻起就只有本账户可读
+    let _ = fs::remove_file(path);
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create_new(true);
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
     }
+    let mut file = opts.open(path).map_err(|e| format!("无法写入 agent.json：{e}"))?;
+    file.write_all(body.as_bytes()).map_err(|e| format!("无法写入 agent.json：{e}"))?;
     Ok(())
 }
 
@@ -89,7 +96,10 @@ struct HttpRequest {
 }
 
 fn read_request(stream: &TcpStream) -> Result<HttpRequest, &'static str> {
-    let mut reader = BufReader::new(stream.try_clone().map_err(|_| "io")?);
+    // 总字节数封顶：一行再长也读不爆内存；再加一个总时限，防止一个字节一个字节地拖着不发完
+    let limit = (MAX_HEADERS + MAX_BODY) as u64;
+    let mut reader = BufReader::new(stream.try_clone().map_err(|_| "io")?.take(limit));
+    let started = std::time::Instant::now();
     let mut line = String::new();
     reader.read_line(&mut line).map_err(|_| "io")?;
     let mut parts = line.split_whitespace();
@@ -99,6 +109,12 @@ fn read_request(stream: &TcpStream) -> Result<HttpRequest, &'static str> {
     loop {
         let mut h = String::new();
         let n = reader.read_line(&mut h).map_err(|_| "io")?;
+        if started.elapsed() > READ_DEADLINE {
+            return Err("timeout");
+        }
+        if !h.ends_with('\n') && n > 0 {
+            return Err("header too large");
+        }
         if n == 0 || h == "\r\n" || h == "\n" {
             break;
         }
@@ -112,6 +128,9 @@ fn read_request(stream: &TcpStream) -> Result<HttpRequest, &'static str> {
     let len: usize = headers.get("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
     if len > MAX_BODY {
         return Err("body too large");
+    }
+    if started.elapsed() > READ_DEADLINE {
+        return Err("timeout");
     }
     let mut body = vec![0u8; len];
     reader.read_exact(&mut body).map_err(|_| "io")?;
@@ -274,6 +293,17 @@ mod tests {
     #[test]
     fn rejects_oversized_body() {
         assert!(roundtrip(b"POST /rpc HTTP/1.1\r\nContent-Length: 999999\r\n\r\n").is_err());
+    }
+
+    #[test]
+    fn rejects_endless_header_line() {
+        static RAW: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+        let raw = RAW.get_or_init(|| {
+            let mut v = b"POST /rpc HTTP/1.1\r\nX-Pad: ".to_vec();
+            v.extend(std::iter::repeat(b'a').take(MAX_HEADERS + MAX_BODY + 10));
+            v
+        });
+        assert!(roundtrip(raw).is_err());
     }
 
     #[test]

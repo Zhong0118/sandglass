@@ -111,11 +111,17 @@ export function WeeklyReportPanel() {
 
       {report.projects.length > 0 ? (
         <div className="mb-3 flex flex-col gap-1.5">
-          {report.projects.slice(0, 5).map((s) => (
+          {/* 前 5 个按投入排；阻塞的项目即使投入为 0 也列出来 */}
+          {report.projects.filter((s, i) => i < 5 || s.blockedReason).map((s) => (
             <div key={s.project.id} className="flex items-center gap-2 text-xs">
               <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: s.project.color }} />
               <span className="min-w-0 flex-1 truncate" style={{ color: 'var(--ink-primary)' }}>
                 {s.project.title}
+                {s.blockedReason && (
+                  <span className="ml-1.5 text-[11px]" style={{ color: 'var(--danger)' }} title={s.blockedReason}>
+                    阻塞 · {s.blockedReason}
+                  </span>
+                )}
               </span>
               <span className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full" style={{ background: 'var(--badge-bg)' }}>
                 <span

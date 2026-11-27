@@ -8,6 +8,7 @@ import {
   type Task,
 } from '../domain/types';
 import { phaseCode, phaseName } from '../domain/phase';
+import { phaseTaskCounts } from '../domain/telemetry';
 import { formatHoursShort, getWeekDates, isoDateOfTs, isoWeekNumber, parseIsoDate, shiftIso, todayIso } from './date';
 
 /** 周报按自然周（周一到周日）统计 */
@@ -28,6 +29,8 @@ export interface WeeklyProjectSection {
   /** 本周有更新、或目标日落在本周 / 下周的交付物 */
   deliverables: Deliverable[];
   notes: NoteItem[];
+  /** 阻塞原因：只在包含「今天」的这一周给出（状态是当前状态，不回写到过去的周） */
+  blockedReason: string | null;
 }
 
 export interface WeeklyReport {
@@ -99,12 +102,12 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
       .map((m, idx) => ({ m, idx }))
       .filter(({ m }) => m.startDate <= weekEnd && m.date >= weekStart)
       .map(({ m, idx }) => {
-        const phaseTasks = projTasks.filter((t) => t.milestoneId === m.id && t.recurrence === 'none');
+        const counts = phaseTaskCounts(projTasks, m.id);
         return {
           label: `${phaseCode(idx)} · ${phaseName(m.title)}`,
           done: m.done,
-          doneTasks: phaseTasks.filter((t) => t.done).length,
-          totalTasks: phaseTasks.length,
+          doneTasks: counts.done,
+          totalTasks: counts.total,
         };
       });
     const deliverables = project.deliverables.filter(
@@ -114,12 +117,21 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
       .filter((n) => n.projectId === project.id && touchedThisWeek(n.updatedAt))
       .sort((a, b) => b.updatedAt - a.updatedAt);
     // 本周没有任何动静的项目不写进周报；阻塞中的项目和本周完成的项目例外
-    const blocked = project.status === 'blocked';
+    const blocked =
+      project.status === 'blocked' && inWeek(today, weekStart, weekEnd) && project.createdAt < weekEndTs;
     const finishedThisWeek = project.status === 'done' && !!project.completedAt && touchedThisWeek(project.completedAt);
     if (!blocked && !finishedThisWeek && minutes === 0 && projCompleted.length === 0 && projNotes.length === 0 && deliverables.every((d) => !touchedThisWeek(d.updatedAt))) {
       continue;
     }
-    sections.push({ project, minutes, completed: projCompleted, phases, deliverables, notes: projNotes });
+    sections.push({
+      project,
+      minutes,
+      completed: projCompleted,
+      phases,
+      deliverables,
+      notes: projNotes,
+      blockedReason: blocked ? project.blockedReason || '未写原因' : null,
+    });
   }
   sections.sort((a, b) => b.minutes - a.minutes || b.completed.length - a.completed.length);
 
@@ -174,7 +186,7 @@ export function weeklyReportMarkdown(r: WeeklyReport): string {
     lines.push('', '## 各项目进展');
     for (const s of r.projects) {
       lines.push('', `### ${s.project.title} · ${formatHoursShort(s.minutes)}`);
-      if (s.project.status === 'blocked') lines.push(`- **阻塞**：${md(s.project.blockedReason || '未写原因')}`);
+      if (s.blockedReason) lines.push(`- **阻塞**：${md(s.blockedReason)}`);
       if (s.project.status === 'done' && s.project.completedAt) lines.push(`- **项目已完成**（${mmdd(isoDateOfTs(s.project.completedAt))}）`);
       for (const ph of s.phases) {
         const progress = ph.totalTasks > 0 ? `，任务 ${ph.doneTasks}/${ph.totalTasks}` : '';

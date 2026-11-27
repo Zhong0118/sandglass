@@ -69,7 +69,7 @@ export function AgentApiDetails() {
       <CopyLine label="Codex" text={`codex mcp add sandglass -- ${cmd}`} />
       <p style={{ color: 'var(--ink-muted)' }}>
         需要 Node 18 或更高版本。能读：项目、阶段、今天要做的、交付物、专注统计；能写：新建任务、勾掉任务、补记计划外产出、写复盘。
-        流沙没开时只能读（读的是最近一次保存的数据）。
+        流沙没开时只能读（读的是最近一次保存的数据）；关掉这个开关后，读和写都不提供。
       </p>
     </div>
   );

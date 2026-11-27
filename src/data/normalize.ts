@@ -1,0 +1,132 @@
+// 快照的纯函数规范化：应用加载数据和 MCP 桥（Node，读数据库）共用，不依赖 Tauri
+import type { AppSettings, FocusSession, Milestone, NoteItem, NoteRef, Project, SandglassSnapshot, Task } from '../domain/types';
+import { shiftIso, todayIso } from '../utils/date';
+import { DEFAULT_SETTINGS } from './seed';
+import { normalizeProjectColor } from '../domain/projectColors';
+import { normalizeTags, normalizeTemplates } from '../domain/projectTemplates';
+import { sortPhases } from '../domain/phase';
+
+function normalizeMilestone(m: Partial<Milestone>): Milestone {
+  const endDate = m.date || todayIso();
+  return {
+    id: m.id || `ms-${Math.random().toString(36).slice(2, 8)}`,
+    title: m.title || '未命名阶段',
+    startDate: m.startDate || shiftIso(endDate, -7),
+    date: endDate,
+    done: Boolean(m.done),
+    summary: m.summary ?? '',
+  };
+}
+
+function normalizeProject(p: Partial<Project>): Project {
+  const milestones = Array.isArray(p.milestones) ? sortPhases(p.milestones.map(normalizeMilestone)) : [];
+  const earliestStart = milestones[0]?.startDate ?? shiftIso(todayIso(), -7);
+  return {
+    id: p.id || `proj-${Math.random().toString(36).slice(2, 8)}`,
+    title: p.title || '未命名项目',
+    description: p.description ?? '',
+    stakeholder: p.stakeholder ?? '',
+    // 空串 = 用户主动清掉的「未分类」，只有缺字段的旧数据才补「通用」
+    tag: typeof p.tag === 'string' ? p.tag.trim().replace(/^#+/, '') : '通用',
+    color: normalizeProjectColor(p.color),
+    status: p.status || 'active',
+    startDate: p.startDate || earliestStart,
+    deadline: p.deadline ?? null,
+    resumeNote: p.resumeNote ?? '',
+    blockedReason: p.blockedReason ?? '',
+    completedAt: p.completedAt ?? (p.status === 'done' ? (p.updatedAt ?? null) : null),
+    links: Array.isArray(p.links) ? p.links : [],
+    localPaths: Array.isArray(p.localPaths) ? p.localPaths : [],
+    deliverables: Array.isArray(p.deliverables) ? p.deliverables : [],
+    milestones,
+    createdAt: p.createdAt ?? Date.now(),
+    updatedAt: p.updatedAt ?? Date.now(),
+  };
+}
+
+function normalizeTask(t: Partial<Task>): Task {
+  const done = Boolean(t.done);
+  return {
+    id: t.id || `task-${Math.random().toString(36).slice(2, 8)}`,
+    title: t.title || '未命名任务',
+    notes: t.notes ?? '',
+    projectId: t.projectId ?? null,
+    milestoneId: t.milestoneId ?? null,
+    deliverableId: t.deliverableId ?? null,
+    boardStatus: t.boardStatus ?? (done ? 'done' : t.isFocus ? 'doing' : 'todo'),
+    done,
+    isFocus: Boolean(t.isFocus),
+    priority: t.priority ?? 'medium',
+    dueDate: t.dueDate ?? null,
+    scheduledDate: t.scheduledDate ?? null,
+    scheduledStart: t.scheduledStart ?? null,
+    scheduledEnd: t.scheduledEnd ?? null,
+    estimatedMinutes: t.estimatedMinutes ?? 30,
+    actualMinutes: t.actualMinutes ?? 0,
+    deferCount: t.deferCount ?? 0,
+    subtasks: Array.isArray(t.subtasks) ? t.subtasks : [],
+    recurrence: t.recurrence ?? 'none',
+    isQuickWin: Boolean(t.isQuickWin),
+    completedAt: t.completedAt ?? null,
+    createdAt: t.createdAt ?? Date.now(),
+    updatedAt: t.updatedAt ?? Date.now(),
+  };
+}
+
+function normalizeSession(s: Partial<FocusSession>): FocusSession {
+  return {
+    id: s.id || `fs-${Math.random().toString(36).slice(2, 8)}`,
+    taskId: s.taskId ?? null,
+    projectId: s.projectId ?? null,
+    taskTitle: s.taskTitle ?? '自由专注',
+    // v2 早期存在的 'sprint' 模式已移除，统一并入番茄
+    mode: s.mode === 'stopwatch' ? 'stopwatch' : 'pomodoro',
+    durationMinutes: s.durationMinutes ?? 0,
+    distractions: s.distractions ?? 0,
+    distractionReasons: Array.isArray(s.distractionReasons) ? s.distractionReasons : [],
+    startedAt: s.startedAt ?? Date.now(),
+    endedAt: s.endedAt ?? Date.now(),
+  };
+}
+
+export type RawSnapshot = Partial<Omit<SandglassSnapshot, 'settings'>> & {
+  settings?: Partial<AppSettings>;
+};
+
+const NOTE_REF_KINDS: ReadonlySet<string> = new Set(['milestone', 'task', 'deliverable']);
+function normalizeNote(n: Partial<NoteItem>): NoteItem {
+  const refs = Array.isArray(n.refs)
+    ? n.refs.filter((r): r is NoteRef => !!r && typeof r.id === 'string' && NOTE_REF_KINDS.has(r.kind))
+    : [];
+  return { ...(n as NoteItem), refs };
+}
+
+export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
+  const rawSettings: Partial<AppSettings> = snapshot.settings ?? {};
+  const preferredSound =
+    rawSettings.preferredSound ??
+    (rawSettings.soundMode && rawSettings.soundMode !== 'off' ? rawSettings.soundMode : DEFAULT_SETTINGS.preferredSound);
+  // 显式列出字段：旧版本遗留的 habits 等字段不会被继续带进快照
+  const projects = Array.isArray(snapshot.projects) ? snapshot.projects.map(normalizeProject) : [];
+  return {
+    projects,
+    tasks: Array.isArray(snapshot.tasks) ? snapshot.tasks.map(normalizeTask) : [],
+    focusSessions: Array.isArray(snapshot.focusSessions) ? snapshot.focusSessions.map(normalizeSession) : [],
+    dailyReviews: Array.isArray(snapshot.dailyReviews) ? snapshot.dailyReviews : [],
+    notes: Array.isArray(snapshot.notes) ? snapshot.notes.map(normalizeNote) : [],
+    settings: {
+      ...DEFAULT_SETTINGS,
+      ...rawSettings,
+      preferredSound,
+      // 已存在的快照没有该字段 = 旧版本老用户，不能再弹首启引导（其中「从空白开始」会清数据）
+      onboarded: rawSettings.onboarded ?? true,
+      statusBar: {
+        ...DEFAULT_SETTINGS.statusBar,
+        ...(rawSettings.statusBar ?? {}),
+      },
+      // 项目上已经在用、但列表里没有的分类补进来，设置页才管得到它们
+      projectTags: normalizeTags(rawSettings.projectTags, projects.map((p) => p.tag)),
+      projectTemplates: normalizeTemplates(rawSettings.projectTemplates),
+    },
+  };
+}

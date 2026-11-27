@@ -5,7 +5,8 @@
  * - 写：只做参数校验，真正落库由运行中的应用调用 store 完成（见 platform/agentService.ts）。
  */
 import { PROJECT_STATUS_LABEL, type SandglassSnapshot, type Task } from './types';
-import { computeProjectHealth } from './telemetry';
+import { computeProjectHealth, phaseTaskCounts } from './telemetry';
+import { isArchived, isTodayTodo, liveTasks } from './projectStatus';
 import { phaseName } from './phase';
 import { isoDateOfTs, shiftIso, todayIso } from '../utils/date';
 
@@ -56,22 +57,21 @@ export function listProjects(s: SandglassSnapshot, opts: { includeArchived?: boo
 }
 
 export function getProject(s: SandglassSnapshot, projectId: string, now = new Date()) {
-  const p = s.projects.find((x) => x.id === projectId || x.title === projectId);
-  if (!p) throw new AgentInputError(`找不到项目：${projectId}（先用 list_projects 查 id）`);
+  const p = findProject(s, projectId);
   const summary = listProjects({ ...s, projects: [p] }, { includeArchived: true }, now)[0];
   const tasks = s.tasks.filter((t) => t.projectId === p.id);
   return {
     ...summary,
     description: p.description || null,
     phases: p.milestones.map((m) => {
-      const mt = tasks.filter((t) => t.milestoneId === m.id && t.recurrence === 'none');
+      const c = phaseTaskCounts(tasks, m.id);
       return {
         id: m.id,
         title: phaseName(m.title),
         start: m.startDate,
         end: m.date,
         done: m.done,
-        tasks: `${mt.filter((t) => t.done).length}/${mt.length}`,
+        tasks: `${c.done}/${c.total}`,
         summary: m.summary || null,
       };
     }),
@@ -92,8 +92,8 @@ export function getProject(s: SandglassSnapshot, projectId: string, now = new Da
 export function getToday(s: SandglassSnapshot, now = new Date()) {
   const today = todayIso(now);
   const titles = projectTitles(s);
-  const todo = s.tasks
-    .filter((t) => !t.done && ((t.dueDate && t.dueDate <= today) || t.scheduledDate === today))
+  const todo = liveTasks(s.tasks, s.projects)
+    .filter((t) => isTodayTodo(t, today))
     .map((t) => ({ ...taskBrief(t, titles.get(t.projectId ?? '')), overdue: !!t.dueDate && t.dueDate < today }))
     .sort((a, b) => Number(b.overdue) - Number(a.overdue) || (a.scheduledTime ?? '99').localeCompare(b.scheduledTime ?? '99'));
   const doneToday = s.tasks
@@ -180,14 +180,36 @@ function str(v: unknown, name: string, { required = false, max = 500 } = {}): st
 }
 function date(v: unknown, name: string): string | undefined {
   const t = str(v, name, { max: 10 });
-  if (t !== undefined && !ISO.test(t)) throw new AgentInputError(`${name} 要用 YYYY-MM-DD 格式`);
+  if (t === undefined) return t;
+  // 格式对、而且是真实存在的日期（拒绝 2026-02-30 这类会被 Date 顺延的值）
+  const d = ISO.test(t) ? new Date(`${t}T00:00:00Z`) : null;
+  if (!d || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== t)
+    throw new AgentInputError(`${name} 要用 YYYY-MM-DD 格式，并且是存在的日期`);
   return t;
 }
+/** 可选的整数参数：给了就必须是 min–max 之间的数 */
+function int(v: unknown, name: string, min: number, max: number): number | undefined {
+  if (v === undefined || v === null || v === '') return undefined;
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN;
+  if (!Number.isFinite(n) || n < min || n > max) throw new AgentInputError(`${name} 要是 ${min}–${max} 之间的数`);
+  return Math.round(n);
+}
+/** 按 id 或完整名称找项目；名称撞车时要求改用 id */
+function findProject(s: SandglassSnapshot, ref: string) {
+  const byId = s.projects.find((x) => x.id === ref);
+  if (byId) return byId;
+  const byTitle = s.projects.filter((x) => x.title === ref);
+  if (byTitle.length > 1)
+    throw new AgentInputError(`有 ${byTitle.length} 个项目都叫「${ref}」，请改用 id：${byTitle.map((p) => p.id).join('、')}`);
+  if (!byTitle[0]) throw new AgentInputError(`找不到项目：${ref}（先用 list_projects 查 id）`);
+  return byTitle[0];
+}
+/** 写操作用：项目必须存在且没有归档 */
 function resolveProject(s: SandglassSnapshot, v: unknown): string | null {
   const ref = str(v, 'project_id', { max: 200 });
   if (!ref) return null;
-  const p = s.projects.find((x) => x.id === ref) ?? s.projects.find((x) => x.title === ref);
-  if (!p) throw new AgentInputError(`找不到项目：${ref}（先用 list_projects 查 id）`);
+  const p = findProject(s, ref);
+  if (isArchived(p)) throw new AgentInputError(`项目「${p.title}」已完成归档，不能再往里写；需要的话先在流沙里重新启用它`);
   return p.id;
 }
 
@@ -221,16 +243,16 @@ export function parseCompleteTask(s: SandglassSnapshot, a: Record<string, unknow
   const id = str(a.task_id, 'task_id', { required: true, max: 200 })!;
   const t = s.tasks.find((x) => x.id === id);
   if (!t) throw new AgentInputError(`找不到任务：${id}（先用 get_today 或 get_project 查 id）`);
+  const p = t.projectId ? s.projects.find((x) => x.id === t.projectId) : null;
+  if (p && isArchived(p)) throw new AgentInputError(`任务所在的项目「${p.title}」已归档，不能再改`);
   return t;
 }
 
 export function parseLogUnplanned(s: SandglassSnapshot, a: Record<string, unknown>) {
-  const minutes = a.minutes === undefined ? 15 : Number(a.minutes);
-  if (!Number.isFinite(minutes) || minutes < 0 || minutes > 600) throw new AgentInputError('minutes 要在 0–600 之间');
   return {
     title: str(a.title, 'title', { required: true, max: 200 })!,
     projectId: resolveProject(s, a.project_id),
-    minutes: Math.round(minutes),
+    minutes: int(a.minutes, 'minutes', 0, 600) ?? 15,
   };
 }
 
@@ -242,11 +264,8 @@ export function parseWriteReview(a: Record<string, unknown>, now = new Date()) {
   if (win !== undefined) patch.winNote = win;
   if (blocker !== undefined) patch.blockerNote = blocker;
   if (next !== undefined) patch.nextStepNote = next;
-  if (a.mood !== undefined) {
-    const m = Number(a.mood);
-    if (!Number.isInteger(m) || m < 1 || m > 5) throw new AgentInputError('mood 是 1–5 的整数');
-    patch.mood = m;
-  }
+  const mood = int(a.mood, 'mood', 1, 5);
+  if (mood !== undefined) patch.mood = mood;
   if (Object.keys(patch).length === 0) throw new AgentInputError('至少写一项：win / blocker / next_step / mood');
   return { date: date(a.date, 'date') ?? todayIso(now), patch };
 }
@@ -264,9 +283,9 @@ export function runAgentRead(s: SandglassSnapshot, method: string, a: Record<str
     case 'get_today':
       return getToday(s, now);
     case 'list_deliverables':
-      return listDeliverables(s, { withinDays: a.within_days === undefined ? undefined : Number(a.within_days) }, now);
+      return listDeliverables(s, { withinDays: int(a.within_days, 'within_days', 0, 3650) }, now);
     case 'focus_stats':
-      return focusStats(s, { days: a.days === undefined ? undefined : Number(a.days) }, now);
+      return focusStats(s, { days: int(a.days, 'days', 1, 90) }, now);
     default:
       throw new AgentInputError(`未知的读操作：${method}`);
   }

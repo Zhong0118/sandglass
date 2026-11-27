@@ -4,3 +4,13 @@
  */
 export const phaseName = (title: string) => title.replace(/^阶段[一二三四五六七八九十\d]+\s*[：:]\s*/, '');
 export const phaseCode = (idx: number) => `阶段${idx + 1}`;
+
+/**
+ * 阶段的唯一顺序：按开始日期，其次按截止日期（同日保持原顺序）。
+ * 存储、编号（阶段1/2…）、进度里的「当前阶段」、Agent 默认挂靠的阶段都用这一顺序。
+ */
+export function sortPhases<T extends { startDate: string; date: string }>(phases: T[]): T[] {
+  return [...phases].sort(
+    (a, b) => (a.startDate || a.date).localeCompare(b.startDate || b.date) || a.date.localeCompare(b.date),
+  );
+}
