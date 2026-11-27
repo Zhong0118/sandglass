@@ -4,7 +4,7 @@
   "version": "2.1.0",
   "identifier": "com.sandglass.workbench",
   "build": {
-    "beforeDevCommand": "npm run dev",
+    "beforeDevCommand": "npm run build:mcp && npm run dev",
     "beforeBuildCommand": "npm run build",
     "devUrl": "http://localhost:1430",
     "frontendDist": "../dist"
@@ -55,6 +55,9 @@
     "icon": [
       "icons/icon.icns"
     ],
+    "resources": {
+      "../dist-mcp/sandglass-mcp.mjs": "mcp/sandglass-mcp.mjs"
+    },
     "category": "Productivity",
     "shortDescription": "Local-first macOS execution, telemetry, and daily review workbench",
     "longDescription": "Sandglass is a local-first macOS workbench for project execution, live focus telemetry, elastic status bar tracking, and daily review.",

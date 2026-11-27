@@ -27,6 +27,9 @@ import {
   Link2,
   Building2,
   FileCode2,
+  Archive,
+  Pencil,
+  CircleAlert,
 } from 'lucide-react';
 import { computeProjectHealth, type ProjectHealthItem } from '../domain/telemetry';
 import {
@@ -37,6 +40,7 @@ import {
   type DeliverableStatus,
   type ProjectLink,
   type ProjectStatus,
+  type Deliverable,
   type Task,
   type TaskBoardStatus,
 } from '../domain/types';
@@ -44,7 +48,7 @@ import { PROJECT_COLOR_SLOTS } from '../domain/projectColors';
 import { desktopBridge } from '../platform/desktop';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { buildProjectPhaseReportMarkdown } from '../utils/artifactExport';
-import { formatHoursShort, shiftIso, todayIso } from '../utils/date';
+import { formatHoursShort, isoDateOfTs, shiftIso, todayIso } from '../utils/date';
 import { Dialog } from '../components/Dialog';
 import { PixelMeter } from '../components/PixelMeter';
 import { DeliverableChip, MilestoneChip, PriorityMark } from '../components/EntityChip';
@@ -57,6 +61,12 @@ import { ProjectTagChips, ProjectTagMenu } from '../components/ProjectTagPicker'
 const BOARD_COLS: TaskBoardStatus[] = ['todo', 'doing', 'review', 'done'];
 const PROJECT_STATUSES: ProjectStatus[] = ['planned', 'active', 'blocked', 'done'];
 const COLOR_PRESETS = PROJECT_COLOR_SLOTS;
+const STATUS_HINT: Record<ProjectStatus, string> = {
+  planned: '还没开始：不上首页轨道，不提醒停滞',
+  active: '正在推进：上首页轨道，5 天没动静会提示停滞',
+  blocked: '在等别人或外部条件：要写一句原因，首页和周报里标红显示',
+  done: '做完了：记下完成日期，收进「已归档」',
+};
 const DELIVERABLE_TONE: Record<DeliverableStatus, { bg: string; fg: string }> = {
   not_started: { bg: 'var(--badge-bg)', fg: 'var(--ink-muted)' },
   in_progress: { bg: 'var(--accent-soft)', fg: 'var(--accent-ink)' },
@@ -197,8 +207,12 @@ function ProjectTab({
     >
       <span className="h-2 w-2 rounded-[var(--radius-dot)]" style={{ background: item.project.color }} />
       <span className="max-w-[170px] truncate">{item.project.title}</span>
-      <span className="font-mono-num text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-        {item.progressPercent}%
+      <span
+        className="font-mono-num text-[11px]"
+        style={{ color: item.project.status === 'blocked' ? 'var(--danger)' : 'var(--ink-muted)' }}
+        title={`${item.progress.label}${item.project.status === 'blocked' ? ` · 阻塞：${item.project.blockedReason}` : ''}`}
+      >
+        {item.project.status === 'blocked' ? '阻塞' : item.project.status === 'planned' ? '规划' : `${item.progressPercent}%`}
       </span>
       {selected && !sort.isDragging && (
         <motion.span
@@ -297,6 +311,7 @@ export function ProjectsView() {
     startFocus,
     addProject,
     updateProject,
+    setProjectStatus,
     moveProject,
     notes: allNotes,
     addNote,
@@ -349,11 +364,17 @@ export function ProjectsView() {
   const newTemplate = projectTemplates.find((t) => t.id === newTemplateId) ?? null;
   // 「存为模板」的命名框；带上项目 id，切换项目后自动失效
   const [templateDraft, setTemplateDraft] = useState<{ projectId: string; name: string } | null>(null);
+  // 「阻塞」原因输入框；带上项目 id
+  const [blockDraft, setBlockDraft] = useState<{ projectId: string; reason: string } | null>(null);
+  const [showArchive, setShowArchive] = useState(false);
 
   // Add Milestone Dialog state
   const [msTitle, setMsTitle] = useState('');
   const [msStart, setMsStart] = useState(todayIso());
   const [msEnd, setMsEnd] = useState(shiftIso(todayIso(), 7));
+  // 不为空时，阶段 / 交付物弹窗处于「编辑」状态
+  const [editMsId, setEditMsId] = useState<string | null>(null);
+  const [editDelId, setEditDelId] = useState<string | null>(null);
 
   // Add Deliverable Dialog state
   const [delTitle, setDelTitle] = useState('');
@@ -377,8 +398,17 @@ export function ProjectsView() {
     [focusSessions, projects, tasks],
   );
 
+  // 已完成的项目收进「已归档」，不占标签栏
+  const openHealth = useMemo(() => healthList.filter((h) => h.project.status !== 'done'), [healthList]);
+  const archivedHealth = useMemo(
+    () =>
+      healthList
+        .filter((h) => h.project.status === 'done')
+        .sort((a, b) => (b.project.completedAt ?? 0) - (a.project.completedAt ?? 0)),
+    [healthList],
+  );
   const activeHealth =
-    healthList.find((h) => h.project.id === selectedProjectId) ?? healthList[0] ?? null;
+    healthList.find((h) => h.project.id === selectedProjectId) ?? openHealth[0] ?? healthList[0] ?? null;
   const activeProject = activeHealth?.project ?? null;
 
   const projectTasks = useMemo(
@@ -457,6 +487,100 @@ export function ProjectsView() {
     }
   };
 
+  const renderDeliverable = (del: Deliverable) => {
+    if (!activeProject) return null;
+    const tone = DELIVERABLE_TONE[del.status];
+    return (
+      <div key={del.id} className="sg-row pb-2.5">
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <span className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold">
+            <PackageCheck size={13} className="shrink-0" style={{ color: 'var(--ink-muted)' }} />
+            <span className="truncate">{del.title}</span>
+          </span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <select
+              value={del.status}
+              onChange={(e) =>
+                void updateDeliverable(activeProject.id, del.id, {
+                  status: e.target.value as DeliverableStatus,
+                })
+              }
+              aria-label={`验收状态：${del.title}`}
+              className="cursor-pointer appearance-none rounded-[var(--radius-sm)] px-2 py-0.5 text-center text-[11px] font-semibold outline-none"
+              style={{ background: tone.bg, color: tone.fg }}
+            >
+              {(Object.keys(DELIVERABLE_STATUS_LABEL) as DeliverableStatus[]).map((st) => (
+                <option key={st} value={st}>
+                  {DELIVERABLE_STATUS_LABEL[st]}
+                </option>
+              ))}
+            </select>
+            {del.localPath && (
+              <button
+                type="button"
+                onClick={() => void handleOpenLocalPath(del.localPath)}
+                title={`打开本地文件：${del.localPath}`}
+                className="rounded p-1 hover:bg-[var(--bg-surface)]"
+                style={{ color: 'var(--accent-ink)' }}
+              >
+                <FolderOpen size={12} />
+              </button>
+            )}
+            {del.linkUrl && (
+              <button
+                type="button"
+                onClick={() => void desktopBridge.openExternal(del.linkUrl)}
+                title={del.linkUrl}
+                className="rounded p-1 hover:bg-[var(--bg-surface)]"
+                style={{ color: 'var(--accent-ink)' }}
+              >
+                <ExternalLink size={12} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setEditDelId(del.id);
+                setDelTitle(del.title);
+                setDelMsId(del.milestoneId ?? '');
+                setDelTargetDate(del.targetDate ?? '');
+                setDelLocalPath(del.localPath);
+                setDelLinkUrl(del.linkUrl);
+                setShowAddDeliverable(true);
+              }}
+              className="rounded p-1 hover:bg-[var(--bg-surface)]"
+              style={{ color: 'var(--ink-muted)' }}
+              aria-label={`编辑交付物：${del.title}`}
+              title="改名称、归属阶段、目标日期、路径与链接"
+            >
+              <Pencil size={12} />
+            </button>
+            <button
+              type="button"
+              onClick={() => void deleteDeliverable(activeProject.id, del.id)}
+              className="rounded p-1 hover:bg-[var(--danger-soft)]"
+              style={{ color: 'var(--danger)' }}
+              aria-label="删除交付物"
+            >
+              <X size={12} />
+            </button>
+          </div>
+        </div>
+        <input
+          value={del.outcomeNote}
+          onChange={(e) =>
+            void updateDeliverable(activeProject.id, del.id, {
+              outcomeNote: e.target.value,
+            })
+          }
+          placeholder="填写交付结果、量化指标或验收反馈…"
+          className="w-full rounded-[var(--radius-sm)] px-2 py-1 text-xs outline-none"
+          style={{ color: 'var(--ink-secondary)' }}
+        />
+      </div>
+    );
+  };
+
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
@@ -487,9 +611,9 @@ export function ProjectsView() {
       {/* ==================== 项目切换：L0 下划线标签 ==================== */}
       <div className="flex items-end justify-between gap-3" style={{ borderBottom: '1px solid var(--hairline)' }}>
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleProjectDragEnd}>
-          <SortableContext items={healthList.map((h) => `ptab:${h.project.id}`)} strategy={horizontalListSortingStrategy}>
+          <SortableContext items={openHealth.map((h) => `ptab:${h.project.id}`)} strategy={horizontalListSortingStrategy}>
           <div className="-mb-px flex min-w-0 gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {healthList.map((h) => (
+            {openHealth.map((h) => (
               <ProjectTab
                 key={h.project.id}
                 item={h}
@@ -504,15 +628,65 @@ export function ProjectsView() {
           </SortableContext>
         </DndContext>
 
-        <button
-          type="button"
-          onClick={() => setShowCreateProject(true)}
-          className="mb-2 flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-btn)] px-2.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
-          style={{ color: 'var(--ink-secondary)' }}
-        >
-          <Plus size={13} />
-          新建项目
-        </button>
+        <div className="mb-2 flex shrink-0 items-center gap-1">
+          {archivedHealth.length > 0 && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowArchive((v) => !v)}
+                aria-expanded={showArchive}
+                className="flex h-7 items-center gap-1 rounded-[var(--radius-btn)] px-2.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
+                style={{
+                  color: activeProject?.status === 'done' ? 'var(--ink-primary)' : 'var(--ink-muted)',
+                  background: activeProject?.status === 'done' ? 'var(--badge-bg)' : undefined,
+                }}
+              >
+                <Archive size={13} />
+                已归档 {archivedHealth.length}
+              </button>
+              {showArchive && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setShowArchive(false)} />
+                  <div
+                    className="absolute right-0 top-8 z-40 w-[280px] rounded-[var(--radius-lg)] p-1.5"
+                    style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline-strong)', boxShadow: 'var(--shadow-float)' }}
+                  >
+                    <div className="px-2 pb-1 pt-0.5 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                      已完成的项目，点开可以查看或重新启用
+                    </div>
+                    {archivedHealth.map((h) => (
+                      <button
+                        key={h.project.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedProjectId(h.project.id);
+                          setMilestoneFilter('all');
+                          setShowArchive(false);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1.5 text-left text-xs hover:bg-[var(--bg-hover)]"
+                      >
+                        <span className="h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: h.project.color }} />
+                        <span className="min-w-0 flex-1 truncate">{h.project.title}</span>
+                        <span className="font-mono-num shrink-0 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                          {h.project.completedAt ? isoDateOfTs(h.project.completedAt) : ''}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowCreateProject(true)}
+            className="flex h-7 items-center gap-1 rounded-[var(--radius-btn)] px-2.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
+            style={{ color: 'var(--ink-secondary)' }}
+          >
+            <Plus size={13} />
+            新建项目
+          </button>
+        </div>
       </div>
 
       {!activeProject || !activeHealth ? (
@@ -550,8 +724,55 @@ export function ProjectsView() {
                     {activeProject.startDate} ~ {activeProject.deadline ?? '持续'} · 投入{' '}
                     {formatHoursShort(activeHealth.totalFocusMinutes)}
                   </span>
+                  <span
+                    className="font-mono-num text-xs"
+                    style={{ color: 'var(--ink-muted)' }}
+                    title="进度按阶段算：已完成的阶段 + 当前阶段里任务的完成比例；重复任务不计入"
+                  >
+                    · {activeHealth.progress.label} · {activeHealth.progressPercent}%
+                  </span>
                 </div>
-                <h2 className="sg-display text-[22px] leading-tight tracking-[-0.01em]">{activeProject.title}</h2>
+                <div className="flex items-center gap-2">
+                  <h2 className="sg-display min-w-0 text-[22px] leading-tight tracking-[-0.01em]">{activeProject.title}</h2>
+                  <button
+                    type="button"
+                    onClick={() => setStudioTab('context')}
+                    className="flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-sm)] px-2 text-xs font-medium hover:bg-[var(--bg-hover)]"
+                    style={{ color: 'var(--ink-muted)' }}
+                    title="修改名称、颜色、日期、服务对象与说明"
+                  >
+                    <Pencil size={12} />
+                    编辑
+                  </button>
+                </div>
+                {activeProject.status === 'blocked' && (
+                  <button
+                    type="button"
+                    onClick={() => setBlockDraft({ projectId: activeProject.id, reason: activeProject.blockedReason })}
+                    className="mt-1.5 flex max-w-full items-center gap-1.5 rounded-[var(--radius-sm)] px-2 py-1 text-left text-xs font-medium"
+                    style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}
+                    title="点击修改阻塞原因"
+                  >
+                    <CircleAlert size={12} className="shrink-0" />
+                    <span className="truncate">阻塞：{activeProject.blockedReason || '（未写原因）'}</span>
+                  </button>
+                )}
+                {activeProject.status === 'done' && (
+                  <div
+                    className="mt-1.5 flex w-fit flex-wrap items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1 text-xs"
+                    style={{ background: 'var(--success-soft)', color: 'var(--success)' }}
+                  >
+                    <Archive size={12} />
+                    {activeProject.completedAt ? `${isoDateOfTs(activeProject.completedAt)} 完成，` : '已完成，'}已归档
+                    <button
+                      type="button"
+                      onClick={() => void setProjectStatus(activeProject.id, 'active')}
+                      className="font-semibold underline-offset-2 hover:underline"
+                    >
+                      重新启用
+                    </button>
+                  </div>
+                )}
                 {activeProject.description && (
                   <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
                     {activeProject.description}
@@ -606,7 +827,12 @@ export function ProjectsView() {
                     <button
                       key={st}
                       type="button"
-                      onClick={() => void updateProject(activeProject.id, { status: st })}
+                      onClick={() => {
+                        if (st === activeProject.status) return;
+                        if (st === 'blocked') setBlockDraft({ projectId: activeProject.id, reason: activeProject.blockedReason });
+                        else void setProjectStatus(activeProject.id, st);
+                      }}
+                      title={STATUS_HINT[st]}
                       className="rounded-[var(--radius-sm)] px-2 py-1 font-medium transition-colors"
                       style={{
                         background: activeProject.status === st ? 'var(--bg-surface)' : 'transparent',
@@ -636,7 +862,7 @@ export function ProjectsView() {
                 [
                   { key: 'board', label: '阶段任务板', count: projectTasks.length },
                   { key: 'milestones', label: '阶段与交付', count: activeProject.milestones.length },
-                  { key: 'context', label: '对象与现场资料', count: null },
+                  { key: 'context', label: '项目设置与资料', count: null },
                 ] as const
               ).map((tab) => {
                 const on = studioTab === tab.key;
@@ -768,6 +994,10 @@ export function ProjectsView() {
                   <button
                     type="button"
                     onClick={() => {
+                      setEditDelId(null);
+                      setDelTitle('');
+                      setDelLocalPath('');
+                      setDelLinkUrl('');
                       setDelMsId(activeProject.milestones.find((m) => !m.done)?.id ?? '');
                       setShowAddDeliverable(true);
                     }}
@@ -819,7 +1049,11 @@ export function ProjectsView() {
                     ))}
                   <button
                     type="button"
-                    onClick={() => setShowAddMilestone(true)}
+                    onClick={() => {
+                      setEditMsId(null);
+                      setMsTitle('');
+                      setShowAddMilestone(true);
+                    }}
                     className="px-btn-primary flex h-8 items-center gap-1.5 rounded-[var(--radius-md)] px-3 text-xs font-semibold text-[var(--on-accent)]"
                     style={{ background: 'var(--accent)' }}
                   >
@@ -830,7 +1064,7 @@ export function ProjectsView() {
               </div>
 
               {activeProject.milestones.map((ms, idx) => {
-                const msTasks = projectTasks.filter((t) => t.milestoneId === ms.id);
+                const msTasks = projectTasks.filter((t) => t.milestoneId === ms.id && t.recurrence === 'none');
                 const msDone = msTasks.filter((t) => t.done).length;
                 const msPct = ms.done
                   ? 100
@@ -892,6 +1126,22 @@ export function ProjectsView() {
                         </button>
                         <button
                           type="button"
+                          onClick={() => {
+                            setEditMsId(ms.id);
+                            setMsTitle(ms.title);
+                            setMsStart(ms.startDate);
+                            setMsEnd(ms.date);
+                            setShowAddMilestone(true);
+                          }}
+                          className="rounded-[var(--radius-sm)] p-1 hover:bg-[var(--bg-hover)]"
+                          style={{ color: 'var(--ink-muted)' }}
+                          aria-label={`编辑阶段：${phaseName(ms.title)}`}
+                          title="改名称和起止日期"
+                        >
+                          <Pencil size={13} />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => void deleteMilestone(activeProject.id, ms.id)}
                           className="rounded-[var(--radius-sm)] p-1 hover:bg-[var(--danger-soft)]"
                           style={{ color: 'var(--danger)' }}
@@ -926,80 +1176,7 @@ export function ProjectsView() {
                           </div>
                         ) : (
                           <div className="flex flex-col gap-2.5">
-                            {msDeliverables.map((del) => {
-                              const tone = DELIVERABLE_TONE[del.status];
-                              return (
-                                <div key={del.id} className="sg-row pb-2.5">
-                                  <div className="mb-1.5 flex items-center justify-between gap-2">
-                                    <span className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold">
-                                      <PackageCheck size={13} className="shrink-0" style={{ color: 'var(--ink-muted)' }} />
-                                      <span className="truncate">{del.title}</span>
-                                    </span>
-                                    <div className="flex shrink-0 items-center gap-1.5">
-                                      <select
-                                        value={del.status}
-                                        onChange={(e) =>
-                                          void updateDeliverable(activeProject.id, del.id, {
-                                            status: e.target.value as DeliverableStatus,
-                                          })
-                                        }
-                                        aria-label={`验收状态：${del.title}`}
-                                        className="cursor-pointer appearance-none rounded-[var(--radius-sm)] px-2 py-0.5 text-center text-[11px] font-semibold outline-none"
-                                        style={{ background: tone.bg, color: tone.fg }}
-                                      >
-                                        {(Object.keys(DELIVERABLE_STATUS_LABEL) as DeliverableStatus[]).map((st) => (
-                                          <option key={st} value={st}>
-                                            {DELIVERABLE_STATUS_LABEL[st]}
-                                          </option>
-                                        ))}
-                                      </select>
-                                      {del.localPath && (
-                                        <button
-                                          type="button"
-                                          onClick={() => void handleOpenLocalPath(del.localPath)}
-                                          title={`打开本地文件：${del.localPath}`}
-                                          className="rounded p-1 hover:bg-[var(--bg-surface)]"
-                                          style={{ color: 'var(--accent-ink)' }}
-                                        >
-                                          <FolderOpen size={12} />
-                                        </button>
-                                      )}
-                                      {del.linkUrl && (
-                                        <button
-                                          type="button"
-                                          onClick={() => void desktopBridge.openExternal(del.linkUrl)}
-                                          title={del.linkUrl}
-                                          className="rounded p-1 hover:bg-[var(--bg-surface)]"
-                                          style={{ color: 'var(--accent-ink)' }}
-                                        >
-                                          <ExternalLink size={12} />
-                                        </button>
-                                      )}
-                                      <button
-                                        type="button"
-                                        onClick={() => void deleteDeliverable(activeProject.id, del.id)}
-                                        className="rounded p-1 hover:bg-[var(--danger-soft)]"
-                                        style={{ color: 'var(--danger)' }}
-                                        aria-label="删除交付物"
-                                      >
-                                        <X size={12} />
-                                      </button>
-                                    </div>
-                                  </div>
-                                  <input
-                                    value={del.outcomeNote}
-                                    onChange={(e) =>
-                                      void updateDeliverable(activeProject.id, del.id, {
-                                        outcomeNote: e.target.value,
-                                      })
-                                    }
-                                    placeholder="填写交付结果、量化指标或验收反馈…"
-                                    className="w-full rounded-[var(--radius-sm)] px-2 py-1 text-xs outline-none"
-                                    style={{ color: 'var(--ink-secondary)' }}
-                                  />
-                                </div>
-                              );
-                            })}
+                            {msDeliverables.map(renderDeliverable)}
                           </div>
                         )}
                       </div>
@@ -1040,6 +1217,23 @@ export function ProjectsView() {
                   </div>
                 );
               })}
+
+              {(() => {
+                const ids = new Set(activeProject.milestones.map((m) => m.id));
+                const loose = activeProject.deliverables.filter((d) => !d.milestoneId || !ids.has(d.milestoneId));
+                if (loose.length === 0) return null;
+                return (
+                  <div className="sg-row py-5">
+                    <div className="sg-label mb-2">未归属阶段的交付物 {loose.length}</div>
+                    <div className="flex max-w-2xl flex-col gap-2.5">{loose.map(renderDeliverable)}</div>
+                  </div>
+                );
+              })()}
+              {activeProject.milestones.length === 0 && activeProject.deliverables.length === 0 && (
+                <p className="py-6 text-xs" style={{ color: 'var(--ink-muted)' }}>
+                  还没有阶段。点「新增阶段」把项目拆成几段，或者到设置里的「项目分类与模板」准备一套常用阶段。
+                </p>
+              )}
             </div>
           )}
 
@@ -1052,6 +1246,28 @@ export function ProjectsView() {
               >
                 <h3 className="sg-section-title mb-3.5">项目信息与服务对象</h3>
                 <div className="flex flex-col gap-3 text-xs">
+                  <div>
+                    <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
+                      项目颜色
+                    </label>
+                    <div className="flex flex-wrap gap-2 py-1">
+                      {COLOR_PRESETS.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => void updateProject(activeProject.id, { color: c })}
+                          aria-label={`改用颜色 ${c}`}
+                          aria-pressed={activeProject.color === c}
+                          className="h-5 w-5 rounded-[var(--radius-sm)]"
+                          style={{
+                            background: c,
+                            boxShadow:
+                              activeProject.color === c ? '0 0 0 2px var(--bg-surface), 0 0 0 4px var(--accent)' : 'none',
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
                   <div>
                     <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
                       项目名称
@@ -1504,20 +1720,83 @@ export function ProjectsView() {
       </Dialog>
 
       {/* ==================== CENTERED ADD MILESTONE DIALOG ==================== */}
-      <Dialog open={showAddMilestone} onClose={() => setShowAddMilestone(false)} size="sm" ariaLabel="新增阶段">
+      {/* ==================== 阻塞原因 ==================== */}
+      <Dialog open={!!blockDraft} onClose={() => setBlockDraft(null)} size="sm" ariaLabel="阻塞原因">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!blockDraft || !blockDraft.reason.trim()) return;
+            void setProjectStatus(blockDraft.projectId, 'blocked', blockDraft.reason);
+            setBlockDraft(null);
+          }}
+          className="flex flex-col"
+        >
+          <div className="flex items-center justify-between px-6 pb-2 pt-5">
+            <span className="text-sm font-semibold">卡在哪里了？</span>
+            <button type="button" onClick={() => setBlockDraft(null)} aria-label="关闭弹窗">
+              <X size={16} />
+            </button>
+          </div>
+          <div className="flex flex-col gap-2 px-6 pb-5 pt-1 text-xs">
+            <input
+              required
+              autoFocus
+              maxLength={80}
+              value={blockDraft?.reason ?? ''}
+              onChange={(e) => setBlockDraft((d) => (d ? { ...d, reason: e.target.value } : d))}
+              placeholder="一句话，例如：等客户提供测试账号 / 等导师回复修改意见"
+              className="w-full rounded-[var(--radius-md)] px-3 py-2 text-sm outline-none"
+              style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
+            />
+            <p style={{ color: 'var(--ink-muted)' }}>
+              阻塞的项目在首页和周报里标红显示这句原因，不会被算作「停滞」。等事情解决了，切回「推进中」即可。
+            </p>
+          </div>
+          <div
+            className="flex justify-end gap-2 px-6 py-3.5"
+            style={{ borderTop: '1px solid var(--hairline)', background: 'var(--bg-elevated)' }}
+          >
+            <button type="button" onClick={() => setBlockDraft(null)} className="rounded-[var(--radius-sm)] px-3 py-1.5 text-xs">
+              取消
+            </button>
+            <button
+              type="submit"
+              disabled={!blockDraft?.reason.trim()}
+              className="px-btn-primary rounded-[var(--radius-sm)] px-4 py-1.5 text-xs font-semibold text-[var(--on-accent)] disabled:opacity-50"
+              style={{ background: 'var(--accent)' }}
+            >
+              标为阻塞
+            </button>
+          </div>
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={showAddMilestone}
+        onClose={() => {
+          setShowAddMilestone(false);
+          setEditMsId(null);
+        }}
+        size="sm"
+        ariaLabel={editMsId ? '编辑阶段' : '新增阶段'}
+      >
         <form
           onSubmit={(e) => {
             e.preventDefault();
             if (!activeProject || !msTitle.trim()) return;
-            void addMilestone(activeProject.id, msTitle, msEnd, msStart);
+            if (editMsId) {
+              const [start, end] = msStart <= msEnd ? [msStart, msEnd] : [msEnd, msStart];
+              void updateMilestone(activeProject.id, editMsId, { title: msTitle.trim(), startDate: start, date: end });
+            } else void addMilestone(activeProject.id, msTitle, msEnd, msStart);
             setMsTitle('');
+            setEditMsId(null);
             setShowAddMilestone(false);
           }}
           className="flex flex-col"
         >
           <div className="flex items-center justify-between px-6 pb-2 pt-5">
             <span className="font-mono-num text-xs font-medium" style={{ color: 'var(--ink-muted)' }}>
-              NEW MILESTONE
+              {editMsId ? 'EDIT MILESTONE' : 'NEW MILESTONE'}
             </span>
             <button type="button" onClick={() => setShowAddMilestone(false)} aria-label="关闭弹窗">
               <X size={16} />
@@ -1568,18 +1847,41 @@ export function ProjectsView() {
               className="px-btn-primary rounded-[var(--radius-sm)] px-4 py-1.5 text-xs font-semibold text-[var(--on-accent)]"
               style={{ background: 'var(--accent)' }}
             >
-              添加阶段
+              {editMsId ? '保存修改' : '添加阶段'}
             </button>
           </div>
         </form>
       </Dialog>
 
       {/* ==================== CENTERED ADD DELIVERABLE DIALOG ==================== */}
-      <Dialog open={showAddDeliverable} onClose={() => setShowAddDeliverable(false)} size="sm" ariaLabel="新增交付物">
+      <Dialog
+        open={showAddDeliverable}
+        onClose={() => {
+          setShowAddDeliverable(false);
+          setEditDelId(null);
+        }}
+        size="sm"
+        ariaLabel={editDelId ? '编辑交付物' : '新增交付物'}
+      >
         <form
           onSubmit={(e) => {
             e.preventDefault();
             if (!activeProject || !delTitle.trim()) return;
+            if (editDelId) {
+              void updateDeliverable(activeProject.id, editDelId, {
+                title: delTitle.trim(),
+                milestoneId: delMsId || null,
+                targetDate: delTargetDate || null,
+                localPath: delLocalPath.trim(),
+                linkUrl: delLinkUrl.trim(),
+              });
+              setEditDelId(null);
+              setDelTitle('');
+              setDelLocalPath('');
+              setDelLinkUrl('');
+              setShowAddDeliverable(false);
+              return;
+            }
             void addDeliverable(activeProject.id, {
               title: delTitle,
               milestoneId: delMsId || null,
@@ -1597,7 +1899,7 @@ export function ProjectsView() {
         >
           <div className="flex items-center justify-between px-6 pb-2 pt-5">
             <span className="font-mono-num text-xs font-medium" style={{ color: 'var(--ink-muted)' }}>
-              NEW DELIVERABLE
+              {editDelId ? 'EDIT DELIVERABLE' : 'NEW DELIVERABLE'}
             </span>
             <button type="button" onClick={() => setShowAddDeliverable(false)} aria-label="关闭弹窗">
               <X size={16} />
@@ -1631,6 +1933,17 @@ export function ProjectsView() {
                       {phaseCode(idx)} · {phaseName(m.title)}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() => setDelMsId('')}
+                    className="rounded-[var(--radius-sm)] px-2 py-1 font-medium"
+                    style={{
+                      background: delMsId === '' ? 'var(--accent-soft)' : 'var(--badge-bg)',
+                      color: delMsId === '' ? 'var(--accent-ink)' : 'var(--ink-muted)',
+                    }}
+                  >
+                    不归属阶段
+                  </button>
                 </div>
               </div>
             )}
@@ -1677,7 +1990,7 @@ export function ProjectsView() {
               className="px-btn-primary rounded-[var(--radius-sm)] px-4 py-1.5 text-xs font-semibold text-[var(--on-accent)]"
               style={{ background: 'var(--accent)' }}
             >
-              创建交付物
+              {editDelId ? '保存修改' : '创建交付物'}
             </button>
           </div>
         </form>

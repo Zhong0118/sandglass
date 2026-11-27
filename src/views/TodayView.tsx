@@ -613,7 +613,8 @@ function TracksColumn({ m }: { m: HomeModel }) {
   const active = useMemo(
     () =>
       health
-        .filter((h) => h.project.status !== 'done')
+        // 规划中的项目还没开工，已完成的已归档：首页只摆推进中和阻塞的
+        .filter((h) => h.project.status === 'active' || h.project.status === 'blocked')
         .sort((a, b) => Number(b.project.status === 'active') - Number(a.project.status === 'active')),
     [health],
   );
@@ -652,7 +653,7 @@ function TracksColumn({ m }: { m: HomeModel }) {
 
       {tracks.length === 0 ? (
         <motion.p variants={tm.item} className="py-6 text-xs" style={{ color: 'var(--ink-muted)' }}>
-          还没有进行中的项目。到「项目工作台」新建一个长期项目，它会出现在这里。
+          还没有推进中的项目。到「项目工作台」新建一个长期项目，或把「规划中」的项目切到「推进中」，它就会出现在这里。
         </motion.p>
       ) : (
         <motion.div variants={tm.item} className="flex flex-col">
@@ -670,6 +671,17 @@ function TracksColumn({ m }: { m: HomeModel }) {
 }
 
 function DaysChip({ item }: { item: ProjectHealthItem }) {
+  if (item.project.status === 'blocked') {
+    return (
+      <span
+        className="sg-chip max-w-[180px] truncate"
+        style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}
+        title={`阻塞：${item.project.blockedReason}`}
+      >
+        阻塞{item.project.blockedReason ? ` · ${item.project.blockedReason}` : ''}
+      </span>
+    );
+  }
   if (item.stagnant) {
     return (
       <span className="sg-chip font-mono-num" style={{ background: 'var(--warning-soft)', color: 'var(--warning)' }}>
@@ -776,6 +788,9 @@ function TrackCard({ m, item }: { m: HomeModel; item: ProjectHealthItem }) {
             />
           ))}
         </div>
+        <span className="font-mono-num" title="进度按阶段算：已完成的阶段 + 当前阶段里任务的完成比例；重复任务不计入">
+          {item.progress.label} · {item.progressPercent}%
+        </span>
         <span className="font-mono-num">
           累计 {formatHoursShort(item.totalFocusMinutes)} · 交付 {delivered}/{p.deliverables.length}
         </span>
@@ -909,7 +924,7 @@ function TrackRow({ m, item, onExpand }: { m: HomeModel; item: ProjectHealthItem
       <span
         className="hidden h-1 w-14 shrink-0 overflow-hidden rounded-[var(--radius-bar)] sm:block"
         style={{ background: 'var(--hairline-strong)' }}
-        title={`任务完成 ${item.progressPercent}%`}
+        title={`${item.progress.label} · ${item.progressPercent}%`}
       >
         <i className="block h-full" style={{ width: `${item.progressPercent}%`, background: p.color }} />
       </span>

@@ -39,6 +39,8 @@ function normalizeProject(p: Partial<Project>): Project {
     startDate: p.startDate || earliestStart,
     deadline: p.deadline ?? null,
     resumeNote: p.resumeNote ?? '',
+    blockedReason: p.blockedReason ?? '',
+    completedAt: p.completedAt ?? (p.status === 'done' ? (p.updatedAt ?? null) : null),
     links: Array.isArray(p.links) ? p.links : [],
     localPaths: Array.isArray(p.localPaths) ? p.localPaths : [],
     deliverables: Array.isArray(p.deliverables) ? p.deliverables : [],

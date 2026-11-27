@@ -39,3 +39,6 @@ Thumbs.db
 
 # Playwright MCP screenshots and logs
 .playwright-mcp/
+
+# MCP 桥的构建产物（npm run build:mcp）
+dist-mcp/

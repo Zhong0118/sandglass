@@ -74,6 +74,10 @@ const fn should_restore_on_reopen(has_visible_windows: bool) -> bool {
 }
 
 pub fn handle_run_event(app: &AppHandle, event: RunEvent) {
+    if let RunEvent::Exit = event {
+        crate::agent::cleanup(app);
+        return;
+    }
     #[cfg(target_os = "macos")]
     if let RunEvent::Reopen {
         has_visible_windows,

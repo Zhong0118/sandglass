@@ -361,14 +361,75 @@ export function computeHeatmap90(
   });
 }
 
+export interface ProjectProgress {
+  /** 0–100：已完成阶段 + 当前阶段任务完成比例（按阶段平均折算）；没有阶段时按任务算 */
+  percent: number;
+  /** 当前阶段序号（从 1 开始）；没有阶段时为 0 */
+  phaseIndex: number;
+  phaseCount: number;
+  /** 当前阶段（没有阶段时为整个项目）里非重复任务的完成数 / 总数 */
+  phaseTasksDone: number;
+  phaseTasksTotal: number;
+  /** 例如「阶段 2/3 · 任务 6/9」 */
+  label: string;
+}
+
+/** 重复任务（每天 / 每周…）每次勾掉都会生成下一次，不计入进度 */
+export function countsForProgress(t: Task): boolean {
+  return t.recurrence === 'none';
+}
+
+export function computeProjectProgress(project: Project, tasks: Task[]): ProjectProgress {
+  const projTasks = tasks.filter((t) => t.projectId === project.id && countsForProgress(t));
+  const phases = [...project.milestones].sort(
+    (a, b) => (a.startDate || a.date).localeCompare(b.startDate || b.date) || a.date.localeCompare(b.date),
+  );
+  const ratio = (list: Task[]) => (list.length === 0 ? 0 : list.filter((t) => t.done).length / list.length);
+
+  if (phases.length === 0) {
+    const done = projTasks.filter((t) => t.done).length;
+    const percent = project.status === 'done' ? 100 : Math.round(ratio(projTasks) * 100);
+    return {
+      percent,
+      phaseIndex: 0,
+      phaseCount: 0,
+      phaseTasksDone: done,
+      phaseTasksTotal: projTasks.length,
+      label: projTasks.length > 0 ? `任务 ${done}/${projTasks.length}` : '还没有任务',
+    };
+  }
+
+  const doneCount = phases.filter((ph) => ph.done).length;
+  const current = phases.find((ph) => !ph.done) ?? null;
+  const currentTasks = current ? projTasks.filter((t) => t.milestoneId === current.id) : [];
+  const currentDone = currentTasks.filter((t) => t.done).length;
+  const raw = project.status === 'done' ? 1 : (doneCount + (current ? ratio(currentTasks) : 0)) / phases.length;
+  const percent = Math.min(100, Math.round(raw * 100));
+  const phaseIndex = current ? phases.indexOf(current) + 1 : phases.length;
+  const label = current
+    ? `阶段 ${phaseIndex}/${phases.length}` + (currentTasks.length > 0 ? ` · 任务 ${currentDone}/${currentTasks.length}` : '')
+    : `${phases.length} 个阶段全部完成`;
+  return {
+    percent,
+    phaseIndex,
+    phaseCount: phases.length,
+    phaseTasksDone: currentDone,
+    phaseTasksTotal: currentTasks.length,
+    label,
+  };
+}
+
 export interface ProjectHealthItem {
   project: Project;
+  /** 非重复任务的总数 / 完成数 */
   totalTasks: number;
   doneTasks: number;
   progressPercent: number;
+  progress: ProjectProgress;
   totalFocusMinutes: number;
   daysLeft: number | null;
   daysSinceActivity: number;
+  /** 只对「推进中」的项目判断：5 天以上没有任何动静 */
   stagnant: boolean;
   atRisk: boolean;
   nextTask: Task | null;
@@ -385,14 +446,11 @@ export function computeProjectHealth(
 
   return projects.map((project) => {
     const projTasks = tasks.filter((t) => t.projectId === project.id);
-    const doneTasks = projTasks.filter((t) => t.done).length;
-    const totalTasks = projTasks.length;
-    const progressPercent =
-      project.status === 'done'
-        ? 100
-        : totalTasks === 0
-          ? 0
-          : Math.round((doneTasks / totalTasks) * 100);
+    const counted = projTasks.filter(countsForProgress);
+    const doneTasks = counted.filter((t) => t.done).length;
+    const totalTasks = counted.length;
+    const progress = computeProjectProgress(project, tasks);
+    const progressPercent = progress.percent;
 
     const projSessions = sessions.filter((s) => s.projectId === project.id);
     const totalFocusMinutes = projSessions.reduce((acc, s) => acc + s.durationMinutes, 0);
@@ -406,7 +464,7 @@ export function computeProjectHealth(
     const daysLeft = project.deadline ? daysFromToday(project.deadline, today) : null;
     const stagnant = project.status === 'active' && daysSinceActivity >= 5;
     const atRisk =
-      project.status !== 'done' &&
+      (project.status === 'active' || project.status === 'blocked') &&
       daysLeft !== null &&
       daysLeft <= 7 &&
       progressPercent < 85;
@@ -422,6 +480,7 @@ export function computeProjectHealth(
       totalTasks,
       doneTasks,
       progressPercent,
+      progress,
       totalFocusMinutes,
       daysLeft,
       daysSinceActivity,

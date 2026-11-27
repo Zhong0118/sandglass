@@ -305,7 +305,7 @@ export function CalendarView() {
                             </button>
                           </div>
                           <div className="font-mono-num mt-0.5 pl-6 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                            {p.tag ? `#${p.tag} · ` : ''}{item.progressPercent}% · {formatHoursShort(item.totalFocusMinutes)}
+                            {p.tag ? `#${p.tag} · ` : ''}{p.status === 'blocked' ? '阻塞 · ' : p.status === 'planned' ? '规划中 · ' : ''}{item.progress.label} · {item.progressPercent}% · {formatHoursShort(item.totalFocusMinutes)}
                           </div>
                         </div>
 

@@ -162,6 +162,8 @@ interface SandglassStore {
   /** 把项目现有的阶段结构存成新模板 */
   saveProjectAsTemplate: (projectId: string, name: string) => Promise<void>;
   updateProject: (id: string, patch: Partial<Project>) => Promise<void>;
+  /** 切换项目状态：阻塞要带原因；已完成先确认，记下完成时间并移到「已归档」 */
+  setProjectStatus: (id: string, status: ProjectStatus, reason?: string) => Promise<boolean>;
   /** 拖拽排序：把 activeId 移到 overId 的位置（项目标签、甘特图、首页轨道共用这一顺序） */
   moveProject: (activeId: string, overId: string) => Promise<void>;
   deleteProject: (id: string) => Promise<boolean>;
@@ -741,6 +743,8 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
       startDate,
       deadline: input.deadline ?? null,
       resumeNote: input.resumeNote?.trim() ?? '',
+      blockedReason: '',
+      completedAt: null,
       links: [],
       localPaths: [],
       deliverables: [],
@@ -823,6 +827,42 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
       projects: s.projects.map((p) => (p.id === id ? { ...p, ...patch, updatedAt: Date.now() } : p)),
     }));
     await get().persist();
+  },
+
+  setProjectStatus: async (id, status, reason) => {
+    const proj = get().projects.find((p) => p.id === id);
+    if (!proj) return false;
+    if (status === 'blocked' && !reason?.trim()) return false;
+    if (status === 'done' && proj.status !== 'done') {
+      const open = get().tasks.filter((t) => t.projectId === id && !t.done && t.recurrence === 'none').length;
+      const ok = await get().requestConfirm({
+        title: `把「${proj.title}」标为已完成？`,
+        message:
+          `完成日期记为今天。它会离开首页的项目轨道和项目标签栏，收进「已归档」，统计与周报里的历史记录都保留。` +
+          (open > 0 ? `还有 ${open} 个没勾掉的任务，会原样留在归档项目里。` : '') +
+          '之后随时可以在「已归档」里重新启用。',
+        confirmLabel: '标为已完成',
+      });
+      if (!ok) return false;
+    }
+    const now = Date.now();
+    set((s) => ({
+      projects: s.projects.map((p) =>
+        p.id === id
+          ? {
+              ...p,
+              status,
+              blockedReason: status === 'blocked' ? reason!.trim() : '',
+              completedAt: status === 'done' ? (p.status === 'done' ? p.completedAt : now) : null,
+              updatedAt: now,
+            }
+          : p,
+      ),
+    }));
+    await get().persist();
+    if (status === 'done' && proj.status !== 'done') get().showToast(`「${proj.title}」已完成，收进了「已归档」`);
+    if (proj.status === 'done' && status !== 'done') get().showToast(`已重新启用「${proj.title}」`);
+    return true;
   },
 
   moveProject: async (activeId, overId) => {

@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   motion: 'system',
   soundMode: 'off',
   preferredSound: 'sand',
+  soundVolume: 0.6,
   dailyGoalHours: 5,
   homeMode: 'calm',
   onboarded: false,
@@ -28,6 +29,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   deliverableReminderTime: '09:00',
   closeToTray: true,
   autoCheckUpdates: true,
+  agentApiEnabled: false,
   autoLaunch: false,
   projectTags: [...DEFAULT_PROJECT_TAGS],
   projectTemplates: DEFAULT_PROJECT_TEMPLATES.map((t) => ({ ...t, phases: t.phases.map((p) => ({ ...p })) })),
@@ -64,6 +66,8 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
       startDate: shiftIso(today, -14),
       deadline: shiftIso(today, 12),
       resumeNote: '已完成 Flux / SD3 基线推理，下一步补齐 4-step 蒸馏消融的 FID 与吞吐对比表。',
+      blockedReason: '',
+      completedAt: null,
       links: [
         { id: 'lnk-a1', label: 'AIGC 实验代码仓', url: 'https://github.com/example/aigc-sampler-bench', kind: 'repo' },
         { id: 'lnk-a2', label: 'arXiv 论文追踪清单', url: 'https://arxiv.org/list/cs.CV/recent', kind: 'paper' },
@@ -148,6 +152,8 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
       startDate: shiftIso(today, -18),
       deadline: shiftIso(today, 18),
       resumeNote: 'Method 第 3.2 节通信协议伪代码已定稿，接下来写多 Agent 冲突消解证明并补实验主表。',
+      blockedReason: '',
+      completedAt: null,
       links: [
         { id: 'lnk-ag1', label: 'Overleaf 论文工程', url: 'https://www.overleaf.com', kind: 'paper' },
         { id: 'lnk-ag2', label: '多 Agent 评测代码仓', url: 'https://github.com/example/multi-agent-protocol', kind: 'repo' },
@@ -231,6 +237,8 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
       startDate: shiftIso(today, -12),
       deadline: shiftIso(today, 10),
       resumeNote: '线索去重接口已交付测试；当前在推进部门级 RBAC 数据隔离与商机漏斗拖拽联调。',
+      blockedReason: '',
+      completedAt: null,
       links: [
         { id: 'lnk-c1', label: 'CRM 代码仓库', url: 'https://github.com/example/star-crm', kind: 'repo' },
         { id: 'lnk-c2', label: 'Staging 联调环境', url: 'https://staging.example.com', kind: 'env' },
@@ -326,6 +334,8 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
       startDate: shiftIso(today, -20),
       deadline: shiftIso(today, 24),
       resumeNote: '需要把旧版 Slurm 提交脚本统一改造成 YAML 配置驱动。',
+      blockedReason: '',
+      completedAt: null,
       links: [
         { id: 'lnk-i1', label: '脚本工具仓', url: 'https://github.com/example/lab-cli', kind: 'repo' },
       ],

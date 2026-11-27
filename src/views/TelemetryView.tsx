@@ -586,6 +586,20 @@ export function TelemetryView() {
                             已停滞 {h.daysSinceActivity} 天
                           </span>
                         )}
+                        {h.project.status === 'blocked' && (
+                          <span
+                            className="max-w-[220px] truncate rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px]"
+                            style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}
+                            title={h.project.blockedReason}
+                          >
+                            阻塞 · {h.project.blockedReason || '未写原因'}
+                          </span>
+                        )}
+                        {h.project.status === 'planned' && (
+                          <span className="rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px]" style={{ background: 'var(--badge-bg)', color: 'var(--ink-muted)' }}>
+                            规划中
+                          </span>
+                        )}
                         {h.atRisk && (
                           <span
                             className="rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px]"
@@ -596,7 +610,7 @@ export function TelemetryView() {
                         )}
                       </span>
                       <span className="font-mono-num" style={{ color: 'var(--ink-muted)' }}>
-                        {formatHoursShort(h.totalFocusMinutes)} · {h.progressPercent}%
+                        {formatHoursShort(h.totalFocusMinutes)} · {h.progress.label} · {h.progressPercent}%
                       </span>
                     </div>
                     <PixelMeter

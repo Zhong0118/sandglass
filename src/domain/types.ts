@@ -60,6 +60,10 @@ export interface Project {
   startDate: string; // YYYY-MM-DD
   deadline: string | null;
   resumeNote: string; // 上次停手位置或切入上下文
+  /** 「阻塞」时必填的一句原因，首页和周报里会显示 */
+  blockedReason: string;
+  /** 标为「已完成」的时间；回到其他状态时清空 */
+  completedAt: number | null;
   links: ProjectLink[];
   localPaths: LocalResource[];
   deliverables: Deliverable[];
@@ -168,6 +172,8 @@ export interface AppSettings {
   soundMode: SoundMode;
   /** 白噪音开关打开时恢复的音色（不随静音丢失） */
   preferredSound: Exclude<SoundMode, 'off'>;
+  /** 白噪音音量 0–1 */
+  soundVolume: number;
   dailyGoalHours: number;
   /** 首页形态：意境态 / 推进态（记住上次） */
   homeMode: 'calm' | 'detail';
@@ -183,6 +189,8 @@ export interface AppSettings {
   closeToTray: boolean;
   /** 启动时静默检查新版本（至多每天一次） */
   autoCheckUpdates: boolean;
+  /** 本地 Agent 接口（MCP）：默认关闭 */
+  agentApiEnabled: boolean;
   autoLaunch: boolean;
   statusBar: StatusBarConfig;
   /** 项目分类（首页按它筛选），可在设置里增删改 */
@@ -228,6 +236,17 @@ export interface CompletedFocus {
   distractionReasons: string[];
   auto: boolean;
 }
+
+/** 白噪音的名字：都是真实录音（BigSoundBank，CC0），键名沿用旧版以兼容已有设置 */
+export const SOUND_LABEL: Record<SoundMode, string> = {
+  off: '静音',
+  sand: '溪流',
+  rain: '雨声',
+  deep: '海浪',
+};
+export const SOUND_OPTIONS: Array<{ key: SoundMode; label: string }> = (['off', 'sand', 'rain', 'deep'] as const).map(
+  (key) => ({ key, label: SOUND_LABEL[key] }),
+);
 
 export const PROJECT_STATUS_LABEL: Record<ProjectStatus, string> = {
   planned: '规划中',

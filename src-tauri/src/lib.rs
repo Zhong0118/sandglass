@@ -1,3 +1,4 @@
+mod agent;
 mod backup;
 mod database;
 mod desktop;
@@ -10,6 +11,7 @@ pub fn run() {
         .manage(desktop::DesktopState::default())
         .manage(timer::TimerStore::default())
         .manage(reminders::ReminderStore::default())
+        .manage(agent::AgentState::default())
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
@@ -23,6 +25,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            agent::agent_api_set,
+            agent::agent_respond,
             backup::backup_write,
             backup::backup_list,
             backup::backup_read,

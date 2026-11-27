@@ -237,7 +237,7 @@ export function TaskDialog() {
     <Dialog
       open={taskDialog.open}
       onClose={closeTaskDialog}
-      size="md"
+      size="lg"
       ariaLabel={editingTask ? '编辑任务' : '新建任务'}
     >
       <div onKeyDown={handleKeyDown} className="flex max-h-[86vh] flex-col">
@@ -274,16 +274,16 @@ export function TaskDialog() {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="具体执行任务名称（如：跑完 4-step 消融实验 / 完成 RBAC 单测）"
-            className="sg-display w-full bg-transparent text-[19px] tracking-tight outline-none focus-visible:outline-none"
+            className="sg-display w-full bg-transparent text-[21px] tracking-tight outline-none focus-visible:outline-none"
             style={{ color: 'var(--ink-primary)' }}
           />
 
           <textarea
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            rows={2}
+            rows={4}
             placeholder="补充参数设置、接口约束或验收备注…"
-            className="mt-2.5 w-full resize-none bg-transparent text-[13.5px] leading-relaxed outline-none focus-visible:outline-none"
+            className="mt-2.5 min-h-[88px] w-full resize-y rounded-[var(--radius-md)] bg-[var(--badge-bg)] px-3 py-2 text-[13.5px] leading-relaxed outline-none focus-visible:outline-none"
             style={{ color: 'var(--ink-secondary)' }}
           />
 
@@ -332,7 +332,7 @@ export function TaskDialog() {
                   >
                     不归属项目
                   </button>
-                  {projects.map((p) => (
+                  {projects.filter((p) => p.status !== 'done' || p.id === projectId).map((p) => (
                     <button
                       key={p.id}
                       type="button"

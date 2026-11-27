@@ -99,7 +99,7 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
       .map((m, idx) => ({ m, idx }))
       .filter(({ m }) => m.startDate <= weekEnd && m.date >= weekStart)
       .map(({ m, idx }) => {
-        const phaseTasks = projTasks.filter((t) => t.milestoneId === m.id);
+        const phaseTasks = projTasks.filter((t) => t.milestoneId === m.id && t.recurrence === 'none');
         return {
           label: `${phaseCode(idx)} · ${phaseName(m.title)}`,
           done: m.done,
@@ -113,8 +113,10 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
     const projNotes = notes
       .filter((n) => n.projectId === project.id && touchedThisWeek(n.updatedAt))
       .sort((a, b) => b.updatedAt - a.updatedAt);
-    // 本周没有任何动静的项目不写进周报
-    if (minutes === 0 && projCompleted.length === 0 && projNotes.length === 0 && deliverables.every((d) => !touchedThisWeek(d.updatedAt))) {
+    // 本周没有任何动静的项目不写进周报；阻塞中的项目和本周完成的项目例外
+    const blocked = project.status === 'blocked';
+    const finishedThisWeek = project.status === 'done' && !!project.completedAt && touchedThisWeek(project.completedAt);
+    if (!blocked && !finishedThisWeek && minutes === 0 && projCompleted.length === 0 && projNotes.length === 0 && deliverables.every((d) => !touchedThisWeek(d.updatedAt))) {
       continue;
     }
     sections.push({ project, minutes, completed: projCompleted, phases, deliverables, notes: projNotes });
@@ -172,6 +174,8 @@ export function weeklyReportMarkdown(r: WeeklyReport): string {
     lines.push('', '## 各项目进展');
     for (const s of r.projects) {
       lines.push('', `### ${s.project.title} · ${formatHoursShort(s.minutes)}`);
+      if (s.project.status === 'blocked') lines.push(`- **阻塞**：${md(s.project.blockedReason || '未写原因')}`);
+      if (s.project.status === 'done' && s.project.completedAt) lines.push(`- **项目已完成**（${mmdd(isoDateOfTs(s.project.completedAt))}）`);
       for (const ph of s.phases) {
         const progress = ph.totalTasks > 0 ? `，任务 ${ph.doneTasks}/${ph.totalTasks}` : '';
         lines.push(`- **${ph.label}**（${ph.done ? '已完成' : '推进中'}${progress}）`);

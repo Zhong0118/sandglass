@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertCircle, Check, Pause, Play, Square, Volume2, VolumeX, X } from 'lucide-react';
 import { MOTIFS } from '../domain/motifs';
-import type { SoundMode } from '../domain/types';
+import { SOUND_OPTIONS } from '../domain/types';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { formatTimerMMSS } from '../utils/date';
 import { useTimerClock } from '../hooks/useTimerClock';
@@ -12,12 +12,6 @@ import { HeroScene } from './hero/HeroScene';
 import { PixelClock } from './PixelClock';
 
 const DISTRACTION_PRESETS = ['回消息', '查资料走神', '环境问题', '临时打断'];
-const SOUND_OPTIONS: Array<{ key: SoundMode; label: string }> = [
-  { key: 'off', label: '静音' },
-  { key: 'sand', label: '细沙' },
-  { key: 'rain', label: '轻雨' },
-  { key: 'deep', label: '低频' },
-];
 
 /**
  * 全屏专注：主题暗室 + 主视觉 + 计时 + 一个主操作。

@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { Bell, Check, Download, FolderOpen, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { MOTIF_LIST, type MotifCopy } from '../domain/motifs';
 import { buildElasticStatusBarText, computeTodayStats } from '../domain/telemetry';
-import type { MotionMode, SoundMode, ThemeMode } from '../domain/types';
+import { SOUND_LABEL, SOUND_OPTIONS, type MotionMode, type SoundMode, type ThemeMode } from '../domain/types';
+import { soundEngine } from '../utils/soundEngine';
 import { desktopBridge } from '../platform/desktop';
 import { buildReminderPlan } from '../domain/reminders';
 import { loadFiredReminders } from '../platform/reminderService';
@@ -14,6 +15,7 @@ import { MotifIcon } from '../components/MotifIcon';
 import { AutoBackupList } from '../components/AutoBackupList';
 import { ProjectCatalogSettings } from '../components/ProjectCatalogSettings';
 import { AboutLinks, UpdateButton } from '../components/AboutUpdateRows';
+import { AgentApiDetails } from '../components/AgentApiSettings';
 import { useUpdateStatusText } from '../hooks/useUpdateCheck';
 import { APP_VERSION } from '../platform/updateService';
 import { HeroScene } from '../components/hero/HeroScene';
@@ -84,6 +86,61 @@ function Segmented<T extends string>({
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** 音量滑块 + 试听：试听不依赖计时，8 秒后自动停 */
+function SoundVolume() {
+  const volume = useSandglassStore((s) => s.settings.soundVolume);
+  const mode = useSandglassStore((s) => s.settings.soundMode);
+  const preferred = useSandglassStore((s) => s.settings.preferredSound);
+  const updateSettings = useSandglassStore((s) => s.updateSettings);
+  const previewing = useSyncExternalStore(
+    (fn) => soundEngine.subscribe(fn),
+    () => soundEngine.previewing,
+  );
+  const target = mode === 'off' ? preferred : mode;
+  useEffect(() => () => soundEngine.endPreview(), []);
+  // 试听时切换音色：直接换成新的继续听
+  useEffect(() => {
+    if (soundEngine.previewing) soundEngine.preview(target);
+  }, [target]);
+  return (
+    <div className="flex items-center gap-2.5">
+      <input
+        type="range"
+        min={0}
+        max={100}
+        step={5}
+        value={Math.round(volume * 100)}
+        onChange={(e) => {
+          const v = Number(e.target.value) / 100;
+          soundEngine.setVolume(v);
+          void updateSettings({ soundVolume: v });
+        }}
+        aria-label="白噪音音量"
+        className="w-32 accent-[var(--accent)]"
+      />
+      <span className="font-mono-num w-9 text-right text-xs" style={{ color: 'var(--ink-muted)' }}>
+        {Math.round(volume * 100)}%
+      </span>
+      <button
+        type="button"
+        onClick={() => {
+          soundEngine.unlock();
+          if (previewing) soundEngine.endPreview();
+          else soundEngine.preview(target);
+        }}
+        aria-pressed={!!previewing}
+        className="rounded-[var(--radius-sm)] px-2.5 py-1 text-xs font-medium"
+        style={{
+          background: previewing ? 'var(--accent-soft)' : 'var(--badge-bg)',
+          color: previewing ? 'var(--accent-ink)' : 'var(--ink-secondary)',
+        }}
+      >
+        {previewing ? `停止试听` : `试听${SOUND_LABEL[target]}`}
+      </button>
     </div>
   );
 }
@@ -352,17 +409,11 @@ export function SettingsView() {
             onChange={(v) => void updateSettings({ dailyGoalHours: v })}
           />
         </Row>
-        <Row label="白噪音" hint="只在计时进行中播放">
-          <Segmented<SoundMode>
-            value={settings.soundMode}
-            onChange={(v) => void setSoundMode(v)}
-            options={[
-              { key: 'off', label: '静音' },
-              { key: 'sand', label: '细沙' },
-              { key: 'rain', label: '轻雨' },
-              { key: 'deep', label: '低频' },
-            ]}
-          />
+        <Row label="白噪音" hint="真实录音，只在计时进行中播放；点「试听」可以先听 8 秒">
+          <Segmented<SoundMode> value={settings.soundMode} onChange={(v) => void setSoundMode(v)} options={SOUND_OPTIONS} />
+        </Row>
+        <Row label="音量" hint="溪流、雨声、海浪的录音已调到同样响度">
+          <SoundVolume />
         </Row>
       </Section>
 
@@ -532,6 +583,14 @@ export function SettingsView() {
             e.target.value = '';
           }}
         />
+      </Section>
+
+      {/* ==================== 本地 Agent ==================== */}
+      <Section title="本地 Agent（MCP）" hint="让 Claude Code、Codex 等本机 AI 助手读你的项目进度，帮你记任务、写复盘。只在本机，不联网。">
+        <Row label="打开本地 Agent 接口" hint="默认关闭；关闭后 Agent 只能读最近保存的数据，不能写">
+          <Toggle checked={settings.agentApiEnabled} label="打开本地 Agent 接口" onChange={(v) => void updateSettings({ agentApiEnabled: v })} />
+        </Row>
+        <AgentApiDetails />
       </Section>
 
       {/* ==================== 关于与更新 ==================== */}
