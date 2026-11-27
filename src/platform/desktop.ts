@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from '../data/repository';
+import type { MotifKey } from '../domain/types';
 
 export type WindowLabel = 'main' | 'popover';
 
@@ -37,7 +38,7 @@ export const desktopBridge = {
   },
 
   /** 托盘菜单与提示文字随主题语汇切换（仅主窗口调用） */
-  async setTrayLabels(labels: { show: string; hyperfocus: string; review: string; quit: string; tooltip: string }): Promise<void> {
+  async setTrayLabels(labels: { show: string; hyperfocus: string; review: string; quit: string; tooltip: string; motif: MotifKey }): Promise<void> {
     if (!isTauriRuntime()) return;
     try {
       await invoke('set_tray_labels', { labels });

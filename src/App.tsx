@@ -30,6 +30,7 @@ import { ConfirmDialog } from './components/ConfirmDialog';
 import { StatusBarPreviewPill } from './components/StatusBarPreviewPill';
 import { TaskDialog } from './components/TaskDialog';
 import { PopoverApp } from './components/PopoverApp';
+import { useReminderSync } from './hooks/useReminderSync';
 import { useToday } from './hooks/useToday';
 
 // 页面按需加载：状态栏弹窗窗口只需要 PopoverApp，不再下载整套工作台（看板拖拽、Markdown 等）
@@ -208,12 +209,14 @@ export default function App() {
   // 托盘菜单文字跟随主题（弹窗窗口不负责）
   useEffect(() => {
     if (isPopoverWindow || phase !== 'ready') return;
-    void desktopBridge.setTrayLabels(MOTIFS[settings.motif].tray);
+    void desktopBridge.setTrayLabels({ ...MOTIFS[settings.motif].tray, motif: settings.motif });
   }, [isPopoverWindow, phase, settings.motif]);
   const themeMotion = THEME_MOTION[settings.motif];
   const immersive = view === 'today' && settings.homeMode === 'calm';
   // 跨过午夜：「今天」相关的统计、状态栏文字和页面都要换到新的一天
   const today = useToday();
+  // 交付到期与每日复盘的系统通知（排程交给 Rust，主窗口负责）
+  useReminderSync(!isPopoverWindow && phase === 'ready', today);
   const todayStats = useMemo(
     () => computeTodayStats(tasks, projects, focusSessions, settings.dailyGoalHours),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- today 变化时需要重新计算

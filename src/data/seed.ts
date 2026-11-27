@@ -20,8 +20,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   homeMode: 'calm',
   onboarded: false,
   pomodoroMinutes: 25,
-  reviewReminderTime: '21:30',
   notificationsEnabled: true,
+  reviewReminderEnabled: true,
+  reviewReminderTime: '21:30',
+  deliverableReminderEnabled: true,
+  deliverableReminderTime: '09:00',
   closeToTray: true,
   autoLaunch: false,
   statusBar: {

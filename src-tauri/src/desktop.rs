@@ -101,6 +101,18 @@ pub struct TrayLabels {
     review: String,
     quit: String,
     tooltip: String,
+    /// 当前主题，决定菜单栏图标（sandglass / tide / meridian）
+    #[serde(default)]
+    motif: String,
+}
+
+/// 菜单栏模板图：每个主题一张，黑色 + 透明，交给系统按明暗着色
+fn tray_icon_bytes(motif: &str) -> &'static [u8] {
+    match motif {
+        "tide" => include_bytes!("../icons/tray-icon-tide.png"),
+        "meridian" => include_bytes!("../icons/tray-icon-meridian.png"),
+        _ => include_bytes!("../icons/tray-icon.png"),
+    }
 }
 
 #[tauri::command]
@@ -113,6 +125,9 @@ pub fn set_tray_labels(app: AppHandle, labels: TrayLabels) -> Result<(), String>
     }
     if let Some(tray) = app.tray_by_id("main-tray") {
         tray.set_tooltip(Some(&labels.tooltip)).map_err(|e| e.to_string())?;
+        let icon = tauri::image::Image::from_bytes(tray_icon_bytes(&labels.motif)).map_err(|e| e.to_string())?;
+        tray.set_icon(Some(icon)).map_err(|e| e.to_string())?;
+        tray.set_icon_as_template(true).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -166,7 +181,7 @@ pub fn setup_tray(app: &mut App) -> tauri::Result<()> {
             }
         });
 
-    if let Ok(tray_icon) = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-icon.png")) {
+    if let Ok(tray_icon) = tauri::image::Image::from_bytes(tray_icon_bytes("sandglass")) {
         builder = builder.icon(tray_icon);
     } else if let Some(icon) = app.default_window_icon().cloned() {
         builder = builder.icon(icon);

@@ -1,10 +1,12 @@
-import { useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
-import { Check, Download, FolderOpen, RotateCcw, Trash2, Upload } from 'lucide-react';
+import { Bell, Check, Download, FolderOpen, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { MOTIF_LIST, type MotifCopy } from '../domain/motifs';
 import { buildElasticStatusBarText, computeTodayStats } from '../domain/telemetry';
 import type { MotionMode, SoundMode, ThemeMode } from '../domain/types';
 import { desktopBridge } from '../platform/desktop';
+import { buildReminderPlan } from '../domain/reminders';
+import { loadFiredReminders } from '../platform/reminderService';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { buildIcsExport } from '../utils/artifactExport';
 import { todayIso } from '../utils/date';
@@ -95,6 +97,41 @@ function Stepper({ value, unit, onChange, min, max, step = 1 }: { value: number;
         +
       </button>
     </div>
+  );
+}
+
+/** 24 小时制 HH:MM。不用 <input type="time">：它跟随系统 12/24 小时制，窄宽度下会截掉上午 / 下午 */
+function TimeField({ value, onChange, disabled, label }: { value: string; onChange: (v: string) => void; disabled?: boolean; label: string }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const commit = () => {
+    const m = /^(\d{1,2})[:：.]?(\d{2})$/.exec(draft.trim());
+    const h = m ? Number(m[1]) : NaN;
+    const min = m ? Number(m[2]) : NaN;
+    if (h >= 0 && h < 24 && min >= 0 && min < 60) {
+      const next = `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+      setDraft(next);
+      if (next !== value) onChange(next);
+    } else {
+      setDraft(value);
+    }
+  };
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      value={draft}
+      disabled={disabled}
+      aria-label={label}
+      placeholder="HH:MM"
+      maxLength={5}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+      }}
+      className="font-mono-num h-8 w-[64px] rounded-[var(--radius-md)] px-2 text-center text-xs outline-none disabled:opacity-50"
+    />
   );
 }
 
@@ -227,6 +264,26 @@ export function SettingsView() {
   const sb = settings.statusBar;
   const enabledCount = [sb.showFocusTimer, sb.showTodayProgress, sb.showNextEvent, sb.showPinnedDdl, sb.showTodayHours].filter(Boolean).length;
   const cap = sb.density === 'icon' ? 0 : sb.density === 'compact' ? 2 : 3;
+  const nextReminder = useMemo(() => {
+    const plan = buildReminderPlan({ projects, dailyReviews, settings }, Date.now(), loadFiredReminders());
+    const first = plan[0];
+    if (!first) return null;
+    const when = new Date(Math.max(first.fireAt, Date.now()));
+    const day = todayIso(when) === todayIso() ? '今天' : '明天';
+    const hhmm = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`;
+    const kind = first.id.startsWith('review:') ? '复盘提醒' : `交付提醒：${first.title.replace(/^流沙 · /, '')}`;
+    return `下一条：${day} ${hhmm} · ${kind}`;
+  }, [dailyReviews, projects, settings]);
+
+  const handleTestNotification = async () => {
+    if (!desktopBridge.isDesktop()) {
+      showToast('浏览器预览不支持系统通知，请在桌面端试');
+      return;
+    }
+    await desktopBridge.sendNotification('流沙 · 通知已打开', '交付到期和复盘提醒会这样出现在右上角。');
+    showToast('已发送测试通知；没看到的话，检查「系统设置 › 通知」里流沙是否被允许');
+  };
+
   const quietBtn =
     'flex h-8 items-center gap-1.5 rounded-[var(--radius-btn)] px-3 text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]';
 
@@ -301,6 +358,55 @@ export function SettingsView() {
             ]}
           />
         </Row>
+      </Section>
+
+      {/* ==================== 提醒 ==================== */}
+      <Section title="提醒" hint="用 macOS 系统通知；窗口收进状态栏后照样准点。">
+        <Row label="系统通知" hint="总开关：也管专注一轮结束时的通知">
+          <Toggle
+            checked={settings.notificationsEnabled}
+            label="系统通知"
+            onChange={(v) => void updateSettings({ notificationsEnabled: v })}
+          />
+        </Row>
+        <div className={settings.notificationsEnabled ? '' : 'pointer-events-none opacity-50'}>
+          <Row label="交付到期提醒" hint="每天这个时间汇总今天、明天到期和已逾期的交付物；没有就不打扰">
+            <div className="flex items-center gap-3">
+              <TimeField
+                label="交付到期提醒时间"
+                value={settings.deliverableReminderTime}
+                disabled={!settings.deliverableReminderEnabled}
+                onChange={(v) => void updateSettings({ deliverableReminderTime: v })}
+              />
+              <Toggle
+                checked={settings.deliverableReminderEnabled}
+                label="交付到期提醒"
+                onChange={(v) => void updateSettings({ deliverableReminderEnabled: v })}
+              />
+            </div>
+          </Row>
+          <Row label="每日复盘提醒" hint="当天复盘还没写才会提醒">
+            <div className="flex items-center gap-3">
+              <TimeField
+                label="每日复盘提醒时间"
+                value={settings.reviewReminderTime}
+                disabled={!settings.reviewReminderEnabled}
+                onChange={(v) => void updateSettings({ reviewReminderTime: v })}
+              />
+              <Toggle
+                checked={settings.reviewReminderEnabled}
+                label="每日复盘提醒"
+                onChange={(v) => void updateSettings({ reviewReminderEnabled: v })}
+              />
+            </div>
+          </Row>
+          <Row label="接下来" hint={nextReminder ?? '近两天没有需要提醒的事'}>
+            <button type="button" onClick={() => void handleTestNotification()} className={quietBtn}>
+              <Bell size={13} />
+              发一条测试通知
+            </button>
+          </Row>
+        </div>
       </Section>
 
       {/* ==================== 状态栏 ==================== */}

@@ -1,5 +1,6 @@
 mod database;
 mod desktop;
+mod reminders;
 mod timer;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -7,6 +8,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .manage(desktop::DesktopState::default())
         .manage(timer::TimerStore::default())
+        .manage(reminders::ReminderStore::default())
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
@@ -16,6 +18,7 @@ pub fn run() {
         .setup(|app| {
             desktop::setup_tray(app)?;
             timer::spawn_ticker(app.handle().clone());
+            reminders::spawn_scheduler(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -36,7 +39,8 @@ pub fn run() {
             timer::timer_reset,
             timer::timer_log_distraction,
             timer::timer_take_completion,
-            timer::set_tray_context
+            timer::set_tray_context,
+            reminders::reminders_set
         ])
         .on_window_event(desktop::handle_window_event)
         .build(tauri::generate_context!())

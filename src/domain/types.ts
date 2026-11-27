@@ -173,8 +173,12 @@ export interface AppSettings {
   /** 是否已走过首次启动引导 */
   onboarded: boolean;
   pomodoroMinutes: number;
-  reviewReminderTime: string;
+  /** 系统通知总开关（也管专注结束的通知） */
   notificationsEnabled: boolean;
+  reviewReminderEnabled: boolean;
+  reviewReminderTime: string; // HH:MM
+  deliverableReminderEnabled: boolean;
+  deliverableReminderTime: string; // HH:MM
   closeToTray: boolean;
   autoLaunch: boolean;
   statusBar: StatusBarConfig;

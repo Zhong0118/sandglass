@@ -344,12 +344,14 @@ pub fn spawn_ticker(app: AppHandle) {
                     *pending = Some(completed.clone());
                 }
                 let _ = app.emit(TIMER_COMPLETE_EVENT, &completed);
-                let _ = app
-                    .notification()
-                    .builder()
-                    .title("流沙 · 本轮专注完成")
-                    .body(format!("{} 分钟已记入项目投入。", completed.elapsed_seconds / 60))
-                    .show();
+                if app.state::<crate::reminders::ReminderStore>().notifications_enabled() {
+                    let _ = app
+                        .notification()
+                        .builder()
+                        .title("流沙 · 本轮专注完成")
+                        .body(format!("{} 分钟已记入项目投入。", completed.elapsed_seconds / 60))
+                        .show();
+                }
             }
         }
         refresh_tray(&app, &store);
