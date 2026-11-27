@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 interface DialogProps {
   open: boolean;
   onClose: () => void;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'xl';
   ariaLabel?: string;
   children: ReactNode;
 }
@@ -13,6 +13,7 @@ const SIZE_CLASS: Record<NonNullable<DialogProps['size']>, string> = {
   sm: 'max-w-[460px]',
   md: 'max-w-[580px]',
   lg: 'max-w-[700px]',
+  xl: 'max-w-[880px] h-[78vh]',
 };
 
 /**

@@ -13,6 +13,9 @@ import { todayIso } from '../utils/date';
 import { MotifIcon } from '../components/MotifIcon';
 import { AutoBackupList } from '../components/AutoBackupList';
 import { ProjectCatalogSettings } from '../components/ProjectCatalogSettings';
+import { AboutLinks, UpdateButton } from '../components/AboutUpdateRows';
+import { useUpdateStatusText } from '../hooks/useUpdateCheck';
+import { APP_VERSION } from '../platform/updateService';
 import { HeroScene } from '../components/hero/HeroScene';
 import { useAppearance } from '../hooks/useAppearance';
 
@@ -286,6 +289,7 @@ export function SettingsView() {
     showToast('已发送测试通知；没看到的话，检查「系统设置 › 通知」里流沙是否被允许');
   };
 
+  const updateStatus = useUpdateStatusText();
   const quietBtn =
     'flex h-8 items-center gap-1.5 rounded-[var(--radius-btn)] px-3 text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]';
 
@@ -528,6 +532,19 @@ export function SettingsView() {
             e.target.value = '';
           }}
         />
+      </Section>
+
+      {/* ==================== 关于与更新 ==================== */}
+      <Section title="关于与更新">
+        <Row label={`流沙 · Sandglass ${APP_VERSION}`} hint={updateStatus}>
+          <UpdateButton className={quietBtn} />
+        </Row>
+        <Row label="启动时自动检查更新" hint="每天最多查一次；有新版只在右下角提示，不打扰">
+          <Toggle checked={settings.autoCheckUpdates} label="启动时自动检查更新" onChange={(v) => void updateSettings({ autoCheckUpdates: v })} />
+        </Row>
+        <Row label="帮助">
+          <AboutLinks className={quietBtn} />
+        </Row>
       </Section>
 
       {/* ==================== 危险区 ==================== */}

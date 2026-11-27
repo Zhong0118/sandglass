@@ -185,6 +185,7 @@ export function Onboarding() {
               <li>首页向下滚动 / ↓ 展开推进视图</li>
               <li>⌘K 搜索项目、任务、笔记</li>
               <li>点菜单栏图标随时开始专注</li>
+              <li>侧栏底部「使用指南」随时重看</li>
             </motion.ul>
 
             <motion.button variants={tm.item} type="button" onClick={() => setStep(0)} className="sg-link mt-4">

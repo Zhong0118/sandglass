@@ -14,12 +14,14 @@ import {
   Search,
   Settings,
   Sun,
+  CircleHelp,
 } from 'lucide-react';
 import { MOTIF_LIST } from '../domain/motifs';
 import type { NavView } from '../domain/types';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { useAppearance } from '../hooks/useAppearance';
 import { MotifIcon } from './MotifIcon';
+import { useGuideStore } from '../hooks/useGuide';
 
 interface PaletteAction {
   id: string;
@@ -98,6 +100,16 @@ export function CommandPalette() {
         run: () => {
           close();
           openTaskDialog();
+        },
+      },
+      {
+        id: 'act-guide',
+        group: '操作',
+        label: '使用指南',
+        icon: <CircleHelp size={15} />,
+        run: () => {
+          close();
+          useGuideStore.getState().open();
         },
       },
       {

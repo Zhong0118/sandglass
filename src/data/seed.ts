@@ -27,6 +27,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   deliverableReminderEnabled: true,
   deliverableReminderTime: '09:00',
   closeToTray: true,
+  autoCheckUpdates: true,
   autoLaunch: false,
   projectTags: [...DEFAULT_PROJECT_TAGS],
   projectTemplates: DEFAULT_PROJECT_TEMPLATES.map((t) => ({ ...t, phases: t.phases.map((p) => ({ ...p })) })),

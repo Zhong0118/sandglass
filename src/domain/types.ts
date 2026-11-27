@@ -181,6 +181,8 @@ export interface AppSettings {
   deliverableReminderEnabled: boolean;
   deliverableReminderTime: string; // HH:MM
   closeToTray: boolean;
+  /** 启动时静默检查新版本（至多每天一次） */
+  autoCheckUpdates: boolean;
   autoLaunch: boolean;
   statusBar: StatusBarConfig;
   /** 项目分类（首页按它筛选），可在设置里增删改 */

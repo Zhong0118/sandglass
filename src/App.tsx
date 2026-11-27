@@ -12,6 +12,7 @@ import {
   Maximize2,
   Plus,
   ArrowUp,
+  CircleHelp,
 } from 'lucide-react';
 import { MOTIFS } from './domain/motifs';
 import { THEME_MOTION } from './theme/motion';
@@ -32,6 +33,10 @@ import { TaskDialog } from './components/TaskDialog';
 import { PopoverApp } from './components/PopoverApp';
 import { useAutoBackup } from './hooks/useAutoBackup';
 import { useReminderSync } from './hooks/useReminderSync';
+import { useUpdateCheck } from './hooks/useUpdateCheck';
+import { UpdateBanner } from './components/UpdateBanner';
+import { GuideDialog } from './components/GuideDialog';
+import { useGuideStore } from './hooks/useGuide';
 import { useToday } from './hooks/useToday';
 
 // 页面按需加载：状态栏弹窗窗口只需要 PopoverApp，不再下载整套工作台（看板拖拽、Markdown 等）
@@ -220,6 +225,7 @@ export default function App() {
   useReminderSync(!isPopoverWindow && phase === 'ready', today);
   // 每日自动备份（保留 7 天）
   useAutoBackup(!isPopoverWindow && phase === 'ready', today);
+  useUpdateCheck(!isPopoverWindow && phase === 'ready' && settings.onboarded);
   const todayStats = useMemo(
     () => computeTodayStats(tasks, projects, focusSessions, settings.dailyGoalHours),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- today 变化时需要重新计算
@@ -455,9 +461,19 @@ export default function App() {
             })}
           </nav>
 
+          <button
+            type="button"
+            onClick={() => useGuideStore.getState().open()}
+            className="mt-auto mb-2 flex h-8 items-center gap-2 rounded-[var(--radius-md)] px-2.5 text-left text-[12.5px] transition-colors hover:bg-[var(--bg-hover)]"
+            style={{ color: 'var(--ink-muted)' }}
+          >
+            <CircleHelp size={15} />
+            使用指南
+          </button>
+
           {/* Sidebar Bottom: Daily Focus Progress (Segmented Pixel Blocks) */}
           <div
-            className="mt-auto rounded-[var(--radius-lg)] p-3"
+            className="rounded-[var(--radius-lg)] p-3"
             style={{
               background: 'var(--bg-surface)',
               border: '1px solid var(--hairline-strong)',
@@ -633,6 +649,8 @@ export default function App() {
       {/* 点击完成一件事：从点击处喷出主题化小彩带（首页主视觉另有自己的反馈） */}
       <CompletionConfetti tick={celebrateTick} motif={settings.motif} motion={settings.motion} />
 
+      <GuideDialog />
+      <UpdateBanner />
       {toastNode}
     </MotionConfig>
   );
