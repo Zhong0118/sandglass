@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useSortable } from '@dnd-kit/sortable';
+import { motion } from 'framer-motion';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { ProjectHealthItem } from '../../domain/telemetry';
 import { isoDateOfTs } from '../../utils/date';
@@ -174,5 +176,63 @@ export function ProjectSwitcherMenu({
         </>
       )}
     </div>
+  );
+}
+
+/** 项目标签：可点击切换，也可横向拖拽调整项目顺序（全应用共用这一顺序） */
+export function ProjectTab({
+  item,
+  selected,
+  onSelect,
+}: {
+  item: ProjectHealthItem;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  // 可排序标签：拖动时其余标签实时让位，松手后落到新位置
+  const sort = useSortable({ id: `ptab:${item.project.id}` });
+  const x = sort.transform?.x ?? 0;
+  return (
+    <button
+      ref={sort.setNodeRef}
+      type="button"
+      data-ptab={item.project.id}
+      onClick={onSelect}
+      {...sort.attributes}
+      {...sort.listeners}
+      title="点击切换；按住拖动可调整项目顺序"
+      className="relative flex shrink-0 items-center gap-2 px-3 pb-2.5 pt-1 text-[13px] transition-colors hover:text-[var(--ink-primary)]"
+      style={{
+        color: selected ? 'var(--ink-primary)' : 'var(--ink-muted)',
+        fontWeight: selected ? 600 : 500,
+        opacity: sort.isDragging ? 0.9 : item.project.status === 'done' && !selected ? 0.6 : 1,
+        // 只沿水平方向移动
+        transform: x ? `translate3d(${x}px, 0, 0)` : undefined,
+        transition: sort.transition,
+        zIndex: sort.isDragging ? 20 : undefined,
+        cursor: sort.isDragging ? 'grabbing' : undefined,
+        background: sort.isDragging ? 'var(--bg-surface)' : undefined,
+        boxShadow: sort.isDragging ? 'var(--shadow-float)' : undefined,
+        borderRadius: 'var(--radius-sm)',
+      }}
+    >
+      <span className="h-2 w-2 rounded-[var(--radius-dot)]" style={{ background: item.project.color }} />
+      <span className="max-w-[170px] truncate">{item.project.title}</span>
+      <span
+        className="font-mono-num text-[11px]"
+        style={{ color: item.project.status === 'blocked' ? 'var(--danger)' : 'var(--ink-muted)' }}
+        title={`${item.progress.label}${item.project.status === 'blocked' ? ` · 阻塞：${item.project.blockedReason}` : ''}`}
+      >
+        {item.project.status === 'blocked' ? '阻塞' : item.project.status === 'planned' ? '规划' : `${item.progressPercent}%`}
+      </span>
+      {selected && !sort.isDragging && (
+        <motion.span
+          layoutId="project-tab-underline"
+          transition={{ duration: 0.2 }}
+          className="absolute inset-x-2 -bottom-px h-[2px] rounded-[var(--radius-bar)]"
+          style={{ background: item.project.color }}
+        />
+      )}
+    </button>
   );
 }
