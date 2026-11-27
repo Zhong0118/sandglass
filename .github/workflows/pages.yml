@@ -6,6 +6,8 @@ on:
     paths:
       - 'site/**'
       - 'assets/readme/**'
+      - 'docs/guide.md'
+      - 'scripts/build-guide.mjs'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -26,6 +28,17 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      # 指南页由 docs/guide.md 生成，部署前重新生成，避免和应用内指南不一致
+      - name: Build guide page
+        run: |
+          npm ci --ignore-scripts
+          npm run build:guide
 
       - name: Assemble site
         run: |

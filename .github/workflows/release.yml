@@ -30,16 +30,32 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Release notes from CHANGELOG
+        id: notes
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # 取 CHANGELOG 里「## [版本]」到下一个「## 」之间的内容
+          awk -v v="$version" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## / { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          {
+            echo 'body<<NOTES_EOF'
+            cat notes.md
+            echo
+            echo '---'
+            echo '安装包没有经过 Apple 公证，第一次打开请在「应用程序」里右键流沙 › 打开，或执行：'
+            echo '`xattr -dr com.apple.quarantine /Applications/Sandglass.app`'
+            echo 'NOTES_EOF'
+          } >> "$GITHUB_OUTPUT"
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: '流沙 Sandglass ${{ github.ref_name }}'
-          releaseBody: |
-            更新内容见 [CHANGELOG](https://github.com/Zhong0118/sandglass/blob/main/CHANGELOG.md)。
-
-            安装包没有经过 Apple 公证，第一次打开请在「应用程序」里右键流沙 › 打开，或执行：
-            `xattr -dr com.apple.quarantine /Applications/Sandglass.app`
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
           args: --bundles app,dmg

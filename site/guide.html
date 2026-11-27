@@ -1,0 +1,158 @@
+<!doctype html>
+<!-- 本文件由 scripts/build-guide.mjs 从 docs/guide.md 生成，请改源文件后运行 npm run build:guide -->
+<html lang="zh-CN" data-motif="sandglass">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>使用指南 · 流沙 Sandglass</title>
+  <meta name="description" content="流沙 · Sandglass 使用指南：核心概念、一天怎么用、专注、项目与阶段、复盘与周报、菜单栏与提醒、快捷键、数据与备份、常见问题。">
+  <link rel="icon" type="image/png" href="img/favicon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <a class="brand" href="./"><img src="img/app-icon.png" alt="">流沙 · Sandglass</a>
+      <nav>
+        <a href="./#features">功能</a>
+        <a href="guide.html" aria-current="page">指南</a>
+        <a href="./#install">下载</a>
+        <a class="gh" href="https://github.com/Zhong0118/sandglass">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap guide">
+    <aside class="g-toc">
+      <div class="eyebrow">使用指南</div>
+      <ol>
+          <li><a href="#s1">核心概念</a></li>
+          <li><a href="#s2">一天怎么用</a></li>
+          <li><a href="#s3">首页与专注</a></li>
+          <li><a href="#s4">项目、阶段与交付</a></li>
+          <li><a href="#s5">分类与模板管理</a></li>
+          <li><a href="#s6">复盘、周报与笔记</a></li>
+          <li><a href="#s7">菜单栏与提醒</a></li>
+          <li><a href="#s8">快捷键</a></li>
+          <li><a href="#s9">数据、备份与更新</a></li>
+          <li><a href="#s10">常见问题</a></li>
+      </ol>
+    </aside>
+    <article class="g-body">
+      <h1 class="g-title">使用指南</h1>
+      <p class="sub">应用里也有同一份：侧栏底部「使用指南」，或 ⌘K 搜「指南」。</p>
+        <section class="g-sec" id="s1">
+          <h2>核心概念</h2>
+          <p>流沙按「项目 › 阶段 › 任务 / 交付物」组织长期工作：</p>
+<ul>
+<li><strong>项目</strong>：一件要持续推进几周到几个月的事，比如一篇论文、一个系统开发、一门课的复现。每个项目有自己的颜色、起止日期和分类。</li>
+<li><strong>阶段</strong>：项目里按时间先后排开的几段，例如「文献精读 → 核心实验 → 论文定稿」。阶段自动编号为「阶段1 / 阶段2 …」，可以写阶段结论。</li>
+<li><strong>任务</strong>：今天、这周要做的具体动作。任务挂在某个阶段下，可以标出它支撑哪个交付物。</li>
+<li><strong>交付物</strong>：阶段要交出的东西，比如「消融实验表」「接口文档」。它有目标日期和验收状态：未开始、推进中、待验收、已完成。</li>
+<li><strong>笔记</strong>：可以关联到某个阶段、任务或交付物，在任务弹窗、阶段页和阶段汇报里都能反向看到。</li>
+<li><strong>分类</strong>：给项目贴的标签（如 #科研、#开发），首页可以按分类筛选。</li>
+</ul>
+        </section>
+        <section class="g-sec" id="s2">
+          <h2>一天怎么用</h2>
+          <ol>
+<li><strong>早上</strong>：打开首页，往下滚（或按 ↓）进入推进视图。看「今天要做」和「临近交付」，在项目轨道里点「下一步」决定先做哪件。</li>
+<li><strong>白天</strong>：点「开始专注」，一轮番茄或正计时。中途停下时写一句「停手现场」，下次回来一眼就知道从哪里接着做。做完一件就勾掉。</li>
+<li><strong>随手记</strong>：没在计划里但做成了的事，在首页底部「补记一条计划外产出」，回车入账，同样算进今天的沉淀。</li>
+<li><strong>晚上</strong>：在「复盘与档案」花一分钟写复盘：今天推进了什么、卡在哪里、明天先做什么。</li>
+<li><strong>周末</strong>：在「复盘与档案」右侧生成周报，复制成 Markdown 就能发给导师或团队。</li>
+</ol>
+        </section>
+        <section class="g-sec" id="s3">
+          <h2>首页与专注</h2>
+          <ul>
+<li><strong>意境态与推进态</strong>：意境态只留主视觉和计时，适合专注时摆在屏幕上。往下滚或按 ↓ 进入推进态，看全部项目和今天的安排；在推进态顶部往上滚或按 ↑ 回去。</li>
+<li><strong>计时</strong>：番茄钟（时长在「设置 › 专注」里改）或正计时。计时在后台进行，关掉窗口、合上屏幕都不会丢。</li>
+<li><strong>白噪音</strong>：细沙、轻雨、低频三种，只在计时进行中播放。</li>
+<li><strong>全屏专注</strong>：点计时旁的全屏按钮，或在 ⌘K 里选「进入全屏专注」。空格暂停 / 继续，Esc 退出。</li>
+<li><strong>主视觉</strong>：沙量、水位或卫星亮度跟着今天的专注时长变化，按「每日专注目标」换算。</li>
+</ul>
+        </section>
+        <section class="g-sec" id="s4">
+          <h2>项目、阶段与交付</h2>
+          <ul>
+<li><strong>新建项目</strong>：右上角「新建项目」。可以选一个阶段模板，弹窗里会预览排出来的阶段和总天数；也可以不用模板，建好后自己加阶段。</li>
+<li><strong>分类</strong>：新建时选，或者点项目页左上角的 <code>#分类</code> 随时更换。</li>
+<li><strong>排序</strong>：项目标签可以拖动排序。</li>
+<li><strong>任务板</strong>：按阶段筛选，四列分别是待开始、进行中、待核验、已完成，卡片可以拖动换列。</li>
+<li><strong>阶段与交付</strong>：写阶段结论、维护交付物的验收状态；「复制项目汇报」会生成一份结构化的阶段汇报 Markdown，自动带上相关笔记。</li>
+<li><strong>存为模板</strong>：一个项目的阶段排得好，在「阶段与交付」里点「存为模板」，下次新建项目直接套用。</li>
+<li><strong>现场资料</strong>：给项目绑定本地文件夹和外部链接，在项目头部一键打开。</li>
+</ul>
+        </section>
+        <section class="g-sec" id="s5">
+          <h2>分类与模板管理</h2>
+          <p>所有分类和阶段模板都在 <strong>设置 › 项目分类与模板</strong> 里统一管理，不需要先有项目：</p>
+<ul>
+<li><strong>分类</strong>：新增、改名、删除。改名会同步到所有用到它的项目；删除前会告诉你有几个项目在用，删除后这些项目变成「未分类」。</li>
+<li><strong>阶段模板</strong>：每个模板是一串「阶段名称 + 天数」。新建项目时从起始日开始首尾相接排开。可以改名、增删阶段、改天数，或者新建、删除整个模板。删除模板不影响已经用它建好的项目。</li>
+</ul>
+        </section>
+        <section class="g-sec" id="s6">
+          <h2>复盘、周报与笔记</h2>
+          <ul>
+<li><strong>24 小时分布</strong>：每个小时的专注量。鼠标移到某一格，能看到这个小时累计多久、几轮、主要花在哪些项目；中心的「黄金窗」是你最常专注的连续时段。</li>
+<li><strong>14 天投入与产出、13 周热力图</strong>：同样可以悬停查看每天的明细。</li>
+<li><strong>今日沉淀卡</strong>：一张今天专注与完成情况的卡片，可以导出 PNG 或 Markdown。</li>
+<li><strong>周报</strong>：按自然周（周一到周日）汇总投入、完成的任务、各项目的阶段与交付物变化、本周笔记和复盘摘录。用左右箭头切换周。</li>
+<li><strong>笔记</strong>：分屏 Markdown，四种模板：随手记、会议纪要、实验记录、文献摘录。在笔记顶部可以关联阶段、任务或交付物。</li>
+</ul>
+        </section>
+        <section class="g-sec" id="s7">
+          <h2>菜单栏与提醒</h2>
+          <ul>
+<li><strong>左键</strong>点菜单栏图标：弹出快捷面板，可以开始 / 暂停专注、勾选今天的任务、速记一条任务或计划外产出。</li>
+<li><strong>右键</strong>：打开主窗口、进入全屏专注、查看今日沉淀、退出。</li>
+<li>菜单栏上显示什么，在「设置 › macOS 状态栏」里挑；图标会跟着主题变化。</li>
+<li>关闭主窗口默认只是收进菜单栏，计时与提醒照常进行。</li>
+<li><strong>交付到期提醒</strong>：每天定时汇总今天、明天到期和已逾期的交付物，没有就不打扰。</li>
+<li><strong>每日复盘提醒</strong>：当天复盘还没写才会提醒。</li>
+<li>收不到提醒时，先在「设置 › 提醒」点「发一条测试通知」，再到「系统设置 › 通知」里允许流沙。</li>
+</ul>
+        </section>
+        <section class="g-sec" id="s8">
+          <h2>快捷键</h2>
+          <table><thead><tr><th>按键</th><th>作用</th></tr></thead><tbody><tr><td>⌘K</td><td>打开命令面板：搜索项目、任务、笔记，执行常用操作</td></tr><tr><td>⌘N</td><td>新建任务</td></tr><tr><td>⌘↩</td><td>在任务弹窗里保存</td></tr><tr><td>↓ / ↑</td><td>首页在意境态与推进态之间切换</td></tr><tr><td>空格</td><td>全屏专注时暂停 / 继续</td></tr><tr><td>Esc</td><td>关闭弹窗、退出全屏专注</td></tr></tbody></table>
+        </section>
+        <section class="g-sec" id="s9">
+          <h2>数据、备份与更新</h2>
+          <ul>
+<li>所有数据都在本机，不需要账号，也不联网（除了检查更新时查一次 GitHub）。数据库在 <code>~/Library/Application Support/com.sandglass.workbench/sandglass.db</code>。</li>
+<li><strong>自动备份</strong>：每天第一次打开时存一份，保留 7 天；恢复备份、清空数据、换成演示数据之前也会先存一份。在「设置 › 桌面与数据 › 自动备份」里一键恢复。</li>
+<li><strong>导出</strong>：完整 JSON 备份、<code>.ics</code> 日历、PNG 沉淀卡，以及 Markdown 日报、周报和阶段汇报。</li>
+<li><strong>换电脑</strong>：在旧 Mac 上「导出备份」，在新 Mac 上「从备份恢复」。</li>
+<li><strong>检查更新</strong>：启动时每天最多查一次，有新版会在右下角提示；也可以在「设置 › 关于与更新」手动检查。下载新的 <code>.dmg</code>，把流沙拖进「应用程序」覆盖即可，数据不受影响。</li>
+</ul>
+        </section>
+        <section class="g-sec" id="s10">
+          <h2>常见问题</h2>
+          <p><strong>第一次打开提示「无法验证开发者」或「已损坏」？</strong>
+安装包没有经过 Apple 公证。在「应用程序」里右键流沙 › 打开；或在终端执行：</p>
+<pre><code class="language-bash">xattr -dr com.apple.quarantine /Applications/Sandglass.app
+</code></pre>
+<p><strong>收不到通知？</strong>
+先在「设置 › 提醒」确认「系统通知」开着，点「发一条测试通知」；再到「系统设置 › 通知 › 流沙」里允许通知。</p>
+<p><strong>合上屏幕后计时还准吗？</strong>
+准。计时由后台进程按真实时间计算，唤醒后自动补上。</p>
+<p><strong>误删了东西怎么办？</strong>
+「设置 › 桌面与数据 › 自动备份」里有今天开始时的备份，以及每次覆盖性操作之前的备份，点「恢复」即可。</p>
+<p><strong>想重新看一遍首次引导？</strong>
+这份指南随时可以从侧栏底部的「使用指南」或 ⌘K 打开。</p>
+        </section>
+    </article>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>有问题或建议？<a href="https://github.com/Zhong0118/sandglass/issues/new">在 GitHub 提一个 issue</a></span>
+      <span>MIT License · <a href="https://github.com/Zhong0118/sandglass">GitHub</a></span>
+    </div>
+  </footer>
+  <script src="theme.js"></script>
+</body>
+</html>

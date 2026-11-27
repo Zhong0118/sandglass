@@ -12,6 +12,7 @@
 <p align="center">
   <a href="https://github.com/Zhong0118/sandglass/releases/latest"><b>下载 .dmg</b></a> ·
   <a href="https://zhong0118.github.io/sandglass/">项目主页</a> ·
+  <a href="./docs/guide.md">使用指南</a> ·
   <a href="./CHANGELOG.md">更新日志</a> ·
   <a href="#本地开发">本地开发</a>
 </p>
@@ -98,11 +99,14 @@
 
 3. 第一次启动可以选「先看看示例项目」，四个示例项目带着两周的专注记录，用来熟悉界面；之后在「设置 › 恢复演示数据 / 清空数据」里换成自己的。
 
-目前只提供 Apple Silicon（M 系列芯片）安装包。Intel Mac 可以按下面的步骤自己构建。
+4. 怎么用：应用里侧栏底部的「使用指南」，或者在线读 [使用指南](./docs/guide.md)。
+5. 更新：有新版本时应用右下角会提示（也可以在「设置 › 关于与更新」手动检查），下载新的 `.dmg` 覆盖安装即可，数据不受影响。
+
+系统要求：Apple Silicon（M 系列芯片），macOS 12 或更新。Intel Mac 可以按下面的步骤自己构建。
 
 ## 数据与隐私
 
-- 不需要账号，应用不上传任何数据；所有内容存在本机：
+- 不需要账号，应用不上传任何数据；唯一的联网是检查更新时向 GitHub 查一次最新版本号，可以在设置里关掉。所有内容存在本机：
 
   ```text
   ~/Library/Application Support/com.sandglass.workbench/sandglass.db
