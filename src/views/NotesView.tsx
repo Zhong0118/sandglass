@@ -13,6 +13,7 @@ import {
   type ReadingStatus,
 } from '../domain/types';
 import { desktopBridge } from '../platform/desktop';
+import { NoteRefsBar } from '../components/NoteRefsBar';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { formatTimeHHMM, isoDateOfTs } from '../utils/date';
 
@@ -33,7 +34,7 @@ const NOTE_SORT_LABEL: Record<NoteSort, string> = {
 const NOTE_SORT_KEY = 'sandglass.notes.sort';
 
 export function NotesView() {
-  const { notes, projects, addNote, updateNote, deleteNote } = useSandglassStore();
+  const { notes, projects, addNote, updateNote, deleteNote, showToast } = useSandglassStore();
   const [filter, setFilter] = useState<'all' | NoteTemplate>('all');
   const [selectedId, setSelectedId] = useState<string | null>(notes[0]?.id ?? null);
   const [editorMode, setEditorMode] = useState<'split' | 'edit' | 'preview'>('split');
@@ -266,9 +267,12 @@ export function NotesView() {
               <div className="flex items-center gap-2">
                 <select
                   value={activeNote.projectId ?? ''}
-                  onChange={(e) =>
-                    void updateNote(activeNote.id, { projectId: e.target.value || null })
-                  }
+                  onChange={(e) => {
+                    // 关联只在同一项目内有意义：换项目时清掉旧项目的关联
+                    const hadRefs = activeNote.refs.length > 0;
+                    void updateNote(activeNote.id, { projectId: e.target.value || null, refs: [] });
+                    if (hadRefs) showToast('已换项目，原项目里的关联已清除');
+                  }}
                   className="rounded-[var(--radius-lg)] px-2.5 py-1 text-xs font-medium outline-none"
                   style={{ background: 'var(--badge-bg)', color: 'var(--ink-secondary)' }}
                 >
@@ -304,6 +308,8 @@ export function NotesView() {
                 </button>
               </div>
             </div>
+
+            <NoteRefsBar note={activeNote} />
 
             {/* Optional Literature Metadata Strip */}
             {activeNote.template === 'literature' && activeNote.literature && (

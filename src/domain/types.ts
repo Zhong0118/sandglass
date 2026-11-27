@@ -129,12 +129,21 @@ export interface LiteratureMeta {
   readingStatus: ReadingStatus;
 }
 
+/** 笔记关联：指向同一项目里的某个阶段 / 任务 / 交付物 */
+export type NoteRefKind = 'milestone' | 'task' | 'deliverable';
+export interface NoteRef {
+  kind: NoteRefKind;
+  id: string;
+}
+
 export interface NoteItem {
   id: string;
   title: string;
   content: string;
   projectId: string | null;
   template: NoteTemplate;
+  /** 关联的阶段 / 任务 / 交付物（可多个；目标被删除后在展示时自动忽略） */
+  refs: NoteRef[];
   literature?: LiteratureMeta | null;
   createdAt: number;
   updatedAt: number;

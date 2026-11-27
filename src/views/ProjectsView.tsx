@@ -46,6 +46,8 @@ import { formatHoursShort, shiftIso, todayIso } from '../utils/date';
 import { Dialog } from '../components/Dialog';
 import { PixelMeter } from '../components/PixelMeter';
 import { DeliverableChip, MilestoneChip, PriorityMark } from '../components/EntityChip';
+import { RelatedNotes } from '../components/RelatedNotes';
+import { notesForPhase } from '../domain/noteRefs';
 import { phaseCode, phaseName } from '../domain/phase';
 
 const BOARD_COLS: TaskBoardStatus[] = ['todo', 'doing', 'review', 'done'];
@@ -306,6 +308,9 @@ export function ProjectsView() {
     addProject,
     updateProject,
     moveProject,
+    notes: allNotes,
+    addNote,
+    openNote,
     deleteProject,
     addMilestone,
     updateMilestone,
@@ -446,7 +451,7 @@ export function ProjectsView() {
 
   const handleCopyPhaseReport = async (milestoneId?: string | null) => {
     if (!activeProject) return;
-    const md = buildProjectPhaseReportMarkdown(activeProject, tasks, focusSessions, milestoneId);
+    const md = buildProjectPhaseReportMarkdown(activeProject, tasks, focusSessions, milestoneId, allNotes);
     try {
       await navigator.clipboard.writeText(md);
       showToast('已复制结构化阶段汇报 Markdown 到剪贴板');
@@ -982,6 +987,22 @@ export function ProjectsView() {
                           className="w-full rounded-[var(--radius-md)] p-3 text-xs leading-relaxed outline-none"
                           style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline)', color: 'var(--ink-primary)' }}
                         />
+                        {/* 本阶段相关笔记：直接关联到阶段，或关联到本阶段的任务 / 交付物 */}
+                        <div className="mt-4">
+                          <RelatedNotes
+                            notes={notesForPhase(allNotes, activeProject, tasks, ms.id)}
+                            emptyText="实验记录、会议纪要关联到本阶段（或它的任务 / 交付物）后会汇总在这里，阶段汇报也会带上"
+                            onOpen={openNote}
+                            onCreate={async () => {
+                              const created = await addNote('quick', {
+                                projectId: activeProject.id,
+                                refs: [{ kind: 'milestone', id: ms.id }],
+                                title: `${phaseCode(idx)} · ${phaseName(ms.title)} 笔记`,
+                              });
+                              openNote(created.id);
+                            }}
+                          />
+                        </div>
                       </div>
                     </div>
                   </div>

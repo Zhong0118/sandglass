@@ -32,6 +32,7 @@ export function CalendarView() {
     projects,
     tasks,
     focusSessions,
+    notes,
     openTaskDialog,
     toggleTaskDone,
     updateMilestone,
@@ -98,6 +99,7 @@ export function CalendarView() {
       tasks,
       focusSessions,
       inspectedMilestone.id,
+      notes,
     );
     try {
       await navigator.clipboard.writeText(md);
@@ -496,7 +498,7 @@ export function CalendarView() {
                       style={{ background: inspectedProject.color }}
                     />
                     <strong className="sg-section-title">
-                      {inspectedProject.title} · {inspectedMilestone.title}
+                      {inspectedProject.title} · {phaseCode(inspectedProject.milestones.indexOf(inspectedMilestone))} {phaseName(inspectedMilestone.title)}
                     </strong>
                     <span className="font-mono-num text-xs" style={{ color: 'var(--ink-muted)' }}>
                       {inspectedMilestone.startDate} ~ {inspectedMilestone.date}

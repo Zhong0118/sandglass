@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   X,
   Folder,
@@ -24,6 +24,9 @@ import {
 import { useSandglassStore, uid } from '../store/useSandglassStore';
 import { shiftIso, todayIso } from '../utils/date';
 import { Dialog } from './Dialog';
+import { phaseCode, phaseName } from '../domain/phase';
+import { RelatedNotes } from './RelatedNotes';
+import { notesLinkedTo } from '../domain/noteRefs';
 
 const BOARD_STATUSES: TaskBoardStatus[] = ['todo', 'doing', 'review', 'done'];
 const PRIORITIES: Array<{ key: TaskPriority; label: string; dot: string }> = [
@@ -49,7 +52,20 @@ export function TaskDialog() {
     updateTask,
     deleteTask,
     showToast,
+    notes: allNotes,
+    addNote,
+    openNote,
   } = useSandglassStore();
+  const linkedNotes = useMemo(
+    () => (taskDialog.taskId ? notesLinkedTo(allNotes, { kind: 'task', id: taskDialog.taskId }) : []),
+    [allNotes, taskDialog.taskId],
+  );
+  /** 去笔记页之前先保存当前修改；校验没过（弹窗还开着）就留在原地 */
+  const saveThen = async (go: () => Promise<void> | void) => {
+    await handleSave();
+    if (useSandglassStore.getState().taskDialog.open) return;
+    await go();
+  };
 
   const editingTask = taskDialog.taskId
     ? tasks.find((t) => t.id === taskDialog.taskId) ?? null
@@ -351,7 +367,9 @@ export function TaskDialog() {
                 >
                   <Flag size={12} />
                   <span className="max-w-[150px] truncate">
-                    {selectedMilestone ? selectedMilestone.title : '所属阶段'}
+                    {selectedMilestone
+                      ? `${phaseCode(selectedProject.milestones.indexOf(selectedMilestone))} · ${phaseName(selectedMilestone.title)}`
+                      : '所属阶段'}
                   </span>
                 </button>
 
@@ -375,7 +393,7 @@ export function TaskDialog() {
                     >
                       不限定阶段
                     </button>
-                    {selectedProject.milestones.map((ms) => (
+                    {selectedProject.milestones.map((ms, idx) => (
                       <button
                         key={ms.id}
                         type="button"
@@ -385,7 +403,7 @@ export function TaskDialog() {
                         }}
                         className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left text-xs font-medium hover:bg-[var(--bg-hover)]"
                       >
-                        <span className="truncate">{ms.title}</span>
+                        <span className="truncate">{`${phaseCode(idx)} · ${phaseName(ms.title)}`}</span>
                         <span className="font-mono-num shrink-0 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
                           {ms.date.slice(5)}
                         </span>
@@ -771,6 +789,27 @@ export function TaskDialog() {
                 </button>
               </div>
             </div>
+
+          {/* 相关笔记：编辑已有任务时显示（新建任务还没有 id 可关联） */}
+          {editingTask && (
+            <div className="mt-5 pt-4" style={{ borderTop: '1px solid var(--hairline)' }}>
+              <RelatedNotes
+                notes={linkedNotes}
+                emptyText="写实验记录或会议纪要时关联到这个任务，就会出现在这里"
+                onOpen={(id) => void saveThen(() => openNote(id))}
+                onCreate={() =>
+                  void saveThen(async () => {
+                    const created = await addNote('quick', {
+                      projectId: editingTask.projectId,
+                      refs: [{ kind: 'task', id: editingTask.id }],
+                      title: `笔记 · ${editingTask.title}`,
+                    });
+                    openNote(created.id);
+                  })
+                }
+              />
+            </div>
+          )}
           </div>
         </div>
 

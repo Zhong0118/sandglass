@@ -5,10 +5,12 @@ import {
   type DailyReview,
   type FocusSession,
   type MotifKey,
+  type NoteItem,
   type Project,
   type Task,
 } from '../domain/types';
-import { formatHoursShort, formatTimeHHMM, todayIso } from './date';
+import { formatHoursShort, formatTimeHHMM, isoDateOfTs, todayIso } from './date';
+import { notesForPhase, resolveNoteRef } from '../domain/noteRefs';
 import { resolveCssColor } from '../domain/projectColors';
 
 export function buildProjectPhaseReportMarkdown(
@@ -16,6 +18,7 @@ export function buildProjectPhaseReportMarkdown(
   tasks: Task[],
   sessions: FocusSession[],
   milestoneId?: string | null,
+  notes: NoteItem[] = [],
 ): string {
   const targetMilestone = milestoneId
     ? project.milestones.find((m) => m.id === milestoneId) ?? null
@@ -82,6 +85,23 @@ export function buildProjectPhaseReportMarkdown(
     lines.push('', '## 进行中 / 下一步');
     for (const t of openTasks) {
       lines.push(`- [ ] ${t.title}`);
+    }
+  }
+
+  // 相关笔记：单阶段 = 关联到该阶段或其交付物 / 任务；整项目 = 本项目里所有做过关联的笔记
+  const relatedNotes = targetMilestone
+    ? notesForPhase(notes, project, tasks, targetMilestone.id)
+    : notes
+        .filter((n) => n.projectId === project.id && n.refs.length > 0)
+        .sort((a, b) => b.updatedAt - a.updatedAt);
+  if (relatedNotes.length > 0) {
+    lines.push('', '## 相关笔记');
+    for (const n of relatedNotes) {
+      const linkedTo = n.refs
+        .map((r) => resolveNoteRef(r, project, tasks)?.label)
+        .filter(Boolean)
+        .join('、');
+      lines.push(`- ${n.title || '未命名笔记'}（${isoDateOfTs(n.updatedAt)}${linkedTo ? ` · 关联 ${linkedTo}` : ''}）`);
     }
   }
 

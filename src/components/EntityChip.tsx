@@ -1,10 +1,10 @@
-import { AlertCircle, Flag, PackageCheck } from 'lucide-react';
+import { AlertCircle, Flag, PackageCheck, SquareCheck } from 'lucide-react';
 
 /**
  * 三类对象的统一视觉语汇（全应用一致）：
  * - 阶段 / 里程碑：旗帜 + 项目色描边（空心）——「在时间线上的哪一段」
  * - 交付物：包裹 + 中性实底——「最终要交出去的东西」
- * - 任务：卡片 / 勾选本身，不另加标签
+ * - 任务：卡片 / 勾选本身；作为「被引用的对象」时用中性描边 + 勾选框图标（TaskChip）
  * 优先级用危险色 + 感叹号，避免与阶段标签撞色。
  */
 export function MilestoneChip({ label, color, title }: { label: string; color: string; title?: string }) {
@@ -31,6 +31,19 @@ export function DeliverableChip({ label, title }: { label: string; title?: strin
       style={{ background: 'var(--badge-bg)', color: 'var(--ink-secondary)' }}
     >
       <PackageCheck size={11} className="shrink-0" />
+      <span className="truncate">{label}</span>
+    </span>
+  );
+}
+
+export function TaskChip({ label, title }: { label: string; title?: string }) {
+  return (
+    <span
+      title={title ?? `任务：${label}`}
+      className="inline-flex min-w-0 items-center gap-1 rounded-[var(--radius-sm)] px-1.5 py-[1px] text-[11px] font-medium"
+      style={{ border: '1px solid var(--hairline-strong)', color: 'var(--ink-secondary)' }}
+    >
+      <SquareCheck size={11} className="shrink-0" />
       <span className="truncate">{label}</span>
     </span>
   );

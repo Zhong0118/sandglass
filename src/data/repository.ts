@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { AppSettings, FocusSession, Milestone, Project, SandglassSnapshot, Task } from '../domain/types';
+import type { AppSettings, FocusSession, Milestone, NoteItem, NoteRef, Project, SandglassSnapshot, Task } from '../domain/types';
 import { shiftIso, todayIso } from '../utils/date';
 import { createSeedSnapshot, DEFAULT_SETTINGS } from './seed';
 import { normalizeProjectColor } from '../domain/projectColors';
@@ -95,6 +95,14 @@ type RawSnapshot = Partial<Omit<SandglassSnapshot, 'settings'>> & {
   settings?: Partial<AppSettings>;
 };
 
+const NOTE_REF_KINDS: ReadonlySet<string> = new Set(['milestone', 'task', 'deliverable']);
+function normalizeNote(n: Partial<NoteItem>): NoteItem {
+  const refs = Array.isArray(n.refs)
+    ? n.refs.filter((r): r is NoteRef => !!r && typeof r.id === 'string' && NOTE_REF_KINDS.has(r.kind))
+    : [];
+  return { ...(n as NoteItem), refs };
+}
+
 export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
   const rawSettings: Partial<AppSettings> = snapshot.settings ?? {};
   const preferredSound =
@@ -106,7 +114,7 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
     tasks: Array.isArray(snapshot.tasks) ? snapshot.tasks.map(normalizeTask) : [],
     focusSessions: Array.isArray(snapshot.focusSessions) ? snapshot.focusSessions.map(normalizeSession) : [],
     dailyReviews: Array.isArray(snapshot.dailyReviews) ? snapshot.dailyReviews : [],
-    notes: Array.isArray(snapshot.notes) ? snapshot.notes : [],
+    notes: Array.isArray(snapshot.notes) ? snapshot.notes.map(normalizeNote) : [],
     settings: {
       ...DEFAULT_SETTINGS,
       ...rawSettings,

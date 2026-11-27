@@ -14,6 +14,7 @@ import type {
   Milestone,
   NavView,
   NoteItem,
+  NoteRef,
   NoteTemplate,
   Project,
   ProjectLink,
@@ -210,7 +211,7 @@ interface SandglassStore {
   upsertDailyReview: (date: string, patch: Partial<Omit<DailyReview, 'date' | 'updatedAt'>>) => Promise<void>;
 
   // Notes
-  addNote: (template: NoteTemplate, projectId?: string | null) => Promise<NoteItem>;
+  addNote: (template: NoteTemplate, init?: { projectId?: string | null; refs?: NoteRef[]; title?: string }) => Promise<NoteItem>;
   updateNote: (id: string, patch: Partial<NoteItem>) => Promise<void>;
   deleteNote: (id: string) => Promise<boolean>;
 
@@ -1135,7 +1136,8 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     await get().persist();
   },
 
-  addNote: async (template, projectId = null) => {
+  addNote: async (template, init = {}) => {
+    const projectId = init.projectId ?? null;
     const now = Date.now();
     const templates: Record<NoteTemplate, { title: string; content: string }> = {
       quick: { title: '未命名随手记', content: '' },
@@ -1155,10 +1157,11 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     const preset = templates[template];
     const note: NoteItem = {
       id: uid('note'),
-      title: preset.title,
+      title: init.title ?? preset.title,
       content: preset.content,
       projectId,
       template,
+      refs: init.refs ?? [],
       literature:
         template === 'literature'
           ? { authors: '', year: new Date().getFullYear(), doi: '', url: '', readingStatus: 'unread' }

@@ -860,6 +860,11 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
       title: '实验记录：AIGC 4-step / 8-step 采样加速消融对比',
       projectId: 'proj-aigc',
       template: 'experiment',
+      refs: [
+        { kind: 'milestone', id: 'ms-aigc-2' },
+        { kind: 'deliverable', id: 'del-a2' },
+        { kind: 'task', id: 'task-a2' },
+      ],
       content: `## 实验条件
 - 基座模型：SD3-Medium / Flux-dev
 - 验证集：COCO-5K (1024×1024)
@@ -881,6 +886,10 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
       title: '星辰制造 CRM 阶段一验收纪要与二期权限约定',
       projectId: 'proj-crm',
       template: 'meeting',
+      refs: [
+        { kind: 'milestone', id: 'ms-crm-1' },
+        { kind: 'milestone', id: 'ms-crm-2' },
+      ],
       content: `## 阶段一验收结果
 - 1.2 万条历史线索 Excel 导入耗时 4.3 秒，去重规则符合预期，客户签字确认交付。
 
@@ -896,6 +905,7 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
       title: '多 Agent 分层冲突消解协议形式化草稿',
       projectId: 'proj-agent',
       template: 'literature',
+      refs: [{ kind: 'milestone', id: 'ms-ag-2' }],
       literature: {
         authors: 'Internal Draft · Multi-Agent Group',
         year: 2026,

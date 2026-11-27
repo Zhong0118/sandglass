@@ -35,6 +35,7 @@ export function TelemetryView() {
     projects,
     tasks,
     focusSessions,
+    notes,
     dailyReviews,
     settings,
     upsertDailyReview,
@@ -610,6 +611,7 @@ export function TelemetryView() {
                                 tasks,
                                 focusSessions,
                                 milestone.id,
+                                notes,
                               );
                               void navigator.clipboard
                                 .writeText(md)
