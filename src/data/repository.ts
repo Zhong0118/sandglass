@@ -29,6 +29,8 @@ const UPSERT_SQL = `INSERT INTO sandglass_kv (key, value, updated_at)
 
 class SandglassRepository {
   private sqliteInitialized = false;
+  /** 开发用大数据集（?stress）：只在内存里，不保存 */
+  private ephemeral = false;
 
   private async ensureSqlite(): Promise<void> {
     if (this.sqliteInitialized || !isTauriRuntime()) return;
@@ -80,6 +82,12 @@ class SandglassRepository {
       return seed;
     }
 
+    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('stress')) {
+      this.ephemeral = true;
+      const { createStressSnapshot } = await import('./stressSeed');
+      return createStressSnapshot();
+    }
+
     let raw: string | null = null;
     try {
       raw = window.localStorage.getItem(BROWSER_STORAGE_KEY);
@@ -99,6 +107,7 @@ class SandglassRepository {
 
   /** 保存失败会抛出，由调用方提示用户 */
   async save(snapshot: SandglassSnapshot): Promise<void> {
+    if (this.ephemeral) return;
     const serialized = JSON.stringify(snapshot);
     if (isTauriRuntime()) {
       await this.ensureSqlite();

@@ -1,0 +1,82 @@
+/**
+ * 改期的纯函数：逾期任务整理、阶段延期（后续阶段一起顺延）、阶段收尾（剩余任务移走）。
+ * store 只负责调用它们并保存，规则都在这里，方便测试。
+ */
+import { daysFromToday, shiftIso } from '../utils/date';
+import { sortPhases } from './phase';
+import type { Milestone, Project, Task } from './types';
+
+/** 把一批任务的截止日改到 dueDate（null = 去掉截止日）；往后挪才记一次「顺延」 */
+export function rescheduleTaskList(tasks: Task[], ids: string[], dueDate: string | null, now = Date.now()): Task[] {
+  const pick = new Set(ids);
+  return tasks.map((t) => {
+    if (!pick.has(t.id)) return t;
+    const later = dueDate !== null && (!t.dueDate || dueDate > t.dueDate);
+    return { ...t, dueDate, deferCount: later ? t.deferCount + 1 : t.deferCount, updatedAt: now };
+  });
+}
+
+export interface PhaseSlipPlan {
+  /** 改完之后的阶段（已排序） */
+  milestones: Milestone[];
+  /** 截止日往后挪了几天（可以为负） */
+  delta: number;
+  /** 跟着顺延的后续阶段 */
+  shifted: Milestone[];
+  /** 改完后最晚的阶段截止日 */
+  lastEnd: string | null;
+}
+
+/**
+ * 阶段延期：把 milestoneId 的截止日改到 newEnd。
+ * cascade 时，排在它后面、还没完成的阶段整体（起止一起）顺延同样的天数。
+ */
+export function planPhaseSlip(project: Project, milestoneId: string, newEnd: string, cascade: boolean): PhaseSlipPlan {
+  const target = project.milestones.find((m) => m.id === milestoneId);
+  if (!target) return { milestones: project.milestones, delta: 0, shifted: [], lastEnd: null };
+  const delta = daysFromToday(newEnd, target.date);
+  const idx = project.milestones.indexOf(target);
+  const shiftedIds = new Set(
+    cascade && delta !== 0 ? project.milestones.slice(idx + 1).filter((m) => !m.done).map((m) => m.id) : [],
+  );
+  const milestones = sortPhases(
+    project.milestones.map((m) => {
+      if (m.id === milestoneId) return { ...m, date: newEnd, startDate: m.startDate > newEnd ? newEnd : m.startDate };
+      if (shiftedIds.has(m.id)) return { ...m, startDate: shiftIso(m.startDate, delta), date: shiftIso(m.date, delta) };
+      return m;
+    }),
+  );
+  const lastEnd = milestones.reduce<string | null>((acc, m) => (!acc || m.date > acc ? m.date : acc), null);
+  return { milestones, delta, shifted: milestones.filter((m) => shiftedIds.has(m.id)), lastEnd };
+}
+
+/**
+ * 阶段收尾：标为完成，本阶段没做完的任务移到 moveTo（null = 留在本阶段）。
+ * 返回新的项目与任务列表，以及移走了几个任务。
+ */
+export function closePhase(
+  project: Project,
+  tasks: Task[],
+  milestoneId: string,
+  moveTo: string | null,
+  now = Date.now(),
+): { project: Project; tasks: Task[]; moved: number } {
+  const valid = moveTo && moveTo !== milestoneId && project.milestones.some((m) => m.id === moveTo) ? moveTo : null;
+  let moved = 0;
+  const nextTasks = valid
+    ? tasks.map((t) => {
+        if (t.projectId !== project.id || t.milestoneId !== milestoneId || t.done) return t;
+        moved += 1;
+        return { ...t, milestoneId: valid, updatedAt: now };
+      })
+    : tasks;
+  return {
+    project: {
+      ...project,
+      milestones: project.milestones.map((m) => (m.id === milestoneId ? { ...m, done: true } : m)),
+      updatedAt: now,
+    },
+    tasks: nextTasks,
+    moved,
+  };
+}

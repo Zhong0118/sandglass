@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ChevronLeft,
@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { computeProjectDailyPulse, computeProjectHealth, phaseTaskCounts } from '../domain/telemetry';
-import { DELIVERABLE_STATUS_LABEL, type DeliverableStatus } from '../domain/types';
+import { DELIVERABLE_STATUS_LABEL, type DeliverableStatus, type Milestone } from '../domain/types';
 import { desktopBridge } from '../platform/desktop';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { buildProjectPhaseReportMarkdown } from '../utils/artifactExport';
@@ -26,7 +26,26 @@ import {
   todayIso,
   weekdayShort,
 } from '../utils/date';
-import { phaseCode, phaseName } from '../domain/phase';
+import { phaseCode, phaseName, phaseOverdueDays } from '../domain/phase';
+import { liveTasks } from '../domain/projectStatus';
+
+const WEEK_DAY_LIMIT = 6;
+
+interface DragState {
+  projectId: string;
+  msId: string;
+  mode: 'move' | 'end';
+  startX: number;
+  dayW: number;
+  delta: number;
+}
+
+/** 拖动中的阶段起止：整条移动两头一起挪；拖右端只挪截止日，且不早于开始日 */
+function dragDates(ms: Milestone, d: DragState): { startDate: string; date: string } {
+  if (d.mode === 'move') return { startDate: shiftIso(ms.startDate, d.delta), date: shiftIso(ms.date, d.delta) };
+  const date = shiftIso(ms.date, d.delta);
+  return { startDate: ms.startDate, date: date < ms.startDate ? ms.startDate : date };
+}
 
 export function CalendarView() {
   const {
@@ -40,6 +59,7 @@ export function CalendarView() {
     updateDeliverable,
     openProject,
     showToast,
+    openPhaseSlip,
   } = useSandglassStore();
 
   const [viewMode, setViewMode] = useState<'gantt' | 'week'>('gantt');
@@ -84,6 +104,8 @@ export function CalendarView() {
   const todayPercent = ((todayOffset + 0.5) / spanDays) * 100;
 
   const weekDates = useMemo(() => getWeekDates(today), [today]);
+  const weekTasks = useMemo(() => liveTasks(tasks, projects), [projects, tasks]);
+  const [expandedDays, setExpandedDays] = useState<Set<string>>(() => new Set());
 
   const calcBarGeometry = (startIso: string, endIso: string) => {
     const startIdx = daysFromToday(startIso, windowStart);
@@ -103,6 +125,35 @@ export function CalendarView() {
     inspectedProject && inspectedStage
       ? inspectedProject.milestones.find((m) => m.id === inspectedStage.milestoneId) ?? null
       : null;
+
+  // 拖动阶段条改日期：整条拖动同时挪起止，拖右端只改截止日
+  const [drag, setDrag] = useState<DragState | null>(null);
+  const suppressClick = useRef(false);
+  const startDrag = (e: React.PointerEvent<HTMLDivElement>, projectId: string, msId: string) => {
+    if (e.button !== 0) return;
+    const track = e.currentTarget.parentElement;
+    if (!track) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const mode = (e.target as HTMLElement).dataset.edge === 'end' ? 'end' : 'move';
+    setDrag({ projectId, msId, mode, startX: e.clientX, dayW: track.clientWidth / spanDays, delta: 0 });
+  };
+  const moveDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!drag) return;
+    const delta = Math.round((e.clientX - drag.startX) / drag.dayW);
+    if (delta !== drag.delta) setDrag({ ...drag, delta });
+  };
+  const endDrag = (e: React.PointerEvent<HTMLDivElement>, projectId: string, ms: Milestone) => {
+    if (!drag) return;
+    e.currentTarget.releasePointerCapture(e.pointerId);
+    const moved = Math.abs(e.clientX - drag.startX) > 3;
+    if (moved) suppressClick.current = true;
+    if (drag.delta !== 0) {
+      const next = dragDates(ms, drag);
+      void updateMilestone(projectId, ms.id, next);
+      showToast(`${phaseName(ms.title)}：${next.startDate.slice(5)} ~ ${next.date.slice(5)}`);
+    }
+    setDrag(null);
+  };
 
   // 右侧阶段面板打开时让出一点名称列，时间轴尽量不出横向滚动
   const labelCol = inspectedMilestone ? '200px minmax(0, 1fr)' : '248px minmax(0, 1fr)';
@@ -407,7 +458,9 @@ export function CalendarView() {
                       {/* Expanded Milestone Sub-Rows */}
                       {isExpanded &&
                         p.milestones.map((ms, mIdx) => {
-                          const bar = calcBarGeometry(ms.startDate, ms.date);
+                          const preview = drag && drag.msId === ms.id ? dragDates(ms, drag) : null;
+                          const bar = calcBarGeometry(preview?.startDate ?? ms.startDate, preview?.date ?? ms.date);
+                          const overdueDays = phaseOverdueDays(ms, today);
                           const { done: msDone, total: msTotal } = phaseTaskCounts(tasks, ms.id);
                           const msPct = ms.done ? 100 : msTotal === 0 ? 0 : Math.round((msDone / msTotal) * 100);
                           const isSelected =
@@ -417,9 +470,14 @@ export function CalendarView() {
                           return (
                             <div
                               key={ms.id}
-                              onClick={() =>
-                                setInspectedStage(isSelected ? null : { projectId: p.id, milestoneId: ms.id })
-                              }
+                              onClick={() => {
+                                // 刚拖完阶段条时不当作点击
+                                if (suppressClick.current) {
+                                  suppressClick.current = false;
+                                  return;
+                                }
+                                setInspectedStage(isSelected ? null : { projectId: p.id, milestoneId: ms.id });
+                              }}
                               title={isSelected ? '再点一次收起右侧的阶段面板' : '在右侧查看和编辑这个阶段'}
                               className="grid cursor-pointer items-center px-4 py-2 transition-colors hover:bg-[var(--bg-elevated)]"
                               style={{
@@ -465,16 +523,25 @@ export function CalendarView() {
                                 )}
                                 {bar && (
                                   <div
-                                    className="absolute top-0.5 flex h-5 items-center overflow-hidden rounded-[var(--radius-sm)] px-2 text-[11px] font-semibold"
+                                    onPointerDown={(e) => startDrag(e, p.id, ms.id)}
+                                    onPointerMove={moveDrag}
+                                    onPointerUp={(e) => endDrag(e, p.id, ms)}
+                                    onPointerCancel={() => setDrag(null)}
+                                    title={`${ms.startDate} ~ ${ms.date}${overdueDays > 0 ? ` · 已超期 ${overdueDays} 天` : ''}\n拖动整条改起止日期，拖右端改截止日`}
+                                    className="absolute top-0.5 flex h-5 touch-none select-none items-center overflow-hidden rounded-[var(--radius-sm)] px-2 text-[11px] font-semibold"
                                     style={{
                                       left: `${bar.leftPct}%`,
                                       width: `${bar.widthPct}%`,
                                       background: ms.done
                                         ? `color-mix(in srgb, ${p.color} 30%, var(--bg-surface))`
                                         : `color-mix(in srgb, ${p.color} 10%, var(--bg-surface))`,
-                                      border: `${isSelected ? 2 : 1}px solid ${p.color}`,
-                                      borderStyle: ms.done || isSelected ? 'solid' : 'dashed',
+                                      borderWidth: isSelected || preview ? 2 : 1,
+                                      borderColor: overdueDays > 0 ? 'var(--warning)' : p.color,
+                                      borderStyle: ms.done || isSelected || preview ? 'solid' : 'dashed',
                                       color: 'var(--ink-primary)',
+                                      cursor: preview ? 'grabbing' : 'grab',
+                                      zIndex: preview ? 20 : undefined,
+                                      boxShadow: preview ? 'var(--shadow-float)' : undefined,
                                     }}
                                   >
                                     <div
@@ -485,9 +552,17 @@ export function CalendarView() {
                                         opacity: ms.done ? 0 : 0.3,
                                       }}
                                     />
-                                    <span className="relative z-10 truncate">
-                                      {ms.startDate.slice(5)}–{ms.date.slice(5)} · {msDone}/{msTotal}
+                                    <span className="pointer-events-none relative z-10 truncate">
+                                      {preview
+                                        ? `${preview.startDate.slice(5)}–${preview.date.slice(5)}`
+                                        : `${overdueDays > 0 ? `超期 ${overdueDays} 天 · ` : ''}${ms.startDate.slice(5)}–${ms.date.slice(5)} · ${msDone}/${msTotal}`}
                                     </span>
+                                    {/* 右端把手：只改截止日 */}
+                                    <span
+                                      data-edge="end"
+                                      className="absolute inset-y-0 right-0 z-20 w-2 cursor-ew-resize"
+                                      aria-hidden
+                                    />
                                   </div>
                                 )}
                               </div>
@@ -542,6 +617,16 @@ export function CalendarView() {
                       {inspectedMilestone.startDate} ~ {inspectedMilestone.date}
                       {inspectedMilestone.done ? ' · 已完成' : ''}
                     </div>
+                    {phaseOverdueDays(inspectedMilestone, today) > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => openPhaseSlip(inspectedProject.id, inspectedMilestone.id)}
+                        className="font-mono-num mt-1.5 rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-medium hover:opacity-80"
+                        style={{ background: 'var(--warning-soft)', color: 'var(--warning)' }}
+                      >
+                        超期 {phaseOverdueDays(inspectedMilestone, today)} 天 · 延期或收尾
+                      </button>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -700,9 +785,16 @@ export function CalendarView() {
         >
           {weekDates.map((date) => {
             const isToday = date === today;
-            const dayTasks = tasks
+            // 已归档项目的任务不排；没做完的在前，同组按开始时间
+            const allDayTasks = weekTasks
               .filter((t) => (t.scheduledDate ?? t.dueDate) === date)
-              .sort((a, b) => (a.scheduledStart ?? '99:99').localeCompare(b.scheduledStart ?? '99:99'));
+              .sort(
+                (a, b) =>
+                  Number(a.done) - Number(b.done) ||
+                  (a.scheduledStart ?? '99:99').localeCompare(b.scheduledStart ?? '99:99'),
+              );
+            const dayOpen = expandedDays.has(date);
+            const dayTasks = dayOpen ? allDayTasks : allDayTasks.slice(0, WEEK_DAY_LIMIT);
             return (
               <div
                 key={date}
@@ -744,6 +836,23 @@ export function CalendarView() {
                     );
                   })}
                 </div>
+                {allDayTasks.length > WEEK_DAY_LIMIT && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedDays((prev) => {
+                        const next = new Set(prev);
+                        if (dayOpen) next.delete(date);
+                        else next.add(date);
+                        return next;
+                      })
+                    }
+                    className="rounded-[var(--radius-sm)] py-1 text-center text-[11px] font-medium hover:bg-[var(--bg-surface)]"
+                    style={{ color: 'var(--ink-secondary)' }}
+                  >
+                    {dayOpen ? '收起' : `还有 ${allDayTasks.length - WEEK_DAY_LIMIT} 项`}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => openTaskDialog({ defaultScheduledDate: date })}

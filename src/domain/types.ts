@@ -64,6 +64,8 @@ export interface Project {
   blockedReason: string;
   /** 标为「已完成」的时间；回到其他状态时清空 */
   completedAt: number | null;
+  /** 「主推」：首页项目轨道完整显示，其余折叠；最多 3 个，归档时自动取消 */
+  pinned: boolean;
   links: ProjectLink[];
   localPaths: LocalResource[];
   deliverables: Deliverable[];

@@ -5,10 +5,12 @@ import {
   ArrowDown,
   Check,
   ChevronDown,
+  ChevronUp,
   FolderOpen,
   Maximize2,
   Moon,
   Pause,
+  Pin as PinIcon,
   Play,
   Plus,
   Sparkles,
@@ -44,8 +46,9 @@ import { useTimerClock } from '../hooks/useTimerClock';
 import { useAppearance } from '../hooks/useAppearance';
 import { useHeroData } from '../hooks/useHeroData';
 import { CLOCK_ROUND, THEME_MOTION } from '../theme/motion';
-import { phaseName } from '../domain/phase';
+import { phaseName, phaseOverdueDays } from '../domain/phase';
 import { archivedProjectIds, inArchivedProject, isTodayTodo, onHomeTracks, pickFocusTask } from '../domain/projectStatus';
+import { PinButton } from '../components/PinButton';
 
 const DELIVERABLE_TONE: Record<DeliverableStatus, { bg: string; fg: string }> = {
   not_started: { bg: 'var(--badge-bg)', fg: 'var(--ink-muted)' },
@@ -606,21 +609,32 @@ function TracksColumn({ m }: { m: HomeModel }) {
   const setView = useSandglassStore((s) => s.setView);
   const [tagFilter, setTagFilter] = useState('全部');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [showRest, setShowRest] = useState(false);
 
   const active = useMemo(
     () =>
       health
         // 规划中的项目还没开工，已完成的已归档：首页只摆推进中和阻塞的
         .filter((h) => onHomeTracks(h.project.status))
-        .sort((a, b) => Number(b.project.status === 'active') - Number(a.project.status === 'active')),
+        // 主推在最前，其次推进中，阻塞的放后面
+        .sort(
+          (a, b) =>
+            Number(b.project.pinned) - Number(a.project.pinned) ||
+            Number(b.project.status === 'active') - Number(a.project.status === 'active'),
+        ),
     [health],
   );
   const tags = useMemo(() => ['全部', ...new Set(active.map((h) => h.project.tag).filter(Boolean))], [active]);
   const tracks = active.filter((h) => tagFilter === '全部' || h.project.tag === tagFilter);
+  // 项目多了只摆主推的（没设主推就摆前 5 个），其余收成一行
+  const pinnedCount = tracks.filter((h) => h.project.pinned).length;
+  const primaryCount = pinnedCount > 0 ? pinnedCount : Math.min(tracks.length, HOME_TRACK_LIMIT);
+  const folded = tracks.length - primaryCount > 1 ? tracks.slice(primaryCount) : [];
+  const visible = showRest || folded.length === 0 ? tracks : tracks.slice(0, primaryCount);
   const openId =
-    expandedId && tracks.some((t) => t.project.id === expandedId)
+    expandedId && visible.some((t) => t.project.id === expandedId)
       ? expandedId
-      : (focusProject && tracks.some((t) => t.project.id === focusProject.id) ? focusProject.id : tracks[0]?.project.id) ?? null;
+      : (focusProject && visible.some((t) => t.project.id === focusProject.id) ? focusProject.id : visible[0]?.project.id) ?? null;
 
   return (
     <section className="min-w-0">
@@ -654,12 +668,33 @@ function TracksColumn({ m }: { m: HomeModel }) {
         </motion.p>
       ) : (
         <motion.div variants={tm.item} className="flex flex-col">
-          {tracks.map((item) =>
+          {visible.map((item) =>
             item.project.id === openId ? (
               <TrackCard key={item.project.id} m={m} item={item} />
             ) : (
               <TrackRow key={item.project.id} m={m} item={item} onExpand={() => setExpandedId(item.project.id)} />
             ),
+          )}
+          {folded.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowRest((v) => !v)}
+              className="sg-row flex w-full items-center gap-2 px-1 py-2.5 text-left text-[12px] hover:bg-[var(--bg-hover)]"
+              style={{ color: 'var(--ink-muted)' }}
+            >
+              {showRest ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+              {showRest ? '收起' : `其余 ${folded.length} 个项目`}
+              {!showRest && (
+                <span className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
+                  {folded.slice(0, 12).map((h) => (
+                    <span key={h.project.id} className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]" style={{ background: h.project.color }} title={h.project.title} />
+                  ))}
+                </span>
+              )}
+              {!showRest && pinnedCount === 0 && (
+                <span className="shrink-0 text-[11px]">在项目卡片上点「主推」，首页只摆最要紧的几个</span>
+              )}
+            </button>
           )}
         </motion.div>
       )}
@@ -667,15 +702,17 @@ function TracksColumn({ m }: { m: HomeModel }) {
   );
 }
 
+const HOME_TRACK_LIMIT = 5;
+
 function DaysChip({ item }: { item: ProjectHealthItem }) {
   if (item.project.status === 'blocked') {
     return (
       <span
-        className="sg-chip max-w-[180px] truncate"
+        className="sg-chip min-w-0 max-w-[200px]"
         style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}
         title={`阻塞：${item.project.blockedReason}`}
       >
-        阻塞{item.project.blockedReason ? ` · ${item.project.blockedReason}` : ''}
+        <span className="block min-w-0 truncate">阻塞{item.project.blockedReason ? ` · ${item.project.blockedReason}` : ''}</span>
       </span>
     );
   }
@@ -705,6 +742,7 @@ function TrackCard({ m, item }: { m: HomeModel; item: ProjectHealthItem }) {
   const openTaskDialog = useSandglassStore((s) => s.openTaskDialog);
   const startFocus = useSandglassStore((s) => s.startFocus);
   const toggleTaskDone = useSandglassStore((s) => s.toggleTaskDone);
+  const openPhaseSlip = useSandglassStore((s) => s.openPhaseSlip);
   const [showTasks, setShowTasks] = useState(false);
 
   const today = todayIso();
@@ -740,8 +778,20 @@ function TrackCard({ m, item }: { m: HomeModel; item: ProjectHealthItem }) {
             <span className="truncate">{p.title}</span>
           </button>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex min-w-0 shrink items-center gap-1.5">
+          {currentMs && phaseOverdueDays(currentMs, today) > 0 && (
+            <button
+              type="button"
+              onClick={() => openPhaseSlip(p.id, currentMs.id)}
+              className="sg-chip shrink-0 font-mono-num hover:opacity-80"
+              style={{ background: 'var(--warning-soft)', color: 'var(--warning)' }}
+              title="当前阶段过了截止日：延期，或者收尾进入下一段"
+            >
+              阶段超期 {phaseOverdueDays(currentMs, today)} 天 · 处理
+            </button>
+          )}
           <DaysChip item={item} />
+          <PinButton projectId={p.id} pinned={p.pinned} />
         </div>
       </div>
 
@@ -910,6 +960,7 @@ function TrackRow({ m, item, onExpand }: { m: HomeModel; item: ProjectHealthItem
     >
       <span className="h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: p.color }} />
       <span className="min-w-0 flex-1 truncate">
+        {p.pinned && <PinIcon size={11} className="mr-1 inline-block -translate-y-px" style={{ color: 'var(--accent)' }} aria-label="主推" />}
         {p.title}
         {currentMs && (
           <span className="text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
@@ -958,6 +1009,8 @@ function TodayTodo({ m }: { m: HomeModel }) {
   }, [projects, tasks, today]);
   const [expanded, setExpanded] = useState(false);
   const shown = expanded ? list : list.slice(0, 5);
+  const overdueCount = list.filter((r) => r.overdue).length;
+  const setTriageOpen = useSandglassStore((s) => s.setTriageOpen);
 
   return (
     <div className="mb-6">
@@ -968,9 +1021,22 @@ function TodayTodo({ m }: { m: HomeModel }) {
             {list.length}
           </span>
         </motion.h2>
-        <motion.span variants={tm.item} className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-          逾期 · 今天截止 · 排在今天
-        </motion.span>
+        {overdueCount > 0 ? (
+          <motion.button
+            variants={tm.item}
+            type="button"
+            onClick={() => setTriageOpen(true)}
+            className="rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px] font-semibold hover:bg-[var(--danger-soft)]"
+            style={{ color: 'var(--danger)' }}
+            title="一次把逾期的任务改到今天、明天或某天，或去掉截止日"
+          >
+            整理逾期 {overdueCount} →
+          </motion.button>
+        ) : (
+          <motion.span variants={tm.item} className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+            逾期 · 今天截止 · 排在今天
+          </motion.span>
+        )}
       </div>
       <motion.div variants={tm.item}>
         {list.length === 0 ? (

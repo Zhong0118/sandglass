@@ -3,8 +3,9 @@ import { normalizeSnapshot, sandglassRepository } from '../data/repository';
 import { createSeedSnapshot, DEFAULT_SETTINGS } from '../data/seed';
 import { buildStatusBarContext, computeTodayStats, countsForProgress } from '../domain/telemetry';
 import { cleanTagInput, phasesFromTemplate, templateFromProject } from '../domain/projectTemplates';
-import { sortPhases } from '../domain/phase';
-import { pickFocusTask } from '../domain/projectStatus';
+import { phaseName, sortPhases } from '../domain/phase';
+import { MAX_PINNED, pickFocusTask } from '../domain/projectStatus';
+import { closePhase, planPhaseSlip, rescheduleTaskList } from '../domain/reschedule';
 import type {
   AppSettings,
   CompletedFocus,
@@ -67,6 +68,10 @@ interface SandglassStore {
   pendingMilestoneFilter: string | null;
   /** 从 ⌘K 打开某篇笔记 */
   pendingNoteId: string | null;
+  /** 逾期整理弹窗 */
+  triageOpen: boolean;
+  /** 阶段超期处理弹窗 */
+  phaseSlip: { projectId: string; milestoneId: string } | null;
   taskDialog: {
     open: boolean;
     taskId: string | null;
@@ -164,6 +169,22 @@ interface SandglassStore {
   /** 把项目现有的阶段结构存成新模板 */
   saveProjectAsTemplate: (projectId: string, name: string) => Promise<void>;
   updateProject: (id: string, patch: Partial<Project>) => Promise<void>;
+  /** 主推开关：最多 MAX_PINNED 个，超出时提示并返回 false */
+  togglePinProject: (id: string) => Promise<boolean>;
+  setTriageOpen: (open: boolean) => void;
+  /** 逾期整理：把一批任务的截止日改到 dueDate（null = 去掉截止日） */
+  rescheduleTasks: (ids: string[], dueDate: string | null) => Promise<void>;
+  openPhaseSlip: (projectId: string, milestoneId: string) => void;
+  closePhaseSlip: () => void;
+  /** 阶段延期；cascade 时后续未完成阶段一起顺延；extendDeadline 时项目截止日顺延到最后一个阶段 */
+  reschedulePhase: (
+    projectId: string,
+    milestoneId: string,
+    newEnd: string,
+    opts: { cascade: boolean; extendDeadline: boolean },
+  ) => Promise<void>;
+  /** 阶段收尾：标为完成，剩余任务移到 moveTo（null = 留在本阶段） */
+  finishPhase: (projectId: string, milestoneId: string, moveTo: string | null) => Promise<void>;
   /** 切换项目状态：阻塞要带原因；已完成先确认，记下完成时间并移到「已归档」 */
   setProjectStatus: (id: string, status: ProjectStatus, reason?: string) => Promise<boolean>;
   /** 拖拽排序：把 activeId 移到 overId 的位置（项目标签、甘特图、首页轨道共用这一顺序） */
@@ -361,6 +382,8 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
   selectedProjectId: null,
   pendingMilestoneFilter: null,
   pendingNoteId: null,
+  triageOpen: false,
+  phaseSlip: null,
   taskDialog: {
     open: false,
     taskId: null,
@@ -747,6 +770,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
       resumeNote: input.resumeNote?.trim() ?? '',
       blockedReason: '',
       completedAt: null,
+      pinned: false,
       links: [],
       localPaths: [],
       deliverables: [],
@@ -831,6 +855,67 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     await get().persist();
   },
 
+  togglePinProject: async (id) => {
+    const proj = get().projects.find((p) => p.id === id);
+    if (!proj) return false;
+    if (!proj.pinned) {
+      if (proj.status === 'done') return false;
+      const pinned = get().projects.filter((p) => p.pinned);
+      if (pinned.length >= MAX_PINNED) {
+        get().showToast(`主推最多 ${MAX_PINNED} 个，先取消一个（${pinned.map((p) => p.title).join('、')}）`);
+        return false;
+      }
+    }
+    set((s) => ({ projects: s.projects.map((p) => (p.id === id ? { ...p, pinned: !p.pinned, updatedAt: Date.now() } : p)) }));
+    await get().persist();
+    return true;
+  },
+
+  setTriageOpen: (open) => set({ triageOpen: open }),
+
+  rescheduleTasks: async (ids, dueDate) => {
+    if (ids.length === 0) return;
+    set((s) => ({ tasks: rescheduleTaskList(s.tasks, ids, dueDate) }));
+    await get().persist();
+    const what = ids.length > 1 ? `${ids.length} 项` : '';
+    get().showToast(dueDate ? `已把${what}截止日改到 ${dueDate.slice(5)}` : `已去掉${what}截止日`);
+  },
+
+  openPhaseSlip: (projectId, milestoneId) => set({ phaseSlip: { projectId, milestoneId } }),
+  closePhaseSlip: () => set({ phaseSlip: null }),
+
+  reschedulePhase: async (projectId, milestoneId, newEnd, { cascade, extendDeadline }) => {
+    const proj = get().projects.find((p) => p.id === projectId);
+    if (!proj) return;
+    const plan = planPhaseSlip(proj, milestoneId, newEnd, cascade);
+    const deadline =
+      extendDeadline && plan.lastEnd && proj.deadline && plan.lastEnd > proj.deadline ? plan.lastEnd : proj.deadline;
+    set((s) => ({
+      projects: s.projects.map((p) =>
+        p.id === projectId ? { ...p, milestones: plan.milestones, deadline, updatedAt: Date.now() } : p,
+      ),
+    }));
+    await get().persist();
+    get().showToast(
+      plan.shifted.length > 0
+        ? `已延到 ${newEnd.slice(5)}，后面 ${plan.shifted.length} 个阶段一起顺延 ${plan.delta} 天`
+        : `阶段截止日改到 ${newEnd.slice(5)}`,
+    );
+  },
+
+  finishPhase: async (projectId, milestoneId, moveTo) => {
+    const proj = get().projects.find((p) => p.id === projectId);
+    if (!proj) return;
+    const res = closePhase(proj, get().tasks, milestoneId, moveTo);
+    set((s) => ({
+      projects: s.projects.map((p) => (p.id === projectId ? res.project : p)),
+      tasks: res.tasks,
+    }));
+    await get().persist();
+    const target = proj.milestones.find((m) => m.id === moveTo);
+    get().showToast(res.moved > 0 && target ? `阶段已收尾，${res.moved} 个任务移到了「${phaseName(target.title)}」` : '阶段已标为完成');
+  },
+
   setProjectStatus: async (id, status, reason) => {
     const proj = get().projects.find((p) => p.id === id);
     if (!proj) return false;
@@ -855,6 +940,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
               ...p,
               status,
               blockedReason: status === 'blocked' ? reason!.trim() : '',
+              pinned: status === 'done' ? false : p.pinned,
               completedAt: status === 'done' ? (p.status === 'done' ? p.completedAt : now) : null,
               updatedAt: now,
             }

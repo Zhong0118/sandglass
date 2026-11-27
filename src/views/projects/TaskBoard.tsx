@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
 import { Check, Flag, GripVertical, Play, Plus } from 'lucide-react';
@@ -8,6 +8,7 @@ import { TASK_BOARD_LABEL, type Project, type Task, type TaskBoardStatus } from 
 import { useSandglassStore } from '../../store/useSandglassStore';
 
 const BOARD_COLS: TaskBoardStatus[] = ['todo', 'doing', 'review', 'done'];
+const RECENT_DONE_DAYS = 7;
 
 function TaskBoardCard({
   task,
@@ -123,6 +124,11 @@ function TaskBoardColumn({
   onAdd: () => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: `board:${status}` });
+  // 「已完成」只摆最近一周完成的，更早的收起来，不然用久了这一列会无限变长
+  const [showOlder, setShowOlder] = useState(false);
+  const cutoff = Date.now() - RECENT_DONE_DAYS * 86_400_000;
+  const older = status === 'done' ? tasks.filter((t) => (t.completedAt ?? 0) < cutoff) : [];
+  const shown = showOlder || older.length === 0 ? tasks : tasks.filter((t) => (t.completedAt ?? 0) >= cutoff);
   return (
     <div
       ref={setNodeRef}
@@ -152,7 +158,7 @@ function TaskBoardColumn({
         </div>
       </div>
 
-      {tasks.map((t) => (
+      {shown.map((t) => (
         <TaskBoardCard
           key={t.id}
           task={t}
@@ -163,6 +169,17 @@ function TaskBoardColumn({
           onFocus={() => onFocus(t.id)}
         />
       ))}
+
+      {older.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setShowOlder((v) => !v)}
+          className="rounded-[var(--radius-md)] py-2 text-center text-[11.5px] hover:bg-[var(--bg-hover)]"
+          style={{ color: 'var(--ink-muted)' }}
+        >
+          {showOlder ? '只看最近一周完成的' : `更早完成的 ${older.length} 项`}
+        </button>
+      )}
 
       {tasks.length === 0 && (
         <div
@@ -218,12 +235,13 @@ export function TaskBoard({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex items-center justify-between gap-3">
+        {/* 阶段多、名字长时在一行里横向滚动，不把「新建任务」挤到下一行 */}
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
             type="button"
             onClick={() => setMilestoneFilter('all')}
-            className="rounded-[var(--radius-sm)] px-2.5 py-1 text-xs font-medium"
+            className="shrink-0 rounded-[var(--radius-sm)] px-2.5 py-1 text-xs font-medium"
             style={{
               background: milestoneFilter === 'all' ? 'var(--accent-soft)' : 'transparent',
               color: milestoneFilter === 'all' ? 'var(--accent-ink)' : 'var(--ink-secondary)',
@@ -236,7 +254,8 @@ export function TaskBoard({
               key={ms.id}
               type="button"
               onClick={() => setMilestoneFilter(ms.id)}
-              className="flex items-center gap-1 rounded-[var(--radius-sm)] px-2.5 py-1 text-xs font-medium"
+              title={phaseName(ms.title)}
+              className="flex shrink-0 items-center gap-1 rounded-[var(--radius-sm)] px-2.5 py-1 text-xs font-medium"
               style={{
                 background: milestoneFilter === ms.id ? `color-mix(in srgb, ${project.color} 14%, transparent)` : 'transparent',
                 boxShadow: milestoneFilter === ms.id ? `inset 0 0 0 1px color-mix(in srgb, ${project.color} 50%, transparent)` : undefined,
@@ -249,7 +268,7 @@ export function TaskBoard({
                 <Flag size={10} strokeWidth={2.4} style={{ color: project.color }} />
               )}
               <span className="font-bold">{phaseCode(idx)}</span>
-              <span>{phaseName(ms.title)}</span>
+              <span className="max-w-[12em] truncate">{phaseName(ms.title)}</span>
             </button>
           ))}
         </div>
@@ -265,7 +284,7 @@ export function TaskBoard({
                   : project.milestones.find((m) => !m.done)?.id ?? null,
             })
           }
-          className="px-btn-primary flex h-8 items-center gap-1.5 rounded-[var(--radius-btn)] px-3 text-xs font-semibold"
+          className="px-btn-primary flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--radius-btn)] px-3 text-xs font-semibold"
           style={{ background: 'var(--accent)' }}
         >
           <Plus size={13} />
@@ -279,7 +298,11 @@ export function TaskBoard({
             <TaskBoardColumn
               key={status}
               status={status}
-              tasks={boardTasks.filter((t) => t.boardStatus === status)}
+              tasks={
+                status === 'done'
+                  ? boardTasks.filter((t) => t.boardStatus === 'done').sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0))
+                  : boardTasks.filter((t) => t.boardStatus === status)
+              }
               milestoneMap={milestoneMap}
               deliverableMap={deliverableMap}
               color={project.color}

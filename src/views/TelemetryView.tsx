@@ -571,6 +571,8 @@ export function TelemetryView() {
             <div className="flex flex-col gap-3">
               {projectHealth
                 .filter((h) => h.project.status !== 'done')
+                // 还没开工的「规划中」排到最后（stable sort 保持其余顺序）
+                .sort((a, b) => Number(a.project.status === 'planned') - Number(b.project.status === 'planned'))
                 .map((h) => (
                   <div key={h.project.id}>
                     <div className="mb-1.5 flex items-center justify-between text-xs font-semibold">

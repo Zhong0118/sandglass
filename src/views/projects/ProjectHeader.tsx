@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Archive, Building2, CircleAlert, Copy, ExternalLink, FileCode2, FolderOpen, Pencil, Plus, X } from 'lucide-react';
 import { Dialog } from '../../components/Dialog';
+import { PinButton } from '../../components/PinButton';
 import { ProjectTagMenu } from '../../components/ProjectTagPicker';
 import type { ProjectHealthItem } from '../../domain/telemetry';
 import { PROJECT_STATUS_LABEL, type ProjectStatus } from '../../domain/types';
@@ -158,6 +159,7 @@ export function ProjectHeader({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {project.status !== 'done' && <PinButton projectId={project.id} pinned={project.pinned} withLabel />}
             <div className="flex rounded-[var(--radius-md)] p-0.5 text-xs" style={{ background: 'var(--badge-bg)' }}>
               {PROJECT_STATUSES.map((st) => (
                 <button

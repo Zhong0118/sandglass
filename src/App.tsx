@@ -32,6 +32,8 @@ import { CommandPalette } from './components/CommandPalette';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { StatusBarPreviewPill } from './components/StatusBarPreviewPill';
 import { TaskDialog } from './components/TaskDialog';
+import { OverdueTriageDialog } from './components/OverdueTriageDialog';
+import { PhaseSlipDialog } from './components/PhaseSlipDialog';
 import { PopoverApp } from './components/PopoverApp';
 import { useAutoBackup } from './hooks/useAutoBackup';
 import { useReminderSync } from './hooks/useReminderSync';
@@ -655,6 +657,8 @@ export default function App() {
 
       {/* Centered Task Create / Edit Dialog */}
       <TaskDialog />
+      <OverdueTriageDialog />
+      <PhaseSlipDialog />
 
       {/* Full-Screen Focus Overlay */}
       <HyperfocusOverlay />

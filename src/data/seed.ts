@@ -67,6 +67,7 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
       deadline: shiftIso(today, 12),
       resumeNote: '已完成 Flux / SD3 基线推理，下一步补齐 4-step 蒸馏消融的 FID 与吞吐对比表。',
       blockedReason: '',
+      pinned: false,
       completedAt: null,
       links: [
         { id: 'lnk-a1', label: 'AIGC 实验代码仓', url: 'https://github.com/example/aigc-sampler-bench', kind: 'repo' },
@@ -153,6 +154,7 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
       deadline: shiftIso(today, 18),
       resumeNote: 'Method 第 3.2 节通信协议伪代码已定稿，接下来写多 Agent 冲突消解证明并补实验主表。',
       blockedReason: '',
+      pinned: false,
       completedAt: null,
       links: [
         { id: 'lnk-ag1', label: 'Overleaf 论文工程', url: 'https://www.overleaf.com', kind: 'paper' },
@@ -238,6 +240,7 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
       deadline: shiftIso(today, 10),
       resumeNote: '线索去重接口已交付测试；当前在推进部门级 RBAC 数据隔离与商机漏斗拖拽联调。',
       blockedReason: '',
+      pinned: false,
       completedAt: null,
       links: [
         { id: 'lnk-c1', label: 'CRM 代码仓库', url: 'https://github.com/example/star-crm', kind: 'repo' },
@@ -335,6 +338,7 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
       deadline: shiftIso(today, 24),
       resumeNote: '需要把旧版 Slurm 提交脚本统一改造成 YAML 配置驱动。',
       blockedReason: '',
+      pinned: false,
       completedAt: null,
       links: [
         { id: 'lnk-i1', label: '脚本工具仓', url: 'https://github.com/example/lab-cli', kind: 'repo' },

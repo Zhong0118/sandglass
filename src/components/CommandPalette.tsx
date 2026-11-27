@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  CalendarClock,
   ArrowDown,
   ArrowUp,
   BarChart3,
@@ -100,6 +101,17 @@ export function CommandPalette() {
         run: () => {
           close();
           openTaskDialog();
+        },
+      },
+      {
+        id: 'act-triage',
+        group: '操作',
+        label: '整理逾期任务',
+        hint: '改到今天 / 明天 / 某天，或去掉截止日',
+        icon: <CalendarClock size={15} />,
+        run: () => {
+          close();
+          useSandglassStore.getState().setTriageOpen(true);
         },
       },
       {

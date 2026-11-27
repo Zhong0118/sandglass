@@ -5,7 +5,7 @@ import { MilestoneChip } from '../../components/EntityChip';
 import { PixelMeter } from '../../components/PixelMeter';
 import { RelatedNotes } from '../../components/RelatedNotes';
 import { notesForPhase } from '../../domain/noteRefs';
-import { phaseCode, phaseName } from '../../domain/phase';
+import { phaseCode, phaseName, phaseOverdueDays } from '../../domain/phase';
 import { phaseTaskCounts } from '../../domain/telemetry';
 import { DELIVERABLE_STATUS_LABEL, type Deliverable, type DeliverableStatus, type Project, type Task } from '../../domain/types';
 import { desktopBridge } from '../../platform/desktop';
@@ -51,6 +51,8 @@ export function PhasesPanel({ project, projectTasks }: { project: Project; proje
   const [delLocalPath, setDelLocalPath] = useState('');
   const [delLinkUrl, setDelLinkUrl] = useState('');
 
+  const openPhaseSlip = useSandglassStore((s) => s.openPhaseSlip);
+  const today = todayIso();
   const handleOpenLocalPath = openLocalPath;
   const handleCopyPhaseReport = (milestoneId: string | null) => copyPhaseReport(project, milestoneId);
 
@@ -268,6 +270,17 @@ export function PhasesPanel({ project, projectTasks }: { project: Project; proje
                   <span className="font-mono-num" style={{ color: 'var(--ink-muted)' }}>
                     {ms.startDate} ~ {ms.date} · 任务 {msDone}/{msTotal}
                   </span>
+                  {phaseOverdueDays(ms, today) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => openPhaseSlip(project.id, ms.id)}
+                      className="font-mono-num rounded-[var(--radius-sm)] px-2 py-1 font-medium hover:opacity-80"
+                      style={{ background: 'var(--warning-soft)', color: 'var(--warning)' }}
+                      title="过了截止日还没完成：延期，或者收尾把剩下的任务移走"
+                    >
+                      超期 {phaseOverdueDays(ms, today)} 天 · 处理
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() =>

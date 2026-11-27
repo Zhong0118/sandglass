@@ -31,6 +31,12 @@ export function liveTasks<T extends Pick<Task, 'projectId'>>(tasks: T[], project
 export const isTodayTodo = (t: Pick<Task, 'done' | 'dueDate' | 'scheduledDate'>, today: string) =>
   !t.done && ((!!t.dueDate && t.dueDate <= today) || t.scheduledDate === today);
 
+/** 逾期：没完成、截止日已过（不含已归档项目里的任务，由调用方先用 liveTasks 过滤） */
+export const isOverdue = (t: Pick<Task, 'done' | 'dueDate'>, today: string) => !t.done && !!t.dueDate && t.dueDate < today;
+
+/** 主推最多几个 */
+export const MAX_PINNED = 3;
+
 /**
  * 首页与专注默认对准的任务：正在计时的任务优先；否则今日主推；否则推进中项目（或无项目）里第一个未完成任务。
  * 已归档项目里的任务不会被选中。
