@@ -1,0 +1,45 @@
+name: Release
+
+# 推送 v* 标签时在 Apple Silicon 上打包 .dmg，生成一个草稿 Release，确认说明后再手动发布
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install dependencies
+        run: npm ci
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: '流沙 Sandglass ${{ github.ref_name }}'
+          releaseBody: |
+            更新内容见 [CHANGELOG](https://github.com/Zhong0118/sandglass/blob/main/CHANGELOG.md)。
+
+            安装包没有经过 Apple 公证，第一次打开请在「应用程序」里右键流沙 › 打开，或执行：
+            `xattr -dr com.apple.quarantine /Applications/Sandglass.app`
+          releaseDraft: true
+          args: --bundles app,dmg

@@ -1,34 +1,134 @@
-# 流沙 · Sandglass
+<p align="center">
+  <img src="./assets/readme/hero.svg" width="100%" alt="流沙 Sandglass：本地优先的 macOS 多项目推进工作台，把专注计时、阶段推进、交付验收与每日复盘放在一张桌上">
+</p>
 
-本地优先的 macOS 个人项目推进、实时遥测与每日沉淀工作台。基于 **Tauri 2 + SQLite + React 19 + Tailwind CSS v4 + Framer Motion** 构建。
+<p align="center">
+  <a href="https://github.com/Zhong0118/sandglass/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/Zhong0118/sandglass?display_name=tag&style=flat-square&color=b0602a&label=release"></a>
+  <img alt="macOS · Apple Silicon" src="https://img.shields.io/badge/macOS-Apple%20Silicon-2a2219?style=flat-square&logo=apple&logoColor=white">
+  <img alt="数据只存在本机" src="https://img.shields.io/badge/data-local--first-605241?style=flat-square">
+  <a href="./LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-13807d?style=flat-square"></a>
+</p>
 
-## 核心能力
+<p align="center">
+  <a href="https://github.com/Zhong0118/sandglass/releases/latest"><b>下载 .dmg</b></a> ·
+  <a href="https://zhong0118.github.io/sandglass/">项目主页</a> ·
+  <a href="./CHANGELOG.md">更新日志</a> ·
+  <a href="#本地开发">本地开发</a>
+</p>
 
-- **今日流沙台（Today）**：实时 Canvas 物理粒子沙漏舱（支持番茄 / 正计时 / 冲刺下一日程三种模式）、Web Audio 零依赖环境白噪（流沙 / 轻雨 / 深海）、今日沙层断面、Top 3 核心焦点、微步骤拆解、流沙陷阱拖延识别（顺延 ≥3 次自动标出）与计划外成果补记（Quick Win）。
-- **遥测与沉淀大屏（Telemetry）**：24h 心流极坐标时钟、近 14 天专注与产出双轴趋势、近 90 天热力沙盘、专注深度分布、项目健康度与停滞预警、晚间 1 分钟复盘，以及可一键导出高清 PNG 与 Markdown 日报的 **今日流沙沉淀卡**。
-- **项目与路线图（Projects）**：状态看板（拖拽切换）、概览卡片与里程碑时间线三视图，附滑出式项目详情抽屉。
-- **时间块排期（Calendar）**：待排期任务池一键排入周时间轴 / 月历 + 全局 DDL 脉冲条 + `.ics` 日历导出。
-- **笔记资料库（Notes）**：支持随手记 / 会议纪要 / 实验记录 / 文献书签（含作者、DOI、阅读状态与安全外链）的分屏 Markdown 写作。
-- **macOS 弹性状态栏与 Popover**：自由勾选组合状态栏积木（专注倒计时 / 今日落沙进度 / 下一日程 / 置顶 DDL / 累计时长），点击状态栏图标弹出毛玻璃快捷面板，失焦自动收起。
-- **主题与副皮肤**：主品牌 **流沙（Sandglass）**，内置可选副皮肤 **潮汐（Tide）** 与 **星轨（Meridian）**，完整支持极昼白 / 深海黑 / 跟随系统。
+<p align="center">
+  <img src="./assets/readme/themes.webp" width="100%" alt="流沙、潮汐、星轨三套主题的首页：同一个任务、同一个计时，三种不同的主视觉">
+</p>
 
-## 开发与打包
+## 这是什么
+
+流沙是给**同时推进好几个长期项目**的人用的 Mac 应用——一篇论文、一次客户交付、一门课。每个项目拆成阶段，阶段里有任务和要交出去的交付物。
+
+每天打开它，先看今天要做什么，开一轮专注，做完勾掉；晚上花一分钟写复盘；周末一键生成周报。不需要账号，不用联网，所有数据都在本机的 SQLite 里。
+
+## 几样东西的关系
+
+```text
+项目            一个长期目标：论文、客户交付、课程……
+ └ 阶段         有起止日期的一段，甘特图上的一条横条
+    ├ 任务      阶段里具体要做的一件事，可拆子步骤、开专注
+    └ 交付物    阶段要交出去的成果，有验收状态
+
+今天要做        不是另一种东西：设了截止或排期的任务，到那天自动出现在首页
+笔记            挂在项目上，还可以关联到具体的阶段、任务或交付物
+```
+
+## 功能一览
+
+### 首页：今天先做哪件
+
+<img src="./assets/readme/today-sandglass.webp" width="100%" alt="首页推进视图：当前任务与专注计时、各项目轨道、今天要做、临近交付">
+
+- **两种形态**：安静的「意境态」只留主视觉和一个计时；往下滚切到「推进态」，看到所有项目轨道、今天要做的任务和临近交付。
+- **专注计时**：番茄钟或正计时，计时由系统层负责，窗口收起、合盖再打开都不会丢；可选细沙、轻雨、低频三种白噪音；「全屏专注」只留计时和一个按钮。
+- **计划外产出**：临时做完的事随手补记，同样算进当天的投入。
+- 完成任务会落下一阵小彩带。
+
+### 项目工作台
+
+<img src="./assets/readme/projects-tide.webp" width="100%" alt="项目工作台：按阶段筛选的任务看板，项目标签可拖拽排序">
+
+- 每个项目一个标签页，可拖拽排序；任务看板按阶段筛选，卡片上标着所属阶段与支撑的交付物。
+- 「阶段与交付」里写阶段结论、维护交付物的验收状态，一键复制结构化的**阶段汇报 Markdown**（自动带上相关笔记）。
+- 项目可以绑定本地文件夹和外部链接，在项目头部一键打开。
+- 分类和阶段模板都可以自定义（「设置 › 项目分类与模板」），也能把现成项目的阶段「存为模板」，下次新建直接套用。
+
+### 甘特时间轴
+
+<img src="./assets/readme/gantt-meridian.webp" width="100%" alt="甘特时间轴：每个项目一种颜色，阶段条、计划与实际投入点阵">
+
+每个项目一种颜色：项目条、阶段条和每天的投入点阵都跟着项目色走；未完成的阶段是虚线框。点开阶段可以直接写总结、复制汇报。
+
+### 复盘与档案
+
+<img src="./assets/readme/telemetry-sandglass.webp" width="100%" alt="复盘与档案：24 小时专注分布、14 天投入与产出、13 周热力图、今日沉淀卡与周报">
+
+- 24 小时专注分布、近 14 天投入与产出、近 13 周热力图，悬停能看到当天每个项目花了多少时间。
+- **今日沉淀卡**：导出 PNG 或 Markdown 日报；晚上花一分钟写「最有进展的事、卡点、明天第一步」。
+- **周报**：按自然周汇总投入、完成的任务、各项目的阶段与交付物变化、本周笔记和复盘摘录，复制成 Markdown 就能发。
+- 阶段性总结与交付档案按项目筛选、分页翻看。
+
+### 笔记
+
+<img src="./assets/readme/notes-tide.webp" width="100%" alt="笔记：分屏 Markdown 编辑与预览，标题下是关联的阶段、交付物与任务">
+
+分屏 Markdown，支持随手记、会议纪要、实验记录、文献摘录四种模板。笔记可以关联到阶段、任务或交付物，任务弹窗、阶段页和阶段汇报里都能反向看到它。
+
+### 状态栏、提醒与主题
+
+- **菜单栏**：显示什么由你挑（专注倒计时、今日进度、置顶项目截止倒计时……）；左键弹出快捷面板，能开始专注、勾掉任务、速记一条。
+- **提醒**：每天早上汇总今天、明天到期和已逾期的交付物；晚上复盘还没写会提醒一次。窗口收进菜单栏后照样准点。
+- **三套主题**：流沙、潮汐、星轨，不只是换颜色——主视觉、字体、动效、完成反馈和文案都不同，菜单栏图标也会跟着变；每套都有浅色和深色。
+
+## 下载与安装
+
+1. 在 [Releases](https://github.com/Zhong0118/sandglass/releases/latest) 下载 `Sandglass_<版本>_aarch64.dmg`，把流沙拖进「应用程序」。
+2. 安装包没有经过 Apple 公证，第一次打开会被拦下。任选一种方式放行：
+   - 在「应用程序」里**右键流沙 › 打开**，再点一次「打开」；
+   - 或在终端执行：
+
+     ```bash
+     xattr -dr com.apple.quarantine /Applications/Sandglass.app
+     ```
+
+3. 第一次启动可以选「先看看示例项目」，四个示例项目带着两周的专注记录，用来熟悉界面；之后在「设置 › 恢复演示数据 / 清空数据」里换成自己的。
+
+目前只提供 Apple Silicon（M 系列芯片）安装包。Intel Mac 可以按下面的步骤自己构建。
+
+## 数据与隐私
+
+- 不需要账号，应用不上传任何数据；所有内容存在本机：
+
+  ```text
+  ~/Library/Application Support/com.sandglass.workbench/sandglass.db
+  ```
+
+- **自动备份**：每天第一次打开时在同目录的 `backups/` 里存一份 JSON，保留最近 7 天；恢复备份、清空数据、换成演示数据之前也会先存一份。在「设置 › 桌面与数据 › 自动备份」里可以一键恢复。
+- 随时可以导出完整 JSON 备份、`.ics` 日历、PNG 沉淀卡和 Markdown 日报 / 周报 / 阶段汇报。
+
+## 本地开发
+
+需要 Node.js 20.19+、Rust 工具链和 Xcode Command Line Tools。
 
 ```bash
 npm install
-npm run dev          # 浏览器快速预览 (http://localhost:1430)
-npm run dev:desktop  # 启动 Tauri 2 macOS 桌面与状态栏联调
-npm run check        # ESLint + Vitest 单测 + TypeScript + Vite 构建
-npm run dist:mac     # 构建 Apple Silicon macOS .app 与 .dmg
+npm run dev            # 浏览器预览（http://localhost:1430，没有菜单栏与通知）
+npm run dev:desktop    # 启动 Tauri 桌面端，含菜单栏、通知与自动备份
+npm run check          # ESLint + Vitest + TypeScript + 构建
+npm run dist:mac       # 打包 .app 与 .dmg
 ```
 
-## 独立初始化新 GitHub 仓库
+打包产物在 `src-tauri/target/release/bundle/`。技术栈：Tauri 2、React 19、TypeScript、Tailwind CSS v4、Framer Motion、Zustand、SQLite。设计规范与取舍记录在 [DESIGN.md](./DESIGN.md)。
 
-```bash
-git init
-git add .
-git commit -m "feat: initial Sandglass v2 macOS workbench"
-git branch -M main
-git remote add origin <你的新仓库地址>
-git push -u origin main
-```
+## 致谢
+
+流沙由 [Layman-art/Research-Workbench](https://github.com/Layman-art/Research-Workbench)（科研工作台，Windows / Electron）发展而来，在其基础上重写为 macOS 原生的 Tauri 应用。感谢原作者的开源工作。
+
+## License
+
+[MIT](./LICENSE)

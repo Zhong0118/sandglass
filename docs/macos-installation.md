@@ -1,31 +1,51 @@
-# macOS 安装、状态栏与本地数据说明
+# macOS 安装、菜单栏与本地数据
 
-**流沙 · Sandglass** 面向 Apple Silicon Mac，基于 Tauri 2 与本地 SQLite 构建，无需联网与账号。
+**流沙 · Sandglass** 面向 Apple Silicon Mac，基于 Tauri 2 与本地 SQLite，无需联网与账号。
 
-## 本地开发与打包
+## 安装
 
-```bash
-npm install
-npm run dev:desktop   # 启动 macOS 桌面与状态栏实时联调
-npm run check         # ESLint + Vitest + TypeScript + Vite 构建
-npm run dist:mac      # 构建 arm64 .app 与 .dmg
-```
+1. 在 [Releases](https://github.com/Zhong0118/sandglass/releases/latest) 下载 `Sandglass_<版本>_aarch64.dmg`，把流沙拖进「应用程序」。
+2. 安装包没有经过 Apple 公证。第一次打开时在「应用程序」里右键流沙 › 打开，或执行：
 
-构建产物位于：
-- `src-tauri/target/release/bundle/macos/Sandglass.app`
-- `src-tauri/target/release/bundle/dmg/Sandglass_2.0.0_aarch64.dmg`
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Sandglass.app
+   ```
 
-## 弹性状态栏与 Popover
+3. 想收到交付到期与复盘提醒：在「设置 › 提醒」点「发一条测试通知」，并在「系统设置 › 通知」里允许流沙。
 
-- 应用启动后常驻 macOS 顶部状态栏，右侧文字根据「状态栏与主题」页勾选的积木实时刷新。
-- **左键点击**状态栏图标/文字：在图标正下方弹出毛玻璃快捷面板（专注控制、今日焦点勾选、1 秒速记/补记刚做完的事），点击外部自动收起。
-- **右键点击**状态栏图标：打开原生菜单（打开主窗口 / 进入深潜专注 / 查看今日沉淀卡 / 退出）。
+## 菜单栏
 
-## 本地数据位置与备份
+- **左键**点菜单栏图标：弹出快捷面板（开始 / 暂停专注、勾选今天的任务、速记一条任务或计划外产出），点外面自动收起。
+- **右键**：原生菜单（打开主窗口、进入全屏专注、查看今日沉淀、退出）。
+- 菜单栏显示什么在「设置 › macOS 状态栏」里挑；图标随主题变化。
+- 关闭主窗口默认只是收进菜单栏，计时与提醒照常进行；可在「设置 › 桌面与数据」里关掉。
 
-SQLite 数据库位于：
+## 本地数据与备份
+
+数据库：
+
 ```text
 ~/Library/Application Support/com.sandglass.workbench/sandglass.db
 ```
 
-可通过「状态栏与主题 → 导出 JSON 备份」随时做完整迁移备份，也可导出 `.ics` 日历文件与高清 PNG 今日沉淀卡。
+自动备份在同目录的 `backups/` 下：
+
+- `daily-YYYY-MM-DD.json`：每天第一次打开时存一份，保留最近 7 份；
+- `before-*.json`：恢复备份、清空数据、换成演示数据之前各存一份，保留最近 5 份。
+
+在「设置 › 桌面与数据 › 自动备份」里可以一键恢复；也可以随时「导出备份」得到同格式的完整 JSON，在另一台 Mac 上用「从备份恢复」导入。
+
+## 卸载
+
+把「应用程序」里的 Sandglass 移到废纸篓；如果连数据一起删除，再删掉上面的 `com.sandglass.workbench` 文件夹。
+
+## 本地构建
+
+```bash
+npm install
+npm run dev:desktop   # 桌面端联调（菜单栏、通知、自动备份）
+npm run check         # ESLint + Vitest + TypeScript + 构建
+npm run dist:mac      # 打包 .app 与 .dmg
+```
+
+产物位于 `src-tauri/target/release/bundle/macos/` 与 `src-tauri/target/release/bundle/dmg/`。
