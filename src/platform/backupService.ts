@@ -1,0 +1,84 @@
+import { invoke } from '@tauri-apps/api/core';
+import { isTauriRuntime } from '../data/repository';
+import type { SandglassSnapshot } from '../domain/types';
+import { todayIso } from '../utils/date';
+
+/** 覆盖性操作前的安全备份 */
+export type SafetyReason = 'import' | 'reset' | 'clear';
+
+export interface BackupEntry {
+  name: string;
+  size: number;
+  modifiedMs: number;
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+const stampNow = (d = new Date()) =>
+  `${todayIso(d)}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+
+/** 与「导出备份」同格式：可以直接用「从备份恢复」导入 */
+export const backupPayload = (s: SandglassSnapshot) =>
+  JSON.stringify(
+    {
+      projects: s.projects,
+      tasks: s.tasks,
+      focusSessions: s.focusSessions,
+      dailyReviews: s.dailyReviews,
+      notes: s.notes,
+      settings: s.settings,
+    },
+    null,
+    2,
+  );
+
+export const SAFETY_LABEL: Record<SafetyReason, string> = {
+  import: '恢复备份前',
+  reset: '换成演示数据前',
+  clear: '清空数据前',
+};
+
+/** 备份文件名 → 给人看的说明 */
+export function describeBackup(name: string): { kind: string; when: string } {
+  const daily = /^daily-(\d{4})-(\d{2})-(\d{2})\.json$/.exec(name);
+  if (daily) return { kind: '每日自动', when: `${daily[2]}-${daily[3]}` };
+  const safety = /^before-([a-z]+)-(\d{4})-(\d{2})-(\d{2})-(\d{2})(\d{2})\d{2}\.json$/.exec(name);
+  if (safety) {
+    const kind = SAFETY_LABEL[safety[1] as SafetyReason] ?? '操作前';
+    return { kind, when: `${safety[3]}-${safety[4]} ${safety[5]}:${safety[6]}` };
+  }
+  return { kind: '备份', when: name };
+}
+
+export const backupService = {
+  available: () => isTauriRuntime(),
+
+  async list(): Promise<BackupEntry[]> {
+    if (!isTauriRuntime()) return [];
+    return invoke<BackupEntry[]>('backup_list');
+  },
+
+  async read(name: string): Promise<unknown> {
+    return JSON.parse(await invoke<string>('backup_read', { name }));
+  },
+
+  /** 今天还没有每日备份就存一份；返回是否新写入 */
+  async ensureDaily(snapshot: SandglassSnapshot, today = todayIso()): Promise<boolean> {
+    if (!isTauriRuntime()) return false;
+    const name = `daily-${today}.json`;
+    const existing = await this.list();
+    if (existing.some((e) => e.name === name)) return false;
+    await invoke('backup_write', { name, contents: backupPayload(snapshot) });
+    return true;
+  },
+
+  /** 覆盖性操作前存一份；失败不阻断操作，但返回 false 让调用方决定是否提示 */
+  async safety(reason: SafetyReason, snapshot: SandglassSnapshot): Promise<boolean> {
+    if (!isTauriRuntime()) return false;
+    try {
+      await invoke('backup_write', { name: `before-${reason}-${stampNow()}.json`, contents: backupPayload(snapshot) });
+      return true;
+    } catch {
+      return false;
+    }
+  },
+};

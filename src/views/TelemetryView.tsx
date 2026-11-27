@@ -17,6 +17,7 @@ import { useSandglassStore } from '../store/useSandglassStore';
 import { buildMarkdownDailyReport, buildProjectPhaseReportMarkdown, renderDailyArtifactPng } from '../utils/artifactExport';
 import { formatHoursShort, formatTimeHHMM, isoDateOfTs, todayIso } from '../utils/date';
 import { PixelMeter } from '../components/PixelMeter';
+import { WeeklyReportPanel } from '../components/WeeklyReportPanel';
 import { ChartTooltip, TipRow } from '../components/ChartTooltip';
 import { useChartTip } from '../hooks/useChartTip';
 import { phaseCode, phaseName } from '../domain/phase';
@@ -49,6 +50,8 @@ export function TelemetryView() {
 
   const heatTip = useChartTip<HeatCell>();
   const trendTip = useChartTip<{ idx: number }>();
+  /** hour = -1 表示悬停在中心「黄金窗」 */
+  const polarTip = useChartTip<{ hour: number }>();
   // 档案按项目筛选（项目是第一身份），并分页
   const [archiveProject, setArchiveProject] = useState<string>('all');
   const [archivePage, setArchivePage] = useState(0);
@@ -98,6 +101,17 @@ export function TelemetryView() {
   );
   const weekly = useMemo(() => computeWeeklyTelemetry(tasks, focusSessions), [focusSessions, tasks]);
   const polar = useMemo(() => computePolarClock(focusSessions), [focusSessions]);
+  /** 24 小时分布的悬停明细：每个整点的专注轮数与各项目分钟 */
+  const hourStats = useMemo(() => {
+    const stats = Array.from({ length: 24 }, () => ({ sessions: 0, projects: new Map<string | null, number>() }));
+    for (const s of focusSessions) {
+      const h = new Date(s.startedAt).getHours();
+      stats[h].sessions += 1;
+      stats[h].projects.set(s.projectId, (stats[h].projects.get(s.projectId) ?? 0) + s.durationMinutes);
+    }
+    return stats;
+  }, [focusSessions]);
+  const polarTotal = polar.buckets.reduce((acc, b) => acc + b.minutes, 0);
   const trend14 = useMemo(() => computeDailyTrend(tasks, focusSessions, 14), [focusSessions, tasks]);
   const deepFlow = useMemo(() => computeDeepFlowDistribution(focusSessions), [focusSessions]);
   const heatmap91 = useMemo(() => computeHeatmap90(tasks, focusSessions, 91), [focusSessions, tasks]);
@@ -204,6 +218,7 @@ export function TelemetryView() {
                   峰值 {String(polar.peakHour).padStart(2, '0')}:00
                 </span>
               </div>
+              <div ref={polarTip.ref} className="relative" onMouseLeave={polarTip.hide}>
               <svg width="186" height="186" viewBox="0 0 186 186" className="my-1">
                 <circle cx="93" cy="93" r="70" fill="none" stroke="var(--hairline)" strokeWidth="1" />
                 <circle cx="93" cy="93" r="46" fill="none" stroke="var(--hairline)" strokeWidth="1" strokeDasharray="3 3" />
@@ -225,11 +240,36 @@ export function TelemetryView() {
                     />
                   );
                 })}
-                <circle cx="93" cy="93" r="24" fill="var(--bg-surface)" />
-                <text x="93" y="90" textAnchor="middle" fontSize="12" fontWeight="700" fill="var(--ink-primary)">
+                {/* 悬停热区：每个整点一整片扇形（含没有记录的时段），比可见扇形更好指 */}
+                {Array.from({ length: 24 }, (_, hour) => {
+                  const a0 = ((hour / 24) * 360 - 90) * (Math.PI / 180);
+                  const a1 = (((hour + 1) / 24) * 360 - 90) * (Math.PI / 180);
+                  const on = polarTip.tip?.data.hour === hour;
+                  return (
+                    <path
+                      key={`hit-${hour}`}
+                      d={`M93 93 L${(93 + Math.cos(a0) * 72).toFixed(1)} ${(93 + Math.sin(a0) * 72).toFixed(1)} A72 72 0 0 1 ${(93 + Math.cos(a1) * 72).toFixed(1)} ${(93 + Math.sin(a1) * 72).toFixed(1)} Z`}
+                      fill={on ? 'var(--ink-primary)' : 'transparent'}
+                      fillOpacity={on ? 0.08 : 0}
+                      stroke={on ? 'var(--ink-primary)' : 'none'}
+                      strokeOpacity={0.35}
+                      onMouseMove={(e) => polarTip.show(e, { hour })}
+                    />
+                  );
+                })}
+                <circle
+                  cx="93"
+                  cy="93"
+                  r="24"
+                  fill="var(--bg-surface)"
+                  stroke={polarTip.tip?.data.hour === -1 ? 'var(--accent)' : 'none'}
+                  onMouseMove={(e) => polarTip.show(e, { hour: -1 })}
+                  style={{ cursor: 'default' }}
+                />
+                <text x="93" y="90" textAnchor="middle" fontSize="12" fontWeight="700" fill="var(--ink-primary)" pointerEvents="none">
                   黄金窗
                 </text>
-                <text x="93" y="105" textAnchor="middle" fontSize="11" fontWeight="600" fill="var(--accent-ink)">
+                <text x="93" y="105" textAnchor="middle" fontSize="11" fontWeight="600" fill="var(--accent-ink)" pointerEvents="none">
                   {String(polar.peakHour).padStart(2, '0')}h
                 </text>
                 <text x="93" y="14" textAnchor="middle" fontSize="11" fill="var(--ink-muted)">00</text>
@@ -237,6 +277,58 @@ export function TelemetryView() {
                 <text x="93" y="180" textAnchor="middle" fontSize="11" fill="var(--ink-muted)">12</text>
                 <text x="12" y="97" textAnchor="middle" fontSize="11" fill="var(--ink-muted)">18</text>
               </svg>
+              {polarTip.tip && (() => {
+                const hh = (n: number) => `${String(n % 24).padStart(2, '0')}:00`;
+                if (polarTip.tip.data.hour === -1) {
+                  const win = polar.buckets[polar.peakHour].minutes + polar.buckets[(polar.peakHour + 1) % 24].minutes;
+                  return (
+                    <ChartTooltip x={polarTip.tip.x} y={polarTip.tip.y} containerWidth={polarTip.tip.w} title={`黄金窗 ${polar.peakWindowLabel}`}>
+                      {win === 0 ? (
+                        <span style={{ color: 'var(--ink-muted)' }}>专注记录还不够，多积累几天就会出现</span>
+                      ) : (
+                        <>
+                          <TipRow label="累计专注" value={formatHoursShort(win)} />
+                          <TipRow label="占全部专注" value={`${Math.round((win / Math.max(1, polarTotal)) * 100)}%`} />
+                          <span className="pt-1 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                            连续两小时里专注最多的时段，适合安排最难的任务
+                          </span>
+                        </>
+                      )}
+                    </ChartTooltip>
+                  );
+                }
+                const hour = polarTip.tip.data.hour;
+                const b = polar.buckets[hour];
+                const st = hourStats[hour];
+                return (
+                  <ChartTooltip x={polarTip.tip.x} y={polarTip.tip.y} containerWidth={polarTip.tip.w} title={`${hh(hour)}–${hh(hour + 1)}`}>
+                    {b.minutes === 0 ? (
+                      <span style={{ color: 'var(--ink-muted)' }}>这个时段还没有专注记录</span>
+                    ) : (
+                      <>
+                        <TipRow label="累计专注" value={formatHoursShort(b.minutes)} />
+                        <TipRow label="专注轮数" value={`${st.sessions} 轮`} />
+                        <TipRow label="占全部专注" value={`${Math.round((b.minutes / Math.max(1, polarTotal)) * 100)}%`} />
+                        {[...st.projects.entries()]
+                          .sort((x, y) => y[1] - x[1])
+                          .slice(0, 3)
+                          .map(([pid, mins]) => {
+                            const proj = pid ? projectById.get(pid) : undefined;
+                            return (
+                              <TipRow
+                                key={pid ?? 'free'}
+                                label={proj?.title ?? '自由专注'}
+                                value={formatHoursShort(mins)}
+                                color={proj?.color ?? 'var(--hairline-strong)'}
+                              />
+                            );
+                          })}
+                      </>
+                    )}
+                  </ChartTooltip>
+                );
+              })()}
+              </div>
             </div>
 
             {/* 14-Day Focus Minutes vs Completed Tasks Trend (with Y-axis + task line/dots!) */}
@@ -860,6 +952,8 @@ export function TelemetryView() {
               </div>
             </div>
           </div>
+
+          <WeeklyReportPanel />
         </div>
       </div>
     </motion.div>

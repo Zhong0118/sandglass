@@ -63,7 +63,8 @@ export class DotCanvas {
   /** cssSize：CSS 像素边长；dpr：设备像素比 */
   resize(cssSize: number, dpr: number) {
     const device = Math.max(24, Math.round(cssSize * dpr));
-    if (this.canvas.width !== device) {
+    // 宽高都要比：画布默认是 300×150，若目标恰好 300 只比宽度会漏掉高度，下半截被裁掉
+    if (this.canvas.width !== device || this.canvas.height !== device) {
       this.canvas.width = device;
       this.canvas.height = device;
     }

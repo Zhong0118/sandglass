@@ -1,3 +1,4 @@
+import type { ProjectTemplate } from './projectTemplates';
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type MotifKey = 'sandglass' | 'tide' | 'meridian';
 export type MotionMode = 'system' | 'full' | 'reduce';
@@ -182,6 +183,10 @@ export interface AppSettings {
   closeToTray: boolean;
   autoLaunch: boolean;
   statusBar: StatusBarConfig;
+  /** 项目分类（首页按它筛选），可在设置里增删改 */
+  projectTags: string[];
+  /** 新建项目时可选的阶段模板 */
+  projectTemplates: ProjectTemplate[];
 }
 
 export interface SandglassSnapshot {

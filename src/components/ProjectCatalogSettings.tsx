@@ -1,0 +1,216 @@
+import { useState } from 'react';
+import { Plus, Trash2, X } from 'lucide-react';
+import { MAX_PHASE_DAYS, templateDays, type ProjectTemplate } from '../domain/projectTemplates';
+import { uid, useSandglassStore } from '../store/useSandglassStore';
+
+const fieldStyle = { background: 'var(--bg-field, var(--badge-bg))', border: '1px solid var(--hairline)', color: 'var(--ink-primary)' };
+
+/** 失焦或回车才提交的文本框：避免每敲一个字就写一次库 */
+function CommitInput({
+  value,
+  onCommit,
+  className,
+  ariaLabel,
+  type = 'text',
+  placeholder,
+}: {
+  value: string;
+  onCommit: (v: string) => void;
+  className?: string;
+  ariaLabel: string;
+  type?: 'text' | 'number';
+  placeholder?: string;
+}) {
+  return (
+    <input
+      key={value}
+      type={type}
+      defaultValue={value}
+      aria-label={ariaLabel}
+      placeholder={placeholder}
+      min={type === 'number' ? 1 : undefined}
+      max={type === 'number' ? MAX_PHASE_DAYS : undefined}
+      onBlur={(e) => {
+        const v = e.currentTarget.value.trim();
+        // 先复位：提交成功后 value 变了会按 key 重挂载显示新值；被拒绝（如重名）则回到原值
+        e.currentTarget.value = value;
+        if (v && v !== value) onCommit(v);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+        if (e.key === 'Escape') {
+          e.currentTarget.value = value;
+          e.currentTarget.blur();
+        }
+      }}
+      className={`rounded-[var(--radius-sm)] px-2 py-1 text-xs outline-none focus:border-[var(--accent)] ${className ?? ''}`}
+      style={fieldStyle}
+    />
+  );
+}
+
+function TagManager() {
+  const tags = useSandglassStore((s) => s.settings.projectTags);
+  const projects = useSandglassStore((s) => s.projects);
+  const { addProjectTag, renameProjectTag, deleteProjectTag } = useSandglassStore();
+  const [draft, setDraft] = useState('');
+
+  const usage = (t: string) => projects.filter((p) => p.tag === t).length;
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {tags.map((t) => (
+        <span key={t} className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] py-0.5 pl-1 pr-1 text-xs" style={{ background: 'var(--badge-bg)' }}>
+          <span style={{ color: 'var(--ink-muted)' }}>#</span>
+          <CommitInput value={t} ariaLabel={`重命名分类 ${t}`} className="w-[5.5em] !border-transparent !bg-transparent !px-0.5" onCommit={(v) => void renameProjectTag(t, v)} />
+          <span className="font-mono-num text-[10.5px]" title="在用的项目数" style={{ color: 'var(--ink-muted)' }}>
+            {usage(t)}
+          </span>
+          <button type="button" onClick={() => void deleteProjectTag(t)} aria-label={`删除分类 ${t}`} className="rounded p-0.5 hover:bg-[var(--bg-hover)]" style={{ color: 'var(--ink-muted)' }}>
+            <X size={11} />
+          </button>
+        </span>
+      ))}
+      <form
+        className="inline-flex items-center gap-1"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void addProjectTag(draft).then(() => setDraft(''));
+        }}
+      >
+        <input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder="新分类"
+          aria-label="新分类名称"
+          className="w-24 rounded-[var(--radius-sm)] px-2 py-1 text-xs outline-none focus:border-[var(--accent)]"
+          style={fieldStyle}
+        />
+        <button type="submit" disabled={!draft.trim()} className="rounded-[var(--radius-sm)] p-1 hover:bg-[var(--bg-hover)] disabled:opacity-35" aria-label="添加分类">
+          <Plus size={14} />
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function TemplateCard({ tpl, onChange, onDelete }: { tpl: ProjectTemplate; onChange: (next: ProjectTemplate) => void; onDelete: () => void }) {
+  const setPhase = (i: number, patch: Partial<ProjectTemplate['phases'][number]>) =>
+    onChange({ ...tpl, phases: tpl.phases.map((p, idx) => (idx === i ? { ...p, ...patch } : p)) });
+
+  return (
+    <div className="rounded-[var(--radius-md)] p-3" style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline)' }}>
+      <div className="flex items-center gap-2">
+        <CommitInput value={tpl.name} ariaLabel="模板名称" className="min-w-0 flex-1 font-semibold" onCommit={(v) => onChange({ ...tpl, name: v })} />
+        <span className="font-mono-num shrink-0 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+          {tpl.phases.length} 段 · {templateDays(tpl)} 天
+        </span>
+        <button type="button" onClick={onDelete} aria-label={`删除模板 ${tpl.name}`} className="rounded p-1 hover:bg-[var(--bg-hover)]" style={{ color: 'var(--ink-muted)' }}>
+          <Trash2 size={13} />
+        </button>
+      </div>
+      <ol className="mt-2 flex flex-col gap-1.5">
+        {tpl.phases.map((p, i) => (
+          <li key={`${i}-${p.title}`} className="flex items-center gap-2 text-xs">
+            <span className="font-mono-num w-5 shrink-0 text-right text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+              {i + 1}
+            </span>
+            <CommitInput value={p.title} ariaLabel={`第 ${i + 1} 段名称`} className="min-w-0 flex-1" onCommit={(v) => setPhase(i, { title: v })} />
+            <CommitInput
+              type="number"
+              value={String(p.days)}
+              ariaLabel={`第 ${i + 1} 段天数`}
+              className="font-mono-num w-16 text-right"
+              onCommit={(v) => setPhase(i, { days: Math.min(MAX_PHASE_DAYS, Math.max(1, Math.round(Number(v) || 1))) })}
+            />
+            <span className="shrink-0 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+              天
+            </span>
+            <button
+              type="button"
+              onClick={() => onChange({ ...tpl, phases: tpl.phases.filter((_, idx) => idx !== i) })}
+              aria-label={`删除第 ${i + 1} 段`}
+              className="rounded p-0.5 hover:bg-[var(--bg-hover)]"
+              style={{ color: 'var(--ink-muted)' }}
+            >
+              <X size={12} />
+            </button>
+          </li>
+        ))}
+      </ol>
+      <button
+        type="button"
+        onClick={() => onChange({ ...tpl, phases: [...tpl.phases, { title: `阶段 ${tpl.phases.length + 1}`, days: 7 }] })}
+        className="mt-2 inline-flex items-center gap-1 pl-7 text-[11.5px] hover:text-[var(--accent-ink)]"
+        style={{ color: 'var(--ink-muted)' }}
+      >
+        <Plus size={12} />
+        加一段
+      </button>
+    </div>
+  );
+}
+
+function TemplateManager() {
+  const templates = useSandglassStore((s) => s.settings.projectTemplates);
+  const { updateSettings, requestConfirm } = useSandglassStore();
+
+  const save = (next: ProjectTemplate[]) => void updateSettings({ projectTemplates: next });
+
+  return (
+    <div className="flex flex-col gap-2.5">
+      <div className="grid gap-2.5 md:grid-cols-2">
+        {templates.map((t) => (
+          <TemplateCard
+            key={t.id}
+            tpl={t}
+            onChange={(next) => save(templates.map((x) => (x.id === t.id ? next : x)))}
+            onDelete={async () => {
+              const ok = await requestConfirm({
+                title: `删除模板「${t.name}」？`,
+                message: '已经用它建好的项目不受影响。',
+                confirmLabel: '删除',
+                danger: true,
+              });
+              if (ok) save(templates.filter((x) => x.id !== t.id));
+            }}
+          />
+        ))}
+      </div>
+      <button
+        type="button"
+        onClick={() => save([...templates, { id: uid('tpl'), name: '新模板', phases: [{ title: '阶段 1', days: 7 }] }])}
+        className="inline-flex items-center gap-1 self-start rounded-[var(--radius-md)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
+        style={{ border: '1px dashed var(--hairline-strong)', color: 'var(--ink-secondary)' }}
+      >
+        <Plus size={13} />
+        新模板
+      </button>
+    </div>
+  );
+}
+
+export function ProjectCatalogSettings() {
+  return (
+    <>
+      <div className="py-3">
+        <div className="mb-2 text-[13px]" style={{ color: 'var(--ink-primary)' }}>
+          分类
+        </div>
+        <div className="mb-2.5 text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
+          首页按它筛选项目。点名字直接改名，用到它的项目一起改；数字是在用的项目数。
+        </div>
+        <TagManager />
+      </div>
+      <div className="py-3">
+        <div className="mb-2 text-[13px]" style={{ color: 'var(--ink-primary)' }}>
+          阶段模板
+        </div>
+        <div className="mb-2.5 text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
+          新建项目时按顺序排出阶段，首尾相接。也可以在项目「阶段与交付」里把现成的阶段「存为模板」。
+        </div>
+        <TemplateManager />
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,135 @@
+//! 自动备份：数据目录下的 `backups/` 里存 JSON 快照（与「导出备份」同格式）。
+//!
+//! - `daily-YYYY-MM-DD.json`：每天第一次打开（或跨过午夜）时存一份，保留最近 7 份
+//! - `before-<动作>-YYYY-MM-DD-HHMMSS.json`：导入 / 清空 / 恢复演示等覆盖性操作前存一份，保留最近 5 份
+//!
+//! 文件名由前端给出日期戳（本地时区），这里只做白名单校验，防止路径穿越。
+
+use serde::Serialize;
+use std::fs;
+use std::path::PathBuf;
+use std::time::UNIX_EPOCH;
+use tauri::{AppHandle, Manager};
+
+const KEEP_DAILY: usize = 7;
+const KEEP_SAFETY: usize = 5;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupEntry {
+    name: String,
+    size: u64,
+    modified_ms: u64,
+}
+
+fn backups_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("无法定位应用数据目录：{e}"))?
+        .join("backups");
+    fs::create_dir_all(&dir).map_err(|e| format!("无法创建备份目录：{e}"))?;
+    Ok(dir)
+}
+
+/// 只允许 `小写字母 / 数字 / 连字符` + `.json`，且必须是两类前缀之一
+fn valid_name(name: &str) -> bool {
+    let Some(stem) = name.strip_suffix(".json") else {
+        return false;
+    };
+    !stem.is_empty()
+        && stem.len() <= 64
+        && stem.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && (stem.starts_with("daily-") || stem.starts_with("before-"))
+}
+
+/// 同一类备份按文件名（含日期戳，可直接字典序比较）只保留最新的 `keep` 份
+fn prune_names(mut names: Vec<String>, keep: usize) -> Vec<String> {
+    names.sort();
+    let excess = names.len().saturating_sub(keep);
+    names.into_iter().take(excess).collect()
+}
+
+fn prune(dir: &PathBuf) {
+    let Ok(read) = fs::read_dir(dir) else { return };
+    let names: Vec<String> = read
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| valid_name(n))
+        .collect();
+    let daily: Vec<String> = names.iter().filter(|n| n.starts_with("daily-")).cloned().collect();
+    let safety: Vec<String> = names.iter().filter(|n| n.starts_with("before-")).cloned().collect();
+    for name in prune_names(daily, KEEP_DAILY).into_iter().chain(prune_names(safety, KEEP_SAFETY)) {
+        let _ = fs::remove_file(dir.join(name));
+    }
+}
+
+#[tauri::command]
+pub fn backup_write(app: AppHandle, name: String, contents: String) -> Result<String, String> {
+    if !valid_name(&name) {
+        return Err("备份文件名不合法".into());
+    }
+    let dir = backups_dir(&app)?;
+    let target = dir.join(&name);
+    // 先写临时文件再改名，避免写到一半崩溃留下半截备份
+    let tmp = dir.join(format!(".{name}.tmp"));
+    fs::write(&tmp, contents).map_err(|e| format!("写入备份失败：{e}"))?;
+    fs::rename(&tmp, &target).map_err(|e| format!("保存备份失败：{e}"))?;
+    prune(&dir);
+    Ok(target.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub fn backup_list(app: AppHandle) -> Result<Vec<BackupEntry>, String> {
+    let dir = backups_dir(&app)?;
+    let mut out: Vec<BackupEntry> = fs::read_dir(&dir)
+        .map_err(|e| format!("读取备份目录失败：{e}"))?
+        .filter_map(|e| {
+            let e = e.ok()?;
+            let name = e.file_name().into_string().ok()?;
+            if !valid_name(&name) {
+                return None;
+            }
+            let meta = e.metadata().ok()?;
+            let modified_ms = meta
+                .modified()
+                .ok()?
+                .duration_since(UNIX_EPOCH)
+                .ok()?
+                .as_millis() as u64;
+            Some(BackupEntry { name, size: meta.len(), modified_ms })
+        })
+        .collect();
+    out.sort_by(|a, b| b.modified_ms.cmp(&a.modified_ms));
+    Ok(out)
+}
+
+#[tauri::command]
+pub fn backup_read(app: AppHandle, name: String) -> Result<String, String> {
+    if !valid_name(&name) {
+        return Err("备份文件名不合法".into());
+    }
+    fs::read_to_string(backups_dir(&app)?.join(name)).map_err(|e| format!("读取备份失败：{e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_are_whitelisted() {
+        assert!(valid_name("daily-2026-11-27.json"));
+        assert!(valid_name("before-import-2026-11-27-143005.json"));
+        assert!(!valid_name("../sandglass.db"));
+        assert!(!valid_name("daily-2026-11-27.json/../../x.json"));
+        assert!(!valid_name("other-2026.json"));
+        assert!(!valid_name("daily-2026-11-27.txt"));
+        assert!(!valid_name("Daily-2026.json"));
+    }
+
+    #[test]
+    fn prune_drops_oldest_beyond_keep() {
+        let names: Vec<String> = (1..=9).map(|d| format!("daily-2026-11-0{d}.json")).collect();
+        let dropped = prune_names(names, 7);
+        assert_eq!(dropped, vec!["daily-2026-11-01.json".to_string(), "daily-2026-11-02.json".to_string()]);
+    }
+}

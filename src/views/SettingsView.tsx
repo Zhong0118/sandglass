@@ -11,6 +11,8 @@ import { useSandglassStore } from '../store/useSandglassStore';
 import { buildIcsExport } from '../utils/artifactExport';
 import { todayIso } from '../utils/date';
 import { MotifIcon } from '../components/MotifIcon';
+import { AutoBackupList } from '../components/AutoBackupList';
+import { ProjectCatalogSettings } from '../components/ProjectCatalogSettings';
 import { HeroScene } from '../components/hero/HeroScene';
 import { useAppearance } from '../hooks/useAppearance';
 
@@ -360,6 +362,11 @@ export function SettingsView() {
         </Row>
       </Section>
 
+      {/* ==================== 项目分类与模板 ==================== */}
+      <Section title="项目分类与模板" hint="新建项目时可选的分类标签与阶段模板。">
+        <ProjectCatalogSettings />
+      </Section>
+
       {/* ==================== 提醒 ==================== */}
       <Section title="提醒" hint="用 macOS 系统通知；窗口收进状态栏后照样准点。">
         <Row label="系统通知" hint="总开关：也管专注一轮结束时的通知">
@@ -491,6 +498,11 @@ export function SettingsView() {
             </button>
           </div>
         </Row>
+        {desktopBridge.isDesktop() && (
+          <Row label="自动备份" hint="每天第一次打开时存一份，保留 7 天；恢复、清空、换演示数据前也会先存一份">
+            <AutoBackupList buttonClassName={quietBtn} />
+          </Row>
+        )}
         <Row label="导出日历" hint="有排期或截止日的任务导出为 .ics">
           <button type="button" onClick={() => void handleExportIcs()} className={quietBtn}>
             <Download size={13} />

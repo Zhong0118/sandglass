@@ -155,7 +155,7 @@ export function CommandPalette() {
         id: `p-${p.id}`,
         group: '项目',
         label: p.title,
-        hint: p.stakeholder || `#${p.tag}`,
+        hint: p.stakeholder || (p.tag ? `#${p.tag}` : undefined),
         icon: <span className="block h-2 w-2 rounded-[var(--radius-dot)]" style={{ background: p.color }} />,
         run: () => {
           openProject(p.id);

@@ -1131,7 +1131,7 @@ function SideColumn({ m }: { m: HomeModel }) {
           value={quickWin}
           onChange={(e) => setQuickWin(e.target.value)}
           placeholder="补记一条计划外产出，回车入账"
-          className="flex-1 bg-transparent text-xs outline-none placeholder:text-[var(--ink-muted)]"
+          className="flex-1 bg-transparent text-xs outline-none"
           style={{ color: 'var(--ink-primary)' }}
         />
       </motion.form>

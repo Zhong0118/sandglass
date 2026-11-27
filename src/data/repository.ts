@@ -3,6 +3,7 @@ import type { AppSettings, FocusSession, Milestone, NoteItem, NoteRef, Project, 
 import { shiftIso, todayIso } from '../utils/date';
 import { createSeedSnapshot, DEFAULT_SETTINGS } from './seed';
 import { normalizeProjectColor } from '../domain/projectColors';
+import { normalizeTags, normalizeTemplates } from '../domain/projectTemplates';
 import { SANDGLASS_SCHEMA_V1 } from './schema';
 
 const BROWSER_STORAGE_KEY = 'sandglass.snapshot.v3';
@@ -31,7 +32,8 @@ function normalizeProject(p: Partial<Project>): Project {
     title: p.title || '未命名项目',
     description: p.description ?? '',
     stakeholder: p.stakeholder ?? '',
-    tag: p.tag || '通用',
+    // 空串 = 用户主动清掉的「未分类」，只有缺字段的旧数据才补「通用」
+    tag: typeof p.tag === 'string' ? p.tag.trim().replace(/^#+/, '') : '通用',
     color: normalizeProjectColor(p.color),
     status: p.status || 'active',
     startDate: p.startDate || earliestStart,
@@ -109,8 +111,9 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
     rawSettings.preferredSound ??
     (rawSettings.soundMode && rawSettings.soundMode !== 'off' ? rawSettings.soundMode : DEFAULT_SETTINGS.preferredSound);
   // 显式列出字段：旧版本遗留的 habits 等字段不会被继续带进快照
+  const projects = Array.isArray(snapshot.projects) ? snapshot.projects.map(normalizeProject) : [];
   return {
-    projects: Array.isArray(snapshot.projects) ? snapshot.projects.map(normalizeProject) : [],
+    projects,
     tasks: Array.isArray(snapshot.tasks) ? snapshot.tasks.map(normalizeTask) : [],
     focusSessions: Array.isArray(snapshot.focusSessions) ? snapshot.focusSessions.map(normalizeSession) : [],
     dailyReviews: Array.isArray(snapshot.dailyReviews) ? snapshot.dailyReviews : [],
@@ -125,6 +128,9 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
         ...DEFAULT_SETTINGS.statusBar,
         ...(rawSettings.statusBar ?? {}),
       },
+      // 项目上已经在用、但列表里没有的分类补进来，设置页才管得到它们
+      projectTags: normalizeTags(rawSettings.projectTags, projects.map((p) => p.tag)),
+      projectTemplates: normalizeTemplates(rawSettings.projectTemplates),
     },
   };
 }

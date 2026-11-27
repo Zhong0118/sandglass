@@ -86,9 +86,10 @@ textarea {
   font-family: inherit;
 }
 
+/* 提示字样只做轻提示：40% 透明度，不和真实内容抢眼（用户反馈，2026-11-27） */
 input::placeholder,
 textarea::placeholder {
-  color: var(--ink-muted);
+  color: color-mix(in srgb, var(--ink-muted) 40%, transparent);
   opacity: 1;
 }
 

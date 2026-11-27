@@ -1,3 +1,4 @@
+mod backup;
 mod database;
 mod desktop;
 mod reminders;
@@ -22,6 +23,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            backup::backup_write,
+            backup::backup_list,
+            backup::backup_read,
             database::get_database_url,
             database::execute_transaction,
             desktop::get_close_to_tray,

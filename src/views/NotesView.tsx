@@ -164,7 +164,7 @@ export function NotesView() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="搜索标题或正文"
             aria-label="搜索笔记"
-            className="min-w-0 flex-1 rounded-[var(--radius-md)] px-2.5 py-1.5 text-xs outline-none placeholder:text-[var(--ink-muted)]"
+            className="min-w-0 flex-1 rounded-[var(--radius-md)] px-2.5 py-1.5 text-xs outline-none"
           />
           <select
             aria-label="笔记排序"

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { normalizeSnapshot, sandglassRepository } from '../data/repository';
 import { createSeedSnapshot, DEFAULT_SETTINGS } from '../data/seed';
 import { buildStatusBarContext, computeTodayStats } from '../domain/telemetry';
+import { cleanTagInput, phasesFromTemplate, templateFromProject } from '../domain/projectTemplates';
 import type {
   AppSettings,
   CompletedFocus,
@@ -27,6 +28,7 @@ import type {
   TimerSnapshot,
 } from '../domain/types';
 import { currentWindowLabel, desktopBridge } from '../platform/desktop';
+import { backupService } from '../platform/backupService';
 import { IDLE_TIMER, timerIsActive, timerService } from '../platform/timerService';
 import { shiftIso, shiftMonthIso, todayIso } from '../utils/date';
 
@@ -148,8 +150,17 @@ interface SandglassStore {
     deadline?: string | null;
     resumeNote?: string;
     status?: ProjectStatus;
-    template?: 'paper' | 'dev' | 'study' | 'general';
+    /** 设置里的阶段模板 id；null / 找不到 = 不预设阶段 */
+    templateId?: string | null;
   }) => Promise<Project>;
+  /** 新增分类；返回清洗后的名字（已存在也返回它），空输入返回 null */
+  addProjectTag: (tag: string) => Promise<string | null>;
+  /** 重命名分类：设置里的列表与用到它的项目一起改 */
+  renameProjectTag: (from: string, to: string) => Promise<boolean>;
+  /** 删除分类：用到它的项目变成未分类 */
+  deleteProjectTag: (tag: string) => Promise<boolean>;
+  /** 把项目现有的阶段结构存成新模板 */
+  saveProjectAsTemplate: (projectId: string, name: string) => Promise<void>;
   updateProject: (id: string, patch: Partial<Project>) => Promise<void>;
   /** 拖拽排序：把 activeId 移到 overId 的位置（项目标签、甘特图、首页轨道共用这一顺序） */
   moveProject: (activeId: string, overId: string) => Promise<void>;
@@ -717,31 +728,14 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     const now = Date.now();
     const today = todayIso();
     const startDate = input.startDate || today;
-    const templateMilestones: Record<string, Array<{ title: string; startOffset: number; endOffset: number }>> = {
-      paper: [
-        { title: '阶段一：文献精读与基线复现', startOffset: 0, endOffset: 7 },
-        { title: '阶段二：核心方法与消融实验', startOffset: 8, endOffset: 18 },
-        { title: '阶段三：论文定稿与图表精修', startOffset: 19, endOffset: 28 },
-      ],
-      dev: [
-        { title: '阶段一：需求规格与架构原型', startOffset: 0, endOffset: 5 },
-        { title: '阶段二：核心模块开发与联调', startOffset: 6, endOffset: 14 },
-        { title: '阶段三：验收测试与部署上线', startOffset: 15, endOffset: 21 },
-      ],
-      study: [
-        { title: '阶段一：核心资料通读与笔记', startOffset: 0, endOffset: 7 },
-        { title: '阶段二：代码复现与总结归档', startOffset: 8, endOffset: 16 },
-      ],
-      general: [{ title: '阶段一：核心目标落地与复盘', startOffset: 0, endOffset: 14 }],
-    };
-
-    const msDefs = templateMilestones[input.template ?? 'general'] ?? [];
+    const template = input.templateId ? get().settings.projectTemplates.find((t) => t.id === input.templateId) : undefined;
+    const msDefs = template ? phasesFromTemplate(template, startDate) : [];
     const proj: Project = {
       id: uid('proj'),
       title: input.title.trim(),
       description: input.description?.trim() ?? '',
       stakeholder: input.stakeholder?.trim() ?? '',
-      tag: input.tag?.trim() || '通用',
+      tag: cleanTagInput(input.tag),
       color: input.color ?? 'var(--proj-1)',
       status: input.status ?? 'active',
       startDate,
@@ -753,8 +747,8 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
       milestones: msDefs.map((m) => ({
         id: uid('ms'),
         title: m.title,
-        startDate: shiftIso(startDate, m.startOffset),
-        date: shiftIso(startDate, m.endOffset),
+        startDate: m.startDate,
+        date: m.date,
         done: false,
         summary: '',
       })),
@@ -765,6 +759,63 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     await get().persist();
     get().showToast(`已创建项目「${proj.title}」`);
     return proj;
+  },
+
+  addProjectTag: async (tag) => {
+    const next = cleanTagInput(tag);
+    if (!next) return null;
+    if (get().settings.projectTags.includes(next)) return next;
+    set((s) => ({ settings: { ...s.settings, projectTags: [...s.settings.projectTags, next] } }));
+    await get().persist();
+    return next;
+  },
+
+  renameProjectTag: async (from, to) => {
+    const next = cleanTagInput(to);
+    if (!next || next === from) return false;
+    const { settings } = get();
+    if (settings.projectTags.includes(next)) {
+      get().showToast(`已有分类「${next}」`);
+      return false;
+    }
+    set((s) => ({
+      settings: { ...s.settings, projectTags: s.settings.projectTags.map((t) => (t === from ? next : t)) },
+      projects: s.projects.map((p) => (p.tag === from ? { ...p, tag: next, updatedAt: Date.now() } : p)),
+    }));
+    await get().persist();
+    return true;
+  },
+
+  deleteProjectTag: async (tag) => {
+    const used = get().projects.filter((p) => p.tag === tag).length;
+    if (used > 0) {
+      const ok = await get().requestConfirm({
+        title: `删除分类「${tag}」？`,
+        message: `有 ${used} 个项目在用它，删除后这些项目会变成「未分类」。`,
+        confirmLabel: '删除',
+        danger: true,
+      });
+      if (!ok) return false;
+    }
+    set((s) => ({
+      settings: { ...s.settings, projectTags: s.settings.projectTags.filter((t) => t !== tag) },
+      projects: s.projects.map((p) => (p.tag === tag ? { ...p, tag: '', updatedAt: Date.now() } : p)),
+    }));
+    await get().persist();
+    return true;
+  },
+
+  saveProjectAsTemplate: async (projectId, name) => {
+    const project = get().projects.find((p) => p.id === projectId);
+    if (!project) return;
+    if (project.milestones.length === 0) {
+      get().showToast('这个项目还没有阶段，先加几个阶段再存成模板');
+      return;
+    }
+    const tpl = templateFromProject(project, name, uid('tpl'));
+    set((s) => ({ settings: { ...s.settings, projectTemplates: [...s.settings.projectTemplates, tpl] } }));
+    await get().persist();
+    get().showToast(`已存为模板「${tpl.name}」，新建项目时可以选用`);
   },
 
   updateProject: async (id, patch) => {
@@ -1236,6 +1287,8 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     if (!Array.isArray(raw.projects) || !Array.isArray(raw.tasks)) {
       return { ok: false, error: '缺少 projects 或 tasks 字段' };
     }
+    // 覆盖前先给当前数据存一份，恢复错了还能找回
+    await backupService.safety('import', get());
     const normalized = normalizeSnapshot({
       projects: raw.projects,
       tasks: raw.tasks,
@@ -1256,11 +1309,14 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
   resetDemoData: async () => {
     const ok = await get().requestConfirm({
       title: '用演示数据替换当前全部数据？',
-      message: '现有项目、任务、专注记录、笔记与复盘都会被覆盖。建议先在上方「导出备份」。',
+      message: backupService.available()
+        ? '现有项目、任务、专注记录、笔记与复盘都会被覆盖。替换前会自动存一份备份，可在「设置 › 自动备份」找回。'
+        : '现有项目、任务、专注记录、笔记与复盘都会被覆盖。建议先在上方「导出备份」。',
       confirmLabel: '替换为演示数据',
       danger: true,
     });
     if (!ok) return false;
+    await backupService.safety('reset', get());
     const seed = createSeedSnapshot();
     // 只替换数据，保留用户自己的主题、状态栏与专注设置
     set({
@@ -1293,11 +1349,14 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
   clearAllData: async () => {
     const ok = await get().requestConfirm({
       title: '清空全部本地数据？',
-      message: '所有项目、任务、专注记录、笔记与复盘将被永久删除，设置保留。此操作无法撤销。',
-      confirmLabel: '永久清空',
+      message: backupService.available()
+        ? '所有项目、任务、专注记录、笔记与复盘将被删除，设置保留。清空前会自动存一份备份，可在「设置 › 自动备份」找回。'
+        : '所有项目、任务、专注记录、笔记与复盘将被永久删除，设置保留。此操作无法撤销。',
+      confirmLabel: '清空',
       danger: true,
     });
     if (!ok) return false;
+    await backupService.safety('clear', get());
     set({
       projects: [],
       tasks: [],

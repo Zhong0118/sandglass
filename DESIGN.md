@@ -46,6 +46,10 @@
 - 列表选中标记用独立的直线竖条，上下各让出一个圆角，不用 inset 阴影（会跟着圆角弯）（用户反馈，2026-11-27）
 - 笔记可关联到所属项目的阶段 / 交付物 / 任务（`NoteItem.refs`，多选，`src/domain/noteRefs.ts`）：笔记页标题下「关联」行 + 「+ 关联」选择器；反向在任务弹窗与阶段页显示「相关笔记」（`RelatedNotes`，阶段页汇总直接关联 + 该阶段交付物 / 任务上的关联），「写一篇」新建即带关联；阶段汇报 Markdown 自动附「相关笔记」。换所属项目会清空关联。关联目标被删时静默忽略，不报错（2026-11-27）
 - 提醒（设置 › 提醒）：前端 `buildReminderPlan`（`src/domain/reminders.ts`）算出未来两天的提醒，`useReminderSync` 在主窗口里交给 Rust（`src-tauri/src/reminders.rs`），由后台线程准点发系统通知——不要用 WebView 定时器（窗口隐藏后会被节流）。交付摘要每天一条（今天 / 明天到期 + 已逾期，没有就不发，晚开 App 当天补发一次）；复盘提醒只在当天复盘未写时发。已发 id 记在 localStorage，跨重启不重复。「系统通知」总开关也管专注结束通知。时间字段用 24 小时制文本框，不用 `<input type=time>`（2026-11-27）
+- 周报（复盘与档案右栏 `WeeklyReportPanel`）：按自然周（周一至周日）统计，`computeWeeklyReport` + `weeklyReportMarkdown`（`src/utils/weeklyReport.ts`）；本周没有任何动静的项目不写进周报；逾期以生成当天为准；复盘摘录拼句时去掉每段末尾句号（2026-11-27）
+- 项目分类与阶段模板存在 `settings.projectTags` / `settings.projectTemplates`（`src/domain/projectTemplates.ts`）：模板只存阶段名称与天数，新建时从起始日首尾相接排出；改名分类同步改项目，删分类后项目变「未分类」（空串）；老数据没有列表时用默认值并补上项目里在用的分类（2026-11-27）
+- 输入框 placeholder 统一为 `--ink-muted` 的 40%（`index.css`），不在组件里单独设色（用户确认，2026-11-27）
+- 自动备份（`src-tauri/src/backup.rs` + `src/platform/backupService.ts`）：每天第一次打开存 `daily-日期.json`（留 7 份），恢复 / 清空 / 换演示数据前存 `before-动作-时间.json`（留 5 份）；文件名白名单校验防路径穿越；先写临时文件再改名；格式与「导出备份」相同（2026-11-27）
 - 阶段 / 里程碑：旗帜图标 + `阶段N` + 项目色空心描边（`MilestoneChip`）；交付物：包裹图标 + 中性实底（`DeliverableChip`）；任务：卡片 / 勾选本身；高优：危险色 + 感叹号（`PriorityMark`）。三者不得共用同一底色（用户反馈，2026-11-27）
 - 甘特图里一切都跟项目色走：每组左侧 3px 色脊 + 极淡底色、项目条与阶段条用项目色、投入点阵按项目色深浅；未完成阶段虚线框、已完成实线（用户反馈，2026-11-27）
 - 可填写字段统一走 `index.css` 的字段规则（`--bg-field` / `--field-border` + 聚焦环）；标题类裸输入用 `bg-transparent`，状态胶囊下拉用 `appearance-none`，其余例外加 `.sg-bare`。分段控件、标签底色用半透明 `--badge-bg`，不要用 `--bg-window`（放在画布上会消失）（用户反馈，2026-11-27）

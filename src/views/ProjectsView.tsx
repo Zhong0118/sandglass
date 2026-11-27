@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  closestCenter,
   DndContext,
   PointerSensor,
   useDraggable,
@@ -9,6 +10,7 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
+import { horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable';
 import { motion } from 'framer-motion';
 import {
   Plus,
@@ -49,17 +51,12 @@ import { DeliverableChip, MilestoneChip, PriorityMark } from '../components/Enti
 import { RelatedNotes } from '../components/RelatedNotes';
 import { notesForPhase } from '../domain/noteRefs';
 import { phaseCode, phaseName } from '../domain/phase';
+import { templateDays } from '../domain/projectTemplates';
+import { ProjectTagChips, ProjectTagMenu } from '../components/ProjectTagPicker';
 
 const BOARD_COLS: TaskBoardStatus[] = ['todo', 'doing', 'review', 'done'];
 const PROJECT_STATUSES: ProjectStatus[] = ['planned', 'active', 'blocked', 'done'];
-const TAG_PRESETS = ['科研', '论文', '开发', '工程', '学习', '通用'];
 const COLOR_PRESETS = PROJECT_COLOR_SLOTS;
-const TEMPLATE_OPTIONS: Array<{ key: 'paper' | 'dev' | 'study' | 'general'; label: string }> = [
-  { key: 'paper', label: '论文与实验' },
-  { key: 'dev', label: '系统开发交付' },
-  { key: 'study', label: '精读与复现' },
-  { key: 'general', label: '通用长期项目' },
-];
 const DELIVERABLE_TONE: Record<DeliverableStatus, { bg: string; fg: string }> = {
   not_started: { bg: 'var(--badge-bg)', fg: 'var(--ink-muted)' },
   in_progress: { bg: 'var(--accent-soft)', fg: 'var(--accent-ink)' },
@@ -172,36 +169,29 @@ function ProjectTab({
   selected: boolean;
   onSelect: () => void;
 }) {
-  const id = `ptab:${item.project.id}`;
-  const drag = useDraggable({ id });
-  const drop = useDroppable({ id });
-  const setRef = (el: HTMLElement | null) => {
-    drag.setNodeRef(el);
-    drop.setNodeRef(el);
-  };
-  const x = drag.transform?.x ?? 0;
+  // 可排序标签：拖动时其余标签实时让位，松手后落到新位置
+  const sort = useSortable({ id: `ptab:${item.project.id}` });
+  const x = sort.transform?.x ?? 0;
   return (
     <button
-      ref={setRef}
+      ref={sort.setNodeRef}
       type="button"
       onClick={onSelect}
-      {...drag.attributes}
-      {...drag.listeners}
+      {...sort.attributes}
+      {...sort.listeners}
       title="点击切换；按住拖动可调整项目顺序"
       className="relative flex shrink-0 items-center gap-2 px-3 pb-2.5 pt-1 text-[13px] transition-colors hover:text-[var(--ink-primary)]"
       style={{
         color: selected ? 'var(--ink-primary)' : 'var(--ink-muted)',
         fontWeight: selected ? 600 : 500,
-        opacity: drag.isDragging ? 0.85 : item.project.status === 'done' && !selected ? 0.6 : 1,
+        opacity: sort.isDragging ? 0.9 : item.project.status === 'done' && !selected ? 0.6 : 1,
+        // 只沿水平方向移动
         transform: x ? `translate3d(${x}px, 0, 0)` : undefined,
-        zIndex: drag.isDragging ? 20 : undefined,
-        cursor: drag.isDragging ? 'grabbing' : undefined,
-        background: drag.isDragging ? 'var(--bg-surface)' : undefined,
-        boxShadow: drag.isDragging
-          ? 'var(--shadow-float)'
-          : drop.isOver
-            ? 'inset 2px 0 0 var(--accent)'
-            : undefined,
+        transition: sort.transition,
+        zIndex: sort.isDragging ? 20 : undefined,
+        cursor: sort.isDragging ? 'grabbing' : undefined,
+        background: sort.isDragging ? 'var(--bg-surface)' : undefined,
+        boxShadow: sort.isDragging ? 'var(--shadow-float)' : undefined,
         borderRadius: 'var(--radius-sm)',
       }}
     >
@@ -210,7 +200,7 @@ function ProjectTab({
       <span className="font-mono-num text-[11px]" style={{ color: 'var(--ink-muted)' }}>
         {item.progressPercent}%
       </span>
-      {selected && !drag.isDragging && (
+      {selected && !sort.isDragging && (
         <motion.span
           layoutId="project-tab-underline"
           transition={{ duration: 0.2 }}
@@ -325,7 +315,10 @@ export function ProjectsView() {
     removeLocalResource,
     moveTaskBoardStatus,
     showToast,
+    saveProjectAsTemplate,
   } = useSandglassStore();
+  const projectTags = useSandglassStore((s) => s.settings.projectTags);
+  const projectTemplates = useSandglassStore((s) => s.settings.projectTemplates);
 
   const [studioTab, setStudioTab] = useState<'board' | 'milestones' | 'context'>('board');
   const [milestoneFilter, setMilestoneFilter] = useState<string>('all');
@@ -348,11 +341,14 @@ export function ProjectsView() {
   const [newTitle, setNewTitle] = useState('');
   const [newStakeholder, setNewStakeholder] = useState('');
   const [newDesc, setNewDesc] = useState('');
-  const [newTag, setNewTag] = useState('科研');
+  const [newTag, setNewTag] = useState(() => useSandglassStore.getState().settings.projectTags[0] ?? '');
   const [newColor, setNewColor] = useState(COLOR_PRESETS[0]);
   const [newStart, setNewStart] = useState(todayIso());
   const [newDeadline, setNewDeadline] = useState(shiftIso(todayIso(), 21));
-  const [newTemplate, setNewTemplate] = useState<'paper' | 'dev' | 'study' | 'general'>('paper');
+  const [newTemplateId, setNewTemplateId] = useState<string | null>(() => useSandglassStore.getState().settings.projectTemplates[0]?.id ?? null);
+  const newTemplate = projectTemplates.find((t) => t.id === newTemplateId) ?? null;
+  // 「存为模板」的命名框；带上项目 id，切换项目后自动失效
+  const [templateDraft, setTemplateDraft] = useState<{ projectId: string; name: string } | null>(null);
 
   // Add Milestone Dialog state
   const [msTitle, setMsTitle] = useState('');
@@ -472,7 +468,7 @@ export function ProjectsView() {
       color: newColor,
       startDate: newStart,
       deadline: newDeadline || null,
-      template: newTemplate,
+      templateId: newTemplate?.id ?? null,
     });
     setNewTitle('');
     setNewStakeholder('');
@@ -490,7 +486,8 @@ export function ProjectsView() {
     >
       {/* ==================== 项目切换：L0 下划线标签 ==================== */}
       <div className="flex items-end justify-between gap-3" style={{ borderBottom: '1px solid var(--hairline)' }}>
-        <DndContext sensors={sensors} onDragEnd={handleProjectDragEnd}>
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleProjectDragEnd}>
+          <SortableContext items={healthList.map((h) => `ptab:${h.project.id}`)} strategy={horizontalListSortingStrategy}>
           <div className="-mb-px flex min-w-0 gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {healthList.map((h) => (
               <ProjectTab
@@ -504,6 +501,7 @@ export function ProjectsView() {
               />
             ))}
           </div>
+          </SortableContext>
         </DndContext>
 
         <button
@@ -537,13 +535,7 @@ export function ProjectsView() {
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="min-w-0 flex-1">
                 <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                  <span
-                    title="分类标签：用于首页筛选"
-                    className="rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-semibold"
-                    style={{ background: 'var(--accent-soft)', color: 'var(--accent-ink)' }}
-                  >
-                    #{activeProject.tag}
-                  </span>
+                  <ProjectTagMenu projectId={activeProject.id} tag={activeProject.tag} />
                   {activeProject.stakeholder && (
                     <span
                       className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-medium"
@@ -785,6 +777,46 @@ export function ProjectsView() {
                     <PackageCheck size={13} />
                     新增交付物
                   </button>
+                  {activeProject.milestones.length > 0 &&
+                    (templateDraft?.projectId !== activeProject.id ? (
+                      <button
+                        type="button"
+                        onClick={() => setTemplateDraft({ projectId: activeProject.id, name: activeProject.title })}
+                        title="把这些阶段的名称与天数存成模板，新建项目时可以直接套用"
+                        className="px-btn flex h-8 items-center gap-1.5 rounded-[var(--radius-md)] px-3 text-xs font-semibold"
+                        style={{ background: 'var(--bg-surface)', color: 'var(--ink-primary)' }}
+                      >
+                        <Copy size={13} />
+                        存为模板
+                      </button>
+                    ) : (
+                      <form
+                        className="flex h-8 items-center gap-1 rounded-[var(--radius-md)] pl-2.5 pr-1 text-xs"
+                        style={{ background: 'var(--bg-surface)', border: '1px solid var(--accent)' }}
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void saveProjectAsTemplate(activeProject.id, templateDraft.name);
+                          setTemplateDraft(null);
+                        }}
+                      >
+                        <input
+                          autoFocus
+                          value={templateDraft.name}
+                          onChange={(e) => setTemplateDraft({ projectId: activeProject.id, name: e.target.value })}
+                          onKeyDown={(e) => e.key === 'Escape' && setTemplateDraft(null)}
+                          placeholder="模板名称"
+                          aria-label="模板名称"
+                          className="w-36 bg-transparent outline-none"
+                          style={{ color: 'var(--ink-primary)' }}
+                        />
+                        <button type="submit" className="rounded-[var(--radius-sm)] px-2 py-1 font-semibold" style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}>
+                          保存
+                        </button>
+                        <button type="button" onClick={() => setTemplateDraft(null)} className="rounded-[var(--radius-sm)] px-1.5 py-1" style={{ color: 'var(--ink-muted)' }}>
+                          取消
+                        </button>
+                      </form>
+                    ))}
                   <button
                     type="button"
                     onClick={() => setShowAddMilestone(true)}
@@ -1371,41 +1403,43 @@ export function ProjectsView() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span style={{ color: 'var(--ink-muted)' }}>阶段模板</span>
                 <div className="flex flex-wrap gap-1.5">
-                  {TEMPLATE_OPTIONS.map((tpl) => (
-                    <button
-                      key={tpl.key}
-                      type="button"
-                      onClick={() => setNewTemplate(tpl.key)}
-                      className="rounded-[var(--radius-sm)] px-2.5 py-1 font-medium"
-                      style={{
-                        background: newTemplate === tpl.key ? 'var(--accent-soft)' : 'var(--badge-bg)',
-                        color: newTemplate === tpl.key ? 'var(--accent-ink)' : 'var(--ink-secondary)',
-                      }}
-                    >
-                      {tpl.label}
-                    </button>
-                  ))}
+                  {[...projectTemplates.map((t) => ({ id: t.id as string | null, name: t.name })), { id: null, name: '不用模板' }].map((tpl) => {
+                    const on = (newTemplate?.id ?? null) === tpl.id;
+                    return (
+                      <button
+                        key={tpl.id ?? '__none'}
+                        type="button"
+                        onClick={() => setNewTemplateId(tpl.id)}
+                        aria-pressed={on}
+                        className="rounded-[var(--radius-sm)] px-2.5 py-1 font-medium"
+                        style={{ background: on ? 'var(--accent-soft)' : 'var(--badge-bg)', color: on ? 'var(--accent-ink)' : 'var(--ink-secondary)' }}
+                      >
+                        {tpl.name}
+                      </button>
+                    );
+                  })}
                 </div>
+              </div>
+              <div className="-mt-1 text-right text-[11px] leading-relaxed" style={{ color: 'var(--ink-muted)' }}>
+                {newTemplate && newTemplate.phases.length > 0 ? (
+                  <>
+                    {newTemplate.phases.map((p, i) => (
+                      <span key={i}>
+                        {i > 0 && <span className="mx-1 opacity-50">→</span>}
+                        {p.title}
+                        <span className="font-mono-num opacity-70"> {p.days}天</span>
+                      </span>
+                    ))}
+                    <span className="font-mono-num"> · 共 {templateDays(newTemplate)} 天</span>
+                  </>
+                ) : (
+                  '不预设阶段，建好后在「阶段与交付」里自己加'
+                )}
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span style={{ color: 'var(--ink-muted)' }}>分类标签</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {TAG_PRESETS.map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => setNewTag(t)}
-                      className="rounded-[var(--radius-sm)] px-2.5 py-1 font-medium"
-                      style={{
-                        background: newTag === t ? 'var(--accent-soft)' : 'var(--badge-bg)',
-                        color: newTag === t ? 'var(--accent-ink)' : 'var(--ink-secondary)',
-                      }}
-                    >
-                      #{t}
-                    </button>
-                  ))}
-                </div>
+                <ProjectTagChips value={projectTags.includes(newTag) ? newTag : ''} onChange={setNewTag} />
               </div>
 
               <div className="grid grid-cols-2 gap-3">

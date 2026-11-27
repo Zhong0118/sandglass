@@ -30,6 +30,7 @@ import { ConfirmDialog } from './components/ConfirmDialog';
 import { StatusBarPreviewPill } from './components/StatusBarPreviewPill';
 import { TaskDialog } from './components/TaskDialog';
 import { PopoverApp } from './components/PopoverApp';
+import { useAutoBackup } from './hooks/useAutoBackup';
 import { useReminderSync } from './hooks/useReminderSync';
 import { useToday } from './hooks/useToday';
 
@@ -217,6 +218,8 @@ export default function App() {
   const today = useToday();
   // 交付到期与每日复盘的系统通知（排程交给 Rust，主窗口负责）
   useReminderSync(!isPopoverWindow && phase === 'ready', today);
+  // 每日自动备份（保留 7 天）
+  useAutoBackup(!isPopoverWindow && phase === 'ready', today);
   const todayStats = useMemo(
     () => computeTodayStats(tasks, projects, focusSessions, settings.dailyGoalHours),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- today 变化时需要重新计算

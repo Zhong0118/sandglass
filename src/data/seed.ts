@@ -1,3 +1,4 @@
+import { DEFAULT_PROJECT_TAGS, DEFAULT_PROJECT_TEMPLATES } from '../domain/projectTemplates';
 import { shiftIso, todayIso } from '../utils/date';
 import type {
   AppSettings,
@@ -27,6 +28,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   deliverableReminderTime: '09:00',
   closeToTray: true,
   autoLaunch: false,
+  projectTags: [...DEFAULT_PROJECT_TAGS],
+  projectTemplates: DEFAULT_PROJECT_TEMPLATES.map((t) => ({ ...t, phases: t.phases.map((p) => ({ ...p })) })),
   statusBar: {
     showFocusTimer: true,
     showTodayProgress: true,
