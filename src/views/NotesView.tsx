@@ -13,6 +13,7 @@ import {
   type ReadingStatus,
 } from '../domain/types';
 import { desktopBridge } from '../platform/desktop';
+import { isStressPreview } from '../data/repository';
 import { NoteRefsBar } from '../components/NoteRefsBar';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { formatTimeHHMM, isoDateOfTs } from '../utils/date';
@@ -41,11 +42,13 @@ export function NotesView() {
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState<NoteSort>(() => {
+    if (isStressPreview()) return 'updated';
     const saved = typeof window !== 'undefined' ? window.localStorage.getItem(NOTE_SORT_KEY) : null;
     return saved && saved in NOTE_SORT_LABEL ? (saved as NoteSort) : 'updated';
   });
   const changeSort = (next: NoteSort) => {
     setSortBy(next);
+    if (isStressPreview()) return;
     try {
       window.localStorage.setItem(NOTE_SORT_KEY, next);
     } catch {

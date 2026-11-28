@@ -27,15 +27,15 @@ export function useTimerClock() {
   }, [timer]);
 
   const elapsedSeconds = timerElapsedSeconds(timer, now);
+  const targetSeconds = timer.mode === 'stopwatch' ? 3600 : Math.max(1, timer.targetSeconds);
+  const progressAt = (time: number) => Math.min(1, timerElapsedMs(timer, time) / (targetSeconds * 1000));
   return {
     timer,
     elapsedSeconds,
     displaySeconds: timerDisplaySeconds(timer, now),
     active: timerIsActive(timer, now),
-    /** 0..1，倒计时为已用比例，正计时按 60 分钟一圈 */
-    progress:
-      timer.mode === 'stopwatch'
-        ? Math.min(1, elapsedSeconds / 3600)
-        : Math.min(1, elapsedSeconds / Math.max(1, timer.targetSeconds)),
+    /** 0..1，倒计时为已用比例，正计时到 60 分钟时填满 */
+    progress: progressAt(now),
+    progressAt,
   };
 }

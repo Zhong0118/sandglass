@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { useReducedMotion } from 'framer-motion';
 import type { MotifKey } from '../../domain/types';
 import { resolveCssColor } from '../../domain/projectColors';
 import { createEngine, DotCanvas, HERO_PALETTES, type HeroEngine, type Satellite } from './engines';
@@ -20,9 +21,10 @@ function getEngine(motif: MotifKey, persistKey?: string): HeroEngine {
 export interface HeroSceneProps {
   motif: MotifKey;
   appearance: 'light' | 'dark';
-  /** 0..1 今日投入 / 目标 */
-  progress: number;
+  /** 累计或本轮进度。动画可以直接按墙钟采样，预览可传固定比例。 */
+  progress: number | ((wallTime: number) => number);
   running: boolean;
+  paused?: boolean;
   /** 每次变化（>0）触发一次主题化完成反馈 */
   burstTick?: number;
   /** 星轨卫星：每个活跃项目一颗；颜色可为 CSS 变量 */
@@ -43,9 +45,10 @@ export function HeroScene({
   appearance,
   progress,
   running,
+  paused = false,
   burstTick = 0,
   satellites = [],
-  reducedMotion = false,
+  reducedMotion,
   persistKey,
   className = '',
   label,
@@ -53,9 +56,11 @@ export function HeroScene({
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engine = useMemo(() => getEngine(motif, persistKey), [motif, persistKey]);
+  const systemReducedMotion = useReducedMotion();
+  const reduce = reducedMotion ?? systemReducedMotion ?? false;
 
-  const inputRef = useRef({ progress, running });
-  inputRef.current = { progress, running };
+  const inputRef = useRef({ progress, running, paused });
+  inputRef.current = { progress, running, paused };
 
   const satKey = JSON.stringify(satellites);
   const satRef = useRef<Satellite[]>([]);
@@ -66,9 +71,9 @@ export function HeroScene({
 
   const lastBurst = useRef(burstTick);
   useEffect(() => {
-    if (burstTick > 0 && burstTick !== lastBurst.current) engine.burst();
+    if (!reduce && burstTick > 0 && burstTick !== lastBurst.current) engine.burst();
     lastBurst.current = burstTick;
-  }, [burstTick, engine]);
+  }, [burstTick, engine, reduce]);
 
   useEffect(() => {
     const wrap = wrapRef.current;
@@ -98,7 +103,7 @@ export function HeroScene({
     const frozenT = 12.3;
     const render = (now: number) => {
       raf = requestAnimationFrame(render);
-      const interval = reducedMotion ? 1000 : 33;
+      const interval = reduce ? 1000 : 33;
       if (!visible || css < 8 || now - last < interval) return;
       last = now;
       // 布局过渡期间容器尺寸在变，逐帧对齐
@@ -109,9 +114,12 @@ export function HeroScene({
         canvas.style.width = `${css}px`;
         canvas.style.height = `${css}px`;
       }
-      engine.draw(dc, reducedMotion ? frozenT : now / 1000, {
-        running: inputRef.current.running,
-        progress: inputRef.current.progress,
+      const input = inputRef.current;
+      engine.draw(dc, reduce ? frozenT : now / 1000, {
+        running: input.running,
+        paused: input.paused,
+        reducedMotion: reduce,
+        progress: typeof input.progress === 'number' ? input.progress : input.progress(Date.now()),
         palette,
         satellites: satRef.current,
       });
@@ -122,7 +130,7 @@ export function HeroScene({
       ro.disconnect();
       io.disconnect();
     };
-  }, [appearance, engine, motif, reducedMotion]);
+  }, [appearance, engine, motif, reduce]);
 
   return (
     <div ref={wrapRef} className={`relative flex items-center justify-center ${className}`} role="img" aria-label={label}>

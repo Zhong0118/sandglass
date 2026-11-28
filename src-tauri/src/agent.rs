@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 const MAX_BODY: usize = 64 * 1024;
@@ -31,6 +31,7 @@ pub struct AgentState {
 
 struct Running {
     port: u16,
+    generation: u64,
     stop: Arc<AtomicBool>,
 }
 
@@ -38,19 +39,49 @@ struct Running {
 #[serde(rename_all = "camelCase")]
 pub struct AgentInfo {
     port: u16,
+    generation: u64,
     config_path: String,
 }
 
+#[derive(Serialize)]
+pub struct AgentAccess {
+    enabled: bool,
+    info: Option<AgentInfo>,
+    error: Option<String>,
+}
+
 #[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
 struct AgentRequest {
     id: u64,
     body: String,
+    generation: u64,
+    expires_at: u64,
 }
 
 fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|e| format!("无法定位应用数据目录：{e}"))?;
     fs::create_dir_all(&dir).map_err(|e| format!("无法创建数据目录：{e}"))?;
     Ok(dir.join("agent.json"))
+}
+
+fn read_access(path: &std::path::Path) -> Result<Option<bool>, String> {
+    match fs::read(path) {
+        Ok(value) => Ok(Some(value == b"enabled")),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(format!("无法读取本地 Agent 授权：{err}")),
+    }
+}
+
+fn write_access(path: &std::path::Path, enabled: bool) -> Result<(), String> {
+    let temporary = path.with_extension("tmp");
+    let write = || -> std::io::Result<()> {
+        let mut file = fs::File::create(&temporary)?;
+        file.write_all(if enabled { b"enabled" } else { b"disabled" })?;
+        file.sync_all()?;
+        fs::rename(&temporary, path)
+    };
+    write().map_err(|err| format!("无法保存本地 Agent 授权：{err}"))
 }
 
 fn random_token() -> Result<String, String> {
@@ -157,6 +188,8 @@ fn handle(
     token: &str,
     pending: &Arc<Mutex<HashMap<u64, mpsc::Sender<String>>>>,
     next_id: &Arc<AtomicU64>,
+    stop: &AtomicBool,
+    generation: u64,
 ) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let req = match read_request(&stream) {
@@ -174,29 +207,37 @@ fn handle(
     if req.method != "POST" || req.path != "/rpc" {
         return respond(&stream, "404 Not Found", &error_body("只支持 POST /rpc"));
     }
+    if stop.load(Ordering::SeqCst) {
+        return respond(&stream, "403 Forbidden", &error_body("本地 Agent 接口已关闭"));
+    }
     let id = next_id.fetch_add(1, Ordering::SeqCst);
+    let expires_at = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
+        + REPLY_TIMEOUT.as_millis() as u64;
     let (tx, rx) = mpsc::channel();
     pending.lock().unwrap().insert(id, tx);
-    if app.emit_to("main", "agent-request", AgentRequest { id, body: req.body }).is_err() {
+    if app.emit_to("main", "agent-request", AgentRequest { id, body: req.body, generation, expires_at }).is_err() {
         pending.lock().unwrap().remove(&id);
         return respond(&stream, "503 Service Unavailable", &error_body("主窗口不可用"));
     }
     match rx.recv_timeout(REPLY_TIMEOUT) {
+        Ok(_) if stop.load(Ordering::SeqCst) => {
+            respond(&stream, "403 Forbidden", &error_body("本地 Agent 接口已关闭"));
+        }
         Ok(body) => respond(&stream, "200 OK", &body),
         Err(_) => {
             pending.lock().unwrap().remove(&id);
-            respond(&stream, "504 Gateway Timeout", &error_body("应用没有及时响应"))
+            respond(&stream, "504 Gateway Timeout", &error_body("应用没有及时响应，请先读取确认操作是否已生效"))
         }
     }
 }
 
-fn start(app: &AppHandle, state: &AgentState) -> Result<AgentInfo, String> {
+fn start(app: &AppHandle, state: &AgentState, path: &PathBuf) -> Result<Running, String> {
     let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("无法监听本机端口：{e}"))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let token = random_token()?;
-    let path = config_path(app)?;
-    write_config(&path, port, &token)?;
+    write_config(path, port, &token)?;
 
+    let generation = state.next_id.fetch_add(1, Ordering::SeqCst);
     let stop = Arc::new(AtomicBool::new(false));
     let (app2, stop2, pending, next_id) = (app.clone(), stop.clone(), state.pending.clone(), state.next_id.clone());
     std::thread::spawn(move || {
@@ -205,40 +246,50 @@ fn start(app: &AppHandle, state: &AgentState) -> Result<AgentInfo, String> {
                 break;
             }
             let Ok(stream) = conn else { continue };
-            let (app3, token3, pending3, next3) = (app2.clone(), token.clone(), pending.clone(), next_id.clone());
-            std::thread::spawn(move || handle(&app3, stream, &token3, &pending3, &next3));
+            let (app3, token3, pending3, next3, stop3) = (app2.clone(), token.clone(), pending.clone(), next_id.clone(), stop2.clone());
+            std::thread::spawn(move || handle(&app3, stream, &token3, &pending3, &next3, &stop3, generation));
         }
     });
-    *state.inner.lock().unwrap() = Some(Running { port, stop });
-    Ok(AgentInfo { port, config_path: path.to_string_lossy().into_owned() })
+    Ok(Running { port, generation, stop })
 }
 
-fn stop_running(app: &AppHandle, state: &AgentState) {
-    if let Some(run) = state.inner.lock().unwrap().take() {
+fn stop_running(path: &std::path::Path, running: &mut Option<Running>) {
+    if let Some(run) = running.take() {
         run.stop.store(true, Ordering::SeqCst);
         // 连一下自己，让阻塞在 accept 上的线程醒来退出
         let _ = TcpStream::connect(("127.0.0.1", run.port));
     }
-    if let Ok(path) = config_path(app) {
-        let _ = fs::remove_file(path);
-    }
+    let _ = fs::remove_file(path);
 }
 
 #[tauri::command]
-pub fn agent_api_set(app: AppHandle, state: State<'_, AgentState>, enabled: bool) -> Result<Option<AgentInfo>, String> {
+pub fn agent_api_set(app: AppHandle, state: State<'_, AgentState>, enabled: bool, restore: bool) -> Result<AgentAccess, String> {
+    let mut running = state.inner.lock().unwrap();
+    let path = config_path(&app)?;
+    let access_path = path.with_file_name("agent-access");
+    let saved = read_access(&access_path)?;
+    // 旧版只有快照设置。首次启动迁移一次，此后快照或备份中的旧值不能恢复权限。
+    let enabled = if restore { saved.unwrap_or(enabled) } else { enabled };
+    if saved != Some(enabled) {
+        write_access(&access_path, enabled)?;
+    }
     if !enabled {
-        stop_running(&app, &state);
-        return Ok(None);
+        stop_running(&path, &mut running);
+        return Ok(AgentAccess { enabled, info: None, error: None });
     }
-    let running = state.inner.lock().unwrap().as_ref().map(|r| r.port);
-    if let Some(port) = running {
-        let path = config_path(&app)?;
-        if path.exists() {
-            return Ok(Some(AgentInfo { port, config_path: path.to_string_lossy().into_owned() }));
+    if running.is_none() || !path.is_file() {
+        stop_running(&path, &mut running);
+        match start(&app, &state, &path) {
+            Ok(run) => *running = Some(run),
+            Err(error) => return Ok(AgentAccess { enabled, info: None, error: Some(error) }),
         }
-        stop_running(&app, &state);
     }
-    start(&app, &state).map(Some)
+    let info = running.as_ref().map(|run| AgentInfo {
+        port: run.port,
+        generation: run.generation,
+        config_path: path.to_string_lossy().into_owned(),
+    });
+    Ok(AgentAccess { enabled, info, error: None })
 }
 
 #[tauri::command]
@@ -250,8 +301,8 @@ pub fn agent_respond(state: State<'_, AgentState>, id: u64, body: String) {
 
 /// 应用退出时删掉连接信息，桥就知道应用没在运行
 pub fn cleanup(app: &AppHandle) {
-    if let Some(state) = app.try_state::<AgentState>() {
-        stop_running(app, &state);
+    if let (Some(state), Ok(path)) = (app.try_state::<AgentState>(), config_path(app)) {
+        stop_running(&path, &mut state.inner.lock().unwrap());
     }
 }
 

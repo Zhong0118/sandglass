@@ -4,6 +4,12 @@ import type { MotifKey } from '../domain/types';
 
 export type WindowLabel = 'main' | 'popover';
 
+export interface AgentAccess {
+  enabled: boolean;
+  info: { port: number; generation: number; configPath: string } | null;
+  error: string | null;
+}
+
 export function currentWindowLabel(): WindowLabel {
   if (typeof window === 'undefined') return 'main';
   return new URLSearchParams(window.location.search).get('window') === 'popover' ? 'popover' : 'main';
@@ -11,6 +17,11 @@ export function currentWindowLabel(): WindowLabel {
 
 export const desktopBridge = {
   isDesktop: () => isTauriRuntime(),
+
+  async setAgentAccess(enabled: boolean, restore: boolean): Promise<AgentAccess> {
+    if (!isTauriRuntime()) return { enabled, info: null, error: null };
+    return invoke<AgentAccess>('agent_api_set', { enabled, restore });
+  },
 
   async showMainWindow(route?: string): Promise<void> {
     if (!isTauriRuntime()) return;

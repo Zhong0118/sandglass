@@ -75,7 +75,7 @@ function useHomeModel() {
   const clock = useTimerClock();
   const { timer, active: timerActive, elapsedSeconds } = clock;
   const appearance = useAppearance();
-  const hero = useHeroData(timerActive ? elapsedSeconds : 0);
+  const hero = useHeroData(timer);
 
   const todayStats = useMemo(
     () => computeTodayStats(tasks, projects, sessions, settings.dailyGoalHours),
@@ -143,11 +143,12 @@ function HomeHero({ m, size }: { m: HomeModel; size: number | string }) {
       <HeroScene
         motif={settings.motif}
         appearance={appearance}
-        progress={hero.progress}
+        progress={hero.progressAt}
         running={clock.timer.running}
+        paused={clock.active && !clock.timer.running}
         burstTick={sandBurstTick}
         satellites={hero.satellites}
-        reducedMotion={settings.motion === 'reduce'}
+        reducedMotion={settings.motion === 'system' ? undefined : settings.motion === 'reduce'}
         persistKey="home"
         className="h-full w-full"
         label={`${copy.name}主视觉：今日投入 ${Math.round(hero.progress * 100)}%`}
@@ -629,7 +630,7 @@ function TracksColumn({ m }: { m: HomeModel }) {
   // 项目多了只摆主推的（没设主推就摆前 5 个），其余收成一行
   const pinnedCount = tracks.filter((h) => h.project.pinned).length;
   const primaryCount = pinnedCount > 0 ? pinnedCount : Math.min(tracks.length, HOME_TRACK_LIMIT);
-  const folded = tracks.length - primaryCount > 1 ? tracks.slice(primaryCount) : [];
+  const folded = tracks.slice(primaryCount);
   const visible = showRest || folded.length === 0 ? tracks : tracks.slice(0, primaryCount);
   const openId =
     expandedId && visible.some((t) => t.project.id === expandedId)

@@ -24,14 +24,14 @@ export interface AgentReadExtras {
 /* ---------------- 共用的小工具 ---------------- */
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
-export function str(v: unknown, name: string, { required = false, max = 500 } = {}): string | undefined {
+export function str(v: unknown, name: string, { required = false, max = 500, trim = true } = {}): string | undefined {
   if (v === undefined || v === null || v === '') {
     if (required) throw new AgentInputError(`缺少参数 ${name}`);
     return undefined;
   }
   if (typeof v !== 'string') throw new AgentInputError(`${name} 必须是字符串`);
-  const t = v.trim();
-  if (required && !t) throw new AgentInputError(`缺少参数 ${name}`);
+  const t = trim ? v.trim() : v;
+  if (required && !t.trim()) throw new AgentInputError(`缺少参数 ${name}`);
   if (t.length > max) throw new AgentInputError(`${name} 太长（最多 ${max} 字）`);
   return t;
 }
@@ -63,9 +63,12 @@ export function findProject(s: SandglassSnapshot, ref: string): Project {
 }
 /** 在项目里按 id 或阶段名称找阶段 */
 export function findPhase(p: Project, ref: string) {
-  const m = p.milestones.find((x) => x.id === ref || phaseName(x.title) === ref || x.title === ref);
-  if (!m) throw new AgentInputError(`项目「${p.title}」里没有阶段：${ref}（用 get_project 查阶段 id）`);
-  return m;
+  const byId = p.milestones.find((m) => m.id === ref);
+  if (byId) return byId;
+  const matches = p.milestones.filter((m) => phaseName(m.title) === ref || m.title === ref);
+  if (matches.length > 1) throw new AgentInputError(`「${ref}」对应多个阶段，请用阶段 id：${matches.map((m) => m.id).join('、')}`);
+  if (!matches[0]) throw new AgentInputError(`项目「${p.title}」里没有阶段：${ref}（用 get_project 查阶段 id）`);
+  return matches[0];
 }
 export function findTask(s: SandglassSnapshot, id: string): Task {
   const t = s.tasks.find((x) => x.id === id);
@@ -107,13 +110,25 @@ function taskBrief(t: Task, projects: Map<string, Project>, today: string) {
 
 const projectMap = (s: SandglassSnapshot) => new Map(s.projects.map((p) => [p.id, p]));
 
-function phaseInfo(p: Project, tasks: Task[], today: string) {
+interface PageOptions { limit?: number; offset?: number }
+
+function pageOptions(args: Record<string, unknown>): PageOptions {
+  return { limit: int(args.limit, 'limit', 1, 100), offset: int(args.offset, 'offset', 0, Number.MAX_SAFE_INTEGER) };
+}
+
+function page<T>(rows: T[], { limit = 50, offset = 0 }: PageOptions) {
+  const items = rows.slice(offset, offset + limit);
+  const next = offset + items.length;
+  return { items, meta: { total: rows.length, nextOffset: next < rows.length ? next : null } };
+}
+
+function phaseInfo(p: Project, tasks: Task[], today: string, phases: Project['milestones'], offset: number) {
   const current = p.milestones.find((m) => !m.done);
-  return p.milestones.map((m, i) => {
+  return phases.map((m, i) => {
     const c = phaseTaskCounts(tasks, m.id);
     return {
       id: m.id,
-      code: phaseCode(i),
+      code: phaseCode(offset + i),
       title: phaseName(m.title),
       start: m.startDate,
       end: m.date,
@@ -165,18 +180,28 @@ export function listProjects(s: SandglassSnapshot, opts: { includeArchived?: boo
     });
 }
 
-export function getProject(s: SandglassSnapshot, projectId: string, now = new Date()) {
+export function getProject(s: SandglassSnapshot, projectId: string, now = new Date(), options: PageOptions = {}) {
   const today = todayIso(now);
   const p = findProject(s, projectId);
   const summary = listProjects({ ...s, projects: [p] }, { includeArchived: true }, now)[0];
   const projects = projectMap(s);
   const tasks = s.tasks.filter((t) => t.projectId === p.id);
-  const since = shiftIso(today, -7);
+  const since = now.getTime() - 7 * 86_400_000;
+  const phases = page(p.milestones, options);
+  const late = page(summary.overduePhases ?? [], options);
+  const deliverables = page(p.deliverables, options);
+  const open = page(tasks.filter((t) => !t.done), options);
+  const done = page(tasks.filter((t) => t.done && t.completedAt && t.completedAt >= since)
+    .sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0)), options);
+  const notes = page(s.notes.filter((n) => n.projectId === p.id).sort((a, b) => b.updatedAt - a.updatedAt), options);
+  const links = page(p.links, options);
+  const localPaths = page(p.localPaths, options);
   return {
     ...summary,
+    overduePhases: late.items.length ? late.items : undefined,
     description: p.description || null,
-    phases: phaseInfo(p, tasks, today),
-    deliverables: p.deliverables.map((d) => ({
+    phases: phaseInfo(p, tasks, today, phases.items, options.offset ?? 0),
+    deliverables: deliverables.items.map((d) => ({
       id: d.id,
       title: d.title,
       status: d.status,
@@ -185,18 +210,15 @@ export function getProject(s: SandglassSnapshot, projectId: string, now = new Da
       phaseId: d.milestoneId,
       outcomeNote: d.outcomeNote || null,
     })),
-    openTasks: tasks.filter((t) => !t.done).map((t) => taskBrief(t, projects, today)),
-    doneLast7Days: tasks
-      .filter((t) => t.done && t.completedAt && isoDateOfTs(t.completedAt) >= since)
-      .sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0))
-      .map((t) => ({ id: t.id, title: t.title, completedOn: isoDateOfTs(t.completedAt!) })),
-    notes: s.notes
-      .filter((n) => n.projectId === p.id)
-      .sort((a, b) => b.updatedAt - a.updatedAt)
-      .slice(0, 20)
-      .map((n) => ({ id: n.id, title: n.title || '无标题', updatedOn: isoDateOfTs(n.updatedAt) })),
-    links: p.links.map((l) => ({ label: l.label, url: l.url })),
-    localPaths: p.localPaths.map((l) => ({ label: l.label, path: l.path })),
+    openTasks: open.items.map((t) => taskBrief(t, projects, today)),
+    doneLast7Days: done.items.map((t) => ({ id: t.id, title: t.title, completedOn: isoDateOfTs(t.completedAt!) })),
+    notes: notes.items.map((n) => ({ id: n.id, title: n.title || '无标题', updatedOn: isoDateOfTs(n.updatedAt) })),
+    links: links.items.map((l) => ({ label: l.label, url: l.url })),
+    localPaths: localPaths.items.map((l) => ({ label: l.label, path: l.path })),
+    paging: {
+      phases: phases.meta, overduePhases: late.meta, deliverables: deliverables.meta, openTasks: open.meta,
+      doneLast7Days: done.meta, notes: notes.meta, links: links.meta, localPaths: localPaths.meta,
+    },
   };
 }
 
@@ -222,24 +244,24 @@ export function getTask(s: SandglassSnapshot, taskId: string, now = new Date()) 
   };
 }
 
-export function getToday(s: SandglassSnapshot, now = new Date(), extras: AgentReadExtras = {}) {
+export function getToday(s: SandglassSnapshot, now = new Date(), extras: AgentReadExtras = {}, options: PageOptions = {}) {
   const today = todayIso(now);
   const projects = projectMap(s);
   const live = liveTasks(s.tasks, s.projects);
-  const todo = live
+  const eligible = live
     .filter((t) => isTodayTodo(t, today))
     .map((t) => taskBrief(t, projects, today))
     .sort((a, b) => (b.overdueDays ?? 0) - (a.overdueDays ?? 0) || (a.scheduledTime ?? '99').localeCompare(b.scheduledTime ?? '99'));
-  const doneToday = s.tasks
-    .filter((t) => t.done && t.completedAt && isoDateOfTs(t.completedAt) === today)
-    .map((t) => ({ id: t.id, title: t.title, project: projects.get(t.projectId ?? '')?.title ?? null, unplanned: t.isQuickWin || undefined }));
+  const todo = page(eligible, options);
+  const doneToday = page(s.tasks.filter((t) => t.done && t.completedAt && isoDateOfTs(t.completedAt) === today), options);
   const focusMinutes = s.focusSessions
     .filter((f) => isoDateOfTs(f.endedAt) === today)
     .reduce((acc, f) => acc + f.durationMinutes, 0);
   const review = s.dailyReviews.find((r) => r.date === today) ?? null;
-  const lateStages = s.projects
+  const lateStages = page(s.projects
     .filter((p) => p.status === 'active' || p.status === 'blocked')
-    .flatMap((p) => p.milestones.filter((m) => phaseOverdueDays(m, today) > 0).map((m) => ({ project: p.title, projectId: p.id, phaseId: m.id, title: phaseName(m.title), end: m.date, overdueDays: phaseOverdueDays(m, today) })));
+    .flatMap((p) => p.milestones.filter((m) => phaseOverdueDays(m, today) > 0).map((m) => ({ project: p.title, projectId: p.id, phaseId: m.id, title: phaseName(m.title), end: m.date, overdueDays: phaseOverdueDays(m, today) }))), options);
+  const blocked = page(s.projects.filter((p) => p.status === 'blocked'), options);
   const timer = extras.timer;
   const timerTask = timer?.taskId ? s.tasks.find((t) => t.id === timer.taskId) : undefined;
   return {
@@ -248,14 +270,15 @@ export function getToday(s: SandglassSnapshot, now = new Date(), extras: AgentRe
     focusMinutes,
     dailyGoalHours: s.settings.dailyGoalHours,
     pinnedProjects: s.projects.filter((p) => p.pinned && p.status !== 'done').map((p) => p.title),
-    blockedProjects: s.projects.filter((p) => p.status === 'blocked').map((p) => ({ title: p.title, reason: p.blockedReason })),
-    todo,
-    overdueCount: todo.filter((t) => t.overdueDays).length,
-    lateStages,
-    doneToday,
+    blockedProjects: blocked.items.map((p) => ({ title: p.title, reason: p.blockedReason })),
+    todo: todo.items,
+    overdueCount: eligible.filter((t) => t.overdueDays).length,
+    lateStages: lateStages.items,
+    doneToday: doneToday.items.map((t) => ({ id: t.id, title: t.title, project: projects.get(t.projectId ?? '')?.title ?? null, unplanned: t.isQuickWin || undefined })),
+    paging: { todo: todo.meta, doneToday: doneToday.meta, lateStages: lateStages.meta, blockedProjects: blocked.meta },
     timer: timer
       ? {
-          state: timer.running ? 'running' : timer.startedAt ? 'paused' : 'idle',
+          state: timer.running ? 'running' : timer.startedAt !== null || timer.accumulatedMs > 0 ? 'paused' : 'idle',
           mode: timer.mode,
           task: timerTask ? { id: timerTask.id, title: timerTask.title } : null,
           elapsedMinutes: Math.floor((timer.accumulatedMs + (timer.running && timer.resumedAt ? now.getTime() - timer.resumedAt : 0)) / 60000),
@@ -383,11 +406,11 @@ export function runAgentRead(s: SandglassSnapshot, method: string, a: Record<str
     case 'list_projects':
       return listProjects(s, { includeArchived: a.include_archived === true }, now);
     case 'get_project':
-      return getProject(s, str(a.project_id, 'project_id', { required: true, max: 200 })!, now);
+      return getProject(s, str(a.project_id, 'project_id', { required: true, max: 200 })!, now, pageOptions(a));
     case 'get_task':
       return getTask(s, str(a.task_id, 'task_id', { required: true, max: 200 })!, now);
     case 'get_today':
-      return getToday(s, now, extras);
+      return getToday(s, now, extras, pageOptions(a));
     case 'list_deliverables':
       return listDeliverables(s, { withinDays: int(a.within_days, 'within_days', 0, 3650) }, now);
     case 'focus_stats':

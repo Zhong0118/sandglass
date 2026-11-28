@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertCircle, Check, Pause, Play, Square, Volume2, VolumeX, X } from 'lucide-react';
 import { MOTIFS } from '../domain/motifs';
@@ -7,6 +7,7 @@ import { useSandglassStore } from '../store/useSandglassStore';
 import { formatTimerMMSS } from '../utils/date';
 import { useTimerClock } from '../hooks/useTimerClock';
 import { useHeroData } from '../hooks/useHeroData';
+import { timerService } from '../platform/timerService';
 import { CLOCK_ROUND, THEME_MOTION } from '../theme/motion';
 import { HeroScene } from './hero/HeroScene';
 import { PixelClock } from './PixelClock';
@@ -29,12 +30,36 @@ export function HyperfocusOverlay() {
   const logDistraction = useSandglassStore((s) => s.logDistraction);
   const setSoundMode = useSandglassStore((s) => s.setSoundMode);
 
-  const { timer, displaySeconds, elapsedSeconds, active } = useTimerClock();
-  const hero = useHeroData(active ? elapsedSeconds : 0);
+  const { timer, displaySeconds, active, progress, progressAt } = useTimerClock();
+  const { satellites } = useHeroData();
+  const [completed, setCompleted] = useState(false);
+  const showCompleted = completed && !active;
   const copy = MOTIFS[settings.motif];
+  const sceneLabel = settings.motif === 'meridian' ? `${copy.name}主视觉`
+    : `${copy.name}主视觉：本轮专注 ${showCompleted ? 100 : Math.floor(progress * 100)}%`;
   const tm = THEME_MOTION[settings.motif];
   const focusTask = timer.taskId ? tasks.find((t) => t.id === timer.taskId) ?? null : null;
   const focusProject = focusTask?.projectId ? projects.find((p) => p.id === focusTask.projectId) ?? null : null;
+
+  useEffect(() => {
+    if (!hyperfocusOpen) return;
+    let cancelled = false;
+    let unsubscribe: (() => void) | undefined;
+    void timerService().onComplete(() => {
+      if (!cancelled) setCompleted(true);
+    }).then((off) => {
+      if (cancelled) off();
+      else unsubscribe = off;
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
+  }, [hyperfocusOpen]);
+
+  useEffect(() => {
+    if (active || !hyperfocusOpen) setCompleted(false);
+  }, [active, hyperfocusOpen]);
 
   // Esc 退出，Space 开始 / 暂停（输入框内不拦截）
   useEffect(() => {
@@ -91,14 +116,15 @@ export function HyperfocusOverlay() {
               <HeroScene
                 motif={settings.motif}
                 appearance="dark"
-                progress={hero.progress}
+                progress={showCompleted ? 1 : progressAt}
                 running={timer.running}
+                paused={active && !timer.running}
                 burstTick={sandBurstTick}
-                satellites={hero.satellites}
-                reducedMotion={settings.motion === 'reduce'}
+                satellites={satellites}
+                reducedMotion={settings.motion === 'system' ? undefined : settings.motion === 'reduce'}
                 persistKey="chamber"
                 className="h-full w-full"
-                label={`${copy.name}主视觉`}
+                label={sceneLabel}
               />
             </motion.div>
 
@@ -108,7 +134,7 @@ export function HyperfocusOverlay() {
 
             <motion.div variants={tm.item} className="mt-5">
               <PixelClock
-                value={formatTimerMMSS(displaySeconds)}
+                value={formatTimerMMSS(showCompleted ? 0 : displaySeconds)}
                 dotSize={9}
                 gap={2.6}
                 activeColor="var(--ink-on-dark)"

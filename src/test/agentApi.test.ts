@@ -37,6 +37,25 @@ describe('Agent 读接口', () => {
     expect(stats.totalMinutes).toBe(stats.daily.reduce((a, d) => a + d.minutes, 0));
   });
 
+  it('今天与项目详情按页返回任务，同时保留完整总数', () => {
+    const project = seed.projects[0];
+    const tasks = Array.from({ length: 120 }, (_, index) => ({
+      ...seed.tasks[0],
+      id: `page-${index}`,
+      projectId: project.id,
+      done: false,
+      dueDate: '2026-11-25',
+    }));
+    const snap = { ...seed, tasks };
+    expect(getToday(snap, now)).toMatchObject({ overdueCount: 120, paging: { todo: { total: 120, nextOffset: 50 } } });
+    expect(getProject(snap, project.id, now).openTasks).toHaveLength(50);
+    const next = runAgentRead(snap, 'get_project', { project_id: project.id, limit: 25, offset: 110 }, now);
+    expect(next).toMatchObject({
+      openTasks: tasks.slice(110).map((t) => expect.objectContaining({ id: t.id })),
+      paging: { openTasks: { total: 120, nextOffset: null } },
+    });
+  });
+
   it('桥读的是数据库里的原始 JSON：经过 normalizeSnapshot 后同样能读', () => {
     const raw = JSON.parse(JSON.stringify(seed));
     const snap = normalizeSnapshot(raw);

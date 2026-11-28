@@ -36,7 +36,8 @@ function SlipBody({ project, ms, onDone }: { project: Project; ms: Milestone; on
   const [extendDeadline, setExtendDeadline] = useState(true);
   const [moveTo, setMoveTo] = useState<string>(nextOpen?.id ?? '');
 
-  const plan = newEnd ? planPhaseSlip(project, ms.id, newEnd, cascade) : null;
+  const minEnd = ms.date < today ? today : shiftIso(ms.date, 1);
+  const plan = newEnd >= minEnd ? planPhaseSlip(project, ms.id, newEnd, cascade) : null;
   const beyondDeadline = !!plan?.lastEnd && !!project.deadline && plan.lastEnd > project.deadline;
   const label = (m: Milestone) => `${phaseCode(project.milestones.indexOf(m))} ${phaseName(m.title)}`;
 
@@ -67,7 +68,7 @@ function SlipBody({ project, ms, onDone }: { project: Project; ms: Milestone; on
           style={{ border: '1px solid var(--hairline-strong)' }}
           onSubmit={(e) => {
             e.preventDefault();
-            if (!newEnd) return;
+            if (!plan) return;
             void reschedulePhase(project.id, ms.id, newEnd, { cascade, extendDeadline: beyondDeadline && extendDeadline });
             onDone();
           }}
@@ -82,7 +83,7 @@ function SlipBody({ project, ms, onDone }: { project: Project; ms: Milestone; on
               type="date"
               required
               value={newEnd}
-              min={ms.startDate}
+              min={minEnd}
               onChange={(e) => setNewEnd(e.target.value)}
               className="font-mono-num rounded-[var(--radius-sm)] px-2 py-1 outline-none"
               style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
@@ -111,7 +112,8 @@ function SlipBody({ project, ms, onDone }: { project: Project; ms: Milestone; on
           )}
           <button
             type="submit"
-            className="px-btn-primary mt-auto rounded-[var(--radius-sm)] px-3 py-1.5 font-semibold text-[var(--on-accent)]"
+            disabled={!plan}
+            className="px-btn-primary mt-auto rounded-[var(--radius-sm)] px-3 py-1.5 font-semibold text-[var(--on-accent)] disabled:cursor-not-allowed disabled:opacity-50"
             style={{ background: 'var(--accent)' }}
           >
             延期

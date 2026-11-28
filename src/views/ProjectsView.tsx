@@ -144,6 +144,7 @@ export function ProjectsView() {
 
           {studioTab === 'board' && (
             <TaskBoard
+              key={activeProject.id}
               project={activeProject}
               projectTasks={projectTasks}
               milestoneFilter={milestoneFilter}

@@ -43,7 +43,7 @@ export function timerElapsedSeconds(t: TimerSnapshot, now = Date.now()): number 
 
 /** 已开始过的一轮（运行中或暂停中） */
 export function timerIsActive(t: TimerSnapshot, now = Date.now()): boolean {
-  return t.running || timerElapsedMs(t, now) > 0;
+  return t.running || t.startedAt !== null || timerElapsedMs(t, now) > 0;
 }
 
 export function timerDisplaySeconds(t: TimerSnapshot, now = Date.now()): number {
@@ -55,6 +55,7 @@ interface TimerBackend {
   get(): Promise<TimerSnapshot>;
   start(taskId: string | null, mode: FocusMode, targetSeconds: number): Promise<StartResult>;
   toggle(): Promise<TimerSnapshot>;
+  setRunning(running: boolean): Promise<TimerSnapshot>;
   configure(taskId: string | null, mode: FocusMode, targetSeconds: number): Promise<TimerSnapshot>;
   finish(): Promise<CompletedFocus | null>;
   reset(): Promise<TimerSnapshot>;
@@ -69,6 +70,7 @@ const tauriBackend: TimerBackend = {
   get: () => invoke<TimerSnapshot>('timer_get'),
   start: (taskId, mode, targetSeconds) => invoke<StartResult>('timer_start', { taskId, mode, targetSeconds }),
   toggle: () => invoke<TimerSnapshot>('timer_toggle'),
+  setRunning: (running) => invoke<TimerSnapshot>('timer_toggle', { running }),
   configure: (taskId, mode, targetSeconds) =>
     invoke<TimerSnapshot>('timer_configure', { taskId, mode, targetSeconds }),
   finish: () => invoke<CompletedFocus | null>('timer_finish'),
@@ -96,6 +98,18 @@ function createMemoryBackend(): TimerBackend {
     state = { ...next, revision: state.revision + 1 };
     changeListeners.forEach((cb) => cb(state));
     return state;
+  };
+
+  const updateRunning = (running?: boolean): TimerSnapshot => {
+    const now = Date.now();
+    if (running !== undefined && !timerIsActive(state, now)) throw new Error('现在没有在计时');
+
+    const nextRunning = running ?? !state.running;
+    if (nextRunning === state.running) return state;
+    if (!nextRunning) {
+      return commit({ ...state, accumulatedMs: timerElapsedMs(state, now), resumedAt: null, running: false });
+    }
+    return commit({ ...state, running: true, resumedAt: now, startedAt: state.startedAt ?? now });
   };
 
   const closeRound = (now: number, auto: boolean): CompletedFocus | null => {
@@ -154,13 +168,8 @@ function createMemoryBackend(): TimerBackend {
       });
       return { state: next, previous };
     },
-    async toggle() {
-      const now = Date.now();
-      if (state.running) {
-        return commit({ ...state, accumulatedMs: timerElapsedMs(state, now), resumedAt: null, running: false });
-      }
-      return commit({ ...state, running: true, resumedAt: now, startedAt: state.startedAt ?? now });
-    },
+    toggle: async () => updateRunning(),
+    setRunning: async (running) => updateRunning(running),
     async configure(taskId, mode, targetSeconds) {
       if (timerIsActive(state)) throw new Error('当前一轮专注进行中，请先结束再修改');
       return commit({ ...state, taskId, mode, targetSeconds: Math.max(60, targetSeconds) });

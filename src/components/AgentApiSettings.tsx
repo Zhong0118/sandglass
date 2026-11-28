@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, ChevronRight, CircleAlert, Copy, LoaderCircle, Plug, RefreshCw } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useSandglassStore } from '../store/useSandglassStore';
 import {
   checkAgentEnv,
   selfTestAgent,
-  setAgentApi,
   type AgentClientInfo,
   type AgentEnv,
-  type AgentInfo,
   type AgentSelfTest,
 } from '../platform/agentService';
 import { isTauriRuntime } from '../data/repository';
@@ -35,7 +34,7 @@ function CopyLine({ label, text }: { label?: string; text: string }) {
               setTimeout(() => setCopied(false), 1500);
             });
           }}
-          className="flex shrink-0 items-center gap-1 rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px] hover:bg-[var(--bg-hover)]"
+          className="flex shrink-0 items-center gap-1 rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px] hover:bg-[var(--bg-hover)] motion-safe:transition motion-safe:active:scale-95"
           style={{ color: copied ? 'var(--success)' : 'var(--ink-muted)' }}
           aria-label={`复制${label ? `：${label}` : ''}`}
         >
@@ -47,51 +46,87 @@ function CopyLine({ label, text }: { label?: string; text: string }) {
   );
 }
 
-/** 每个助手的接入方式：有命令行的给命令，没有的给配置片段。图形界面的应用拿不到终端 PATH，要写 Node 的完整路径 */
+function shellQuote(value: string): string {
+  return `'${value.replaceAll("'", `'"'"'`)}'`;
+}
+
 function setupFor(c: AgentClientInfo, bridge: string, nodePath: string | null): { hint: string; text: string } {
-  const node = `node "${bridge}"`;
+  const node = `node ${shellQuote(bridge)}`;
   const json = (cmd: string) =>
     JSON.stringify({ mcpServers: { sandglass: { command: cmd, args: [bridge] } } }, null, 2);
   switch (c.id) {
-    case 'claude-code':
-      return c.stale
-        ? { hint: '登记的是旧位置，在终端执行：', text: `claude mcp remove -s user sandglass; claude mcp add -s user sandglass -- ${node}` }
-        : { hint: c.localOnly.length ? '现在只在这些目录下可用，改成全局：' : '在终端执行：', text: `claude mcp add -s user sandglass -- ${node}` };
+    case 'claude-code': {
+      const name = c.registrations.find((entry) => entry.project !== null && entry.enabled && !entry.stale)?.name ?? 'sandglass';
+      return { hint: '在终端登记到 Claude Code 的用户范围', text: `claude mcp add --scope user ${shellQuote(name)} -- ${node}` };
+    }
     case 'codex':
-      return c.stale
-        ? { hint: '登记的是旧位置，在终端执行：', text: `codex mcp remove sandglass; codex mcp add sandglass -- ${node}` }
-        : { hint: '在终端执行：', text: `codex mcp add sandglass -- ${node}` };
+      return { hint: '在终端登记到 Codex 的用户范围', text: `codex mcp add sandglass -- ${node}` };
     case 'opencode':
-      return c.stale
-        ? { hint: `登记的是旧位置：在 ${c.configPath} 的 mcp.sandglass 里把路径改成`, text: bridge }
-        : { hint: '在终端执行：', text: `opencode mcp add --global sandglass -- ${node}` };
+      return {
+        hint: '在 OpenCode 2 的终端中运行下方命令。OpenCode 1 请运行 opencode mcp add，按提示选择全局登记和本地服务器',
+        text: `opencode mcp add sandglass --global -- ${node}`,
+      };
     case 'gemini':
-      return { hint: `合并进 ${c.configPath}：`, text: json('node') };
+      return { hint: `将登记合并到 ${c.configPath}`, text: json('node') };
     case 'claude-desktop':
     case 'cursor':
-      return { hint: `合并进 ${c.configPath}，然后重启它（图形界面的应用要写 Node 的完整路径）：`, text: json(nodePath ?? 'node') };
+      return { hint: `将登记合并到 ${c.configPath}，填入 Node 的完整路径后重启助手`, text: json(nodePath ?? 'node') };
   }
 }
 
+function RegistrationDetails({ client, entry, bridge }: { client: AgentClientInfo['id']; entry: AgentClientInfo['registrations'][number]; bridge: string }) {
+  const location = entry.project ? `目录 ${entry.project}` : '用户范围';
+  const section = entry.project === null ? entry.section : `projects[${JSON.stringify(entry.project)}].mcpServers`;
+  const enablementPath = entry.enablementConfigPath ?? entry.configPath;
+  let enablementHelp = `在 ${enablementPath} 的 ${entry.section} 中启用「${entry.name}」，将 ${entry.section === 'mcp.servers' ? 'disabled 改为 false' : 'enabled 改为 true'}`;
+  if (entry.section === 'disabledMcpServers') {
+    enablementHelp = `进入 ${entry.project}，在 Claude Code 的 /mcp 面板中启用「${entry.name}」`;
+  } else if (client === 'gemini' && entry.enablementConfigPath) {
+    enablementHelp = enablementPath === entry.configPath
+      ? `在 ${enablementPath} 的 mcp.allowed 和 mcp.excluded 中检查「${entry.name}」是否获准连接`
+      : `在 Gemini CLI 的 /mcp 面板中启用「${entry.name}」。停用状态保存在 ${enablementPath}`;
+  }
+  return (
+    <div className="flex flex-col gap-1 break-words" style={{ color: 'var(--ink-muted)' }}>
+      <span>「{entry.name}」 · {location} · {entry.stale ? '旧路径' : entry.enabled ? '已登记' : '已停用'}</span>
+      {entry.stale && (
+        <>
+          <span>在 {entry.configPath} 的 {section} 中，将对应登记的桥接路径更新为下方路径</span>
+          <CopyLine label="桥接文件路径" text={bridge} />
+        </>
+      )}
+      {!entry.enabled && <span>{enablementHelp}</span>}
+    </div>
+  );
+}
+
 function ClientRow({ c, env }: { c: AgentClientInfo; env: AgentEnv }) {
-  const good = c.registered && !c.stale && c.localOnly.length === 0;
+  const global = c.registrations.some((r) => r.project === null && r.enabled && !r.stale);
+  const issues = c.registrations.some((r) => r.stale || !r.enabled);
+  const good = global && !issues;
   const warn = c.registered && !good;
   const [open, setOpen] = useState(warn);
+  const reduceMotion = useReducedMotion();
   const status = good
-    ? '已接入'
-    : c.stale
-      ? '登记的是旧位置'
+    ? '已登记'
+    : global
+      ? '部分登记需检查'
       : c.localOnly.length
-        ? `只在 ${c.localOnly.length} 个目录下可用`
-        : c.installed
-          ? '未接入'
-          : '没装';
+        ? `仅在 ${c.localOnly.length} 个目录登记`
+        : c.stale
+          ? '登记指向旧位置'
+          : c.registered
+            ? '登记已停用'
+            : c.installed
+              ? '未接入'
+              : '没装';
   const tone = good ? 'var(--success)' : warn ? 'var(--warning)' : 'var(--ink-muted)';
-  const setup = setupFor(c, env.bridgePath, env.node.path);
+  const bridge = env.bridgePath || DEFAULT_BRIDGE;
+  const setup = c.registrations.every((r) => r.project !== null) ? setupFor(c, bridge, env.node.path) : null;
   return (
     <div className="flex flex-col gap-1.5" style={{ opacity: c.installed || c.registered ? 1 : 0.6 }}>
-      <button type="button" onClick={() => setOpen((v) => !v)} className="flex items-center gap-2 rounded-[var(--radius-sm)] py-1 text-left hover:bg-[var(--bg-hover)]" aria-expanded={open}>
-        <ChevronRight size={12} className="shrink-0 transition-transform" style={{ transform: open ? 'rotate(90deg)' : undefined, color: 'var(--ink-muted)' }} />
+      <button type="button" onClick={() => setOpen((v) => !v)} className="flex items-center gap-2 rounded-[var(--radius-sm)] py-1 text-left hover:bg-[var(--bg-hover)] motion-safe:transition motion-safe:active:scale-[0.99]" aria-expanded={open}>
+        <ChevronRight size={12} className="shrink-0 motion-safe:transition-transform" style={{ transform: open ? 'rotate(90deg)' : undefined, color: 'var(--ink-muted)' }} />
         <span className="flex-1 font-medium" style={{ color: 'var(--ink-primary)' }}>
           {c.name}
         </span>
@@ -100,25 +135,27 @@ function ClientRow({ c, env }: { c: AgentClientInfo; env: AgentEnv }) {
           {status}
         </span>
       </button>
-      {open && (
-        <div className="flex flex-col gap-1.5 pl-5">
-          {c.localOnly.length > 0 && (
-            <span className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-              {c.localOnly.join('、')}
-            </span>
-          )}
-          {good ? (
-            <span className="text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
-              已经能用了。要重新登记，可以用：
-            </span>
-          ) : (
-            <span className="text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
-              {setup.hint}
-            </span>
-          )}
-          <CopyLine text={setup.text} />
-        </div>
-      )}
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            className="flex flex-col gap-2 overflow-hidden pl-5 text-[11.5px]"
+            initial={reduceMotion ? false : { opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: reduceMotion ? 0 : 0.16 }}
+          >
+            {c.registrations.map((entry) => (
+              <RegistrationDetails key={JSON.stringify([entry.configPath, entry.project, entry.section, entry.name])} client={c.id} entry={entry} bridge={bridge} />
+            ))}
+            {setup && (
+              <>
+                <span style={{ color: 'var(--ink-muted)' }}>{setup.hint}</span>
+                <CopyLine text={setup.text} />
+              </>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -126,7 +163,9 @@ function ClientRow({ c, env }: { c: AgentClientInfo; env: AgentEnv }) {
 /** 设置页「本地 Agent（MCP）」打开后的说明：连接状态、本机检测、各助手的接入方式、测试连接 */
 export function AgentApiDetails() {
   const enabled = useSandglassStore((s) => s.settings.agentApiEnabled);
-  const [info, setInfo] = useState<AgentInfo | null>(null);
+  const access = useSandglassStore((s) => s.agentAccess);
+  const busy = useSandglassStore((s) => s.agentAccessBusy);
+  const configure = useSandglassStore((s) => s.configureAgentAccess);
   const [env, setEnv] = useState<AgentEnv | null>(null);
   const [checking, setChecking] = useState(false);
   const [test, setTest] = useState<AgentSelfTest | 'running' | null>(null);
@@ -136,6 +175,8 @@ export function AgentApiDetails() {
     setChecking(true);
     try {
       setEnv(await checkAgentEnv());
+    } catch {
+      setEnv(null);
     } finally {
       setChecking(false);
     }
@@ -143,23 +184,29 @@ export function AgentApiDetails() {
 
   useEffect(() => {
     if (!enabled) return;
-    void setAgentApi(true).then(setInfo).catch(() => setInfo(null));
     if (desktop) void detect();
   }, [desktop, detect, enabled]);
 
-  if (!enabled) return null;
+  const info = access?.info;
+  if (!enabled) {
+    return access?.error ? <p role="status" className="pb-4 text-xs text-[var(--danger)]">{access.error}</p> : null;
+  }
   const bridge = env?.bridgePath || DEFAULT_BRIDGE;
   const quiet = 'flex h-7 items-center gap-1.5 rounded-[var(--radius-btn)] px-2.5 text-xs font-medium hover:bg-[var(--bg-hover)] disabled:opacity-50';
 
   return (
     <div className="flex flex-col gap-3 pb-4 pt-1 text-xs">
       <p style={{ color: 'var(--ink-secondary)' }}>
-        {info
-          ? `接口已在本机 127.0.0.1:${info.port} 上监听，连接信息写在 ${info.configPath}（只有你的账户能读，每次打开都会换新令牌）。`
-          : desktop
-            ? '正在启动接口…'
-            : '浏览器预览里没有本地接口；在桌面版里打开后才能连接。'}
+        {info && `接口已在本机 127.0.0.1:${info.port} 上监听，连接信息写在 ${info.configPath}（只有你的账户能读，每次打开都会换新令牌）。`}
+        {!desktop && '浏览器预览里没有本地接口；在桌面版里打开后才能连接。'}
+        {desktop && !info && !access?.error && '正在启动接口…'}
       </p>
+      {access?.error && (
+        <div className="flex flex-wrap items-center gap-2 text-[var(--danger)]" role="status">
+          <span>{access.error}</span>
+          {!info && <button type="button" className={quiet} disabled={busy} onClick={() => void configure(true, true)}>重试启动</button>}
+        </div>
+      )}
 
       {desktop ? (
         <div className="flex flex-col gap-2 rounded-[var(--radius-md)] p-3" style={{ border: '1px solid var(--hairline)' }}>
@@ -193,7 +240,7 @@ export function AgentApiDetails() {
                   disabled={!env.node.ok || test === 'running'}
                   onClick={() => {
                     setTest('running');
-                    void selfTestAgent(env.node.path!).then(setTest).catch((e) => setTest({ ok: false, toolCount: 0, todoCount: null, millis: 0, error: String(e) }));
+                    void selfTestAgent().then(setTest).catch((e) => setTest({ ok: false, toolCount: 0, todoCount: null, millis: 0, error: String(e) }));
                   }}
                   className={quiet}
                   style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
@@ -210,16 +257,16 @@ export function AgentApiDetails() {
                 )}
               </div>
               <span style={{ color: 'var(--ink-muted)' }}>
-                「测试连接」会像助手一样启动一次 MCP 桥，读一次今天要做的，确认整条路是通的。检测只读各助手的配置文件，不会改动它们。
+                「测试连接」会启动一次 MCP 桥，从运行中的流沙实时读取今天的待办。助手登记检测以本机用户配置为准。
               </span>
             </>
           )}
         </div>
       ) : (
         <>
-          <CopyLine label="Claude Code" text={`claude mcp add -s user sandglass -- node "${bridge}"`} />
-          <CopyLine label="Codex" text={`codex mcp add sandglass -- node "${bridge}"`} />
-          <CopyLine label="OpenCode" text={`opencode mcp add --global sandglass -- node "${bridge}"`} />
+          <CopyLine label="Claude Code" text={`claude mcp add --scope user sandglass -- node ${shellQuote(bridge)}`} />
+          <CopyLine label="Codex" text={`codex mcp add sandglass -- node ${shellQuote(bridge)}`} />
+          <CopyLine label="OpenCode 2" text={`opencode mcp add sandglass --global -- node ${shellQuote(bridge)}`} />
         </>
       )}
 

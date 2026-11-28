@@ -1,20 +1,23 @@
 import { useMemo } from 'react';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { onHomeTracks } from '../domain/projectStatus';
-import { isoDateOfTs, shiftIso, todayIso } from '../utils/date';
+import type { TimerSnapshot } from '../domain/types';
+import { timerElapsedMs } from '../platform/timerService';
+import { isoDateOfTs, shiftIso } from '../utils/date';
+import { useToday } from './useToday';
 
 /**
  * 主视觉承载的真实数据：
  * - progress：今日投入（含进行中的一轮）/ 每日目标
  * - satellites：活跃项目（星轨中每个项目一颗卫星；亮度 = 今日投入，转速 = 近 7 天活跃度）
  */
-export function useHeroData(runningExtraSeconds = 0) {
+export function useHeroData(timer?: TimerSnapshot) {
   const projects = useSandglassStore((s) => s.projects);
   const sessions = useSandglassStore((s) => s.focusSessions);
   const goalHours = useSandglassStore((s) => s.settings.dailyGoalHours);
+  const today = useToday();
 
   const base = useMemo(() => {
-    const today = todayIso();
     const weekStart = shiftIso(today, -6);
     const todayByProj = new Map<string, number>();
     const weekByProj = new Map<string, number>();
@@ -42,11 +45,13 @@ export function useHeroData(runningExtraSeconds = 0) {
       .slice(0, 5)
       .map(({ color, weight, activity }) => ({ color, weight, activity }));
     return { todayMinutes, satellites };
-  }, [projects, sessions]);
+  }, [projects, sessions, today]);
 
-  const goalMinutes = Math.max(60, goalHours * 60);
+  const goalMs = Math.max(1, goalHours) * 3_600_000;
+  const progressAt = (now: number) => Math.min(1, (base.todayMinutes * 60_000 + (timer ? timerElapsedMs(timer, now) : 0)) / goalMs);
   return {
     satellites: base.satellites,
-    progress: Math.min(1, (base.todayMinutes + runningExtraSeconds / 60) / goalMinutes),
+    progress: progressAt(Date.now()),
+    progressAt,
   };
 }

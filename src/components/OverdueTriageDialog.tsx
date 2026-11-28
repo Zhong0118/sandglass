@@ -6,9 +6,12 @@ import type { Task } from '../domain/types';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { daysFromToday, getWeekDates, shiftIso, todayIso } from '../utils/date';
 
+const PAGE_SIZE = 50;
+
 /** 逾期整理：一次把逾期的任务改到今天 / 明天 / 下周一 / 某天，或去掉截止日、直接完成 */
 export function OverdueTriageDialog() {
   const open = useSandglassStore((s) => s.triageOpen);
+  const taskDialogOpen = useSandglassStore((s) => s.taskDialog.open);
   const setOpen = useSandglassStore((s) => s.setTriageOpen);
   const tasks = useSandglassStore((s) => s.tasks);
   const projects = useSandglassStore((s) => s.projects);
@@ -16,27 +19,50 @@ export function OverdueTriageDialog() {
   const toggleTaskDone = useSandglassStore((s) => s.toggleTaskDone);
   const openTaskDialog = useSandglassStore((s) => s.openTaskDialog);
   const [pickFor, setPickFor] = useState<string | 'all' | null>(null);
+  const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
 
   const today = todayIso();
+  // 按项目分组，组内最早逾期的在前；没有项目的放最后
+  const triage = useMemo(() => {
+    if (!open || taskDialogOpen) return null;
+    const byProject = new Map<string | null, Task[]>();
+    for (const task of liveTasks(tasks, projects)) {
+      if (!isOverdue(task, today)) continue;
+      const group = byProject.get(task.projectId);
+      if (group) group.push(task);
+      else byProject.set(task.projectId, [task]);
+    }
+    const groups = [...projects, null].flatMap((project) => {
+      const group = byProject.get(project?.id ?? null);
+      if (!group) return [];
+      group.sort((a, b) => a.dueDate!.localeCompare(b.dueDate!));
+      return [{ project, tasks: group }];
+    });
+    return { groups, allIds: groups.flatMap((group) => group.tasks.map((task) => task.id)) };
+  }, [open, taskDialogOpen, projects, tasks, today]);
+
+  // 任务编辑打开时立即收起整理弹窗，关闭编辑后继续整理。
+  if (taskDialogOpen) return null;
+
+  const allIds = triage?.allIds ?? [];
+  const visibleGroups = [];
+  let remaining = visibleLimit;
+  for (const group of triage?.groups ?? []) {
+    if (remaining <= 0) break;
+    visibleGroups.push({ ...group, visibleTasks: group.tasks.slice(0, remaining) });
+    remaining -= group.tasks.length;
+  }
   const targets = {
     today,
     tomorrow: shiftIso(today, 1),
     nextMonday: getWeekDates(shiftIso(today, 7))[0],
   };
 
-  // 按项目分组，组内最早逾期的在前；没有项目的放最后
-  const groups = useMemo(() => {
-    const overdue = liveTasks(tasks, projects)
-      .filter((t) => isOverdue(t, today))
-      .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!));
-    const byProject = new Map<string | null, Task[]>();
-    for (const t of overdue) byProject.set(t.projectId, [...(byProject.get(t.projectId) ?? []), t]);
-    const order = [...projects.map((p) => p.id), null];
-    return order
-      .filter((id) => byProject.has(id))
-      .map((id) => ({ project: projects.find((p) => p.id === id) ?? null, tasks: byProject.get(id)! }));
-  }, [projects, tasks, today]);
-  const all = groups.flatMap((g) => g.tasks);
+  const close = () => {
+    setPickFor(null);
+    setVisibleLimit(PAGE_SIZE);
+    setOpen(false);
+  };
 
   const move = (ids: string[], due: string | null) => {
     void rescheduleTasks(ids, due);
@@ -60,28 +86,28 @@ export function OverdueTriageDialog() {
   );
 
   return (
-    <Dialog open={open} onClose={() => setOpen(false)} size="lg" ariaLabel="整理逾期任务">
+    <Dialog open={open} onClose={close} size="lg" ariaLabel="整理逾期任务">
       <div className="flex max-h-[78vh] flex-col">
         <div className="flex items-start justify-between gap-3 px-6 pb-3 pt-5" style={{ borderBottom: '1px solid var(--hairline)' }}>
           <div>
-            <div className="text-sm font-semibold">整理逾期任务 {all.length > 0 && <span className="font-mono-num" style={{ color: 'var(--danger)' }}>{all.length}</span>}</div>
+            <div className="text-sm font-semibold">整理逾期任务 {allIds.length > 0 && <span className="font-mono-num" style={{ color: 'var(--danger)' }}>{allIds.length}</span>}</div>
             <p className="mt-0.5 text-xs" style={{ color: 'var(--ink-muted)' }}>
               每一项决定一下：今天做、改到哪天、去掉截止日，或者其实已经做完了。
             </p>
           </div>
-          <button type="button" onClick={() => setOpen(false)} aria-label="关闭弹窗">
+          <button type="button" onClick={close} aria-label="关闭弹窗">
             <X size={16} />
           </button>
         </div>
 
-        {all.length > 1 && (
+        {allIds.length > 1 && (
           <div className="flex flex-wrap items-center gap-1.5 px-6 py-2.5 text-xs" style={{ borderBottom: '1px solid var(--hairline)', background: 'var(--bg-elevated)' }}>
-            <span style={{ color: 'var(--ink-muted)' }}>全部 {all.length} 项改到</span>
-            <button type="button" className={quick} style={{ background: 'var(--badge-bg)' }} onClick={() => move(all.map((t) => t.id), targets.today)}>今天</button>
-            <button type="button" className={quick} style={{ background: 'var(--badge-bg)' }} onClick={() => move(all.map((t) => t.id), targets.tomorrow)}>明天</button>
-            <button type="button" className={quick} style={{ background: 'var(--badge-bg)' }} onClick={() => move(all.map((t) => t.id), targets.nextMonday)}>下周一</button>
+            <span style={{ color: 'var(--ink-muted)' }}>全部 {allIds.length} 项改到</span>
+            <button type="button" className={quick} style={{ background: 'var(--badge-bg)' }} onClick={() => move(allIds, targets.today)}>今天</button>
+            <button type="button" className={quick} style={{ background: 'var(--badge-bg)' }} onClick={() => move(allIds, targets.tomorrow)}>明天</button>
+            <button type="button" className={quick} style={{ background: 'var(--badge-bg)' }} onClick={() => move(allIds, targets.nextMonday)}>下周一</button>
             {pickFor === 'all' ? (
-              datePick(all.map((t) => t.id))
+              datePick(allIds)
             ) : (
               <button type="button" className={`${quick} flex items-center gap-1`} style={{ background: 'var(--badge-bg)' }} onClick={() => setPickFor('all')}>
                 <CalendarDays size={11} />
@@ -92,23 +118,23 @@ export function OverdueTriageDialog() {
         )}
 
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-3">
-          {all.length === 0 ? (
+          {allIds.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-10 text-center text-xs" style={{ color: 'var(--ink-muted)' }}>
               <Check size={20} style={{ color: 'var(--success)' }} />
               没有逾期的任务了。
-              <button type="button" onClick={() => setOpen(false)} className="px-btn-primary rounded-[var(--radius-sm)] px-4 py-1.5 font-semibold text-[var(--on-accent)]" style={{ background: 'var(--accent)' }}>
+              <button type="button" onClick={close} className="px-btn-primary rounded-[var(--radius-sm)] px-4 py-1.5 font-semibold text-[var(--on-accent)]" style={{ background: 'var(--accent)' }}>
                 好
               </button>
             </div>
           ) : (
-            groups.map((g) => (
+            visibleGroups.map((g) => (
               <div key={g.project?.id ?? 'none'} className="mb-4">
                 <div className="sg-label mb-1 flex items-center gap-1.5">
                   {g.project && <span className="h-2 w-2 rounded-[var(--radius-dot)]" style={{ background: g.project.color }} />}
                   <span className="truncate">{g.project?.title ?? '无项目'}</span>
                   <span className="font-mono-num">{g.tasks.length}</span>
                 </div>
-                {g.tasks.map((t) => (
+                {g.visibleTasks.map((t) => (
                   <div key={t.id} className="sg-row flex flex-wrap items-center gap-x-2 gap-y-1 py-2">
                     <button
                       type="button"
@@ -135,7 +161,7 @@ export function OverdueTriageDialog() {
                           <CalendarDays size={12} />
                         </button>
                       )}
-                      <button type="button" className={quick} style={{ color: 'var(--ink-muted)' }} onClick={() => move([t.id], null)} title="不急了：去掉截止日，它就离开「今天要做」">
+                      <button type="button" className={quick} style={{ color: 'var(--ink-muted)' }} onClick={() => move([t.id], null)} title={t.scheduledDate === today ? '去掉截止日，保留今天的排期' : '去掉截止日，它就离开「今天要做」'}>
                         去掉截止
                       </button>
                     </div>
@@ -154,6 +180,16 @@ export function OverdueTriageDialog() {
                 ))}
               </div>
             ))
+          )}
+          {allIds.length > visibleLimit && (
+            <button
+              type="button"
+              className="px-btn w-full rounded-[var(--radius-sm)] px-3 py-1.5 text-xs font-medium"
+              style={{ background: 'var(--badge-bg)', color: 'var(--ink-secondary)' }}
+              onClick={() => setVisibleLimit((limit) => limit + PAGE_SIZE)}
+            >
+              显示更多（剩余 {allIds.length - visibleLimit} 项）
+            </button>
           )}
         </div>
       </div>

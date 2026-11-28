@@ -34,6 +34,8 @@ const WEEK_DAY_LIMIT = 6;
 interface DragState {
   projectId: string;
   msId: string;
+  pointerId: number;
+  track: HTMLElement;
   mode: 'move' | 'end';
   startX: number;
   dayW: number;
@@ -107,12 +109,12 @@ export function CalendarView() {
   const weekTasks = useMemo(() => liveTasks(tasks, projects), [projects, tasks]);
   const [expandedDays, setExpandedDays] = useState<Set<string>>(() => new Set());
 
-  const calcBarGeometry = (startIso: string, endIso: string) => {
+  const calcBarGeometry = (startIso: string, endIso: string, keepVisible = false) => {
     const startIdx = daysFromToday(startIso, windowStart);
     const endIdx = daysFromToday(endIso, windowStart);
-    const clampedStart = Math.max(0, startIdx);
-    const clampedEnd = Math.min(spanDays - 1, Math.max(startIdx, endIdx));
-    if (endIdx < 0 || startIdx >= spanDays) return null;
+    if (!keepVisible && (endIdx < 0 || startIdx >= spanDays)) return null;
+    const clampedStart = Math.min(spanDays - 1, Math.max(0, startIdx));
+    const clampedEnd = Math.min(spanDays - 1, Math.max(clampedStart, endIdx));
     const leftPct = (clampedStart / spanDays) * 100;
     const widthPct = Math.max((1 / spanDays) * 100, ((clampedEnd - clampedStart + 1) / spanDays) * 100);
     return { leftPct, widthPct };
@@ -128,31 +130,34 @@ export function CalendarView() {
 
   // 拖动阶段条改日期：整条拖动同时挪起止，拖右端只改截止日
   const [drag, setDrag] = useState<DragState | null>(null);
-  const suppressClick = useRef(false);
+  const suppressClick = useRef<HTMLElement | null>(null);
   const startDrag = (e: React.PointerEvent<HTMLDivElement>, projectId: string, msId: string) => {
     if (e.button !== 0) return;
     const track = e.currentTarget.parentElement;
-    if (!track) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    if (!track || track.clientWidth === 0) return;
+    track.setPointerCapture(e.pointerId);
     const mode = (e.target as HTMLElement).dataset.edge === 'end' ? 'end' : 'move';
-    setDrag({ projectId, msId, mode, startX: e.clientX, dayW: track.clientWidth / spanDays, delta: 0 });
+    setDrag({ projectId, msId, pointerId: e.pointerId, track, mode, startX: e.clientX, dayW: track.clientWidth / spanDays, delta: 0 });
   };
   const moveDrag = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!drag) return;
+    if (drag?.pointerId !== e.pointerId || drag.track !== e.currentTarget) return;
     const delta = Math.round((e.clientX - drag.startX) / drag.dayW);
     if (delta !== drag.delta) setDrag({ ...drag, delta });
   };
+  const cancelDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (drag?.pointerId === e.pointerId && drag.track === e.currentTarget) setDrag(null);
+  };
   const endDrag = (e: React.PointerEvent<HTMLDivElement>, projectId: string, ms: Milestone) => {
-    if (!drag) return;
-    e.currentTarget.releasePointerCapture(e.pointerId);
-    const moved = Math.abs(e.clientX - drag.startX) > 3;
-    if (moved) suppressClick.current = true;
-    if (drag.delta !== 0) {
-      const next = dragDates(ms, drag);
+    if (drag?.pointerId !== e.pointerId || drag.track !== e.currentTarget) return;
+    const distance = e.clientX - drag.startX;
+    const delta = Math.round(distance / drag.dayW);
+    setDrag(null);
+    if (delta !== 0 || Math.abs(distance) > 3) suppressClick.current = e.currentTarget.parentElement;
+    if (delta !== 0) {
+      const next = dragDates(ms, { ...drag, delta });
       void updateMilestone(projectId, ms.id, next);
       showToast(`${phaseName(ms.title)}：${next.startDate.slice(5)} ~ ${next.date.slice(5)}`);
     }
-    setDrag(null);
   };
 
   // 右侧阶段面板打开时让出一点名称列，时间轴尽量不出横向滚动
@@ -458,8 +463,8 @@ export function CalendarView() {
                       {/* Expanded Milestone Sub-Rows */}
                       {isExpanded &&
                         p.milestones.map((ms, mIdx) => {
-                          const preview = drag && drag.msId === ms.id ? dragDates(ms, drag) : null;
-                          const bar = calcBarGeometry(preview?.startDate ?? ms.startDate, preview?.date ?? ms.date);
+                          const preview = drag?.projectId === p.id && drag.msId === ms.id ? dragDates(ms, drag) : null;
+                          const bar = calcBarGeometry(preview?.startDate ?? ms.startDate, preview?.date ?? ms.date, !!preview);
                           const overdueDays = phaseOverdueDays(ms, today);
                           const { done: msDone, total: msTotal } = phaseTaskCounts(tasks, ms.id);
                           const msPct = ms.done ? 100 : msTotal === 0 ? 0 : Math.round((msDone / msTotal) * 100);
@@ -470,10 +475,11 @@ export function CalendarView() {
                           return (
                             <div
                               key={ms.id}
-                              onClick={() => {
-                                // 刚拖完阶段条时不当作点击
-                                if (suppressClick.current) {
-                                  suppressClick.current = false;
+                              onPointerDownCapture={() => { suppressClick.current = null; }}
+                              onClick={(e) => {
+                                // 只忽略同一次拖动产生的点击。
+                                if (e.detail > 0 && suppressClick.current === e.currentTarget) {
+                                  suppressClick.current = null;
                                   return;
                                 }
                                 setInspectedStage(isSelected ? null : { projectId: p.id, milestoneId: ms.id });
@@ -506,7 +512,13 @@ export function CalendarView() {
                                 )}
                               </div>
 
-                              <div className="relative h-6 w-full">
+                              <div
+                                className="relative h-6 w-full"
+                                onPointerMove={moveDrag}
+                                onPointerUp={(e) => endDrag(e, p.id, ms)}
+                                onPointerCancel={cancelDrag}
+                                onLostPointerCapture={cancelDrag}
+                              >
                                 <div
                                   className="pointer-events-none absolute inset-0 grid"
                                   style={{ gridTemplateColumns: `repeat(${spanDays / 7}, minmax(0, 1fr))` }}
@@ -524,9 +536,6 @@ export function CalendarView() {
                                 {bar && (
                                   <div
                                     onPointerDown={(e) => startDrag(e, p.id, ms.id)}
-                                    onPointerMove={moveDrag}
-                                    onPointerUp={(e) => endDrag(e, p.id, ms)}
-                                    onPointerCancel={() => setDrag(null)}
                                     title={`${ms.startDate} ~ ${ms.date}${overdueDays > 0 ? ` · 已超期 ${overdueDays} 天` : ''}\n拖动整条改起止日期，拖右端改截止日`}
                                     className="absolute top-0.5 flex h-5 touch-none select-none items-center overflow-hidden rounded-[var(--radius-sm)] px-2 text-[11px] font-semibold"
                                     style={{
@@ -776,7 +785,7 @@ export function CalendarView() {
       ) : (
         /* ==================== VIEW 2: LIGHTWEIGHT 7-DAY SCHEDULE ==================== */
         <div
-          className="grid grid-cols-1 gap-3 rounded-[var(--radius-lg)] p-4 md:grid-cols-7"
+          className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-3 rounded-[var(--radius-lg)] p-4"
           style={{
             background: 'var(--bg-surface)',
             border: '1px solid var(--hairline-strong)',
@@ -798,7 +807,7 @@ export function CalendarView() {
             return (
               <div
                 key={date}
-                className="flex min-h-[360px] flex-col gap-2 rounded-[var(--radius-md)] p-2"
+                className="flex min-h-32 min-w-0 flex-col gap-2 rounded-[var(--radius-md)] p-2"
                 style={{
                   background: isToday ? 'var(--accent-soft)' : 'transparent',
                   borderLeft: isToday ? undefined : '1px solid var(--hairline)',
@@ -819,7 +828,8 @@ export function CalendarView() {
                         key={t.id}
                         type="button"
                         onClick={() => openTaskDialog({ taskId: t.id })}
-                        className="rounded-[var(--radius-sm)] p-2 text-left text-xs hover:border-[var(--hairline-strong)]"
+                        className="min-w-0 rounded-[var(--radius-sm)] p-2 text-left text-xs hover:border-[var(--hairline-strong)]"
+                        title={`${t.title}\n${p?.title ?? '无项目'}`}
                         style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline)' }}
                       >
                         <div className="mb-0.5 flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
@@ -829,9 +839,10 @@ export function CalendarView() {
                           />
                           <span className="font-mono-num">{t.scheduledStart ?? '全天'}</span>
                         </div>
-                        <div className={`line-clamp-2 font-medium ${t.done ? 'line-through opacity-60' : ''}`}>
+                        <div className={`line-clamp-2 break-words font-medium ${t.done ? 'line-through opacity-60' : ''}`}>
                           {t.title}
                         </div>
+                        <div className="mt-0.5 truncate text-[11px]" style={{ color: 'var(--ink-muted)' }}>{p?.title ?? '无项目'}</div>
                       </button>
                     );
                   })}

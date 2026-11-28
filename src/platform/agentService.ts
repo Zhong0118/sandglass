@@ -33,11 +33,6 @@ import { isTauriRuntime } from '../data/repository';
 import { desktopBridge } from './desktop';
 import { timerIsActive } from './timerService';
 
-export interface AgentInfo {
-  port: number;
-  configPath: string;
-}
-
 function snapshot(): SandglassSnapshot {
   const s = useSandglassStore.getState();
   return {
@@ -52,11 +47,15 @@ function snapshot(): SandglassSnapshot {
 
 const store = () => useSandglassStore.getState();
 const say = (msg: string) => store().showToast(`本地 Agent ${msg}`);
+let agentWrites: Promise<void> = Promise.resolve();
+type AgentRequestContext = { generation: number; expiresAt: number };
 
 /** 需要用户点确认的操作：把主窗口带到前面，弹出确认，不等结果 */
 function askUser(run: () => Promise<boolean>) {
+  if (store().confirmDialog) throw new AgentInputError('流沙已有操作待确认，请先处理该弹窗');
   void desktopBridge.showMainWindow().catch(() => {});
-  void run();
+  void run().then((changed) => changed ? store().flushPersist() : undefined)
+    .catch((err) => say(`未能完成确认操作：${err}`));
 }
 
 function phaseResult(projectId: string, milestoneId: string) {
@@ -65,11 +64,41 @@ function phaseResult(projectId: string, milestoneId: string) {
   return { id: m.id, title: phaseName(m.title), start: m.startDate, end: m.date, done: m.done, projectDeadline: p.deadline };
 }
 
-export async function handleAgentRequest(method: string, args: Record<string, unknown>): Promise<unknown> {
-  const snap = snapshot();
-  if (AGENT_READ_METHODS.includes(method)) return runAgentRead(snap, method, args, new Date(), { timer: store().timer });
+export async function handleAgentRequest(method: string, args: Record<string, unknown>, context?: AgentRequestContext): Promise<unknown> {
+  if (AGENT_READ_METHODS.includes(method)) {
+    await agentWrites;
+    assertAgentAccess(context);
+    return runAgentRead(snapshot(), method, args, new Date(), { timer: store().timer });
+  }
   if (!AGENT_WRITE_METHODS.includes(method)) throw new AgentInputError(`未知的操作：${method}`);
+  const request = agentWrites.then(async () => {
+    assertAgentAccess(context);
+    const result = await runAgentWrite(snapshot(), method, args);
+    if (!(result && 'pending' in result && result.pending)) {
+      try {
+        await store().flushPersist(true);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        throw new AgentInputError(`${message}。修改还在流沙当前窗口，请先读取确认再重试。`);
+      }
+    }
+    return result;
+  });
+  agentWrites = request.then(() => {}, () => {});
+  return request;
+}
 
+function assertAgentAccess(context?: AgentRequestContext) {
+  if (context && Date.now() >= context.expiresAt) throw new AgentInputError('请求排队超时，请重试');
+  if (isTauriRuntime()) {
+    const access = store().agentAccess;
+    if (!access?.enabled || (context && access.info?.generation !== context.generation)) {
+      throw new AgentInputError('本地 Agent 的连接已失效，请重试');
+    }
+  }
+}
+
+async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Record<string, unknown>) {
   switch (method) {
     /* ---------- 任务 ---------- */
     case 'add_task': {
@@ -122,17 +151,17 @@ export async function handleAgentRequest(method: string, args: Record<string, un
     }
     case 'update_project': {
       const { project, patch, status, reason, pinned } = parseUpdateProject(snap, args);
+      if (pinned !== undefined) patch.pinned = pinned;
       let pending: string | undefined;
       if (status === 'done') {
-        askUser(() => store().setProjectStatus(project.id, 'done'));
-        pending = '已在流沙里弹出确认框，用户点了才会标为已完成并归档。';
+        askUser(() => store().setProjectStatus(project.id, 'done', undefined, patch));
+        pending = '已在流沙里弹出确认框，用户确认后才会归档并保存本次项目改动。';
       } else if (status) {
-        await store().setProjectStatus(project.id, status, reason);
+        await store().setProjectStatus(project.id, status, reason, patch);
+      } else if (Object.keys(patch).length) {
+        await store().updateProject(project.id, patch);
       }
-      if (Object.keys(patch).length) await store().updateProject(project.id, patch);
-      if (pinned !== undefined && !(await store().togglePinProject(project.id)))
-        throw new AgentInputError('主推最多 3 个，先取消一个再设（其余改动已保存）');
-      say(`更新了项目「${project.title}」`);
+      if (!pending) say(`更新了项目「${project.title}」`);
       const p = store().projects.find((x) => x.id === project.id)!;
       return { id: p.id, title: p.title, status: p.status, blockedReason: p.blockedReason || undefined, pinned: p.pinned, deadline: p.deadline, resumeNote: p.resumeNote || undefined, pending };
     }
@@ -147,22 +176,13 @@ export async function handleAgentRequest(method: string, args: Record<string, un
       return phaseResult(project.id, added.id);
     }
     case 'update_phase': {
-      const { project, phase, patch, end, shiftLater, extendDeadline, done, moveTo } = parseUpdatePhase(snap, args);
-      if (Object.keys(patch).length) await store().updateMilestone(project.id, phase.id, patch);
-      if (end) await store().reschedulePhase(project.id, phase.id, end, { cascade: shiftLater, extendDeadline });
-      let moved = 0;
-      if (done === true) {
-        moved = store().tasks.filter((t) => t.projectId === project.id && t.milestoneId === phase.id && !t.done).length;
-        await store().finishPhase(project.id, phase.id, moveTo);
-        if (!moveTo) moved = 0;
-      } else if (done === false) {
-        await store().updateMilestone(project.id, phase.id, { done: false });
-      }
+      const { project, phase, milestones, deadline, wrapUp } = parseUpdatePhase(snap, args);
+      const moved = await store().savePhasePlan(project.id, milestones, deadline, wrapUp);
       say(`调整了阶段「${phaseName(phase.title)}」`);
       const after = store().projects.find((x) => x.id === project.id)!;
       return {
         ...phaseResult(project.id, phase.id),
-        movedTasks: done === true ? moved : undefined,
+        movedTasks: wrapUp ? moved : undefined,
         phases: after.milestones.map((m) => ({ id: m.id, title: phaseName(m.title), start: m.startDate, end: m.date, done: m.done })),
       };
     }
@@ -188,13 +208,16 @@ export async function handleAgentRequest(method: string, args: Record<string, un
     case 'write_note': {
       const w = parseWriteNote(snap, args);
       if (w.kind === 'append') {
-        const content = w.content ? `${w.note.content.replace(/\s+$/, '')}${w.note.content.trim() ? '\n\n' : ''}${w.content}` : w.note.content;
-        await store().updateNote(w.note.id, { content, ...(w.title ? { title: w.title } : {}) });
+        const previous = w.note.content;
+        const separator = !previous || /\r?\n\r?\n$/.test(previous) ? '' : previous.endsWith('\n') ? '\n' : '\n\n';
+        await store().updateNote(w.note.id, {
+          ...(w.content ? { content: previous + separator + w.content } : {}),
+          ...(w.title ? { title: w.title } : {}),
+        });
         say(`往笔记「${w.title ?? w.note.title}」里写了内容`);
         return { id: w.note.id, title: w.title ?? w.note.title, appended: !!w.content };
       }
-      const note = await store().addNote(w.template, { projectId: w.projectId, refs: w.refs, title: w.title });
-      await store().updateNote(note.id, { content: w.content });
+      const note = await store().addNote(w.template, { projectId: w.projectId, refs: w.refs, title: w.title, content: w.content });
       say(`新建了笔记「${w.title}」`);
       return { id: note.id, title: w.title, projectId: w.projectId };
     }
@@ -206,8 +229,7 @@ export async function handleAgentRequest(method: string, args: Record<string, un
       if (f.action === 'start') {
         await store().startFocus(f.taskId, f.minutes ? 'pomodoro' : undefined, f.minutes);
       } else if (f.action === 'pause' || f.action === 'resume') {
-        if (!timerIsActive(timer)) throw new AgentInputError('现在没有在计时');
-        if ((f.action === 'pause') === timer.running) await store().toggleFocusRunning();
+        await store().setFocusRunning(f.action === 'resume');
       } else {
         if (!timerIsActive(timer)) throw new AgentInputError('现在没有在计时');
         await store().finishFocusSession(f.markDone);
@@ -223,26 +245,20 @@ export async function handleAgentRequest(method: string, args: Record<string, un
 export async function attachAgentBridge(): Promise<() => void> {
   if (!isTauriRuntime()) return () => {};
   const { listen } = await import('@tauri-apps/api/event');
-  const unlisten = await listen<{ id: number; body: string }>('agent-request', async (event) => {
-    const { id, body } = event.payload;
+  const unlisten = await listen<AgentRequestContext & { id: number; body: string }>('agent-request', async (event) => {
+    const { id, body, generation, expiresAt } = event.payload;
     let reply: { ok: boolean; data?: unknown; error?: string };
     try {
       const req = JSON.parse(body) as { method?: unknown; args?: unknown };
       if (typeof req.method !== 'string') throw new AgentInputError('缺少 method');
       const args = req.args && typeof req.args === 'object' ? (req.args as Record<string, unknown>) : {};
-      reply = { ok: true, data: await handleAgentRequest(req.method, args) };
+      reply = { ok: true, data: await handleAgentRequest(req.method, args, { generation, expiresAt }) };
     } catch (err) {
       reply = { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
     await invoke('agent_respond', { id, body: JSON.stringify(reply) }).catch(() => {});
   });
   return () => unlisten();
-}
-
-/** 打开 / 关闭接口；打开时返回端口与连接信息文件的位置 */
-export async function setAgentApi(enabled: boolean): Promise<AgentInfo | null> {
-  if (!isTauriRuntime()) return null;
-  return invoke<AgentInfo | null>('agent_api_set', { enabled });
 }
 
 export interface AgentClientInfo {
@@ -253,6 +269,15 @@ export interface AgentClientInfo {
   registered: boolean;
   stale: boolean;
   localOnly: string[];
+  registrations: {
+    name: string;
+    configPath: string;
+    project: string | null;
+    section: string;
+    enablementConfigPath?: string | null;
+    enabled: boolean;
+    stale: boolean;
+  }[];
 }
 export interface AgentEnv {
   node: { path: string | null; version: string | null; ok: boolean };
@@ -274,7 +299,7 @@ export async function checkAgentEnv(): Promise<AgentEnv | null> {
 }
 
 /** 真的启动一次 MCP 桥，走一遍 initialize → tools/list → get_today */
-export async function selfTestAgent(node: string): Promise<AgentSelfTest | null> {
+export async function selfTestAgent(): Promise<AgentSelfTest | null> {
   if (!isTauriRuntime()) return null;
-  return invoke<AgentSelfTest>('agent_selftest', { node });
+  return invoke<AgentSelfTest>('agent_selftest');
 }

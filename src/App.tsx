@@ -21,7 +21,7 @@ import type { NavView } from './domain/types';
 import { currentWindowLabel, desktopBridge } from './platform/desktop';
 import { hasPendingSave, useSandglassStore } from './store/useSandglassStore';
 import { soundEngine } from './utils/soundEngine';
-import { attachAgentBridge, setAgentApi } from './platform/agentService';
+import { attachAgentBridge } from './platform/agentService';
 import { onHomeTracks } from './domain/projectStatus';
 import { formatFriendlyDate, formatHoursShort, todayIso } from './utils/date';
 import { MotifIcon } from './components/MotifIcon';
@@ -167,26 +167,36 @@ export default function App() {
     return () => window.removeEventListener('pointerdown', unlock);
   }, [isPopoverWindow]);
 
-  // 本地 Agent 接口（MCP）：主窗口负责应答；开关状态同步给 Rust（默认关闭）
+  // 主窗口就绪并开始监听后，再恢复本机的 Agent 授权。
   useEffect(() => {
-    if (isPopoverWindow) return;
+    if (isPopoverWindow || phase !== 'ready') return;
     // 监听是异步挂上的：卸载早于挂上时（开发模式会先挂载再卸载一次）要立刻撤掉，否则一条请求会被处理两遍
     let off: (() => void) | null = null;
     let cancelled = false;
     void attachAgentBridge().then((fn) => {
-      if (cancelled) fn();
-      else off = fn;
+      if (cancelled) {
+        fn();
+        return;
+      }
+      off = fn;
+      useSandglassStore.setState({ agentBridgeReady: true });
+      const { settings, configureAgentAccess } = useSandglassStore.getState();
+      void configureAgentAccess(settings.agentApiEnabled, true);
+    }).catch((err) => {
+      if (cancelled) return;
+      const store = useSandglassStore.getState();
+      useSandglassStore.setState({ agentAccessBusy: false, agentBridgeReady: false, agentAccess: {
+        enabled: store.agentAccess?.enabled ?? store.settings.agentApiEnabled,
+        info: null,
+        error: '主窗口未能监听 Agent 请求，请重新打开流沙',
+      } });
+      useSandglassStore.getState().showToast(`无法监听本地 Agent 请求：${err}`);
     });
     return () => {
       cancelled = true;
       off?.();
     };
-  }, [isPopoverWindow]);
-  const agentApiEnabled = settings.agentApiEnabled;
-  useEffect(() => {
-    if (phase !== 'ready' || isPopoverWindow) return;
-    void setAgentApi(agentApiEnabled).catch(() => {});
-  }, [agentApiEnabled, isPopoverWindow, phase]);
+  }, [isPopoverWindow, phase]);
 
   // 启动后把「关闭到托盘」设置同步给 Rust（Rust 启动时默认为 true）
   const closeToTray = settings.closeToTray;

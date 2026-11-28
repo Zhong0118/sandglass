@@ -197,13 +197,14 @@ function TimeField({ value, onChange, disabled, label }: { value: string; onChan
   );
 }
 
-function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
       className="relative h-[22px] w-[38px] rounded-full transition-colors"
       style={{ background: checked ? 'var(--accent)' : 'var(--hairline-strong)' }}
@@ -277,6 +278,8 @@ export function SettingsView() {
     dailyReviews,
     notes,
     settings,
+    agentAccessBusy,
+    configureAgentAccess,
     timer,
     updateSettings,
     updateStatusBar,
@@ -588,7 +591,7 @@ export function SettingsView() {
       {/* ==================== 本地 Agent ==================== */}
       <Section title="本地 Agent（MCP）" hint="让 Claude Code、Codex、OpenCode 等本机 AI 助手读写你的项目、阶段、任务和笔记：排计划、拆任务、写汇报都可以直接跟它说。只在本机，不联网。">
         <Row label="打开本地 Agent 接口" hint="默认关闭；关着时 Agent 读不到也写不了任何数据">
-          <Toggle checked={settings.agentApiEnabled} label="打开本地 Agent 接口" onChange={(v) => void updateSettings({ agentApiEnabled: v })} />
+          <Toggle checked={settings.agentApiEnabled} label="打开本地 Agent 接口" disabled={agentAccessBusy} onChange={(v) => void configureAgentAccess(v)} />
         </Row>
         <AgentApiDetails />
       </Section>

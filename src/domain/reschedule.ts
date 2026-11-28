@@ -6,13 +6,16 @@ import { daysFromToday, shiftIso } from '../utils/date';
 import { sortPhases } from './phase';
 import type { Milestone, Project, Task } from './types';
 
+export function deferCountAfter(task: Pick<Task, 'dueDate' | 'deferCount'>, dueDate: string | null): number {
+  return task.dueDate && dueDate && dueDate > task.dueDate ? task.deferCount + 1 : task.deferCount;
+}
+
 /** 把一批任务的截止日改到 dueDate（null = 去掉截止日）；往后挪才记一次「顺延」 */
 export function rescheduleTaskList(tasks: Task[], ids: string[], dueDate: string | null, now = Date.now()): Task[] {
   const pick = new Set(ids);
   return tasks.map((t) => {
     if (!pick.has(t.id)) return t;
-    const later = dueDate !== null && (!t.dueDate || dueDate > t.dueDate);
-    return { ...t, dueDate, deferCount: later ? t.deferCount + 1 : t.deferCount, updatedAt: now };
+    return { ...t, dueDate, deferCount: deferCountAfter(t, dueDate), updatedAt: now };
   });
 }
 
@@ -50,6 +53,10 @@ export function planPhaseSlip(project: Project, milestoneId: string, newEnd: str
   return { milestones, delta, shifted: milestones.filter((m) => shiftedIds.has(m.id)), lastEnd };
 }
 
+export function deadlineAfterSlip(deadline: string | null, lastEnd: string | null, extend: boolean): string | null {
+  return extend && deadline && lastEnd && lastEnd > deadline ? lastEnd : deadline;
+}
+
 /**
  * 阶段收尾：标为完成，本阶段没做完的任务移到 moveTo（null = 留在本阶段）。
  * 返回新的项目与任务列表，以及移走了几个任务。
@@ -61,7 +68,7 @@ export function closePhase(
   moveTo: string | null,
   now = Date.now(),
 ): { project: Project; tasks: Task[]; moved: number } {
-  const valid = moveTo && moveTo !== milestoneId && project.milestones.some((m) => m.id === moveTo) ? moveTo : null;
+  const valid = moveTo && moveTo !== milestoneId && project.milestones.some((m) => m.id === moveTo && !m.done) ? moveTo : null;
   let moved = 0;
   const nextTasks = valid
     ? tasks.map((t) => {

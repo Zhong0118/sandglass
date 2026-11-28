@@ -3694,7 +3694,7 @@ dependencies = [
 
 [[package]]
 name = "sandglass"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3707,6 +3707,7 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-shell",
  "tauri-plugin-sql",
+ "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]

@@ -12,6 +12,11 @@ export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
+export function isStressPreview(): boolean {
+  return import.meta.env.DEV && typeof window !== 'undefined' && !isTauriRuntime()
+    && new URLSearchParams(window.location.search).has('stress');
+}
+
 /** 本地数据存在但无法解析：原文已另存备份，绝不能用演示数据覆盖 */
 export class SnapshotCorruptError extends Error {
   constructor(public readonly backupKey: string, cause: unknown) {
@@ -82,7 +87,7 @@ class SandglassRepository {
       return seed;
     }
 
-    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('stress')) {
+    if (isStressPreview()) {
       this.ephemeral = true;
       const { createStressSnapshot } = await import('./stressSeed');
       return createStressSnapshot();

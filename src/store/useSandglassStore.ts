@@ -5,7 +5,7 @@ import { buildStatusBarContext, computeTodayStats, countsForProgress } from '../
 import { cleanTagInput, phasesFromTemplate, templateFromProject } from '../domain/projectTemplates';
 import { phaseName, sortPhases } from '../domain/phase';
 import { MAX_PINNED, pickFocusTask } from '../domain/projectStatus';
-import { closePhase, planPhaseSlip, rescheduleTaskList } from '../domain/reschedule';
+import { closePhase, deadlineAfterSlip, deferCountAfter, planPhaseSlip, rescheduleTaskList } from '../domain/reschedule';
 import type {
   AppSettings,
   CompletedFocus,
@@ -30,7 +30,7 @@ import type {
   TaskBoardStatus,
   TimerSnapshot,
 } from '../domain/types';
-import { currentWindowLabel, desktopBridge } from '../platform/desktop';
+import { currentWindowLabel, desktopBridge, type AgentAccess } from '../platform/desktop';
 import { backupService } from '../platform/backupService';
 import { IDLE_TIMER, timerIsActive, timerService } from '../platform/timerService';
 import { shiftIso, shiftMonthIso, todayIso } from '../utils/date';
@@ -58,6 +58,9 @@ interface SandglassStore {
   dailyReviews: DailyReview[];
   notes: NoteItem[];
   settings: AppSettings;
+  agentAccess: AgentAccess | null;
+  agentAccessBusy: boolean;
+  agentBridgeReady: boolean;
 
   // UI & navigation
   view: NavView;
@@ -94,7 +97,7 @@ interface SandglassStore {
   /** 防抖保存（立即返回）；失败时弹出提示 */
   persist: () => Promise<void>;
   /** 立即落盘（导入、重置、窗口隐藏前） */
-  flushPersist: () => Promise<void>;
+  flushPersist: (rejectOnError?: boolean) => Promise<void>;
   initTimer: () => Promise<() => void>;
   requestConfirm: (opts: ConfirmOptions) => Promise<boolean>;
   resolveConfirm: (ok: boolean) => void;
@@ -185,8 +188,9 @@ interface SandglassStore {
   ) => Promise<void>;
   /** 阶段收尾：标为完成，剩余任务移到 moveTo（null = 留在本阶段） */
   finishPhase: (projectId: string, milestoneId: string, moveTo: string | null) => Promise<void>;
+  savePhasePlan: (projectId: string, milestones: Milestone[], deadline: string | null, wrapUp?: { milestoneId: string; moveTo: string | null }) => Promise<number>;
   /** 切换项目状态：阻塞要带原因；已完成先确认，记下完成时间并移到「已归档」 */
-  setProjectStatus: (id: string, status: ProjectStatus, reason?: string) => Promise<boolean>;
+  setProjectStatus: (id: string, status: ProjectStatus, reason?: string, patch?: Partial<Project>) => Promise<boolean>;
   /** 拖拽排序：把 activeId 移到 overId 的位置（项目标签、甘特图、首页轨道共用这一顺序） */
   moveProject: (activeId: string, overId: string) => Promise<void>;
   deleteProject: (id: string) => Promise<boolean>;
@@ -234,6 +238,7 @@ interface SandglassStore {
   /** 开始新一轮；若上一轮已开始，会先保存它（绝不静默丢弃） */
   startFocus: (taskId: string | null, mode?: FocusMode, customMinutes?: number) => Promise<void>;
   toggleFocusRunning: () => Promise<void>;
+  setFocusRunning: (running: boolean) => Promise<void>;
   /** 仅在空闲时切换模式，不会自动开始计时 */
   setTimerMode: (mode: FocusMode) => Promise<void>;
   setPomodoroMinutes: (minutes: number) => Promise<void>;
@@ -247,12 +252,13 @@ interface SandglassStore {
   upsertDailyReview: (date: string, patch: Partial<Omit<DailyReview, 'date' | 'updatedAt'>>) => Promise<void>;
 
   // Notes
-  addNote: (template: NoteTemplate, init?: { projectId?: string | null; refs?: NoteRef[]; title?: string }) => Promise<NoteItem>;
+  addNote: (template: NoteTemplate, init?: { projectId?: string | null; refs?: NoteRef[]; title?: string; content?: string }) => Promise<NoteItem>;
   updateNote: (id: string, patch: Partial<NoteItem>) => Promise<void>;
   deleteNote: (id: string) => Promise<boolean>;
 
   // Settings & Data
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
+  configureAgentAccess: (enabled: boolean, restore?: boolean) => Promise<void>;
   updateStatusBar: (patch: Partial<StatusBarConfig>) => Promise<void>;
   setSoundMode: (mode: SoundMode) => Promise<void>;
   /** 白噪音开关：打开时恢复用户上次选的音色 */
@@ -279,11 +285,13 @@ let confirmResolver: ((ok: boolean) => void) | null = null;
 const SAVE_DEBOUNCE_MS = 400;
 let saveTimer: number | undefined;
 let saveDirty = false;
+let saveRevision = 0;
+let savesInFlight = 0;
 let saveChain: Promise<void> = Promise.resolve();
 
 /** 本窗口是否有尚未落盘的修改（此时忽略其他窗口的同步，避免旧快照回写） */
 export function hasPendingSave(): boolean {
-  return saveDirty;
+  return saveDirty || savesInFlight > 0;
 }
 
 function extractSnapshot(s: SandglassStore): SandglassSnapshot {
@@ -328,6 +336,7 @@ export function applyTaskPatch(
   const target = tasks.find((t) => t.id === id);
   if (!target) return { tasks, newlyDone: false };
   const merged: Task = { ...target, ...patch, updatedAt: now };
+  if (patch.dueDate !== undefined) merged.deferCount = deferCountAfter(target, patch.dueDate);
   if (patch.boardStatus !== undefined) {
     merged.done = patch.boardStatus === 'done';
   } else if (patch.done !== undefined) {
@@ -375,6 +384,9 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
   dailyReviews: [],
   notes: [],
   settings: DEFAULT_SETTINGS,
+  agentAccess: null,
+  agentAccessBusy: desktopBridge.isDesktop(),
+  agentBridgeReady: !desktopBridge.isDesktop(),
 
   view: 'today',
   hyperfocusOpen: false,
@@ -400,8 +412,11 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
   timer: IDLE_TIMER,
 
   hydrate: async () => {
+    if (get().phase === 'ready' && hasPendingSave()) return;
+    const revisionAtStart = saveRevision;
     try {
       const snap = await sandglassRepository.load();
+      if (saveRevision !== revisionAtStart) return;
       const defaultProjId = snap.projects.find((p) => p.status === 'active')?.id ?? snap.projects[0]?.id ?? null;
       set((state) => ({
         phase: 'ready',
@@ -411,7 +426,10 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
         focusSessions: snap.focusSessions,
         dailyReviews: snap.dailyReviews,
         notes: snap.notes,
-        settings: snap.settings,
+        settings: {
+          ...snap.settings,
+          agentApiEnabled: state.agentAccess?.enabled ?? snap.settings.agentApiEnabled,
+        },
         selectedProjectId:
           state.selectedProjectId && snap.projects.some((p) => p.id === state.selectedProjectId)
             ? state.selectedProjectId
@@ -419,35 +437,42 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
       }));
       get().syncTrayAndBadge();
     } catch (err) {
+      if (saveRevision !== revisionAtStart) return;
       set({ phase: 'error', error: err instanceof Error ? err.message : String(err) });
     }
   },
 
   persist: () => {
+    saveRevision += 1;
     saveDirty = true;
     if (saveTimer) window.clearTimeout(saveTimer);
     saveTimer = window.setTimeout(() => void get().flushPersist(), SAVE_DEBOUNCE_MS);
     return Promise.resolve();
   },
 
-  flushPersist: () => {
+  flushPersist: (rejectOnError = false) => {
     if (saveTimer) {
       window.clearTimeout(saveTimer);
       saveTimer = undefined;
     }
-    if (!saveDirty) return saveChain;
+    if (!saveDirty) return rejectOnError ? saveChain : saveChain.catch(() => {});
     saveDirty = false;
-    saveChain = saveChain.then(async () => {
+    savesInFlight += 1;
+    saveChain = saveChain.catch(() => {}).then(async () => {
       try {
         await sandglassRepository.save(extractSnapshot(get()));
         void desktopBridge.emitStateSync(currentWindowLabel());
       } catch (err) {
         saveDirty = true;
-        get().showToast(`保存失败：${err instanceof Error ? err.message : String(err)}`);
+        const failure = new Error(`保存失败：${err instanceof Error ? err.message : String(err)}`);
+        get().showToast(failure.message);
+        throw failure;
+      } finally {
+        savesInFlight -= 1;
+        get().syncTrayAndBadge();
       }
-      get().syncTrayAndBadge();
     });
-    return saveChain;
+    return rejectOnError ? saveChain : saveChain.catch(() => {});
   },
 
   initTimer: async () => {
@@ -472,7 +497,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
   },
 
   requestConfirm: (opts) => {
-    confirmResolver?.(false);
+    if (confirmResolver) return Promise.resolve(false);
     set({ confirmDialog: opts });
     return new Promise<boolean>((resolve) => {
       confirmResolver = resolve;
@@ -650,22 +675,12 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     const target = get().tasks.find((t) => t.id === id);
     if (!target) return;
     const nextDue = shiftIso(todayIso(), days);
-    const nextCount = target.deferCount + 1;
-    set((s) => ({
-      tasks: s.tasks.map((t) =>
-        t.id === id
-          ? {
-              ...t,
-              dueDate: nextDue,
-              deferCount: nextCount,
-              updatedAt: Date.now(),
-            }
-          : t,
-      ),
-    }));
-    await get().persist();
+    await get().updateTask(id, { dueDate: nextDue });
+    const nextCount = deferCountAfter(target, nextDue);
     get().showToast(
-      nextCount >= 3 ? `已顺延（累计 ${nextCount} 次，建议拆分子步骤）` : '已顺延到明天',
+      nextCount > target.deferCount && nextCount >= 3
+        ? `已顺延（累计 ${nextCount} 次，建议拆分子步骤）`
+        : `截止日已改到 ${nextDue.slice(5)}`,
     );
   },
 
@@ -888,14 +903,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     const proj = get().projects.find((p) => p.id === projectId);
     if (!proj) return;
     const plan = planPhaseSlip(proj, milestoneId, newEnd, cascade);
-    const deadline =
-      extendDeadline && plan.lastEnd && proj.deadline && plan.lastEnd > proj.deadline ? plan.lastEnd : proj.deadline;
-    set((s) => ({
-      projects: s.projects.map((p) =>
-        p.id === projectId ? { ...p, milestones: plan.milestones, deadline, updatedAt: Date.now() } : p,
-      ),
-    }));
-    await get().persist();
+    await get().savePhasePlan(projectId, plan.milestones, deadlineAfterSlip(proj.deadline, plan.lastEnd, extendDeadline));
     get().showToast(
       plan.shifted.length > 0
         ? `已延到 ${newEnd.slice(5)}，后面 ${plan.shifted.length} 个阶段一起顺延 ${plan.delta} 天`
@@ -906,17 +914,25 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
   finishPhase: async (projectId, milestoneId, moveTo) => {
     const proj = get().projects.find((p) => p.id === projectId);
     if (!proj) return;
-    const res = closePhase(proj, get().tasks, milestoneId, moveTo);
-    set((s) => ({
-      projects: s.projects.map((p) => (p.id === projectId ? res.project : p)),
-      tasks: res.tasks,
-    }));
-    await get().persist();
+    const moved = await get().savePhasePlan(projectId, proj.milestones, proj.deadline, { milestoneId, moveTo });
     const target = proj.milestones.find((m) => m.id === moveTo);
-    get().showToast(res.moved > 0 && target ? `阶段已收尾，${res.moved} 个任务移到了「${phaseName(target.title)}」` : '阶段已标为完成');
+    get().showToast(moved > 0 && target ? `阶段已收尾，${moved} 个任务移到了「${phaseName(target.title)}」` : '阶段已标为完成');
   },
 
-  setProjectStatus: async (id, status, reason) => {
+  savePhasePlan: async (projectId, milestones, deadline, wrapUp) => {
+    const current = get().projects.find((p) => p.id === projectId);
+    if (!current) return 0;
+    const project = { ...current, milestones, deadline, updatedAt: Date.now() };
+    const result = wrapUp ? closePhase(project, get().tasks, wrapUp.milestoneId, wrapUp.moveTo) : null;
+    set((s) => ({
+      projects: s.projects.map((p) => p.id === projectId ? result?.project ?? project : p),
+      tasks: result?.tasks ?? s.tasks,
+    }));
+    await get().persist();
+    return result?.moved ?? 0;
+  },
+
+  setProjectStatus: async (id, status, reason, patch = {}) => {
     const proj = get().projects.find((p) => p.id === id);
     if (!proj) return false;
     if (status === 'blocked' && !reason?.trim()) return false;
@@ -927,7 +943,9 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
         message:
           `完成日期记为今天。它会离开首页的项目轨道和项目标签栏，收进「已归档」，统计与周报里的历史记录都保留。` +
           (open > 0 ? `还有 ${open} 个没勾掉的任务，会原样留在归档项目里。` : '') +
-          '之后随时可以在「已归档」里重新启用。',
+          '之后随时可以在「已归档」里重新启用。' +
+          (patch.title ? `项目名称会一并改为「${patch.title}」。` : '') +
+          (Object.keys(patch).some((key) => key !== 'title' && key !== 'pinned') ? '本次请求的其他项目字段也会一并保存。' : ''),
         confirmLabel: '标为已完成',
       });
       if (!ok) return false;
@@ -938,9 +956,10 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
         p.id === id
           ? {
               ...p,
+              ...patch,
               status,
               blockedReason: status === 'blocked' ? reason!.trim() : '',
-              pinned: status === 'done' ? false : p.pinned,
+              pinned: status === 'done' ? false : patch.pinned ?? p.pinned,
               completedAt: status === 'done' ? (p.status === 'done' ? p.completedAt : now) : null,
               updatedAt: now,
             }
@@ -1227,6 +1246,12 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     get().syncTrayAndBadge();
   },
 
+  setFocusRunning: async (running) => {
+    const next = await timerService().setRunning(running);
+    set((s) => next.revision >= s.timer.revision ? { timer: next } : s);
+    get().syncTrayAndBadge();
+  },
+
   setPomodoroMinutes: async (minutes) => {
     const clamped = Math.max(5, Math.min(120, Math.round(minutes)));
     set((s) => ({ settings: { ...s.settings, pomodoroMinutes: clamped } }));
@@ -1265,8 +1290,8 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
   },
 
   finishFocusSession: async (markTaskDone = false) => {
-    const taskId = get().timer.taskId;
     const done = await timerService().finish();
+    const taskId = done?.taskId;
     set({ timer: await timerService().get() });
     const recorded = done ? recordFocus(done, '已记录本轮专注', !markTaskDone) : false;
     if (markTaskDone && taskId) {
@@ -1337,7 +1362,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     const note: NoteItem = {
       id: uid('note'),
       title: init.title ?? preset.title,
-      content: preset.content,
+      content: init.content ?? preset.content,
       projectId,
       template,
       refs: init.refs ?? [],
@@ -1378,6 +1403,35 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
   updateSettings: async (patch) => {
     set((s) => ({ settings: { ...s.settings, ...patch } }));
     await get().persist();
+  },
+
+  configureAgentAccess: async (enabled, restore = false) => {
+    if (get().agentAccessBusy && !restore) return;
+    if (enabled && !get().agentBridgeReady) {
+      const current = get().agentAccess;
+      set({ agentAccess: {
+        enabled: current?.enabled ?? get().settings.agentApiEnabled,
+        info: null,
+        error: '主窗口未能监听 Agent 请求，请重新打开流沙',
+      } });
+      return;
+    }
+    set({ agentAccessBusy: true });
+    try {
+      const agentAccess = await desktopBridge.setAgentAccess(enabled, restore);
+      const changed = get().settings.agentApiEnabled !== agentAccess.enabled;
+      set((s) => ({ agentAccess, settings: { ...s.settings, agentApiEnabled: agentAccess.enabled } }));
+      if (changed) await get().persist();
+    } catch (err) {
+      const current = get().agentAccess;
+      set({ agentAccess: {
+        enabled: current?.enabled ?? false,
+        info: current?.info ?? null,
+        error: err instanceof Error ? err.message : String(err),
+      } });
+    } finally {
+      set({ agentAccessBusy: false });
+    }
   },
 
   updateStatusBar: async (patch) => {
@@ -1423,7 +1477,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
       focusSessions: Array.isArray(raw.focusSessions) ? raw.focusSessions : [],
       dailyReviews: Array.isArray(raw.dailyReviews) ? raw.dailyReviews : [],
       notes: Array.isArray(raw.notes) ? raw.notes : [],
-      settings: { ...(raw.settings ?? {}), onboarded: true },
+      settings: { ...(raw.settings ?? {}), onboarded: true, agentApiEnabled: get().settings.agentApiEnabled },
     });
     set({
       ...normalized,

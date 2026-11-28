@@ -72,7 +72,7 @@ impl TimerSnapshot {
 
     /// 已经开始过（无论运行或暂停）的一轮
     pub fn is_active(&self, now: u64) -> bool {
-        self.running || self.elapsed_ms(now) > 0
+        self.running || self.started_at.is_some() || self.elapsed_ms(now) > 0
     }
 
     fn reset_round(&mut self) {
@@ -146,6 +146,31 @@ pub struct TimerStore {
     last_title: Mutex<Option<String>>,
 }
 
+impl TimerStore {
+    fn update_running(&self, running: Option<bool>) -> Result<(TimerSnapshot, bool), String> {
+        let mut state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let now = now_ms();
+        if running.is_some() && !state.is_active(now) {
+            return Err("现在没有在计时".into());
+        }
+
+        let running = running.unwrap_or(!state.running);
+        if running == state.running {
+            return Ok((state.clone(), false));
+        }
+        if running {
+            state.started_at.get_or_insert(now);
+            state.resumed_at = Some(now);
+        } else {
+            state.accumulated_ms = state.elapsed_ms(now);
+            state.resumed_at = None;
+        }
+        state.running = running;
+        state.revision += 1;
+        Ok((state.clone(), true))
+    }
+}
+
 fn format_clock(total_seconds: u64) -> String {
     let h = total_seconds / 3600;
     let m = (total_seconds % 3600) / 60;
@@ -210,6 +235,11 @@ fn refresh_tray(app: &AppHandle, store: &TimerStore) {
     }
 }
 
+fn publish_timer(app: &AppHandle, store: &TimerStore, state: &TimerSnapshot) {
+    let _ = app.emit(TIMER_EVENT, state);
+    refresh_tray(app, store);
+}
+
 /// 修改状态并广播；闭包返回值原样透传。
 fn mutate<R>(app: &AppHandle, store: &TimerStore, f: impl FnOnce(&mut TimerSnapshot, u64) -> R) -> (TimerSnapshot, R) {
     let now = now_ms();
@@ -219,8 +249,7 @@ fn mutate<R>(app: &AppHandle, store: &TimerStore, f: impl FnOnce(&mut TimerSnaps
         guard.revision += 1;
         (guard.clone(), out)
     };
-    let _ = app.emit(TIMER_EVENT, &state);
-    refresh_tray(app, store);
+    publish_timer(app, store, &state);
     (state, out)
 }
 
@@ -257,21 +286,16 @@ pub fn timer_start(
 }
 
 #[tauri::command]
-pub fn timer_toggle(app: AppHandle, store: State<'_, TimerStore>) -> TimerSnapshot {
-    mutate(&app, &store, |s, now| {
-        if s.running {
-            s.accumulated_ms = s.elapsed_ms(now);
-            s.resumed_at = None;
-            s.running = false;
-        } else {
-            if s.started_at.is_none() {
-                s.started_at = Some(now);
-            }
-            s.resumed_at = Some(now);
-            s.running = true;
-        }
-    })
-    .0
+pub fn timer_toggle(
+    app: AppHandle,
+    store: State<'_, TimerStore>,
+    running: Option<bool>,
+) -> Result<TimerSnapshot, String> {
+    let (state, changed) = store.update_running(running)?;
+    if changed {
+        publish_timer(&app, &store, &state);
+    }
+    Ok(state)
 }
 
 /// 仅修改待开始一轮的目标任务 / 模式 / 时长；进行中的一轮不允许改（返回 Err）。
@@ -378,6 +402,45 @@ mod tests {
         s.resumed_at = None;
         assert_eq!(s.elapsed_ms(999_000), 60_000);
         assert!(s.is_active(999_000));
+    }
+
+    #[test]
+    fn paused_round_with_no_elapsed_time_is_active() {
+        let mut s = running_at(1_000, 1500);
+        s.running = false;
+        s.resumed_at = None;
+
+        assert!(s.is_active(2_000));
+        assert_eq!(s.close_round(2_000, false).unwrap().elapsed_seconds, 0);
+    }
+
+    #[test]
+    fn simultaneous_pause_requests_keep_the_timer_paused() {
+        let store = TimerStore::default();
+        store.update_running(None).unwrap();
+        let barrier = std::sync::Barrier::new(2);
+        let pause = || {
+            barrier.wait();
+            store.update_running(Some(false)).unwrap()
+        };
+        let ((first, first_changed), (second, second_changed)) = std::thread::scope(|scope| {
+            let a = scope.spawn(&pause);
+            let b = pause();
+            (a.join().unwrap(), b)
+        });
+
+        assert!(!first.running);
+        assert_eq!(first.revision, 2);
+        assert_eq!(first, second);
+        assert_ne!(first_changed, second_changed);
+    }
+
+    #[test]
+    fn explicit_running_state_requires_an_active_round() {
+        let store = TimerStore::default();
+        assert!(store.update_running(Some(false)).is_err());
+        assert!(store.update_running(Some(true)).is_err());
+        assert_eq!(snapshot(&store), TimerSnapshot::default());
     }
 
     #[test]

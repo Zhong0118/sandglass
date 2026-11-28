@@ -27,7 +27,7 @@
 
 ## 可用组件
 - 样式与动效基础：Tailwind CSS v4（`src/index.css`）+ `framer-motion` + `lucide-react`（用户确认）
-- `src/components/hero/`：高分辨率细点阵主视觉（`engines.ts` 三个场景引擎 + `HeroScene.tsx` 自适应画布）。流沙：上室沙量 = 今日目标剩余、下室沙丘 = 已沉淀；潮汐：水位 = 今日投入；星轨：每个活跃项目一颗卫星，亮度 = 今日投入、转速 = 近 7 天活跃度。渲染循环只依赖主题与引擎，数据经 ref 读取；同一 `persistKey` 跨挂载复用引擎状态（用户确认，2026-11-27）
+- `src/components/hero/`：高分辨率细点阵主视觉（`engines.ts` 三个场景引擎 + `HeroScene.tsx` 自适应画布）。流沙与潮汐在首页按今日累计 / 每日目标填充，全屏专注按本轮计时填充。流沙上室剩余沙量经落沙转入下室，潮汐基准水位随进度抬升。暂停冻结落沙和基准水位，潮面仍可轻微起伏。星轨每个活跃项目一颗卫星，亮度按今日投入，转速按近 7 天活跃度。渲染循环通过 ref 读取数据，同一 `persistKey` 跨挂载复用引擎状态。
 - `src/components/ConfirmDialog.tsx`：全局二次确认，由 `requestConfirm()` 驱动；所有删除与覆盖数据的操作必须经过它（Agent 推断）
 - `src/components/PixelClock.tsx`：5×7 点阵 LED 计时器数字组件（用户确认）
 - `src/components/PixelMeter.tsx`：离散方块分段进度条组件（用户确认）
@@ -80,9 +80,9 @@
 - 白噪音只由主窗口播放，跟随「计时进行中 + 未静音」（Agent 推断）；音源是打包在 `public/sounds` 的三段 CC0 实地录音（无缝循环、统一到约 -30 dBFS），设置页「试听」可在不计时时临时播放 8 秒（用户确认改为真实录音，2026-11-27）
 - 项目进度按阶段算：(已完成阶段数 + 当前阶段非重复任务完成比例) / 阶段数；没有阶段时按非重复任务算。唯一实现是 `computeProjectProgress`（用户确认，2026-11-27）
 - 项目状态有行为：规划中不上首页、不判停滞；阻塞必须带原因、不判停滞；已完成需确认、记 `completedAt`、移入「已归档」。停滞只对「推进中」判断（用户确认，2026-11-27）
-- 本地 Agent 工具清单与使用规则只有一份：`src/domain/agentTools.ts`（MCP 桥的 tools/list、initialize instructions 与应用内分发共用）；读在 `agentApi.ts`（结论算好再给：逾期天数、阶段超期、顺延次数），写的参数校验在 `agentWrite.ts`，落库在 `platform/agentService.ts`，规则与 UI 一致（如 `update_task` 截止日走 `rescheduleTaskList`、`update_phase` 走 `planPhaseSlip` / `closePhase`）。需要用户确认的操作（删除任务、项目标完成）只弹确认、立即返回 pending，不等结果（Rust 那头 15 秒超时）。工具要合并成通用的几个，别一个按钮配一个工具。不做「复制提示词」按钮：有 MCP 时数据由助手自己读，规则放进 instructions（用户决定，2026-11-28）
-- 本机助手检测（`src-tauri/src/agent_env.rs`）：图形界面应用拿不到终端 PATH，用 `$SHELL -ilc` 找 node 与各 CLI；只读各助手配置、按是否含 `sandglass-mcp.mjs` 与当前桥路径判断已接入 / 过期，Claude Code 区分全局与只在某目录（local scope）；「测试连接」用找到的 node 真的跑一次桥（initialize → tools/list → get_today，传 `SANDGLASS_DATA_DIR`）。端到端验证用 `tauri dev --config /tmp/sg-devtest.json`（独立 identifier，预置数据并打开接口），完了删掉它的数据目录（2026-11-28）
-- 本地 Agent（MCP）：读写都优先走运行中的应用（Rust 在 127.0.0.1 开带令牌的接口 → `agent-request` 事件 → 前端 store），因为外部直接写数据库会被内存快照覆盖；应用没开时 MCP 桥只读数据库，且只在设置里打开了接口时才读（关着 = 什么都不给，2026-11-28）。接口默认关闭，拒绝带 Origin 的请求；`agent.json` 以 0600 新建，请求头 / 体有大小上限与 10 秒总时限（用户确认，2026-11-27）
+- 本地 Agent 工具清单与使用规则只有一份：`src/domain/agentTools.ts`（MCP 桥的 tools/list、initialize instructions 与应用内分发共用）。`agentApi.ts` 计算读结果，今天和项目详情的长列表分页；`agentWrite.ts` 校验写参数，`agentService.ts` 依序执行写入并在 SQLite 保存成功后回执。普通编辑、逾期整理和 Agent 共用任务顺延规则，阶段计划共用 `planPhaseSlip` / `closePhase`。删除任务和归档项目立即返回 pending，项目随归档提交的字段等确认后一起保存。已有确认时拒绝第二个请求。
+- 本机助手检测（`src-tauri/src/agent_env.rs`）只读有效 MCP 条目，检查启用状态、作用域与准确的桥路径。Rust 选择运行器，「测试连接」启动桥并通过实时 RPC 完成 initialize → tools/list → get_today。端到端验证用 `tauri dev --config /tmp/sg-devtest.json`（独立 identifier，预置数据并打开接口），完了删掉它的数据目录。
+- 本地 Agent 默认关闭。运行时 Rust 只在 127.0.0.1 监听并检查令牌，把请求交给主窗口 store。`agent.json` 以 0600 新建。应用退出后桥可读取已持久化的快照，授权由本机的 `agent-access` 独立记录。关闭时先撤销授权，快照保存失败或恢复旧备份也不会重新授权。
 
 - 评审要用大数据量：开发环境打开 `http://localhost:1430/?stress` 载入压力数据（`src/data/stressSeed.ts`：12 个长名项目、每个 22 个任务、大量逾期与旧完成、40 篇笔记）。这份数据只在内存里，`save()` 不写入，也不碰 localStorage 或真实数据；只用种子数据看不出列表爆掉、长名换行这类问题（用户反馈，2026-11-28）
 

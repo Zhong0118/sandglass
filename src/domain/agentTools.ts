@@ -18,6 +18,10 @@ const e = (values: string[], description: string) => ({ type: 'string', enum: va
 const obj = (properties: Record<string, unknown>, required?: string[]) => ({ type: 'object' as const, properties, ...(required ? { required } : {}) });
 
 const RUNNING = '（需要流沙正在运行）';
+const PAGE = {
+  limit: n('每个列表最多返回多少条，默认 50，范围 1–100'),
+  offset: n('每个列表的起始偏移，默认 0，后续页用对应列表的 paging.nextOffset'),
+};
 
 export const AGENT_TOOLS: AgentTool[] = [
   /* ---------- 读 ---------- */
@@ -31,8 +35,8 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'get_project',
     write: false,
-    description: '一个项目的全部情况：各阶段（起止、是否当前、超期天数、任务完成数、阶段结论）、交付物、未完成任务、最近 7 天完成的任务、笔记列表、链接与本地路径。',
-    inputSchema: obj({ project_id: s('项目 id，或完整的项目名称') }, ['project_id']),
+    description: '项目概况、各阶段、交付物、未完成任务、最近 7 天完成的任务、笔记、链接与本地路径。列表按 limit / offset 分页，paging 含每个列表的总数和下一页偏移。',
+    inputSchema: obj({ project_id: s('项目 id，或完整的项目名称'), ...PAGE }, ['project_id']),
   },
   {
     name: 'get_task',
@@ -44,8 +48,8 @@ export const AGENT_TOOLS: AgentTool[] = [
     name: 'get_today',
     write: false,
     description:
-      '今天：要做的任务（逾期、今天截止、排在今天；带逾期天数、顺延次数、子步骤进度、是否主推 / 阻塞项目）、超期的阶段、今天已完成的、今日专注分钟数与目标、当前计时、今天的复盘。排计划、看现状先调它。',
-    inputSchema: obj({}),
+      '今天要做的任务（含逾期天数、顺延次数、子步骤进度与项目状态）、超期阶段、今天已完成的任务、当前计时与复盘。列表按 limit / offset 分页，paging 含总数和下一页偏移。',
+    inputSchema: obj(PAGE),
   },
   {
     name: 'list_deliverables',
@@ -176,7 +180,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     name: 'update_project',
     write: true,
     description:
-      `改项目：名称、说明、服务对象、截止日、停手现场（resume_note：一两句话，停在哪 + 下次回来第一个具体动作）、状态、主推。切到 blocked 要写 blocked_reason；切到 done 时流沙会弹确认框，用户点了才归档。主推最多 3 个${RUNNING}。`,
+      `改项目：名称、说明、服务对象、截止日、停手现场、状态、主推。切到 blocked 要写 blocked_reason，已阻塞时可单独改原因。切到 done 时，本次项目改动与归档都要等用户在流沙里确认。主推最多 3 个${RUNNING}。`,
     inputSchema: obj(
       {
         project_id: s('项目 id 或完整名称'),
@@ -207,7 +211,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     name: 'update_phase',
     write: true,
     description:
-      `改阶段。阶段超期时二选一：延期——给 end_date，默认后面没完成的阶段一起顺延同样天数（shift_later=false 只改这一段），超出项目截止日时项目截止日一并顺延（extend_deadline=false 不顺延）；收尾——done=true，没做完的任务默认移到下一个没完成的阶段（move_open_tasks_to 指定阶段，或 "stay" 留在原地）。也能改名称、开始日、阶段结论（summary）。先把方案给用户确认${RUNNING}。`,
+      `改阶段。推迟 end_date 默认级联后续未完成阶段，并在超出项目截止日时顺延项目；提前 end_date 默认只改这一段。done=true 收尾，默认把未完成任务移到改期后的下一个未完成阶段，也可指定未完成阶段或用 "stay" 保留。组合调整先按原顺序计算级联，再按最终顺序收尾。也能改名称、开始日和阶段结论。先把方案给用户确认${RUNNING}。`,
     inputSchema: obj(
       {
         project_id: s('项目 id 或名称'),
@@ -215,11 +219,11 @@ export const AGENT_TOOLS: AgentTool[] = [
         title: s('新名称'),
         start_date: s('开始日 YYYY-MM-DD'),
         end_date: s('新的截止日 YYYY-MM-DD'),
-        shift_later: b('改截止日时，后面没完成的阶段是否一起顺延，默认 true'),
-        extend_deadline: b('超出项目截止日时是否一并顺延，默认 true'),
+        shift_later: b('后面未完成的阶段是否一起移动，推迟截止时默认 true'),
+        extend_deadline: b('超出项目截止日时是否一并顺延，推迟截止时默认 true'),
         summary: s('阶段结论'),
         done: b('true = 收尾标完成；false = 重新打开'),
-        move_open_tasks_to: s('收尾时剩下的任务移到哪个阶段（id 或名称），"stay" = 留在原地；默认下一个没完成的阶段'),
+        move_open_tasks_to: s('收尾时剩下的任务移到哪个未完成阶段（id 或名称），"stay" = 留在原地；默认下一个没完成的阶段'),
       },
       ['project_id', 'phase_id'],
     ),

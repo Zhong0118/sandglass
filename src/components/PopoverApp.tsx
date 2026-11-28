@@ -56,8 +56,8 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
     [projects, tasks, today],
   );
 
-  const { timer, displaySeconds: displaySec, active: timerActive, elapsedSeconds } = useTimerClock();
-  const hero = useHeroData(timerActive ? elapsedSeconds : 0);
+  const { timer, displaySeconds: displaySec, active: timerActive } = useTimerClock();
+  const hero = useHeroData(timer);
   const focusTask = timer.taskId ? tasks.find((t) => t.id === timer.taskId) ?? activeTop[0] : activeTop[0];
   const focusProject = focusTask?.projectId ? projectMap.get(focusTask.projectId) ?? null : null;
   const focusLocalPath = focusProject?.localPaths[0] ?? null;
@@ -107,11 +107,12 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
           <HeroScene
             motif={settings.motif}
             appearance={appearance}
-            progress={hero.progress}
+            progress={hero.progressAt}
             running={timer.running}
+            paused={timerActive && !timer.running}
             burstTick={sandBurstTick}
             satellites={hero.satellites}
-            reducedMotion={settings.motion === 'reduce'}
+            reducedMotion={settings.motion === 'system' ? undefined : settings.motion === 'reduce'}
             persistKey="popover"
             className="h-12 w-12 shrink-0"
           />

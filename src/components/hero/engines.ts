@@ -38,7 +38,9 @@ export interface Satellite {
 
 export interface HeroInput {
   running: boolean;
-  /** 0..1，今日投入 / 目标 */
+  paused?: boolean;
+  reducedMotion?: boolean;
+  /** 0..1，今日累计或当前专注轮次 */
   progress: number;
   palette: HeroPalette;
   satellites: Satellite[];
@@ -114,7 +116,8 @@ export interface HeroEngine {
 
 // ------------------------------------------------------------------ 流沙
 class SandEngine implements HeroEngine {
-  private grains: Array<{ u: number; v: number; vv: number }> = [];
+  private grains: Array<{ u: number; v: number; vv: number; amount: number }> = [];
+  private previous: { progress: number; time: number } | null = null;
   private sparks: Array<{ u: number; v: number; vu: number; vv: number; life: number }> = [];
   private peak = 0.5;
 
@@ -128,18 +131,44 @@ class SandEngine implements HeroEngine {
 
   draw(d: DotCanvas, t: number, input: HeroInput) {
     const pal = input.palette as SandPalette;
-    const p = Math.max(0.04, Math.min(0.96, input.progress));
+    const p = Math.max(0, Math.min(1, input.progress));
+    const previous = this.previous;
+    this.previous = { progress: p, time: t };
+    const dt = previous ? t - previous.time : 0;
+    const released = previous ? p - previous.progress : 0;
+    const pileAt = (settled: number, u: number) => 0.84 - 0.77 * settled + Math.abs(u) * (0.95 - 0.45 * settled);
+    let falling = 0;
+    if (input.reducedMotion || (!input.running && !input.paused) || released < 0 || dt < 0 || dt > 0.25) {
+      // 换轮、结束或离屏后回来时，直接按计时进度还原沙量。
+      this.grains = [];
+    } else {
+      if (input.running && released > 0) {
+        this.grains.push({ u: (Math.random() - 0.5) * 0.06, v: 0, vv: 0.14 + Math.random() * 0.1, amount: released });
+      }
+      const unsettled = this.grains.reduce((sum, grain) => sum + grain.amount, 0);
+      this.grains = this.grains.filter((grain) => {
+        if (input.running && dt > 0) {
+          grain.vv += 1.55 * dt;
+          grain.v += grain.vv * dt;
+          grain.u += (Math.random() - 0.5) * dt * 0.12;
+          if (grain.v >= pileAt(p - unsettled, grain.u)) return false;
+        }
+        falling += grain.amount;
+        return true;
+      });
+    }
+    const settled = Math.max(0, p - falling);
+    if (input.reducedMotion) this.sparks = [];
     const N = d.N;
     const w = (v: number) => {
       const a = Math.abs(v);
       if (a > 0.84) return 0;
       return 0.055 + 0.53 * Math.pow(a / 0.84, 0.82);
     };
-    const topSurf = -0.8 + p * 0.74;
-    const peakH = 0.05 + p * 0.62;
-    const pile = (u: number) => 0.84 - peakH + Math.abs(u) * 0.95;
+    const topSurf = -0.84 * Math.pow(1 - p, 1 / 1.7);
+    const pile = (u: number) => pileAt(settled, u);
     const cellW = 2 / N;
-    this.peak = 0.84 - peakH;
+    this.peak = pile(0);
 
     d.begin();
     for (let j = 0; j < N; j++) {
@@ -163,34 +192,21 @@ class SandEngine implements HeroEngine {
         }
         let isSand = false;
         if (v < -0.025) {
-          const dip = 0.07 * (1 - p) * Math.max(0, 1 - au / 0.28);
-          isSand = v > topSurf + dip;
+          const dip = 0.06 * p * (1 - p) * Math.max(0, 1 - au / 0.28);
+          isSand = p < 1 && v > topSurf + dip;
         } else if (v > 0.02) {
-          isSand = v > pile(u);
+          isSand = settled > 0 && v > pile(u);
         }
         if (!isSand) continue;
         const h = hash(i, j);
-        const shimmer = hash(j, i) < 0.07 ? Math.floor(t * (input.running ? 6 : 2.2) + h * 9) : 0;
+        const shimmer = input.running && !input.reducedMotion && hash(j, i) < 0.07 ? Math.floor(t * 6 + h * 9) : 0;
         const surfaceBand = v < 0 ? v - topSurf < 0.05 : v - pile(u) < 0.05;
         const tone = surfaceBand ? 0 : (Math.floor(h * 4) + shimmer) % 4;
         d.dot(i, j, pal.sand[tone], 0.7);
       }
     }
 
-    const rate = input.running ? 2.6 : 0.7;
-    if (p < 0.95) {
-      const n = Math.floor(rate) + (Math.random() < rate % 1 ? 1 : 0);
-      for (let k = 0; k < n; k++) this.grains.push({ u: (Math.random() - 0.5) * 0.05, v: 0, vv: 0.004 + Math.random() * 0.004 });
-    }
-    const g = input.running ? 0.0016 : 0.0009;
-    this.grains = this.grains.filter((gr) => {
-      gr.vv += g;
-      gr.v += gr.vv;
-      gr.u += (Math.random() - 0.5) * 0.004;
-      if (gr.v > pile(gr.u) - 0.01) return false;
-      d.dot(d.cell(gr.u), d.cell(gr.v), pal.sand[hash(gr.u * 99, gr.v * 77) > 0.5 ? 3 : 2], 0.72);
-      return true;
-    });
+    for (const grain of this.grains) d.dot(d.cell(grain.u), d.cell(grain.v), pal.sand[3], 0.72);
     this.sparks = this.sparks.filter((b) => {
       b.vv += 0.0011;
       b.u += b.vu;
@@ -216,14 +232,18 @@ class TideEngine implements HeroEngine {
   draw(d: DotCanvas, t: number, input: HeroInput) {
     const pal = input.palette as TidePalette;
     const N = d.N;
-    const p = Math.max(0.04, Math.min(0.96, input.progress));
+    const p = Math.max(0, Math.min(1, input.progress));
     const R = 0.88;
-    const breath = Math.sin((t * 2 * Math.PI) / 5.5);
-    const level = 0.86 - p * 1.6 + 0.035 * breath;
-    const amp = input.running ? 1.5 : 1;
+    const level = R - p * (2 * R);
+    const amp = input.reducedMotion ? 0 : input.running ? 1.5 : 0.65;
     const surf = (u: number) =>
       level + amp * (0.032 * Math.sin(u * 5.2 + t * 1.25) + 0.018 * Math.sin(u * 11.5 - t * 2.05) + 0.008 * Math.sin(u * 23 + t * 3.3));
     const cellW = 2 / N;
+    const surface = Array.from({ length: N }, (_, i) => surf(d.u(i)));
+    if (!p || input.reducedMotion) {
+      this.bubbles = [];
+      this.ripples = [];
+    }
 
     d.begin();
     for (let j = 0; j < N; j++) {
@@ -236,8 +256,8 @@ class TideEngine implements HeroEngine {
           continue;
         }
         if (r > R - cellW) continue;
-        const sv = surf(u);
-        if (v >= sv) {
+        const sv = surface[i];
+        if (p > 0 && (p === 1 || v >= sv)) {
           const depth = v - sv;
           if (depth < cellW * 1.2) {
             d.dot(i, j, pal.foam, 0.62);
@@ -259,7 +279,7 @@ class TideEngine implements HeroEngine {
         }
       }
     }
-    if (Math.random() < (input.running ? 0.35 : 0.12)) {
+    if (p > 0 && input.running && !input.reducedMotion && Math.random() < 0.35) {
       this.bubbles.push({ u: (Math.random() - 0.5) * 1.3, v: 0.86, sp: 0.004 + Math.random() * 0.006 });
     }
     this.bubbles = this.bubbles.filter((b) => {

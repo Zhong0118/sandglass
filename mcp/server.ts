@@ -2,7 +2,8 @@
  * 流沙 · Sandglass 的 MCP 桥（stdio）。给 Claude Code、Codex 等本地 Agent 用。
  *
  * - 应用开着并且在设置里打开了「本地 Agent 接口」：读写都交给应用（数据最新，写入和界面操作走同一条路）。
- * - 应用没开：只读，直接以只读方式打开数据库读快照；写操作会提示先打开应用。
+ * - 接口开着但应用没运行：以只读方式读取最近保存的快照。
+ * - 接口关着：读写均不可用。
  *
  * 构建：node scripts/build-mcp.mjs → dist-mcp/sandglass-mcp.mjs（打包进 App 的 Resources/mcp/）
  */
@@ -17,12 +18,24 @@ import { normalizeSnapshot } from '../src/data/normalize';
 
 const DATA_DIR = process.env.SANDGLASS_DATA_DIR ?? join(homedir(), 'Library', 'Application Support', 'com.sandglass.workbench');
 const AGENT_FILE = join(DATA_DIR, 'agent.json');
+const ACCESS_FILE = join(DATA_DIR, 'agent-access');
 const DB_FILE = join(DATA_DIR, 'sandglass.db');
+const LIVE_ONLY = process.env.SANDGLASS_MCP_LIVE_ONLY === '1';
 
 type Args = Record<string, unknown>;
 const TOOLS = AGENT_TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
 
 class AppNotRunning extends Error {}
+
+function requireAccess() {
+  let enabled = false;
+  try {
+    enabled = readFileSync(ACCESS_FILE, 'utf8') === 'enabled';
+  } catch {
+    // 未初始化、不可读取时都按关闭处理。
+  }
+  if (!enabled) throw new Error('流沙的「本地 Agent 接口」是关着的。需要的话在流沙的 设置 → 本地 Agent（MCP）里打开它。');
+}
 
 function agentConfig(): { port: number; token: string; pid: number } | null {
   if (!existsSync(AGENT_FILE)) return null;
@@ -50,7 +63,7 @@ async function callApp(method: string, args: Args): Promise<unknown> {
     throw new AppNotRunning();
   }
   const body = (await res.json()) as { ok: boolean; data?: unknown; error?: string };
-  if (!body.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+  if (!res.ok || body.ok !== true) throw new Error(body.error ?? `HTTP ${res.status}`);
   return body.data;
 }
 
@@ -68,22 +81,24 @@ function readSnapshotFromDb(): Promise<string> {
 
 async function runTool(name: string, args: Args): Promise<{ data: unknown; note?: string }> {
   if (!TOOLS.some((t) => t.name === name)) throw new Error(`没有这个工具：${name}`);
+  requireAccess();
   const isWrite = AGENT_WRITE_METHODS.includes(name);
   try {
-    return { data: await callApp(name, args) };
+    const data = await callApp(name, args);
+    requireAccess();
+    return { data };
   } catch (err) {
     if (!(err instanceof AppNotRunning)) throw err;
+    if (LIVE_ONLY) throw new Error('无法实时连接流沙，请确认流沙正在运行并已开启本地 Agent 接口。');
     if (isWrite) {
       throw new Error('写入需要流沙正在运行，并且打开了「本地 Agent 接口」（设置 → 本地 Agent（MCP））。');
     }
   }
+  requireAccess();
   const raw = await readSnapshotFromDb();
+  requireAccess();
   if (!raw.trim()) throw new Error('数据库里还没有数据：先打开一次流沙。');
   const snap = normalizeSnapshot(JSON.parse(raw));
-  // 设置里关着「本地 Agent 接口」= 不对外提供任何数据，读也不行
-  if (!snap.settings.agentApiEnabled) {
-    throw new Error('流沙的「本地 Agent 接口」是关着的。需要的话在流沙的 设置 → 本地 Agent（MCP）里打开它。');
-  }
   return { data: runAgentRead(snap, name, args), note: '（流沙没在运行：以上是最近一次保存的内容，只读）' };
 }
 
