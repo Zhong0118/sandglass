@@ -168,6 +168,7 @@ class SandEngine implements HeroEngine {
     const topSurf = -0.84 * Math.pow(1 - p, 1 / 1.7);
     const pile = (u: number) => pileAt(settled, u);
     const cellW = 2 / N;
+    const animateSand = !input.paused && !input.reducedMotion;
     this.peak = pile(0);
 
     d.begin();
@@ -199,13 +200,22 @@ class SandEngine implements HeroEngine {
         }
         if (!isSand) continue;
         const h = hash(i, j);
-        const shimmer = input.running && !input.reducedMotion && hash(j, i) < 0.07 ? Math.floor(t * 6 + h * 9) : 0;
+        const shimmer = animateSand && hash(j, i) < 0.07 ? Math.floor(t * (input.running ? 6 : 2) + h * 9) : 0;
         const surfaceBand = v < 0 ? v - topSurf < 0.05 : v - pile(u) < 0.05;
         const tone = surfaceBand ? 0 : (Math.floor(h * 4) + shimmer) % 4;
         d.dot(i, j, pal.sand[tone], 0.7);
       }
     }
 
+    if (animateSand && !input.running && p < 1) {
+      // 待机落沙只画在沙丘上方，不进入计时产生的沙量。
+      for (let i = 0; i < 3; i++) {
+        const phase = (t * 0.75 + i / 3) % 1;
+        const u = (i - 1) * 0.035 + 0.012 * Math.sin(phase * 2.6 + i);
+        const v = Math.min(0.8, pile(u) - cellW / 2) * phase ** 2;
+        d.dot(d.cell(u), d.cell(v), pal.sand[3], 0.56);
+      }
+    }
     for (const grain of this.grains) d.dot(d.cell(grain.u), d.cell(grain.v), pal.sand[3], 0.72);
     this.sparks = this.sparks.filter((b) => {
       b.vv += 0.0011;
@@ -271,6 +281,10 @@ class TideEngine implements HeroEngine {
             if (rp.r > 0 && Math.abs(Math.hypot(u, (v - level) * 1.8) - rp.r) < 0.035) lit = true;
           }
           d.dot(i, j, lit ? pal.foam : pal.water[idx], caustic > 0.55 ? 0.72 : 0.6);
+        } else if (!input.reducedMotion && v > R - 0.18 && r >= R - cellW * 1.6) {
+          // 水位很低时让波纹贴着底部流动，填充仍由基准水位决定。
+          const intensity = (1 + Math.sin(u * 15 - t * 2.1)) / 2;
+          d.dot(i, j, pal.water[2], 0.28 + 0.16 * intensity);
         } else {
           if (hash(i, Math.floor(j + t * 0.6)) < 0.06) d.dot(i, j, pal.mist, 0.42);
           for (const rp of this.ripples) {

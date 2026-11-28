@@ -37,6 +37,9 @@ export function HyperfocusOverlay() {
   const copy = MOTIFS[settings.motif];
   const sceneLabel = settings.motif === 'meridian' ? `${copy.name}主视觉`
     : `${copy.name}主视觉：本轮专注 ${showCompleted ? 100 : Math.floor(progress * 100)}%`;
+  const chamberKicker = showCompleted ? '本轮专注完成'
+    : active && !timer.running ? '专注已暂停'
+    : settings.motif === 'tide' && !timer.running ? '潮 水 轻 轻 起 伏' : copy.chamberKicker;
   const tm = THEME_MOTION[settings.motif];
   const focusTask = timer.taskId ? tasks.find((t) => t.id === timer.taskId) ?? null : null;
   const focusProject = focusTask?.projectId ? projects.find((p) => p.id === focusTask.projectId) ?? null : null;
@@ -129,7 +132,7 @@ export function HyperfocusOverlay() {
             </motion.div>
 
             <motion.p variants={tm.item} className="sg-kicker mt-2 text-[13px]" style={{ color: 'var(--ink-on-dark-muted)' }}>
-              {copy.chamberKicker}
+              {chamberKicker}
             </motion.p>
 
             <motion.div variants={tm.item} className="mt-5">

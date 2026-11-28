@@ -27,7 +27,7 @@
 
 ## 可用组件
 - 样式与动效基础：Tailwind CSS v4（`src/index.css`）+ `framer-motion` + `lucide-react`（用户确认）
-- `src/components/hero/`：高分辨率细点阵主视觉（`engines.ts` 三个场景引擎 + `HeroScene.tsx` 自适应画布）。流沙与潮汐在首页按今日累计 / 每日目标填充，全屏专注按本轮计时填充。流沙上室剩余沙量经落沙转入下室，潮汐基准水位随进度抬升。暂停冻结落沙和基准水位，潮面仍可轻微起伏。星轨每个活跃项目一颗卫星，亮度按今日投入，转速按近 7 天活跃度。渲染循环通过 ref 读取数据，同一 `persistKey` 跨挂载复用引擎状态。
+- `src/components/hero/`：高分辨率细点阵主视觉（`engines.ts` 三个场景引擎 + `HeroScene.tsx` 自适应画布）。流沙与潮汐在首页按今日累计 / 每日目标填充，全屏专注按本轮计时填充。流沙上室剩余沙量经落沙转入下室，潮汐基准水位随进度抬升。待机时保留装饰性的落沙和波纹，沙丘和基准水位由进度决定。暂停冻结落沙和基准水位，潮面仍可轻微起伏。星轨每个活跃项目一颗卫星，亮度按今日投入，转速按近 7 天活跃度。渲染循环通过 ref 读取数据，同一 `persistKey` 跨挂载复用引擎状态。
 - `src/components/ConfirmDialog.tsx`：全局二次确认，由 `requestConfirm()` 驱动；所有删除与覆盖数据的操作必须经过它（Agent 推断）
 - `src/components/PixelClock.tsx`：5×7 点阵 LED 计时器数字组件（用户确认）
 - `src/components/PixelMeter.tsx`：离散方块分段进度条组件（用户确认）
