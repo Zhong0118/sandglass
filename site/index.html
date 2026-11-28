@@ -3,23 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>流沙 · Sandglass — 本地优先的 macOS 多项目推进工作台</title>
-  <meta name="description" content="把几个长期项目放在一张桌上：专注计时、阶段推进、交付验收、每日复盘与周报，数据只留在你的 Mac 上。免费开源。">
-  <meta property="og:title" content="流沙 · Sandglass">
-  <meta property="og:description" content="本地优先的 macOS 多项目推进工作台：专注计时、阶段推进、交付验收、每日复盘与周报。">
+  <title>流沙 · Sandglass — 长期项目，一段一段推到交付</title>
+  <meta name="description" content="给同时推进几个长期项目的人用的 Mac 应用：项目拆成阶段，阶段写清要交的成果，每天的专注时间记到阶段上，计划和实际在同一张甘特图里。本地优先，免费开源。">
+  <meta property="og:title" content="流沙 · Sandglass — 长期项目，一段一段推到交付">
+  <meta property="og:description" content="项目拆成阶段，阶段写清要交的成果，专注时间记到阶段上，计划和实际在同一张甘特图里。macOS，本地优先，免费开源。">
   <meta property="og:image" content="https://zhong0118.github.io/sandglass/assets/readme/themes.webp">
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="home.css">
 </head>
-<body>
+<body class="home">
   <header>
     <div class="wrap">
       <a class="brand" href="#top"><img src="img/app-icon.png" alt="">流沙 · Sandglass</a>
       <nav>
-        <a href="#features">功能</a>
-        <a href="#themes">主题</a>
+        <a href="#compare">有什么不同</a>
+        <a href="#flow">怎么推进</a>
+        <a href="#gantt">甘特图</a>
+        <a href="#menubar">菜单栏</a>
         <a href="guide.html">指南</a>
-        <a href="#install">下载</a>
         <a class="gh" href="https://github.com/Zhong0118/sandglass">GitHub</a>
       </nav>
       <div class="switch switch-sm" role="group" aria-label="切换主题">
@@ -31,214 +33,330 @@
   </header>
 
   <main id="top">
-    <!-- ==================== 首屏 ==================== -->
-    <div class="wrap hero">
-      <div>
-        <div class="eyebrow">Local-first · macOS workbench</div>
-        <h1>流沙<small>Sandglass</small></h1>
-        <p class="lead">把几个长期项目放在一张桌上：专注计时、阶段推进、交付验收、每日复盘与周报，数据只留在你的 Mac 上。</p>
+    <!-- ==================== 首屏：一张缩小的甘特图 ==================== -->
+    <div class="wrap h-hero">
+      <h1 class="h-title">长期项目，<br>一段一段推到交付。</h1>
+      <div class="h-intro">
+        <p class="lead">流沙是给同时推进几个长期项目的人用的 Mac 应用。项目拆成有起止日期的阶段，每个阶段写清要交出去的成果；每天专注的时间记到对应的阶段上，计划和实际放在同一张时间轴里看。</p>
         <div class="cta">
-          <a class="btn btn-primary" href="https://github.com/Zhong0118/sandglass/releases/latest">下载 .dmg</a>
-          <a class="btn btn-ghost" href="guide.html">五分钟看懂怎么用</a>
-          <span class="note">免费开源 · Apple Silicon · macOS 12+ · 无需账号</span>
+          <a class="btn btn-primary" href="https://github.com/Zhong0118/sandglass/releases/latest">下载 macOS 版</a>
+          <a class="btn btn-ghost" href="guide.html">读使用指南</a>
         </div>
+        <p class="note">免费开源，不用注册账号，数据只存在你的 Mac 上。需要 Apple Silicon 和 macOS 12 或更新。</p>
       </div>
 
-      <div class="stage">
-        <div class="switch" role="group" aria-label="切换主题">
-          <button type="button" data-set="sandglass" aria-pressed="true">流沙</button>
-          <button type="button" data-set="tide" aria-pressed="false">潮汐</button>
-          <button type="button" data-set="meridian" aria-pressed="false">星轨</button>
+      <figure class="plan" id="plan" aria-label="示意：三个项目在四周里的阶段、交付物与每日投入">
+        <div class="plan-grid">
+          <div class="plan-ticks" aria-hidden="true">
+            <span style="grid-column:1">11-17</span><span style="grid-column:8">11-24</span><span style="grid-column:15">12-01</span><span style="grid-column:22">12-08</span>
+          </div>
+          <div class="plan-today" aria-hidden="true"><span>今天</span></div>
+
+          <div class="plan-row" style="--c:var(--p1);--i:0">
+            <div class="plan-name"><b>AIGC 论文精读与扩散采样实验</b><span>阶段 2/3 · 交付 1/3</span></div>
+            <div class="plan-track">
+              <span class="ph done" style="grid-column:1/8"><em>阶段1 精读与基线</em></span>
+              <span class="ph now" style="grid-column:8/17;--p:.25"><em>阶段2 采样步数消融</em></span>
+              <span class="ph next" style="grid-column:17/24"><em>阶段3 复盘归档</em></span>
+              <i class="dl ok" style="grid-column:7" title="交付物：3 篇精读对比笔记（已交付）"></i>
+              <i class="dl" style="grid-column:16" title="交付物：消融 FID 与吞吐主表（待验收）"></i>
+              <i class="dl" style="grid-column:23" title="交付物：可复用评测脚本"></i>
+              <div class="dots" aria-hidden="true"><i data-l="1"></i><i data-l="2"></i><i></i><i data-l="2"></i><i data-l="3"></i><i data-l="1"></i><i></i><i data-l="2"></i><i data-l="3"></i><i data-l="2"></i><i data-l="3"></i><i data-l="2"></i></div>
+            </div>
+          </div>
+
+          <div class="plan-row" style="--c:var(--p2);--i:1">
+            <div class="plan-name"><b>多 Agent 协作机制论文撰写</b><span>阶段 2/3 · 交付 0/2</span></div>
+            <div class="plan-track">
+              <span class="ph done cut-l" style="grid-column:1/6"><em>阶段1 原型验证</em></span>
+              <span class="ph now" style="grid-column:6/20;--p:.5"><em>阶段2 Method 撰写与基准实验</em></span>
+              <span class="ph next cut-r" style="grid-column:20/29"><em>阶段3 图表精修</em></span>
+              <i class="dl" style="grid-column:19" title="交付物：Method 章节初稿与系统架构图"></i>
+              <div class="dots" aria-hidden="true"><i data-l="2"></i><i></i><i data-l="1"></i><i data-l="2"></i><i></i><i data-l="2"></i><i data-l="1"></i><i data-l="3"></i><i></i><i data-l="2"></i><i data-l="2"></i><i data-l="1"></i></div>
+            </div>
+          </div>
+
+          <div class="plan-row" style="--c:var(--p3);--i:2">
+            <div class="plan-name"><b>CRM 系统核心业务模块开发</b><span>阶段 2/3 · 交付 1/3</span></div>
+            <div class="plan-track">
+              <span class="ph done cut-l" style="grid-column:1/10"><em>阶段1 线索导入与建档</em></span>
+              <span class="ph now" style="grid-column:10/17;--p:.34"><em>阶段2 RBAC 权限隔离</em></span>
+              <span class="ph next" style="grid-column:17/22"><em>阶段3 UAT 验收</em></span>
+              <i class="dl ok" style="grid-column:9" title="交付物：客户建档模块（已交付）"></i>
+              <i class="dl" style="grid-column:16" title="交付物：部门级 RBAC 权限接口"></i>
+              <i class="dl" style="grid-column:21" title="交付物：Docker Compose 包与 UAT 验收单"></i>
+              <div class="dots" aria-hidden="true"><i></i><i data-l="1"></i><i data-l="2"></i><i></i><i data-l="1"></i><i data-l="2"></i><i data-l="2"></i><i></i><i data-l="1"></i><i data-l="3"></i><i data-l="2"></i><i data-l="1"></i></div>
+            </div>
+          </div>
+
         </div>
-        <div class="screen"><img id="shot" src="img/calm-sandglass.webp" alt="流沙主题的首页：点阵沙漏与专注计时" width="1920" height="1200"></div>
-        <p class="theme-caption"><span id="caption">流沙 · 暖砂纸感、落沙沉降、宋体标题</span><span class="hint">换个主题，整页的截图都会跟着换</span></p>
-      </div>
+        <figcaption>示意图。实心条是走完的阶段，虚线框是还没走完的，里面的填充是任务完成的比例；菱形是阶段要交的成果，填满表示已交付；每行下面的点是那天实际专注了多久，颜色越深越久。真实界面见下面的<a href="#gantt">甘特时间轴</a>。</figcaption>
+      </figure>
     </div>
 
-    <!-- ==================== 一天的节奏 ==================== -->
-    <section>
+    <!-- ==================== 和已有工具的区别 ==================== -->
+    <section id="compare">
       <div class="wrap">
-        <h2>一天的节奏</h2>
-        <p class="sub">不必先学一套方法论。早上看今天先做哪件，白天一轮一轮专注，晚上一分钟复盘，周末一键周报。</p>
-        <ol class="rhythm">
-          <li><b>早上</b><span>推进视图里看「今天要做」与临近交付，点「下一步」决定先做哪件</span></li>
-          <li><b>白天</b><span>番茄或正计时；停下时写一句「停手现场」，回来一眼接上</span></li>
-          <li><b>随手</b><span>想起的零碎事记成临时待办，空了再归入项目；计划外做成的事，回车补记一条，也算今天的沉淀</span></li>
-          <li><b>晚上</b><span>一分钟复盘：推进了什么、卡在哪、明天先做什么</span></li>
-          <li><b>周末</b><span>周报汇总投入、完成、阶段与交付物变化，复制成 Markdown</span></li>
+        <h2>和你手上的工具有什么不同</h2>
+        <p class="sub">这些工具都好用，只是各管一段。长期项目要的是把它们接起来：计划排到哪、今天做了什么、时间花在哪、最后交出了什么。</p>
+        <div class="vs-wrap">
+          <table class="vs">
+            <thead>
+              <tr><th scope="col">你可能在用</th><th scope="col">它擅长</th><th scope="col">碰到长期项目，接不上的地方</th><th scope="col">流沙的做法</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">待办清单</th>
+                <td data-l="它擅长">记下每件事，到点提醒</td>
+                <td data-l="接不上的地方">任务平铺成一列，看不出属于哪个阶段、最后要交什么</td>
+                <td data-l="流沙的做法">任务挂在阶段下面，阶段有起止日期和交付物；首页「今天要做」从所有项目里汇总</td>
+              </tr>
+              <tr>
+                <th scope="row">团队项目管理</th>
+                <td data-l="它擅长">多人分工、流程、权限</td>
+                <td data-l="接不上的地方">一个人用，先得搭字段和看板，还要账号、要联网</td>
+                <td data-l="流沙的做法">为一个人设计，不用账号；新建项目选一个阶段模板，阶段和天数直接排好</td>
+              </tr>
+              <tr>
+                <th scope="row">番茄钟、专注计时</th>
+                <td data-l="它擅长">让人坐下来开始做</td>
+                <td data-l="接不上的地方">时间只记到「今天」，说不清花在哪个项目的哪个阶段</td>
+                <td data-l="流沙的做法">每轮专注记到任务上，任务属于阶段；甘特图、复盘和周报直接用这些时间</td>
+              </tr>
+              <tr>
+                <th scope="row">甘特图、排期表</th>
+                <td data-l="它擅长">排出一份清楚的计划</td>
+                <td data-l="接不上的地方">只有计划，实际做了多少另外记；计划一变要手动挪</td>
+                <td data-l="流沙的做法">计划条下面一排点就是每天的真实投入；阶段超期时选延期（后面的阶段跟着顺延）或收尾</td>
+              </tr>
+              <tr>
+                <th scope="row">笔记软件</th>
+                <td data-l="它擅长">写得顺手，找得到</td>
+                <td data-l="接不上的地方">笔记和进度分开放，写汇报时要两边对照</td>
+                <td data-l="流沙的做法">笔记关联到阶段、任务或交付物；复制阶段汇报时自动带上</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 一个项目的流程 ==================== -->
+    <section id="flow">
+      <div class="wrap">
+        <h2>一个项目，从建立到交付</h2>
+        <p class="sub">流沙的每个功能都落在这条线上的某一步。</p>
+
+        <ol class="flow">
+          <li class="step">
+            <div class="step-text">
+              <h3>建项目，套一个阶段模板</h3>
+              <p>选「论文与实验」「系统开发交付」「精读与复现」这类模板，阶段和总天数先排出来，再按实际改。用顺手的阶段可以从现成项目「存为模板」。</p>
+            </div>
+            <figure class="step-media">
+              <video data-autoplay data-src="clips/newproject.mp4" poster="clips/newproject.webp" muted loop playsinline width="1200" height="1000" aria-label="新建项目时选阶段模板，先看到排出来的阶段与总天数"></video>
+            </figure>
+          </li>
+
+          <li class="step">
+            <div class="step-text">
+              <h3>每个阶段写清要交什么</h3>
+              <p>阶段下面挂交付物，有目标日期和验收状态。任务板按阶段筛选，卡片上标着它属于哪个阶段、支撑哪个交付物。项目还能绑定本地文件夹和网址，从项目头部一键打开。</p>
+            </div>
+            <figure class="step-media">
+              <div class="crop" style="--x:255;--y:115;--w:1345;--h:675"><img data-shot="projects" src="img/shots/projects-sandglass.webp" alt="项目工作台：项目头部的文件夹与链接，按阶段筛选的任务板，卡片上标着阶段和交付物" loading="lazy" width="1600" height="1000"></div>
+            </figure>
+          </li>
+
+          <li class="step">
+            <div class="step-text">
+              <h3>每天从「今天要做」开始</h3>
+              <p>设了排期或截止的任务，到那天自动出现在首页；临近交付的成果排在旁边。开一轮番茄或正计时，时间记到这件任务和它所在的阶段。临时想起的零碎事先记成临时待办，空了再归入项目和阶段。</p>
+            </div>
+            <figure class="step-media">
+              <div class="crop" style="--x:260;--y:60;--w:1340;--h:640"><img data-shot="today" src="img/shots/today-sandglass.webp" alt="首页推进视图：专注计时、各项目轨道、今天要做与临近交付" loading="lazy" width="1600" height="1000"></div>
+            </figure>
+          </li>
+
+          <li class="step">
+            <div class="step-text">
+              <h3>阶段到期，二选一</h3>
+              <p>阶段过了截止日还没做完，不会悄悄挂在那里。还没做完就延期，后面的阶段一起顺延；差不多了就收尾，剩下的任务移到下一阶段。</p>
+            </div>
+            <figure class="step-media">
+              <div class="mock slip" role="img" aria-label="示意：阶段超期时的两个选项，延期或收尾">
+                <p class="slip-head">「阶段2 采样步数消融与精度对比」已超期 <b>2 天</b></p>
+                <div class="slip-opts">
+                  <div class="slip-opt">
+                    <strong>还没做完：延期</strong>
+                    <span>新的截止日 12-06</span>
+                    <span>后面的阶段一起顺延 4 天</span>
+                    <span class="mock-btn">延期</span>
+                  </div>
+                  <div class="slip-opt">
+                    <strong>差不多了：收尾</strong>
+                    <span>把这个阶段标为完成</span>
+                    <span>剩下的 1 个任务移到阶段3</span>
+                    <span class="mock-btn ghost">标为完成</span>
+                  </div>
+                </div>
+              </div>
+            </figure>
+          </li>
+
+          <li class="step">
+            <div class="step-text">
+              <h3>写阶段结论，复制阶段汇报</h3>
+              <p>阶段页里写一段结论，点一下得到结构化的 Markdown：周期、任务闭环、累计投入、交付物验收情况和相关笔记，直接贴给导师、客户或周会。</p>
+            </div>
+            <figure class="step-media">
+              <div class="mock doc" role="img" aria-label="示意：复制出来的阶段汇报 Markdown">
+<pre># AIGC 论文精读与扩散采样实验 · 阶段2
+
+- **阶段周期**：2026-11-24 ~ 2026-12-02（推进中）
+- **任务闭环**：3 / 4 项 · 累计投入 6.5h
+
+## 阶段性总结
+4-step 蒸馏在 CFG=7.5 下 FID 只差 0.8，
+吞吐提升约 2 倍，作为主方案。
+
+## 交付物与验收情况
+- [待验收] **消融 FID 与吞吐主表**
+
+## 进行中 / 下一步
+- [ ] 整理 8-step 对照组定性样图
+
+## 相关笔记
+- 采样调度消融记录（2026-11-27 · 关联 阶段2）</pre>
+              </div>
+            </figure>
+          </li>
+
+          <li class="step">
+            <div class="step-text">
+              <h3>交付验收，项目归档</h3>
+              <p>交付物从推进中走到待验收、已交付，没过就标需返工；到期的交付物每天早上汇总提醒。项目完成后记下完成日期，收进「已归档」，复盘与档案里随时翻得到。</p>
+            </div>
+            <figure class="step-media">
+              <div class="mock states" role="img" aria-label="交付物的五种验收状态：未启动、推进中、待验收、已交付、需返工">
+                <div class="st-row"><span class="st st-0">未启动</span><span class="st-line"></span><span class="st st-1">推进中</span><span class="st-line"></span><span class="st st-2">待验收</span><span class="st-line"></span><span class="st st-3">已交付</span></div>
+                <div class="st-back"><span class="st st-4">需返工</span><span>验收没过时退回，改完再提交</span></div>
+                <ul class="st-list">
+                  <li><span class="st st-3">已交付</span>3 篇精读对比笔记<time>11-23</time></li>
+                  <li><span class="st st-2">待验收</span>消融 FID 与吞吐主表<time>12-02</time></li>
+                  <li><span class="st st-1">推进中</span>部门级 RBAC 权限接口<time>11-30</time></li>
+                  <li><span class="st st-0">未启动</span>Docker Compose 包与 UAT 验收单<time>12-07</time></li>
+                </ul>
+              </div>
+            </figure>
+          </li>
         </ol>
       </div>
     </section>
 
-    <!-- ==================== 概念 ==================== -->
-    <section>
-      <div class="wrap">
-        <h2>几样东西，一条层级</h2>
-        <p class="sub">项目拆成阶段，阶段里是任务和要交出去的成果。「今天要做」只是任务的一个视图。</p>
-        <div class="concept">
-          <span class="k">项目</span><span>一个长期目标：论文、客户交付、课程……有自己的颜色、起止日期和分类</span>
-          <span class="k l1">└ 阶段</span><span>有起止日期的一段，甘特图上的一条横条；可以写阶段结论</span>
-          <span class="k l2">├ 任务</span><span>阶段里具体要做的一件事，可拆子步骤、开专注、设每天 / 每周重复</span>
-          <span class="k l2">└ 交付物</span><span>阶段要交出去的成果，有目标日期和验收状态</span>
-          <span class="gap"></span>
-          <span class="k">今天要做</span><span>设了截止或排期的任务，到那天自动出现在首页；没做完的临时待办也排在这里</span>
-          <span class="k">笔记</span><span>挂在项目上，还可以关联到具体的阶段、任务或交付物</span>
+    <!-- ==================== 关联 ==================== -->
+    <section id="links">
+      <div class="wrap links">
+        <div>
+          <h2>东西都连在阶段上</h2>
+          <p class="sub">在别处要靠记性对上的关系，在流沙里是连着的：打开一个阶段，就能看到它的任务、成果、花掉的时间和相关笔记。</p>
+          <ul class="link-notes">
+            <li><b>任务支撑交付物</b>任务卡上标着它为哪个成果服务，交付物那边也看得到有哪些任务在推。</li>
+            <li><b>专注记到任务</b>每轮专注属于一件任务，任务属于阶段，阶段的累计投入自动算出来。</li>
+            <li><b>笔记关联到具体的点</b>实验记录、会议纪要可以关联到阶段、任务或交付物，在任务弹窗、阶段页和阶段汇报里反向看得到。</li>
+            <li><b>项目带着它的资料</b>本地代码目录、论文 PDF 文件夹、仓库和看板网址绑在项目上，一键打开。</li>
+          </ul>
+        </div>
+        <div class="tree" role="img" aria-label="示意：一个项目里，阶段、任务、交付物、专注、笔记与资料之间的关联">
+          <div class="t-node t-proj"><span class="t-k">项目</span>AIGC 论文精读与扩散采样实验
+            <div class="t-res"><span>实验代码目录</span><span>精读论文 PDF</span><span>WandB 指标面板</span></div>
+          </div>
+          <div class="t-kids">
+            <div class="t-node t-phase"><span class="t-k">阶段2</span>采样步数消融与精度对比<time>11-24 → 12-02</time></div>
+            <div class="t-kids">
+              <div class="t-node"><span class="t-k">任务</span>补跑 4-step 蒸馏消融并导出 FID / CLIP 指标
+                <div class="t-rel"><span class="t-tag">支撑</span>交付物「消融 FID 与吞吐主表」</div>
+                <div class="t-rel"><span class="t-tag">专注</span>3 轮，共 1 小时 40 分</div>
+              </div>
+              <div class="t-node"><span class="t-k">交付物</span>消融 FID 与吞吐主表<span class="st st-2">待验收</span></div>
+              <div class="t-node"><span class="t-k">笔记</span>采样调度消融记录
+                <div class="t-rel"><span class="t-tag">关联</span>阶段2 与上面的任务</div>
+              </div>
+              <div class="t-node t-out"><span class="t-k">阶段汇报</span>复制时把以上内容一起带上</div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- ==================== 功能 ==================== -->
-    <section id="features">
+    <!-- ==================== 甘特图 ==================== -->
+    <section id="gantt">
       <div class="wrap">
-        <h2>每个页面在做什么</h2>
-        <p class="sub">截图和短片都来自应用本身。用右上角或首屏的开关换主题，截图会一起换。</p>
-
-        <div class="feature">
-          <div>
-            <div class="kicker">总览与推进</div>
-            <h3>首页：静下来，或者全部摊开</h3>
-            <ul>
-              <li><b>意境态</b>是安静的落地页，点「开始专注」直接进入全屏专注；往下滚或按 ↓，形变成能看到所有项目轨道的<b>推进态</b>。</li>
-              <li>番茄钟或正计时由后台进程按真实时间计算，收起窗口、合盖再打开都不丢。三种白噪音，一键全屏专注。</li>
-              <li>主视觉跟着今天的专注量变化：沙越积越多，水位慢慢上涨，卫星一颗颗点亮。</li>
-            </ul>
-          </div>
-          <img data-shot="today" src="img/shots/today-sandglass.webp" alt="首页推进视图：当前任务与计时、项目轨道、今天要做、临近交付" loading="lazy" width="1600" height="1000">
-        </div>
-        <figure class="clip wide">
-          <video data-autoplay data-src="clips/morph.mp4" poster="clips/morph.webp" muted loop playsinline width="1440" height="900"></video>
-          <figcaption>意境态 ↔ 推进态：同一个计时与主视觉，连续形变过去</figcaption>
-        </figure>
-
-        <div class="feature flip">
-          <div>
-            <div class="kicker">项目工作台</div>
-            <h3>每个项目一张桌子</h3>
-            <ul>
-              <li>项目标签拖动排序，拖的时候其余标签实时让位。</li>
-              <li>任务板按阶段筛选：待开始 → 进行中 → 待核验 → 已完成，卡片上标着所属阶段与支撑的交付物。</li>
-              <li>「阶段与交付」里写阶段结论、维护交付物验收状态，一键复制结构化的<b>阶段汇报 Markdown</b>，自动带上相关笔记。</li>
-              <li>绑定本地文件夹与外部链接，从项目头部直接打开。</li>
-            </ul>
-          </div>
-          <img data-shot="projects" src="img/shots/projects-sandglass.webp" alt="项目工作台：按阶段筛选的任务看板" loading="lazy" width="1600" height="1000">
-        </div>
-        <div class="clip-row">
-          <figure class="clip">
-            <video data-autoplay data-src="clips/drag.mp4" poster="clips/drag.webp" muted loop playsinline width="1440" height="356"></video>
-            <figcaption>拖动项目标签换顺序</figcaption>
-          </figure>
-          <figure class="clip">
-            <video data-autoplay data-src="clips/newproject.mp4" poster="clips/newproject.webp" muted loop playsinline width="1200" height="1000"></video>
-            <figcaption>新建项目：选阶段模板，先看排出来的阶段与总天数</figcaption>
-          </figure>
-        </div>
-
-        <div class="feature">
-          <div>
-            <div class="kicker">甘特时间轴</div>
-            <h3>计划和实际放在一起看</h3>
-            <p>每个项目一种颜色：项目条、阶段条与每天的投入点阵都跟着项目色走。4 / 6 / 8 周视野，一键定位今天；选中阶段条，底部就能复制汇报或进入它的工作台。</p>
-          </div>
-          <img data-shot="gantt" src="img/shots/gantt-sandglass.webp" alt="甘特时间轴：项目条、阶段条与每日投入点阵" loading="lazy" width="1600" height="1000">
-        </div>
-
-        <div class="feature flip">
-          <div>
-            <div class="kicker">复盘与档案</div>
-            <h3>时间花在哪，一眼看见</h3>
-            <ul>
-              <li>24 小时分布、14 天投入与产出、13 周热力图，悬停看每个小时、每一天花在了哪些项目上。</li>
-              <li>「黄金窗」标出你最常专注的连续时段。</li>
-              <li>今日沉淀卡导出 PNG / Markdown；晚间一分钟复盘；按自然周生成周报。</li>
-            </ul>
-          </div>
-          <img data-shot="telemetry" src="img/shots/telemetry-sandglass.webp" alt="复盘与档案：24 小时分布、14 天投入与产出、13 周热力图与今日沉淀卡" loading="lazy" width="1600" height="1000">
-        </div>
-        <figure class="clip wide">
-          <video data-autoplay data-src="clips/hover.mp4" poster="clips/hover.webp" muted loop playsinline width="1440" height="518"></video>
-          <figcaption>沿着 24 小时环悬停：每个小时累计多久、几轮、花在哪些项目上</figcaption>
-        </figure>
-
-        <div class="feature">
-          <div>
-            <div class="kicker">笔记</div>
-            <h3>写在它该在的地方</h3>
-            <p>分屏 Markdown，四种模板：随手记、会议纪要、实验记录、文献摘录。笔记可以关联到阶段、任务或交付物，在任务弹窗、阶段页和阶段汇报里反向可见。</p>
-          </div>
-          <img data-shot="notes" src="img/shots/notes-sandglass.webp" alt="笔记：分屏 Markdown 与关联" loading="lazy" width="1600" height="1000">
-        </div>
+        <h2>计划和实际，叠在一张图上</h2>
+        <p class="sub">所有项目排在一条时间轴上，每个项目一种颜色。看一眼就知道哪个阶段在拖、哪个项目这两周没人碰。</p>
+        <img class="shot-wide" data-shot="gantt" src="img/shots/gantt-sandglass.webp" alt="甘特时间轴：每个项目的项目条、阶段条与下面一排每日投入点阵，红线是今天" loading="lazy" width="1600" height="1000">
+        <dl class="gantt-notes">
+          <div><dt>阶段条</dt><dd>走完的阶段是实心条，没走完的是虚线框，里面按任务完成比例填充。拖动阶段条就能改日期。</dd></div>
+          <div><dt>投入点阵</dt><dd>项目条下面一格一天，颜色越深那天专注越久，来自真实的计时记录。</dd></div>
+          <div><dt>4 / 6 / 8 周</dt><dd>切换视野，一键回到今天；选中阶段条，底部可以写结论、复制汇报、进入工作台。</dd></div>
+          <div><dt>超期提示</dt><dd>阶段过了截止日会标出来，点开就是延期或收尾。</dd></div>
+        </dl>
       </div>
     </section>
 
     <!-- ==================== 菜单栏 ==================== -->
-    <section>
+    <section id="menubar">
       <div class="wrap">
-        <h2>窗口收起来以后，它还在</h2>
-        <p class="sub">关闭主窗口只是收进菜单栏：计时、提醒、自动备份照常进行。</p>
-        <div class="clip-row">
+        <h2>窗口关了，它还在菜单栏</h2>
+        <p class="sub">关闭主窗口只是收进菜单栏，计时、提醒和自动备份照常进行。菜单栏上显示什么由你挑。</p>
+        <div class="mbar" role="img" aria-label="示意：菜单栏上显示专注倒计时、今日进度和置顶项目的截止倒计时">
+          <span class="mbar-fill"></span>
+          <span class="mbar-item">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 1.5h8M4 14.5h8M4.5 1.5c0 3.2 3.5 4.6 3.5 6.5S4.5 11.3 4.5 14.5M11.5 1.5c0 3.2-3.5 4.6-3.5 6.5s3.5 3.3 3.5 6.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+            24:13 补跑消融实验 · <span class="v v-sandglass">落定</span><span class="v v-tide">回流</span><span class="v v-meridian">入轨</span> 3/8 · AIGC 12d
+          </span>
+          <span class="mbar-sys" aria-hidden="true">周六 15:42</span>
+        </div>
+        <div class="mb-grid">
           <figure class="clip">
             <video data-autoplay data-src="clips/popover.mp4" poster="clips/popover.webp" muted loop playsinline width="960" height="840"></video>
-            <figcaption>菜单栏快捷面板：开始专注、勾选今天的任务、记临时待办并归入项目</figcaption>
+            <figcaption>左键点图标弹出快捷面板</figcaption>
           </figure>
-          <figure class="clip">
-            <video data-autoplay data-src="clips/complete.mp4" poster="clips/complete.webp" muted loop playsinline width="960" height="660"></video>
-            <figcaption>勾掉一件事：小彩带随主题换样子</figcaption>
-          </figure>
-        </div>
-        <div class="cards">
-          <div class="card"><h3>菜单栏</h3><p>自选显示专注倒计时、今日进度或置顶项目的截止倒计时；图标随主题变化。</p></div>
-          <div class="card"><h3>提醒</h3><p>每天汇总今天、明天到期与已逾期的交付物；复盘没写，晚上提醒一次。</p></div>
-          <div class="card"><h3>自动备份</h3><p>每天存一份，保留 7 天；覆盖性操作前额外存一份，一键恢复。</p></div>
-          <div class="card"><h3>只在本机</h3><p>不需要账号，不上传任何数据；检查更新时只向 GitHub 查一次版本号。</p></div>
+          <ul class="mb-list">
+            <li><b>快捷面板</b>开始或暂停专注，勾掉今天的任务；「临时待办」分页里记一句，再选项目和阶段归进去。</li>
+            <li><b>右键记一条</b>右键菜单栏图标选「记一条临时待办」，面板打开时光标已经在输入框里。</li>
+            <li><b>菜单栏文字</b>专注倒计时和正在做的任务、今日进度、置顶项目的截止倒计时、今日专注时长，挑几样组合；也可以只留图标。</li>
+            <li><b>提醒</b>每天汇总今天、明天到期和已逾期的交付物；复盘没写，晚上提醒一次。</li>
+          </ul>
         </div>
       </div>
     </section>
 
-    <!-- ==================== 主题 ==================== -->
-    <section id="themes">
+    <!-- ==================== 其余 ==================== -->
+    <section id="more">
       <div class="wrap">
-        <h2>三套主题，不只是换个颜色</h2>
-        <p class="sub">字体、主视觉、动效、完成反馈、菜单栏图标和用词都跟着变；每套都有浅色 / 深色 / 跟随系统。</p>
-        <figure class="clip wide">
-          <video data-autoplay data-src="clips/themes.mp4" poster="clips/themes.webp" muted loop playsinline width="1440" height="900"></video>
-          <figcaption>在设置里切换主题，整个应用即时换装</figcaption>
-        </figure>
-        <div class="theme-table" role="table" aria-label="三套主题对比">
-          <div class="tt-row tt-head" role="row"><span role="columnheader"></span><span role="columnheader">流沙 Sandglass</span><span role="columnheader">潮汐 Tide</span><span role="columnheader">星轨 Meridian</span></div>
-          <div class="tt-row" role="row"><span role="rowheader">色板</span>
-            <span role="cell"><i class="sw" style="--c:#ebe3d3"></i><i class="sw" style="--c:#b0602a"></i><i class="sw" style="--c:#2a2219"></i>暖砂纸</span>
-            <span role="cell"><i class="sw" style="--c:#e4eeed"></i><i class="sw" style="--c:#13807d"></i><i class="sw" style="--c:#0e2a2e"></i>海玻璃青</span>
-            <span role="cell"><i class="sw" style="--c:#0a0c19"></i><i class="sw" style="--c:#aab6ff"></i><i class="sw" style="--c:#e7e9f6"></i>夜空靛</span></div>
-          <div class="tt-row" role="row"><span role="rowheader">标题字体</span>
-            <span role="cell" style="font-family:var(--serif)">宋体 · 沉下来</span>
-            <span role="cell" style="font-family:var(--sans)">圆润无衬线 · 回流</span>
-            <span role="cell" style="font-family:var(--mono)">等宽刻度 · ON ORBIT</span></div>
-          <div class="tt-row" role="row"><span role="rowheader">主视觉</span>
-            <span role="cell">点阵沙漏，沙粒随今日专注落下</span>
-            <span role="cell">呼吸水波，水位随专注上涨</span>
-            <span role="cell">星图，每颗卫星是一个项目</span></div>
-          <div class="tt-row" role="row"><span role="rowheader">完成反馈</span>
-            <span role="cell">「落定一粒，已计入今日沉淀」</span>
-            <span role="cell">「一圈涟漪，今日水位上涨」</span>
-            <span role="cell">「卫星点亮，已入轨」</span></div>
-          <div class="tt-row" role="row"><span role="rowheader">默认白噪音</span>
-            <span role="cell">溪流</span><span role="cell">雨声</span><span role="cell">海浪</span></div>
+        <h2>围绕推进，其余的也都在</h2>
+        <div class="more">
+          <figure>
+            <img id="shot" src="img/calm-sandglass.webp" alt="流沙主题的首页：点阵沙漏与专注计时" loading="lazy" width="1920" height="1200">
+            <figcaption><b>首页与专注</b>安静的意境态点「开始专注」直接全屏；往下滚是看得到所有项目的推进态。计时在后台按真实时间算，合盖再打开也不丢。</figcaption>
+          </figure>
+          <figure>
+            <img data-shot="telemetry" src="img/shots/telemetry-sandglass.webp" alt="复盘与档案：24 小时分布、14 天投入与产出、13 周热力图与今日沉淀卡" loading="lazy" width="1600" height="1000">
+            <figcaption><b>复盘与周报</b>24 小时分布、14 天趋势、13 周热力图；晚上一分钟复盘，周末按自然周生成周报，复制成 Markdown。</figcaption>
+          </figure>
+          <figure>
+            <img data-shot="notes" src="img/shots/notes-sandglass.webp" alt="笔记：分屏 Markdown，标题下是所属项目与关联" loading="lazy" width="1600" height="1000">
+            <figcaption><b>笔记</b>分屏 Markdown，随手记、会议纪要、实验记录、文献摘录四种模板。</figcaption>
+          </figure>
+          <figure>
+            <video data-autoplay data-src="clips/themes.mp4" poster="clips/themes.webp" muted loop playsinline width="1440" height="900" aria-label="在设置里切换流沙、潮汐、星轨三套主题"></video>
+            <figcaption><b>三套主题</b>流沙、潮汐、星轨，主视觉、字体、动效和完成反馈都不同，各有浅色和深色。右上角可以切换这一页。</figcaption>
+          </figure>
         </div>
-      </div>
-    </section>
-
-    <!-- ==================== 功能清单 ==================== -->
-    <section>
-      <div class="wrap">
-        <h2>完整功能清单</h2>
-        <div class="checklist">
-          <div><h3>专注</h3><ul><li>番茄钟 / 正计时，后台计时不丢</li><li>溪流、雨声、海浪真实录音白噪音</li><li>全屏专注，空格暂停</li><li>停手现场与分心记录</li><li>每日专注目标</li></ul></div>
-          <div><h3>项目与阶段</h3><ul><li>多项目并行，颜色与分类</li><li>按状态筛选，拖动排序</li><li>阶段模板：可自定义，也能从项目存为模板</li><li>阶段结论与阶段汇报 Markdown</li><li>交付物与验收状态</li><li>本地文件夹与外部链接</li></ul></div>
-          <div><h3>任务</h3><ul><li>按阶段筛选的四列任务板</li><li>子步骤、排期时段、截止日</li><li>每天 / 每周重复</li><li>「今天要做」自动汇总逾期与当天</li><li>临时待办：随手记，再归入项目和阶段</li><li>计划外产出一键补记</li></ul></div>
-          <div><h3>时间与复盘</h3><ul><li>甘特时间轴与每日投入点阵</li><li>24 小时分布与黄金窗</li><li>14 天趋势、13 周热力图</li><li>晚间一分钟复盘</li><li>按自然周的周报</li></ul></div>
-          <div><h3>笔记</h3><ul><li>分屏 Markdown</li><li>四种模板</li><li>关联到阶段 / 任务 / 交付物</li><li>按更新、创建、项目、类型排序</li></ul></div>
-          <div><h3>macOS 与数据</h3><ul><li>菜单栏文字与快捷面板</li><li>交付到期与复盘提醒</li><li>本地 SQLite，自动备份与一键恢复</li><li>JSON / .ics / PNG / Markdown 导出</li><li>⌘K 命令面板，检查更新</li></ul></div>
+        <div class="agent">
+          <h3>本地 AI 助手也能帮你推</h3>
+          <p>在设置里打开本地 Agent 接口后，Claude Code、Codex 这类本机 AI 助手可以读写你的项目、阶段、任务、交付物和笔记。跟它说「这个任务帮我拆一下」「阶段超期了往后顺一周」「把这周的周报写成发给导师的一段话」就行。接口只对本机开放，默认关闭。</p>
         </div>
       </div>
     </section>
@@ -250,30 +368,22 @@
           <h2>下载与安装</h2>
           <ol class="steps">
             <li>在 <a href="https://github.com/Zhong0118/sandglass/releases/latest">Releases</a> 下载 <code>Sandglass_&lt;版本&gt;_aarch64.dmg</code>，把流沙拖进「应用程序」。</li>
-            <li>安装包没有经过 Apple 公证，第一次打开会被拦下：在「应用程序」里右键流沙 › 打开；或在终端执行
+            <li>安装包没有经过 Apple 公证，第一次打开会被拦下：在「应用程序」里右键流沙，选「打开」；或在终端执行
               <pre>xattr -dr com.apple.quarantine /Applications/Sandglass.app</pre></li>
-            <li>第一次启动选个主题，可以先用示例项目熟悉界面，之后换成自己的数据。</li>
-            <li>有新版本时右下角会提示；下载新的 .dmg 覆盖安装即可，数据不受影响。</li>
+            <li>第一次启动可以先用示例项目熟悉界面，之后在设置里换成自己的数据。</li>
+            <li>有新版本时右下角会提示，下载新的 .dmg 覆盖安装即可，数据不受影响。</li>
           </ol>
         </div>
         <div class="card req">
-          <h3>系统要求</h3>
+          <h3>数据只在你的 Mac 上</h3>
           <ul>
-            <li>Apple Silicon（M 系列芯片）</li>
-            <li>macOS 12 Monterey 或更新</li>
-            <li>安装包约 10 MB，离线可用</li>
+            <li>不用账号，不上传任何数据；唯一的联网是检查更新时向 GitHub 查一次版本号。</li>
+            <li>每天自动备份一份，保留 7 天，一键恢复。</li>
+            <li>随时导出 JSON、.ics 日历、PNG 和 Markdown。</li>
           </ul>
-          <p class="note">Intel Mac 可以按 <a href="https://github.com/Zhong0118/sandglass#本地开发">README</a> 自行构建。</p>
-          <p><a class="btn btn-primary" href="https://github.com/Zhong0118/sandglass/releases/latest">前往下载</a></p>
-          <p><a href="guide.html">先读使用指南 →</a></p>
+          <p class="note">Apple Silicon，macOS 12 或更新，安装包约 10 MB。Intel Mac 可以按 <a href="https://github.com/Zhong0118/sandglass#本地开发">README</a> 自行构建。</p>
+          <p><a class="btn btn-primary" href="https://github.com/Zhong0118/sandglass/releases/latest">下载 macOS 版</a></p>
         </div>
-      </div>
-    </section>
-
-    <section id="changelog" class="log">
-      <div class="wrap">
-        <h2>更新日志</h2>
-        <p>每个版本的变化都记在 <a href="https://github.com/Zhong0118/sandglass/blob/main/CHANGELOG.md">CHANGELOG</a> 里，也写进 <a href="https://github.com/Zhong0118/sandglass/releases">GitHub Releases</a> 的说明。</p>
       </div>
     </section>
   </main>
@@ -281,10 +391,14 @@
   <footer>
     <div class="wrap">
       <span>流沙由 <a href="https://github.com/Layman-art/Research-Workbench">Layman-art/Research-Workbench</a> 发展而来，感谢原作者的开源。</span>
-      <span><a href="guide.html">使用指南</a> · <a href="https://github.com/Zhong0118/sandglass/issues/new">反馈问题</a> · MIT License</span>
+      <span><a href="guide.html">使用指南</a>　<a href="https://github.com/Zhong0118/sandglass/blob/main/CHANGELOG.md">更新日志</a>　<a href="https://github.com/Zhong0118/sandglass/issues/new">反馈问题</a>　MIT License</span>
     </div>
   </footer>
 
   <script src="theme.js"></script>
+  <script>
+    // 首屏时间轴：进入页面时画一次（减弱动效时直接显示终态）
+    requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('plan')?.classList.add('in')));
+  </script>
 </body>
 </html>
