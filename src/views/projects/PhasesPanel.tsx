@@ -7,11 +7,13 @@ import { RelatedNotes } from '../../components/RelatedNotes';
 import { notesForPhase } from '../../domain/noteRefs';
 import { phaseCode, phaseName, phaseOverdueDays } from '../../domain/phase';
 import { phaseTaskCounts } from '../../domain/telemetry';
-import { DELIVERABLE_STATUS_LABEL, type Deliverable, type DeliverableStatus, type Project, type Task } from '../../domain/types';
+import type { Deliverable, Project, Task } from '../../domain/types';
 import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { shiftIso, todayIso } from '../../utils/date';
-import { copyPhaseReport, DELIVERABLE_TONE, openLocalPath } from './shared';
+import { copyPhaseReport, openLocalPath } from './shared';
+import { Select } from '../../components/Select';
+import { DELIVERABLE_OPTIONS } from '../../components/statusOptions';
 
 /** 「阶段与交付」：每个阶段的起止、交付物、阶段结论与相关笔记；新增 / 编辑阶段和交付物的弹窗 */
 export function PhasesPanel({ project, projectTasks, focusedDeliverableId }: { project: Project; projectTasks: Task[]; focusedDeliverableId: string | null }) {
@@ -30,7 +32,7 @@ export function PhasesPanel({ project, projectTasks, focusedDeliverableId }: { p
     deleteDeliverable,
     saveProjectAsTemplate,
   } = useSandglassStore();
-  const deliverableControl = useRef<HTMLSelectElement>(null);
+  const deliverableControl = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!focusedDeliverableId) return;
     const control = deliverableControl.current;
@@ -65,7 +67,6 @@ export function PhasesPanel({ project, projectTasks, focusedDeliverableId }: { p
 
   const renderDeliverable = (del: Deliverable) => {
     if (!project) return null;
-    const tone = DELIVERABLE_TONE[del.status];
     return (
       <div key={del.id} className="sg-row pb-2.5" style={{ background: del.id === focusedDeliverableId ? 'var(--accent-soft)' : undefined }}>
         <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -74,24 +75,14 @@ export function PhasesPanel({ project, projectTasks, focusedDeliverableId }: { p
             <span className="truncate">{del.title}</span>
           </span>
           <div className="flex shrink-0 items-center gap-1.5">
-            <select
+            <Select
               ref={del.id === focusedDeliverableId ? deliverableControl : undefined}
+              ariaLabel={`验收状态：${del.title}`}
+              variant="chip"
               value={del.status}
-              onChange={(e) =>
-                void updateDeliverable(project.id, del.id, {
-                  status: e.target.value as DeliverableStatus,
-                })
-              }
-              aria-label={`验收状态：${del.title}`}
-              className="cursor-pointer appearance-none rounded-[var(--radius-sm)] px-2 py-0.5 text-center text-[11px] font-semibold outline-none"
-              style={{ background: tone.bg, color: tone.fg }}
-            >
-              {(Object.keys(DELIVERABLE_STATUS_LABEL) as DeliverableStatus[]).map((st) => (
-                <option key={st} value={st}>
-                  {DELIVERABLE_STATUS_LABEL[st]}
-                </option>
-              ))}
-            </select>
+              options={DELIVERABLE_OPTIONS}
+              onChange={(status) => void updateDeliverable(project.id, del.id, { status })}
+            />
             {del.localPath && (
               <button
                 type="button"

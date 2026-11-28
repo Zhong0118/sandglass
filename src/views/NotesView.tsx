@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -15,6 +15,7 @@ import {
 import { desktopBridge } from '../platform/desktop';
 import { isStressPreview } from '../data/repository';
 import { NoteRefsBar } from '../components/NoteRefsBar';
+import { Select } from '../components/Select';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { formatTimeHHMM, isoDateOfTs } from '../utils/date';
 
@@ -34,8 +35,34 @@ const NOTE_SORT_LABEL: Record<NoteSort, string> = {
 };
 const NOTE_SORT_KEY = 'sandglass.notes.sort';
 
+/** 笔记标题：长标题自动换行（最多 3 行后滚动），不再被右侧控件挤成截断 */
+function NoteTitle({ value, onChange }: { value: string; onChange: (title: string) => void }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      value={value}
+      onChange={(e) => onChange(e.target.value.replace(/\n/g, ' '))}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.preventDefault();
+      }}
+      aria-label="笔记标题"
+      placeholder="笔记标题"
+      className="sg-display max-h-[5.4em] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-0.5 text-[18px] leading-[1.35] outline-none"
+      style={{ color: 'var(--ink-primary)' }}
+    />
+  );
+}
+
 export function NotesView() {
-  const { notes, projects, addNote, updateNote, deleteNote, showToast } = useSandglassStore();
+  const { notes, projects, addNote, updateNote, deleteNote } = useSandglassStore();
   const pendingNoteId = useSandglassStore((st) => st.pendingNoteId);
   const [filter, setFilter] = useState<'all' | NoteTemplate>('all');
   const [selectedId, setSelectedId] = useState<string | null>(pendingNoteId ?? notes[0]?.id ?? null);
@@ -100,26 +127,27 @@ export function NotesView() {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24 }}
       className="grid h-[calc(100vh-88px)] min-h-[560px] grid-cols-1 gap-4 lg:grid-cols-[276px_minmax(0,1fr)]"
     >
       {/* Left Note Index */}
       <aside className="flex min-h-0 flex-col pt-1">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <select
-            aria-label="按笔记模板筛选"
+          <Select
+            ariaLabel="按笔记模板筛选"
+            variant="ghost"
             value={filter}
-            onChange={(e) => setFilter(e.target.value as 'all' | NoteTemplate)}
-            className="rounded-[var(--radius-md)] bg-transparent px-1 py-1 text-xs font-semibold outline-none"
-            style={{ color: 'var(--ink-primary)' }}
-          >
-            <option value="all">全部笔记 ({notes.length})</option>
-            {TEMPLATES.map((t) => (
-              <option key={t.key} value={t.key}>{NOTE_TEMPLATE_LABEL[t.key]}</option>
-            ))}
-          </select>
+            onChange={setFilter}
+            menuWidth={200}
+            options={[
+              { value: 'all', label: '全部笔记', hint: String(notes.length) },
+              ...TEMPLATES.map((t) => ({
+                value: t.key,
+                label: NOTE_TEMPLATE_LABEL[t.key],
+                hint: String(notes.filter((n) => n.template === t.key).length),
+              })),
+            ]}
+            display={filter === 'all' ? `全部笔记 (${notes.length})` : NOTE_TEMPLATE_LABEL[filter]}
+          />
 
           <div className="relative">
             <motion.button
@@ -169,18 +197,16 @@ export function NotesView() {
             aria-label="搜索笔记"
             className="min-w-0 flex-1 rounded-[var(--radius-md)] px-2.5 py-1.5 text-xs outline-none"
           />
-          <select
-            aria-label="笔记排序"
+          <Select
+            ariaLabel="笔记排序"
+            variant="field"
             value={sortBy}
-            onChange={(e) => changeSort(e.target.value as NoteSort)}
-            className="shrink-0 rounded-[var(--radius-md)] px-1.5 py-1.5 text-xs outline-none"
-          >
-            {(Object.keys(NOTE_SORT_LABEL) as NoteSort[]).map((k) => (
-              <option key={k} value={k}>
-                {NOTE_SORT_LABEL[k]}
-              </option>
-            ))}
-          </select>
+            onChange={changeSort}
+            align="end"
+            menuWidth={150}
+            className="shrink-0"
+            options={(Object.keys(NOTE_SORT_LABEL) as NoteSort[]).map((k) => ({ value: k, label: NOTE_SORT_LABEL[k] }))}
+          />
         </div>
         <div className="-mx-1 flex flex-1 flex-col overflow-y-auto">
           {filtered.length === 0 && (
@@ -258,33 +284,14 @@ export function NotesView() {
           </div>
         ) : (
           <>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3 pb-3" style={{ borderBottom: '1px solid var(--hairline)' }}>
-              <input
+            <div className="mb-3 flex items-start justify-between gap-3 pb-3" style={{ borderBottom: '1px solid var(--hairline)' }}>
+              <NoteTitle
+                key={activeNote.id}
                 value={activeNote.title}
-                onChange={(e) => void updateNote(activeNote.id, { title: e.target.value })}
-                className="sg-display min-w-0 flex-1 bg-transparent text-[18px] outline-none"
-                style={{ color: 'var(--ink-primary)' }}
-                placeholder="笔记标题"
+                onChange={(title) => void updateNote(activeNote.id, { title })}
               />
 
-              <div className="flex items-center gap-2">
-                <select
-                  value={activeNote.projectId ?? ''}
-                  onChange={(e) => {
-                    // 关联只在同一项目内有意义：换项目时清掉旧项目的关联
-                    const hadRefs = activeNote.refs.length > 0;
-                    void updateNote(activeNote.id, { projectId: e.target.value || null, refs: [] });
-                    if (hadRefs) showToast('已换项目，原项目里的关联已清除');
-                  }}
-                  className="rounded-[var(--radius-lg)] px-2.5 py-1 text-xs font-medium outline-none"
-                  style={{ background: 'var(--badge-bg)', color: 'var(--ink-secondary)' }}
-                >
-                  <option value="">不关联项目</option>
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>{p.title}</option>
-                  ))}
-                </select>
-
+              <div className="flex shrink-0 items-center gap-2">
                 <div className="flex rounded-[var(--radius-lg)] p-0.5 text-xs" style={{ background: 'var(--badge-bg)' }}>
                   {(['edit', 'split', 'preview'] as const).map((m) => (
                     <button
@@ -365,23 +372,17 @@ export function NotesView() {
                     </button>
                   )}
                 </div>
-                <select
+                <Select
+                  ariaLabel="阅读状态"
+                  variant="field"
                   value={activeNote.literature.readingStatus}
-                  onChange={(e) =>
+                  onChange={(readingStatus) =>
                     void updateNote(activeNote.id, {
-                      literature: {
-                        ...activeNote.literature!,
-                        readingStatus: e.target.value as ReadingStatus,
-                      },
+                      literature: { ...activeNote.literature!, readingStatus },
                     })
                   }
-                  className="rounded-[var(--radius-lg)] px-2 py-1 font-semibold outline-none"
-                  style={{ background: 'var(--bg-surface)' }}
-                >
-                  {(Object.keys(READING_STATUS_LABEL) as ReadingStatus[]).map((st) => (
-                    <option key={st} value={st}>{READING_STATUS_LABEL[st]}</option>
-                  ))}
-                </select>
+                  options={(Object.keys(READING_STATUS_LABEL) as ReadingStatus[]).map((st) => ({ value: st, label: READING_STATUS_LABEL[st] }))}
+                />
               </div>
             )}
 

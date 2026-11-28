@@ -1,6 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Check, Pause, Play, Volume2, VolumeX, ArrowUpRight, FolderOpen } from 'lucide-react';
+import { listen } from '@tauri-apps/api/event';
+import { AssignToProject } from './AssignToProject';
+import { personalTodos } from '../domain/projectStatus';
 import { computeTodayStats } from '../domain/telemetry';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { desktopBridge } from '../platform/desktop';
@@ -24,7 +27,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
     toggleTaskDone,
     toggleFocusRunning,
     setFocusTarget,
-    addTask,
+    applyPersonalTodoAction,
     logQuickWin,
     toggleSound,
     setView,
@@ -32,6 +35,28 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
 
   const [capture, setCapture] = useState('');
   const [captureKind, setCaptureKind] = useState<'todo' | 'win'>('todo');
+  const [tab, setTab] = useState<'next' | 'todo'>('next');
+  const captureInput = useRef<HTMLInputElement>(null);
+  const todos = useMemo(() => personalTodos(tasks, todayIso()), [tasks]);
+
+  // 右键菜单栏图标「记一条临时待办」：打开面板后直接聚焦输入框
+  useEffect(() => {
+    if (!desktopBridge.isDesktop()) return;
+    let off: (() => void) | undefined;
+    let closed = false;
+    void listen('sandglass:popover-capture', () => {
+      setCaptureKind('todo');
+      setTab('todo');
+      window.setTimeout(() => captureInput.current?.focus(), 30);
+    }).then((fn) => {
+      if (closed) fn();
+      else off = fn;
+    }).catch(() => {});
+    return () => {
+      closed = true;
+      off?.();
+    };
+  }, []);
 
   const appearance = useAppearance();
   const todayStats = useMemo(
@@ -69,7 +94,8 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
     if (captureKind === 'win') {
       await logQuickWin(trimmed, null, 15);
     } else {
-      await addTask({ title: trimmed, isFocus: true, dueDate: today });
+      await applyPersonalTodoAction({ kind: 'add', title: trimmed });
+      setTab('todo');
     }
     setCapture('');
   };
@@ -151,16 +177,80 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
         </div>
       </div>
 
-      {/* Today Focus List */}
+      {/* 接下来 / 临时待办 */}
       <div className="mb-1.5 flex items-center justify-between px-0.5 text-xs" style={{ color: 'var(--ink-muted)' }}>
-        <span className="sg-label">接下来</span>
+        <div role="tablist" aria-label="面板列表" className="flex rounded-[var(--radius-md)] p-0.5" style={{ background: 'var(--badge-bg)' }}>
+          {([['next', '接下来'], ['todo', '临时待办']] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              onClick={() => setTab(key)}
+              className="flex items-center gap-1 rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-semibold transition-colors"
+              style={{
+                background: tab === key ? 'var(--bg-surface)' : 'transparent',
+                color: tab === key ? 'var(--ink-primary)' : 'var(--ink-muted)',
+                boxShadow: tab === key ? 'var(--shadow-card)' : undefined,
+              }}
+            >
+              {label}
+              {key === 'todo' && todos.pending.length > 0 && (
+                <span className="font-mono-num" style={{ color: tab === key ? 'var(--accent-ink)' : undefined }}>
+                  {todos.pending.length}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
         <span className="font-mono-num">
           {todayStats.doneCount}/{todayStats.totalCount} · {formatHoursShort(todayStats.focusMinutes)}
         </span>
       </div>
 
       <div className="mb-3 flex flex-1 flex-col gap-1 overflow-y-auto">
-        {activeTop.length === 0 ? (
+        {tab === 'todo' ? (
+          todos.pending.length === 0 && todos.doneToday.length === 0 ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-1 py-6 text-center text-xs" style={{ color: 'var(--ink-muted)' }}>
+              <span>没有临时待办</span>
+              <span className="text-[11px] opacity-80">在下面「记待办」写一句就行；想好了再归入项目</span>
+            </div>
+          ) : (
+            <>
+              {todos.pending.map((t) => (
+                <div key={t.id} className="group flex w-full items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 py-1.5 transition-colors hover:bg-[var(--bg-hover)]">
+                  <button
+                    type="button"
+                    onClick={() => void toggleTaskDone(t.id)}
+                    aria-label={`完成「${t.title}」`}
+                    title="标记完成"
+                    className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border"
+                    style={{ borderColor: 'var(--hairline-strong)' }}
+                  >
+                    <Check size={10} strokeWidth={3} className="opacity-0 group-hover:opacity-40" />
+                  </button>
+                  <span className="min-w-0 flex-1 truncate text-[13px]" title={t.title}>{t.title}</span>
+                  <AssignToProject taskId={t.id} title={t.title} compact />
+                </div>
+              ))}
+              {todos.doneToday.map((t) => (
+                <div key={t.id} className="flex w-full items-center gap-2.5 px-2.5 py-1">
+                  <button
+                    type="button"
+                    onClick={() => void toggleTaskDone(t.id)}
+                    aria-label={`取消完成「${t.title}」`}
+                    title="取消完成"
+                    className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[var(--radius-sm)]"
+                    style={{ background: 'var(--success-soft)', color: 'var(--success)' }}
+                  >
+                    <Check size={10} strokeWidth={3} />
+                  </button>
+                  <span className="min-w-0 flex-1 truncate text-[12px] line-through" style={{ color: 'var(--ink-muted)' }}>{t.title}</span>
+                </div>
+              ))}
+            </>
+          )
+        ) : activeTop.length === 0 ? (
           <div className="py-6 text-center text-xs" style={{ color: 'var(--ink-muted)' }}>
             今日核心任务已全部完成
           </div>
@@ -238,9 +328,10 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
         </div>
         <div className="flex items-center gap-1.5 pl-1.5">
           <input
+            ref={captureInput}
             value={capture}
             onChange={(e) => setCapture(e.target.value)}
-            placeholder={captureKind === 'win' ? '记录刚完成的计划外事项…' : '添加一条新任务，回车保存…'}
+            placeholder={captureKind === 'win' ? '记录刚完成的计划外事项…' : '记一条临时待办，回车保存…'}
             className="flex-1 bg-transparent text-[13px] outline-none"
             style={{ color: 'var(--ink-primary)' }}
           />
@@ -277,15 +368,6 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
           )}
         </span>
         <div className="flex shrink-0 items-center gap-1">
-          {desktopBridge.isDesktop() && (
-            <button
-              type="button"
-              onClick={() => void desktopBridge.showPersonalTodoWindow().catch((error) => useSandglassStore.getState().showToast(String(error)))}
-              className="rounded-[var(--radius-sm)] px-2 py-1 text-xs font-medium hover:bg-[var(--bg-hover)]"
-            >
-              临时待办
-            </button>
-          )}
           <button
             onClick={() => openMain('telemetry')}
             className="rounded-[var(--radius-sm)] px-2 py-1 text-xs font-medium hover:bg-[var(--bg-hover)]"

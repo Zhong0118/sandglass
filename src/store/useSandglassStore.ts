@@ -113,6 +113,8 @@ interface SandglassStore {
   openNote: (noteId: string) => void;
   consumePendingNote: () => void;
   setHomeMode: (mode: 'calm' | 'detail') => void;
+  /** 最近一次切换首页形态的时间（不保存）：只有切换时才播放模块入场，进页面 / 启动时直接显示 */
+  homeModeSwitchedAt: number;
   openTaskDialog: (opts?: {
     taskId?: string | null;
     defaultProjectId?: string | null;
@@ -397,6 +399,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
 
   view: 'today',
   hyperfocusOpen: false,
+  homeModeSwitchedAt: 0,
   cmdkOpen: false,
   selectedProjectId: null,
   pendingProjectTarget: null,
@@ -531,7 +534,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
   consumePendingNote: () => set({ pendingNoteId: null }),
   setHomeMode: (mode) => {
     if (get().settings.homeMode === mode) return;
-    set((s) => ({ settings: { ...s.settings, homeMode: mode } }));
+    set((s) => ({ settings: { ...s.settings, homeMode: mode }, homeModeSwitchedAt: Date.now() }));
     void get().persist();
   },
   openTaskDialog: (opts) =>
@@ -622,7 +625,8 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
         projectId: project.id,
         milestoneId: action.milestoneId,
         personalTodoLane: null,
-        scheduledDate: !task.done && task.personalTodoLane === 'today' ? todayIso() : task.scheduledDate,
+        // 归入后仍排在今天，不会从「今天要做」里突然消失
+        scheduledDate: !task.done ? todayIso() : task.scheduledDate,
       };
     } else if (action.kind === 'move') {
       if (task.done) throw new Error('已完成的待办无须再安排');
@@ -696,7 +700,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     set((s) => ({ tasks, sandBurstTick: newlyDone ? s.sandBurstTick + 1 : s.sandBurstTick,
       celebrateTick: newlyDone ? s.celebrateTick + 1 : s.celebrateTick }));
     await get().persist();
-    if (newlyDone) get().showToast('已完成，已记录到项目与今日统计');
+    if (newlyDone) get().showToast(target.personalTodoLane ? '临时待办已完成' : '已完成，已记录到项目与今日统计');
   },
 
   moveTaskBoardStatus: async (id, boardStatus) => {
@@ -1600,7 +1604,6 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
   },
 
   syncTrayAndBadge: () => {
-    if (currentWindowLabel() === 'todo') return;
     const { settings, timer, tasks, projects, focusSessions } = get();
     const todayStats = computeTodayStats(tasks, projects, focusSessions, settings.dailyGoalHours);
     void timerService()

@@ -24,7 +24,6 @@ import { useSandglassStore } from '../store/useSandglassStore';
 import { useAppearance } from '../hooks/useAppearance';
 import { MotifIcon } from './MotifIcon';
 import { useGuideStore } from '../hooks/useGuide';
-import { desktopBridge } from '../platform/desktop';
 
 interface PaletteAction {
   id: string;
@@ -190,17 +189,6 @@ export function CommandPalette() {
       });
     }
 
-    if (desktopBridge.isDesktop()) list.push({
-      id: 'act-personal-todos',
-      group: '操作',
-      label: '打开临时待办',
-      icon: <ListTodo size={15} />,
-      run: () => {
-        close();
-        void desktopBridge.showPersonalTodoWindow().catch((error) => useSandglassStore.getState().showToast(String(error)));
-      },
-    });
-
     for (const t of tasks.filter((x) => !x.done && !x.personalTodoLane)) {
       list.push({
         id: `t-${t.id}`,
@@ -263,8 +251,22 @@ export function CommandPalette() {
     // 标题命中排在正文命中之前
     const byTitle = actions.filter((a) => a.label.toLowerCase().includes(q));
     const rest = actions.filter((a) => !a.label.toLowerCase().includes(q) && hit(a));
-    return [...byTitle, ...rest].slice(0, 30);
-  }, [actions, query]);
+    // 搜不到也不白打字：最后一项总是「记为临时待办」
+    const title = query.trim();
+    const capture: PaletteAction = {
+      id: 'act-capture-todo',
+      group: '操作',
+      label: `记为临时待办：${title}`,
+      hint: '之后可以归入项目',
+      icon: <ListTodo size={15} />,
+      run: () => {
+        void useSandglassStore.getState().applyPersonalTodoAction({ kind: 'add', title });
+        useSandglassStore.getState().showToast('已记到临时待办（首页「今天要做」里可以归入项目）');
+        setCmdkOpen(false);
+      },
+    };
+    return [...[...byTitle, ...rest].slice(0, 30), capture];
+  }, [actions, query, setCmdkOpen]);
 
   const activeIndex = Math.min(active, Math.max(0, filtered.length - 1));
 

@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
+import { AnimatePresence, LayoutGroup, motion, type Variants } from 'framer-motion';
 import {
   AlertCircle,
   ArrowDown,
@@ -27,9 +27,7 @@ import {
   type ProjectHealthItem,
 } from '../domain/telemetry';
 import {
-  DELIVERABLE_STATUS_LABEL,
   type Deliverable,
-  type DeliverableStatus,
   type FocusMode,
   type Milestone,
   type Project,
@@ -48,16 +46,12 @@ import { useAppearance } from '../hooks/useAppearance';
 import { useHeroData } from '../hooks/useHeroData';
 import { CLOCK_ROUND, THEME_MOTION } from '../theme/motion';
 import { phaseName, phaseOverdueDays } from '../domain/phase';
-import { archivedProjectIds, inArchivedProject, isTodayTodo, onHomeTracks, pickFocusTask } from '../domain/projectStatus';
+import { archivedProjectIds, inArchivedProject, isTodayTodo, onHomeTracks, personalTodos, pickFocusTask } from '../domain/projectStatus';
+import { AssignToProject } from '../components/AssignToProject';
 import { PinButton } from '../components/PinButton';
+import { Select } from '../components/Select';
+import { DELIVERABLE_OPTIONS } from '../components/statusOptions';
 
-const DELIVERABLE_TONE: Record<DeliverableStatus, { bg: string; fg: string }> = {
-  not_started: { bg: 'var(--badge-bg)', fg: 'var(--ink-muted)' },
-  in_progress: { bg: 'var(--accent-soft)', fg: 'var(--accent-ink)' },
-  review: { bg: 'var(--warning-soft)', fg: 'var(--warning)' },
-  delivered: { bg: 'var(--success-soft)', fg: 'var(--success)' },
-  rework: { bg: 'var(--danger-soft)', fg: 'var(--danger)' },
-};
 
 
 /* ================================================================
@@ -106,12 +100,17 @@ function useHomeModel() {
     return list;
   }, [projects, settings.deliverableLookaheadDays]);
 
+  const homeMotion = useMemo(() => {
+    const tm = THEME_MOTION[settings.motif];
+    return { ...tm, item: quickItem(tm.item) };
+  }, [settings.motif]);
+
   const liveFocusMinutes = todayStats.focusMinutes + (timerActive ? Math.floor(elapsedSeconds / 60) : 0);
 
   return {
     settings,
     copy: MOTIFS[settings.motif],
-    motion: THEME_MOTION[settings.motif],
+    motion: homeMotion,
     appearance,
     sandBurstTick,
     clock,
@@ -129,6 +128,25 @@ function useHomeModel() {
 }
 
 type HomeModel = ReturnType<typeof useHomeModel>;
+
+/**
+ * 首页模块入场：只在「意境态 ↔ 推进态」切换时播放，并压缩成一次短暂的形变 + 淡入；
+ * 冷启动和从别的页面回来时直接显示（页面本身已有一次淡入），避免看起来「加载了两遍」。
+ */
+function useHomeEntrance() {
+  const switchedAt = useSandglassStore((s) => s.homeModeSwitchedAt);
+  const [animate] = useState(() => Date.now() - switchedAt < 900);
+  return {
+    initial: animate ? ('hidden' as const) : false,
+    variants: { container: { hidden: {}, show: { transition: { staggerChildren: 0.012, delayChildren: 0.04 } } } },
+  };
+}
+
+/** 首页模块的入场比主题默认更短：切换形态时模块和共享元素几乎同时到位 */
+function quickItem(item: Variants): Variants {
+  const show = item.show as { transition?: Record<string, unknown> };
+  return { ...item, show: { ...show, transition: { ...show.transition, duration: 0.3 } } };
+}
 
 /* ================================================================
  * 主视觉、计时数字、主按钮：两种形态共享 layoutId
@@ -168,8 +186,9 @@ function HomeTimer({ m, dotSize }: { m: HomeModel; dotSize: number }) {
   );
 }
 
-function usePrimaryActions(m: HomeModel) {
+function usePrimaryActions(m: HomeModel, immersive = false) {
   const startFocus = useSandglassStore((s) => s.startFocus);
+  const setHyperfocusOpen = useSandglassStore((s) => s.setHyperfocusOpen);
   const toggleFocusRunning = useSandglassStore((s) => s.toggleFocusRunning);
   const finishFocusSession = useSandglassStore((s) => s.finishFocusSession);
   const toggleTaskDone = useSandglassStore((s) => s.toggleTaskDone);
@@ -177,8 +196,11 @@ function usePrimaryActions(m: HomeModel) {
   return {
     primaryLabel: timer.running ? '暂停' : active ? '继续' : '开始专注',
     onPrimary: () => {
+      // 意境态是首页的安静落地页；真正开始（或继续）一轮就进入全屏专注，两者不再重复
+      const starting = !timer.running;
       if (!active) void startFocus(m.focusTask?.id ?? null, timer.mode);
       else void toggleFocusRunning();
+      if (immersive && starting) setHyperfocusOpen(true);
     },
     onDone: () => {
       if (!m.focusTask) return;
@@ -189,7 +211,8 @@ function usePrimaryActions(m: HomeModel) {
 }
 
 function PrimaryButton({ m, large }: { m: HomeModel; large?: boolean }) {
-  const { primaryLabel, onPrimary } = usePrimaryActions(m);
+  // 大按钮只出现在意境态
+  const { primaryLabel, onPrimary } = usePrimaryActions(m, large);
   const running = m.clock.timer.running;
   return (
     <motion.button
@@ -197,6 +220,7 @@ function PrimaryButton({ m, large }: { m: HomeModel; large?: boolean }) {
       transition={m.motion.layout}
       type="button"
       onClick={onPrimary}
+      title={large && !running ? '开始后进入全屏专注（Esc 退出）' : undefined}
       className={`px-btn-primary flex shrink-0 items-center gap-1.5 rounded-[var(--radius-btn)] font-semibold ${
         large ? 'h-10 px-5 text-[13px]' : 'h-8 px-3.5 text-xs'
       }`}
@@ -231,11 +255,12 @@ function CalmHome({ m, onExpand }: { m: HomeModel; onExpand: () => void }) {
   const updateSettings = useSandglassStore((s) => s.updateSettings);
   const { onDone } = usePrimaryActions(m);
   const resume = useOpenResume(focusProject);
+  const entrance = useHomeEntrance();
 
   return (
     <motion.div
-      variants={tm.container}
-      initial="hidden"
+      variants={entrance.variants.container}
+      initial={entrance.initial}
       animate="show"
       className="relative flex h-full min-h-[540px] flex-col"
     >
@@ -392,9 +417,9 @@ function CalmStat({ m, id, value, label }: { m: HomeModel; id: string; value: st
  * 推进态：主视觉缩成焦点带左侧仪表，其余模块按主题动效入场
  * ================================================================ */
 function DetailHome({ m }: { m: HomeModel }) {
-  const { motion: tm } = m;
+  const entrance = useHomeEntrance();
   return (
-    <motion.div variants={tm.container} initial="hidden" animate="show" className="flex flex-col gap-8 pb-4">
+    <motion.div variants={entrance.variants.container} initial={entrance.initial} animate="show" className="flex flex-col gap-8 pb-4">
       <FocusBand m={m} />
       <div className="grid grid-cols-1 items-start gap-8 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,1fr)]">
         <TracksColumn m={m} />
@@ -985,6 +1010,7 @@ function TodayTodo({ m }: { m: HomeModel }) {
   const projects = useSandglassStore((s) => s.projects);
   const toggleTaskDone = useSandglassStore((s) => s.toggleTaskDone);
   const openTaskDialog = useSandglassStore((s) => s.openTaskDialog);
+  const applyPersonalTodoAction = useSandglassStore((s) => s.applyPersonalTodoAction);
   const tm = m.motion;
   const today = todayIso();
   const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
@@ -995,17 +1021,20 @@ function TodayTodo({ m }: { m: HomeModel }) {
       .map((t) => {
         const overdue = !!t.dueDate && t.dueDate < today;
         const rank = overdue ? 0 : t.scheduledDate === today ? 1 : 2;
-        return { t, overdue, rank };
+        return { t, overdue, rank, personal: false };
       });
+    // 临时待办排在项目任务之后：先推进项目，再顺手清掉零碎
+    const personal = personalTodos(tasks, today).pending.map((t) => ({ t, overdue: false, rank: 3, personal: true }));
     rows.sort(
       (a, b) =>
         a.rank - b.rank ||
         (a.t.scheduledStart ?? '99:99').localeCompare(b.t.scheduledStart ?? '99:99') ||
         (a.t.dueDate ?? '').localeCompare(b.t.dueDate ?? ''),
     );
-    return rows;
+    return [...rows, ...personal];
   }, [projects, tasks, today]);
   const [expanded, setExpanded] = useState(false);
+  const [capture, setCapture] = useState('');
   const shown = expanded ? list : list.slice(0, 5);
   const overdueCount = list.filter((r) => r.overdue).length;
   const setTriageOpen = useSandglassStore((s) => s.setTriageOpen);
@@ -1032,49 +1061,65 @@ function TodayTodo({ m }: { m: HomeModel }) {
           </motion.button>
         ) : (
           <motion.span variants={tm.item} className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-            逾期 · 今天截止 · 排在今天
+            逾期 · 今天截止 · 排在今天 · 临时待办
           </motion.span>
         )}
       </div>
       <motion.div variants={tm.item}>
         {list.length === 0 ? (
           <p className="py-3 text-xs" style={{ color: 'var(--ink-muted)' }}>
-            今天没有到期或排期的任务。给任务设「截止」或「排期」日期，它就会出现在这里。
+            今天没有到期或排期的任务。给任务设「截止」或「排期」日期，它就会出现在这里；零碎的事在下面记一句就行。
           </p>
         ) : (
-          shown.map(({ t, overdue }) => {
+          shown.map(({ t, overdue, personal }) => {
             const proj = t.projectId ? projectById.get(t.projectId) : undefined;
-            const meta = overdue
-              ? `逾期 ${-daysFromToday(t.dueDate!, today)} 天`
-              : t.scheduledDate === today && t.scheduledStart
-                ? `${t.scheduledStart}${t.scheduledEnd ? `–${t.scheduledEnd}` : ''}`
-                : t.dueDate === today
-                  ? '今天截止'
-                  : '今天';
+            const meta = personal
+              ? null
+              : overdue
+                ? `逾期 ${-daysFromToday(t.dueDate!, today)} 天`
+                : t.scheduledDate === today && t.scheduledStart
+                  ? `${t.scheduledStart}${t.scheduledEnd ? `–${t.scheduledEnd}` : ''}`
+                  : t.dueDate === today
+                    ? '今天截止'
+                    : '今天';
             return (
-              <div key={t.id} className="sg-row flex items-center gap-2.5 py-2">
+              <div key={t.id} className="sg-row group flex items-center gap-2.5 py-2">
                 <button
                   type="button"
                   onClick={() => void toggleTaskDone(t.id)}
                   aria-label={`完成任务：${t.title}`}
                   className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border-[1.5px] transition-colors hover:bg-[var(--accent-soft)]"
-                  style={{ borderColor: overdue ? 'var(--danger)' : 'var(--hairline-strong)' }}
+                  style={{
+                    borderColor: overdue ? 'var(--danger)' : 'var(--hairline-strong)',
+                    borderStyle: personal ? 'dashed' : undefined,
+                  }}
                 />
-                <button type="button" onClick={() => openTaskDialog({ taskId: t.id })} className="min-w-0 flex-1 text-left">
-                  <span className="block truncate text-[12.5px] hover:text-[var(--accent-ink)]">{t.title}</span>
-                  {proj && (
-                    <span className="flex min-w-0 items-center gap-1 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                      <span className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]" style={{ background: proj.color }} />
-                      <span className="truncate">{proj.title}</span>
-                    </span>
-                  )}
-                </button>
-                <span
-                  className="font-mono-num shrink-0 text-[11px]"
-                  style={{ color: overdue ? 'var(--danger)' : 'var(--ink-muted)' }}
-                >
-                  {meta}
-                </span>
+                {personal ? (
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[12.5px]" title={t.title}>{t.title}</span>
+                    <span className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>临时待办 · 还没归入项目</span>
+                  </span>
+                ) : (
+                  <button type="button" onClick={() => openTaskDialog({ taskId: t.id })} className="min-w-0 flex-1 text-left">
+                    <span className="block truncate text-[12.5px] hover:text-[var(--accent-ink)]">{t.title}</span>
+                    {proj && (
+                      <span className="flex min-w-0 items-center gap-1 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]" style={{ background: proj.color }} />
+                        <span className="truncate">{proj.title}</span>
+                      </span>
+                    )}
+                  </button>
+                )}
+                {personal ? (
+                  <AssignToProject taskId={t.id} title={t.title} />
+                ) : (
+                  <span
+                    className="font-mono-num shrink-0 text-[11px]"
+                    style={{ color: overdue ? 'var(--danger)' : 'var(--ink-muted)' }}
+                  >
+                    {meta}
+                  </span>
+                )}
               </div>
             );
           })
@@ -1084,6 +1129,26 @@ function TodayTodo({ m }: { m: HomeModel }) {
             {expanded ? '收起' : `还有 ${list.length - 5} 项 →`}
           </button>
         )}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const title = capture.trim();
+            if (!title) return;
+            void applyPersonalTodoAction({ kind: 'add', title });
+            setCapture('');
+          }}
+          className="mt-2 flex items-center gap-2 rounded-[var(--radius-sm)] px-0.5 py-1"
+        >
+          <Plus size={13} style={{ color: 'var(--ink-muted)' }} aria-hidden="true" />
+          <input
+            value={capture}
+            onChange={(e) => setCapture(e.target.value)}
+            aria-label="记一条临时待办"
+            placeholder="记一条临时待办，回车保存；之后可以归入项目"
+            className="flex-1 bg-transparent text-xs outline-none"
+            style={{ color: 'var(--ink-primary)' }}
+          />
+        </form>
       </motion.div>
     </div>
   );
@@ -1124,25 +1189,17 @@ function SideColumn({ m }: { m: HomeModel }) {
   };
 
   const renderDelivery = ({ project, deliverable: d }: (typeof deliverables)[number]) => {
-    const tone = DELIVERABLE_TONE[d.status];
     const overdue = !!d.targetDate && d.targetDate < today;
     return (
       <div key={d.id} className="sg-row flex items-center gap-2.5 py-2.5">
-        <select
+        <Select
+          ariaLabel={`验收状态：${d.title}`}
+          variant="chip"
           value={d.status}
-          onChange={(e) =>
-            void updateDeliverable(project.id, d.id, { status: e.target.value as DeliverableStatus })
-          }
-          aria-label={`验收状态：${d.title}`}
-          className="shrink-0 cursor-pointer appearance-none rounded-[var(--radius-sm)] px-2 py-0.5 text-center text-[11px] font-semibold outline-none"
-          style={{ background: tone.bg, color: tone.fg }}
-        >
-          {(Object.keys(DELIVERABLE_STATUS_LABEL) as DeliverableStatus[]).map((s) => (
-            <option key={s} value={s}>
-              {DELIVERABLE_STATUS_LABEL[s]}
-            </option>
-          ))}
-        </select>
+          options={DELIVERABLE_OPTIONS}
+          onChange={(status) => void updateDeliverable(project.id, d.id, { status })}
+          className="shrink-0"
+        />
         <button
           type="button"
           onClick={() => {

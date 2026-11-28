@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from '../data/repository';
 import type { MotifKey } from '../domain/types';
 
-export type WindowLabel = 'main' | 'popover' | 'todo';
+export type WindowLabel = 'main' | 'popover';
 
 export interface AgentAccess {
   enabled: boolean;
@@ -12,8 +12,7 @@ export interface AgentAccess {
 
 export function currentWindowLabel(): WindowLabel {
   if (typeof window === 'undefined') return 'main';
-  const label = new URLSearchParams(window.location.search).get('window');
-  return label === 'popover' || label === 'todo' ? label : 'main';
+  return new URLSearchParams(window.location.search).get('window') === 'popover' ? 'popover' : 'main';
 }
 
 export const desktopBridge = {
@@ -32,10 +31,6 @@ export const desktopBridge = {
   async hidePopover(): Promise<void> {
     if (!isTauriRuntime()) return;
     await invoke('hide_popover_cmd');
-  },
-
-  async showPersonalTodoWindow(): Promise<void> {
-    await invoke('show_personal_todo_window');
   },
 
   async setBadgeCount(count: number): Promise<void> {

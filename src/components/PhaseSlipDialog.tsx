@@ -4,6 +4,7 @@ import { Dialog } from './Dialog';
 import { phaseCode, phaseName, phaseOverdueDays } from '../domain/phase';
 import { planPhaseSlip } from '../domain/reschedule';
 import type { Milestone, Project } from '../domain/types';
+import { Select } from './Select';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { shiftIso, todayIso } from '../utils/date';
 
@@ -138,19 +139,16 @@ function SlipBody({ project, ms, onDone }: { project: Project; ms: Milestone; on
           {openTasks.length > 0 && (
             <label className="flex flex-col gap-1">
               <span style={{ color: 'var(--ink-muted)' }}>剩下的 {openTasks.length} 个任务</span>
-              <select
+              <Select
+                ariaLabel={`剩下的 ${openTasks.length} 个任务移到哪里`}
+                variant="field"
                 value={moveTo}
-                onChange={(e) => setMoveTo(e.target.value)}
-                className="rounded-[var(--radius-sm)] px-2 py-1 outline-none"
-                style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
-              >
-                {otherOpen.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    移到 {label(m)}
-                  </option>
-                ))}
-                <option value="">留在本阶段</option>
-              </select>
+                onChange={setMoveTo}
+                options={[
+                  ...otherOpen.map((m) => ({ value: m.id, label: `移到 ${label(m)}` })),
+                  { value: '', label: '留在本阶段' },
+                ]}
+              />
             </label>
           )}
           <button

@@ -1,4 +1,4 @@
-import type { DeliverableStatus, Project } from '../../domain/types';
+import type { Project } from '../../domain/types';
 import { PROJECT_COLOR_SLOTS } from '../../domain/projectColors';
 import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
@@ -6,13 +6,7 @@ import { buildProjectPhaseReportMarkdown } from '../../utils/artifactExport';
 
 export const COLOR_PRESETS = PROJECT_COLOR_SLOTS;
 
-export const DELIVERABLE_TONE: Record<DeliverableStatus, { bg: string; fg: string }> = {
-  not_started: { bg: 'var(--badge-bg)', fg: 'var(--ink-muted)' },
-  in_progress: { bg: 'var(--accent-soft)', fg: 'var(--accent-ink)' },
-  review: { bg: 'var(--warning-soft)', fg: 'var(--warning)' },
-  delivered: { bg: 'var(--success-soft)', fg: 'var(--success)' },
-  rework: { bg: 'var(--danger-soft)', fg: 'var(--danger)' },
-};
+export { DELIVERABLE_TONE } from '../../components/statusOptions';
 
 export async function openLocalPath(path: string) {
   const res = await desktopBridge.openLocalPath(path);

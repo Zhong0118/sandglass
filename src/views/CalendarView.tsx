@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { computeProjectDailyPulse, computeProjectHealth, phaseTaskCounts } from '../domain/telemetry';
-import { DELIVERABLE_STATUS_LABEL, type DeliverableStatus, type Milestone } from '../domain/types';
+import type { Milestone } from '../domain/types';
 import { desktopBridge } from '../platform/desktop';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { buildProjectPhaseReportMarkdown } from '../utils/artifactExport';
@@ -27,6 +27,8 @@ import {
   weekdayShort,
 } from '../utils/date';
 import { phaseCode, phaseName, phaseOverdueDays } from '../domain/phase';
+import { Select } from '../components/Select';
+import { DELIVERABLE_OPTIONS } from '../components/statusOptions';
 import { liveTasks } from '../domain/projectStatus';
 
 const WEEK_DAY_LIMIT = 6;
@@ -183,9 +185,6 @@ export function CalendarView() {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.18 }}
       className="flex flex-col gap-4"
     >
       {/* ==================== TOP TOOLBAR ==================== */}
@@ -756,23 +755,14 @@ export function CalendarView() {
                         .map((d) => (
                           <div key={d.id} className="flex items-center justify-between gap-2 py-1 text-xs">
                             <span className="truncate">{d.title}</span>
-                            <select
+                            <Select
+                              ariaLabel={`验收状态：${d.title}`}
+                              variant="chip"
                               value={d.status}
-                              onChange={(e) =>
-                                void updateDeliverable(inspectedProject.id, d.id, {
-                                  status: e.target.value as DeliverableStatus,
-                                })
-                              }
-                              aria-label={`验收状态：${d.title}`}
-                              className="shrink-0 cursor-pointer appearance-none rounded-[var(--radius-sm)] px-1.5 py-0.5 text-center text-[11px] font-semibold outline-none"
-                              style={{ background: 'var(--accent-soft)', color: 'var(--accent-ink)' }}
-                            >
-                              {(Object.keys(DELIVERABLE_STATUS_LABEL) as DeliverableStatus[]).map((st) => (
-                                <option key={st} value={st}>
-                                  {DELIVERABLE_STATUS_LABEL[st]}
-                                </option>
-                              ))}
-                            </select>
+                              options={DELIVERABLE_OPTIONS}
+                              onChange={(status) => void updateDeliverable(inspectedProject.id, d.id, { status })}
+                              className="shrink-0"
+                            />
                           </div>
                         ))}
                     </div>

@@ -88,11 +88,13 @@ describe('首页与项目工作台导航', () => {
     ] });
     render(<App />);
     const state = await screen.findByRole('combobox', { name: '项目状态' });
-    expect(state).toHaveValue('active');
-    fireEvent.change(state, { target: { value: 'planned' } });
-    expect(state).toHaveValue('planned');
+    expect(state).toHaveTextContent('推进中');
+    fireEvent.click(state);
+    fireEvent.click(screen.getByRole('option', { name: /规划中/ }));
+    expect(state).toHaveTextContent('规划中');
+    expect(useSandglassStore.getState().projects[0].status).toBe('planned');
     fireEvent.click(screen.getByRole('button', { name: '全部 2' }));
-    fireEvent.change(screen.getByRole('combobox', { name: '按项目状态筛选' }), { target: { value: 'planned' } });
+    fireEvent.click(screen.getByRole('radio', { name: /规划中/ }));
     const results = screen.getByRole('region', { name: '全部项目' });
     expect(within(results).getByRole('button', { name: /项目甲/ })).toBeInTheDocument();
     expect(within(results).queryByRole('button', { name: /项目乙/ })).not.toBeInTheDocument();

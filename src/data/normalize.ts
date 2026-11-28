@@ -106,6 +106,13 @@ function normalizeNote(n: Partial<NoteItem>): NoteItem {
   return { ...(n as NoteItem), refs };
 }
 
+/** 完成的临时待办（没归入项目）保留 14 天，之后读取时清掉，不再无限累积 */
+export const PERSONAL_TODO_KEEP_DAYS = 14;
+function dropStaleTodos(tasks: Task[], now = Date.now()): Task[] {
+  const cutoff = now - PERSONAL_TODO_KEEP_DAYS * 86_400_000;
+  return tasks.filter((t) => !(t.personalTodoLane && !t.projectId && t.done && (t.completedAt ?? 0) < cutoff));
+}
+
 export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
   const rawSettings: Partial<AppSettings> = snapshot.settings ?? {};
   const preferredSound =
@@ -115,7 +122,7 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
   const projects = Array.isArray(snapshot.projects) ? snapshot.projects.map(normalizeProject) : [];
   return {
     projects,
-    tasks: Array.isArray(snapshot.tasks) ? snapshot.tasks.map(normalizeTask) : [],
+    tasks: Array.isArray(snapshot.tasks) ? dropStaleTodos(snapshot.tasks.map(normalizeTask)) : [],
     focusSessions: Array.isArray(snapshot.focusSessions) ? snapshot.focusSessions.map(normalizeSession) : [],
     dailyReviews: Array.isArray(snapshot.dailyReviews) ? snapshot.dailyReviews : [],
     notes: Array.isArray(snapshot.notes) ? snapshot.notes.map(normalizeNote) : [],

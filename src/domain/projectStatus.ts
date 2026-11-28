@@ -1,4 +1,5 @@
 import type { Project, ProjectStatus, Task } from './types';
+import { isoDateOfTs } from '../utils/date';
 
 /**
  * 项目状态的行为规则集中在这里：
@@ -30,6 +31,27 @@ export function liveTasks<T extends Pick<Task, 'projectId' | 'personalTodoLane'>
 /** 「今天要做」：逾期、今天截止、排在今天（首页列表与本地 Agent 共用） */
 export const isTodayTodo = (t: Pick<Task, 'done' | 'dueDate' | 'scheduledDate' | 'personalTodoLane'>, today: string) =>
   !t.personalTodoLane && !t.done && ((!!t.dueDate && t.dueDate <= today) || t.scheduledDate === today);
+
+/**
+ * 临时待办：随手记下、还没归入项目的事（菜单栏面板「记待办」、首页「今天要做」里都能记）。
+ * 不进项目统计；完成的当天还看得见，14 天后读取时清掉。
+ */
+export function personalTodos<T extends Pick<Task, 'done' | 'projectId' | 'personalTodoLane' | 'completedAt' | 'createdAt'>>(
+  tasks: T[],
+  today: string,
+): { pending: T[]; doneToday: T[] } {
+  const mine = tasks.filter((t) => t.personalTodoLane && !t.projectId);
+  return {
+    pending: mine.filter((t) => !t.done).sort((a, b) => a.createdAt - b.createdAt),
+    doneToday: mine.filter((t) => t.done && t.completedAt !== null && isoDateOfTs(t.completedAt) === today),
+  };
+}
+
+/** 首页角标与「今天要做」标题上的数：今天要做的任务 + 没做完的临时待办 */
+export function todayTodoCount(tasks: Task[], projects: Project[], today: string): number {
+  const archived = archivedProjectIds(projects);
+  return tasks.filter((t) => (isTodayTodo(t, today) && !inArchivedProject(t, archived)) || (t.personalTodoLane && !t.projectId && !t.done)).length;
+}
 
 /** 逾期：没完成、截止日已过（不含已归档项目里的任务，由调用方先用 liveTasks 过滤） */
 export const isOverdue = (t: Pick<Task, 'done' | 'dueDate'>, today: string) => !t.done && !!t.dueDate && t.dueDate < today;

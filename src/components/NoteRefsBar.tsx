@@ -5,6 +5,7 @@ import { phaseCode, phaseName } from '../domain/phase';
 import { resolveNoteRef, sameRef } from '../domain/noteRefs';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { DeliverableChip, MilestoneChip, TaskChip } from './EntityChip';
+import { Select, type SelectOption } from './Select';
 
 /**
  * 笔记的「关联」行：把笔记挂到所属项目的阶段 / 任务 / 交付物上（可多选）。
@@ -50,10 +51,43 @@ export function NoteRefsBar({ note }: { note: NoteItem }) {
     setAlignRight(rect.left + 320 > window.innerWidth - 16);
   }, [open, resolved.length]);
 
+  const showToast = useSandglassStore((s) => s.showToast);
+  const pickable = projects.filter((p) => p.status !== 'done' || p.id === note.projectId);
+  const grouped = pickable.some((p) => p.status === 'done');
+  const projectOptions: SelectOption[] = [
+    { value: '', label: '不关联项目' },
+    ...pickable.map((p) => ({
+      value: p.id,
+      label: p.title,
+      dot: p.color,
+      group: grouped ? (p.status === 'done' ? '已归档' : '项目') : undefined,
+    })),
+  ];
+  const projectPicker = (
+    <>
+      <span className="sg-label mr-0.5">项目</span>
+      <Select
+        ariaLabel="笔记所属项目"
+        variant="pill"
+        value={note.projectId ?? ''}
+        options={projectOptions}
+        menuWidth={280}
+        className="h-6 max-w-[240px] px-2 text-[11.5px]"
+        onChange={(id) => {
+          // 关联只在同一项目内有意义：换项目时清掉旧项目的关联
+          const hadRefs = note.refs.length > 0;
+          void updateNote(note.id, { projectId: id || null, refs: [] });
+          if (hadRefs) showToast('已换项目，原项目里的关联已清除');
+        }}
+      />
+    </>
+  );
+
   if (!project) {
     return (
-      <div className="mb-3 text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
-        选择所属项目后，可以把这篇笔记关联到它的阶段、任务或交付物。
+      <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
+        {projectPicker}
+        <span className="ml-1">选择所属项目后，可以把这篇笔记关联到它的阶段、任务或交付物。</span>
       </div>
     );
   }
@@ -84,6 +118,8 @@ export function NoteRefsBar({ note }: { note: NoteItem }) {
 
   return (
     <div className="mb-3 flex flex-wrap items-center gap-1.5">
+      {projectPicker}
+      <span aria-hidden="true" className="mx-1.5 h-3.5 w-px" style={{ background: 'var(--hairline-strong)' }} />
       <span className="sg-label mr-1">关联</span>
       {resolved.length === 0 && (
         <span className="text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>

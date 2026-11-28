@@ -19,11 +19,10 @@ import { THEME_MOTION } from './theme/motion';
 import { computeTodayStats, computeWeeklyTelemetry } from './domain/telemetry';
 import type { NavView } from './domain/types';
 import { currentWindowLabel, desktopBridge } from './platform/desktop';
-import { listenPersonalTodoActions } from './platform/personalTodos';
 import { hasPendingSave, useSandglassStore } from './store/useSandglassStore';
 import { soundEngine } from './utils/soundEngine';
 import { attachAgentBridge } from './platform/agentService';
-import { onHomeTracks } from './domain/projectStatus';
+import { todayTodoCount } from './domain/projectStatus';
 import { formatFriendlyDate, formatHoursShort } from './utils/date';
 import { MotifIcon } from './components/MotifIcon';
 import { PixelMeter } from './components/PixelMeter';
@@ -119,20 +118,6 @@ export default function App() {
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
-
-  useEffect(() => {
-    if (isPopoverWindow || phase !== 'ready' || !desktopBridge.isDesktop()) return;
-    let closed = false;
-    let off: (() => void) | undefined;
-    void listenPersonalTodoActions().then((dispose) => {
-      if (closed) dispose();
-      else off = dispose;
-    }).catch(() => {});
-    return () => {
-      closed = true;
-      off?.();
-    };
-  }, [isPopoverWindow, phase]);
 
   // 计时器唯一事实源在 Rust（浏览器预览为内存模拟），这里只订阅变更
   useEffect(() => {
@@ -377,7 +362,7 @@ export default function App() {
       key: 'today',
       label: '首页',
       icon: <MotifIcon motif={settings.motif} size={16} />,
-      badge: projects.filter((p) => onHomeTracks(p.status)).length,
+      badge: todayTodoCount(tasks, projects, today),
     },
     {
       key: 'projects',

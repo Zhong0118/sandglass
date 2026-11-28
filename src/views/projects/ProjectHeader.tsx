@@ -3,9 +3,11 @@ import { motion } from 'framer-motion';
 import { Archive, Building2, CircleAlert, Copy, ExternalLink, FileCode2, FolderOpen, Pencil, Plus, X } from 'lucide-react';
 import { Dialog } from '../../components/Dialog';
 import { PinButton } from '../../components/PinButton';
+import { Select } from '../../components/Select';
+import { PROJECT_STATUS_OPTIONS } from '../../components/statusOptions';
 import { ProjectTagMenu } from '../../components/ProjectTagPicker';
 import type { ProjectHealthItem } from '../../domain/telemetry';
-import { PROJECT_STATUS_LABEL, type ProjectStatus } from '../../domain/types';
+import type { ProjectStatus } from '../../domain/types';
 import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { formatHoursShort, isoDateOfTs } from '../../utils/date';
@@ -13,7 +15,6 @@ import { copyPhaseReport, openLocalPath } from './shared';
 
 export type StudioTab = 'board' | 'milestones' | 'notes' | 'context';
 
-const PROJECT_STATUSES: ProjectStatus[] = ['planned', 'active', 'blocked', 'done'];
 const STATUS_HINT: Record<ProjectStatus, string> = {
   planned: '还没开始：不上首页轨道，不提醒停滞',
   active: '正在推进：上首页轨道，5 天没动静会提示停滞',
@@ -162,19 +163,19 @@ export function ProjectHeader({
 
           <div className="flex flex-wrap items-center gap-2">
             {project.status !== 'done' && <PinButton projectId={project.id} pinned={project.pinned} withLabel />}
-            <select
-              aria-label="项目状态"
+            <Select
+              ariaLabel="项目状态"
+              variant="pill"
               value={project.status}
-              onChange={(e) => {
-                const status = e.target.value as ProjectStatus;
+              options={PROJECT_STATUS_OPTIONS}
+              onChange={(status) => {
                 if (status === 'blocked') setBlockDraft({ projectId: project.id, reason: project.blockedReason });
                 else void setProjectStatus(project.id, status);
               }}
               title={STATUS_HINT[project.status]}
-              className="h-8 rounded-[var(--radius-md)] bg-[var(--badge-bg)] px-2 text-xs font-medium"
-            >
-              {PROJECT_STATUSES.map((status) => <option key={status} value={status}>{PROJECT_STATUS_LABEL[status]}</option>)}
-            </select>
+              menuWidth={200}
+              align="end"
+            />
 
             <button
               type="button"

@@ -8,6 +8,7 @@ import { soundEngine } from '../utils/soundEngine';
 import { desktopBridge } from '../platform/desktop';
 import { buildReminderPlan } from '../domain/reminders';
 import { loadFiredReminders } from '../platform/reminderService';
+import { Select } from '../components/Select';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { buildIcsExport } from '../utils/artifactExport';
 import { todayIso } from '../utils/date';
@@ -542,21 +543,20 @@ export function SettingsView() {
         ))}
         {sb.showPinnedDdl && (
           <Row label="置顶哪个项目的截止日">
-            <select
+            <Select
+              ariaLabel="置顶哪个项目的截止日"
+              variant="field"
               value={sb.pinnedDdlProjectId ?? ''}
-              onChange={(e) => void updateStatusBar({ pinnedDdlProjectId: e.target.value || null })}
-              className="max-w-[260px] rounded-[var(--radius-md)] px-2.5 py-1.5 text-xs outline-none"
-              style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline-strong)' }}
-            >
-              <option value="">自动：最近截止的项目</option>
-              {projects
-                .filter((p) => p.deadline && p.status !== 'done')
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title}（{p.deadline}）
-                  </option>
-                ))}
-            </select>
+              onChange={(id) => void updateStatusBar({ pinnedDdlProjectId: id || null })}
+              className="w-[260px]"
+              align="end"
+              options={[
+                { value: '', label: '自动：最近截止的项目' },
+                ...projects
+                  .filter((p) => p.deadline && p.status !== 'done')
+                  .map((p) => ({ value: p.id, label: p.title, dot: p.color, hint: p.deadline?.slice(5) })),
+              ]}
+            />
           </Row>
         )}
       </Section>

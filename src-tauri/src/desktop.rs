@@ -2,8 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    App, AppHandle, Emitter, Manager, PhysicalPosition, Rect, RunEvent, State, WebviewUrl,
-    WebviewWindowBuilder, WindowEvent, Wry,
+    App, AppHandle, Emitter, Manager, PhysicalPosition, Rect, RunEvent, State, WindowEvent, Wry,
 };
 use tauri_plugin_shell::ShellExt;
 
@@ -33,15 +32,20 @@ pub fn show_main_window(app: &AppHandle) {
 }
 
 fn toggle_popover(app: &AppHandle, rect: Rect) {
+    match app.get_webview_window("popover") {
+        Some(popover) if popover.is_visible().unwrap_or(false) => {
+            let _ = popover.hide();
+        }
+        _ => show_popover(app, rect),
+    }
+}
+
+/// 在菜单栏图标下方打开快捷面板
+fn show_popover(app: &AppHandle, rect: Rect) {
     let Some(popover) = app.get_webview_window("popover") else {
         show_main_window(app);
         return;
     };
-
-    if popover.is_visible().unwrap_or(false) {
-        let _ = popover.hide();
-        return;
-    }
 
     let scale = popover.scale_factor().unwrap_or(2.0);
     let tray_pos = rect.position.to_physical::<f64>(scale);
@@ -139,11 +143,11 @@ pub fn set_tray_labels(app: AppHandle, labels: TrayLabels) -> Result<(), String>
 
 pub fn setup_tray(app: &mut App) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "打开流沙工作台", true, None::<&str>)?;
-    let todo = MenuItem::with_id(app, "todo", "打开临时待办", true, None::<&str>)?;
+    let capture = MenuItem::with_id(app, "capture", "记一条临时待办", true, None::<&str>)?;
     let hyperfocus = MenuItem::with_id(app, "hyperfocus", "进入深潜专注", true, None::<&str>)?;
     let review = MenuItem::with_id(app, "review", "查看今日沉淀卡", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "退出 Sandglass", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &todo, &hyperfocus, &review, &quit])?;
+    let menu = Menu::with_items(app, &[&show, &capture, &hyperfocus, &review, &quit])?;
     app.manage(TrayMenuItems {
         show: show.clone(),
         hyperfocus: hyperfocus.clone(),
@@ -159,11 +163,18 @@ pub fn setup_tray(app: &mut App) -> tauri::Result<()> {
         .icon_as_template(true)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "show" => show_main_window(app),
-            "todo" => {
-                let app = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    let _ = show_personal_todo_window(app).await;
-                });
+            "capture" => {
+                // 菜单事件没有图标位置，向托盘要一次；拿不到就退回主窗口
+                let rect = app
+                    .tray_by_id("main-tray")
+                    .and_then(|tray| tray.rect().ok().flatten());
+                match rect {
+                    Some(rect) => {
+                        show_popover(app, rect);
+                        let _ = app.emit_to("popover", "sandglass:popover-capture", ());
+                    }
+                    None => show_main_window(app),
+                }
             }
             "hyperfocus" => {
                 show_main_window(app);
@@ -208,34 +219,6 @@ pub fn show_main_window_cmd(app: AppHandle, route: Option<String>) {
     if let Some(r) = route {
         let _ = app.emit("sandglass:navigate", r);
     }
-}
-
-#[tauri::command]
-pub async fn show_personal_todo_window(app: AppHandle) -> Result<(), String> {
-    if app.get_webview_window("main").is_none() {
-        return Err("工作台已关闭，请重新打开流沙".into());
-    }
-    let window = match app.get_webview_window("todo") {
-        Some(window) => window,
-        None => WebviewWindowBuilder::new(
-            &app,
-            "todo",
-            WebviewUrl::App("index.html?window=todo".into()),
-        )
-        .title("临时待办 · 流沙")
-        .inner_size(400.0, 500.0)
-        .min_inner_size(350.0, 320.0)
-        .visible(false)
-        .center()
-        .build()
-        .map_err(|error| error.to_string())?,
-    };
-    if let Some(popover) = app.get_webview_window("popover") {
-        let _ = popover.hide();
-    }
-    window.show().map_err(|error| error.to_string())?;
-    window.unminimize().map_err(|error| error.to_string())?;
-    window.set_focus().map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -321,11 +304,6 @@ pub fn handle_window_event(window: &tauri::Window, event: &WindowEvent) {
             {
                 api.prevent_close();
                 let _ = window.hide();
-            }
-        }
-        WindowEvent::Destroyed if window.label() == "main" => {
-            if let Some(todo) = window.app_handle().get_webview_window("todo") {
-                let _ = todo.close();
             }
         }
         WindowEvent::Focused(false) if window.label() == "popover" => {

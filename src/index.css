@@ -139,6 +139,50 @@ button {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+/*
+ * 滚动容器永远预留滚动条的位置：内容从「不用滚」变成「要滚」时，
+ * 自定义滚动条（6px，非浮层）不会把内容往左挤一下。
+ */
+.overflow-y-auto,
+.overflow-auto,
+.overflow-y-scroll,
+dialog {
+  scrollbar-gutter: stable;
+}
+
+/* 下拉菜单（Select、项目选择）：浮起的表面 + 选项行 */
+.sg-menu {
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-float);
+}
+.sg-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  color: var(--ink-primary);
+  user-select: none;
+}
+.sg-menu-item[data-active] {
+  background: var(--bg-hover);
+}
+.sg-menu-item[aria-selected='true'] {
+  color: var(--accent-ink);
+}
+.sg-menu-group {
+  padding: 4px 8px 4px;
+  font-size: 11px;
+  color: var(--ink-muted);
+  border-color: var(--hairline);
+  letter-spacing: var(--label-track, 0.04em);
+}
+
 /* Crisp narrow scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

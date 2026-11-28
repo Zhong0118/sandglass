@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { useSortable } from '@dnd-kit/sortable';
-import { motion } from 'framer-motion';
-import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ChevronDown, ChevronLeft, ChevronRight, GripVertical } from 'lucide-react';
 import type { ProjectHealthItem } from '../../domain/telemetry';
-import { PROJECT_STATUS_LABEL, type ProjectStatus } from '../../domain/types';
+import type { ProjectStatus } from '../../domain/types';
+import { PROJECT_STATUS_TONE } from '../../components/statusOptions';
 import { isoDateOfTs } from '../../utils/date';
 
 /**
@@ -91,22 +93,92 @@ export function ProjectTabScroller({ selectedId, children }: { selectedId: strin
   );
 }
 
-const STATUS_LABEL: Record<string, string> = { active: '推进中', blocked: '阻塞', planned: '规划中' };
+const STATUS_SHORT: Record<ProjectStatus, string> = { planned: '规划中', active: '推进中', blocked: '阻塞', done: '已归档' };
+type SwitcherFilter = ProjectStatus | 'all';
 
-/** 「全部项目」菜单：项目多时一眼看全、直接跳过去；已归档的也在这里 */
+/** 「全部项目」菜单里的一行：点击切换；未归档的可以上下拖动调整顺序（与标签栏共用顺序） */
+function SwitcherRow({
+  h,
+  selected,
+  sortable,
+  onPick,
+  meta,
+}: {
+  h: ProjectHealthItem;
+  selected: boolean;
+  sortable: boolean;
+  onPick: () => void;
+  meta: ReactNode;
+}) {
+  const sort = useSortable({ id: `pmenu:${h.project.id}`, disabled: !sortable });
+  const y = sort.transform?.y ?? 0;
+  return (
+    <div
+      ref={sort.setNodeRef}
+      className="group relative"
+      style={{
+        transform: y ? `translate3d(0, ${y}px, 0)` : undefined,
+        transition: sort.transition,
+        zIndex: sort.isDragging ? 10 : undefined,
+      }}
+    >
+      <button
+        type="button"
+        onClick={onPick}
+        {...(sortable ? sort.attributes : {})}
+        {...(sortable ? sort.listeners : {})}
+        title={sortable ? '点击打开；按住上下拖动调整顺序' : '点击打开'}
+        className="sg-menu-item relative w-full text-left"
+        data-active={selected || undefined}
+        style={{
+          cursor: sort.isDragging ? 'grabbing' : undefined,
+          background: sort.isDragging ? 'var(--bg-surface)' : undefined,
+          boxShadow: sort.isDragging ? 'var(--shadow-float)' : undefined,
+        }}
+      >
+        {selected && (
+          <span
+            aria-hidden="true"
+            className="absolute left-0 w-[2px]"
+            style={{ top: 'max(var(--radius-sm), 7px)', bottom: 'max(var(--radius-sm), 7px)', background: h.project.color }}
+          />
+        )}
+        {sortable && (
+          <GripVertical
+            size={12}
+            aria-hidden="true"
+            className="-ml-1 -mr-1 shrink-0 opacity-0 transition-opacity group-hover:opacity-50"
+          />
+        )}
+        <span className="h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: h.project.color }} />
+        <span className={`min-w-0 flex-1 truncate ${selected ? 'font-semibold' : ''}`} title={h.project.title}>
+          {h.project.title}
+        </span>
+        <span className="font-mono-num shrink-0 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+          {meta}
+        </span>
+      </button>
+    </div>
+  );
+}
+
+/** 「全部项目」菜单：按状态筛选、一眼看全、直接跳过去、上下拖动排序；已归档的也在这里 */
 export function ProjectSwitcherMenu({
   open,
   archived,
   selectedId,
   onSelect,
+  onMove,
 }: {
   open: ProjectHealthItem[];
   archived: ProjectHealthItem[];
   selectedId: string | null;
   onSelect: (id: string) => void;
+  onMove: (activeId: string, overId: string) => void;
 }) {
   const [show, setShow] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<ProjectStatus | 'all'>('all');
+  const [statusFilter, setStatusFilter] = useState<SwitcherFilter>('all');
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   const visibleOpen = statusFilter === 'all' ? open : open.filter(({ project }) => project.status === statusFilter);
   const visibleArchived = statusFilter === 'all' || statusFilter === 'done' ? archived : [];
   const selectedArchived = archived.some((h) => h.project.id === selectedId);
@@ -115,21 +187,23 @@ export function ProjectSwitcherMenu({
     setShow(false);
   };
 
-  const row = (h: ProjectHealthItem, meta: ReactNode) => (
-    <button
-      key={h.project.id}
-      type="button"
-      onClick={() => pick(h.project.id)}
-      className="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1.5 text-left text-xs hover:bg-[var(--bg-hover)]"
-      style={{ background: h.project.id === selectedId ? 'var(--badge-bg)' : undefined }}
-    >
-      <span className="h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: h.project.color }} />
-      <span className="min-w-0 flex-1 truncate">{h.project.title}</span>
-      <span className="font-mono-num shrink-0 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-        {meta}
-      </span>
-    </button>
+  const counts: Record<SwitcherFilter, number> = {
+    all: open.length + archived.length,
+    active: open.filter((h) => h.project.status === 'active').length,
+    blocked: open.filter((h) => h.project.status === 'blocked').length,
+    planned: open.filter((h) => h.project.status === 'planned').length,
+    done: archived.length,
+  };
+  const filters = (['all', 'active', 'blocked', 'planned', 'done'] as SwitcherFilter[]).filter(
+    (f) => f === 'all' || counts[f] > 0 || f === statusFilter,
   );
+
+  const onDragEnd = (event: DragEndEvent) => {
+    const a = String(event.active.id);
+    const o = String(event.over?.id ?? '');
+    if (!a.startsWith('pmenu:') || !o.startsWith('pmenu:') || a === o) return;
+    onMove(a.slice(6), o.slice(6));
+  };
 
   return (
     <div className="relative">
@@ -140,61 +214,107 @@ export function ProjectSwitcherMenu({
         title="查看全部项目，包括已归档的"
         className="flex h-7 items-center gap-1 rounded-[var(--radius-btn)] px-2.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
         style={{
-          color: selectedArchived ? 'var(--ink-primary)' : 'var(--ink-muted)',
-          background: selectedArchived ? 'var(--badge-bg)' : undefined,
+          color: selectedArchived || show ? 'var(--ink-primary)' : 'var(--ink-muted)',
+          background: selectedArchived || show ? 'var(--badge-bg)' : undefined,
         }}
       >
         全部 {open.length + archived.length}
-        <ChevronDown size={13} />
+        <ChevronDown size={13} className={`transition-transform duration-150 ${show ? 'rotate-180' : ''}`} />
       </button>
-      {show && (
-        <>
-          <div className="fixed inset-0 z-30" onClick={() => setShow(false)} />
-          <section
-            aria-label="全部项目"
-            className="absolute right-0 top-8 z-40 max-h-[60vh] w-[300px] overflow-y-auto rounded-[var(--radius-lg)] p-1.5"
-            style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline-strong)', boxShadow: 'var(--shadow-float)' }}
-          >
-            <label className="mb-1 flex items-center justify-between gap-2 px-2 py-1 text-xs">
-              <span>状态筛选</span>
-              <select
-                aria-label="按项目状态筛选"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as ProjectStatus | 'all')}
-                className="rounded-[var(--radius-sm)] bg-[var(--badge-bg)] px-2 py-1"
-              >
-                <option value="all">全部状态</option>
-                {(Object.keys(PROJECT_STATUS_LABEL) as ProjectStatus[]).map((status) => (
-                  <option key={status} value={status}>{PROJECT_STATUS_LABEL[status]}</option>
+      <AnimatePresence>
+        {show && (
+          <>
+            <div className="fixed inset-0 z-30" onClick={() => setShow(false)} />
+            <motion.section
+              aria-label="全部项目"
+              initial={{ opacity: 0, y: -4, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -3, scale: 0.98, transition: { duration: 0.1 } }}
+              transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+              className="sg-menu absolute right-0 top-9 z-40 flex max-h-[64vh] w-[340px] origin-top-right flex-col"
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setShow(false);
+              }}
+            >
+              <div role="radiogroup" aria-label="按项目状态筛选" className="flex flex-wrap gap-1 p-2 pb-1.5">
+                {filters.map((f) => {
+                  const on = statusFilter === f;
+                  return (
+                    <button
+                      key={f}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => setStatusFilter(f)}
+                      className="flex h-6 items-center gap-1 rounded-[var(--radius-btn)] px-2 text-[11.5px] font-medium transition-colors"
+                      style={{
+                        background: on ? 'var(--accent-soft)' : 'var(--badge-bg)',
+                        color: on ? 'var(--accent-ink)' : 'var(--ink-secondary)',
+                        boxShadow: on ? 'inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent)' : undefined,
+                      }}
+                    >
+                      {f !== 'all' && (
+                        <span className="h-1.5 w-1.5 rounded-[var(--radius-dot)]" style={{ background: PROJECT_STATUS_TONE[f].fg }} />
+                      )}
+                      {f === 'all' ? '全部' : STATUS_SHORT[f]}
+                      <span className="font-mono-num opacity-70">{counts[f]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-1.5" style={{ borderTop: '1px solid var(--hairline)' }}>
+                {visibleOpen.length === 0 && visibleArchived.length === 0 && (
+                  <p className="px-2 py-3 text-xs text-[var(--ink-muted)]">没有符合此状态的项目</p>
+                )}
+                {visibleOpen.length > 0 && (
+                  <div className="sg-menu-group flex items-center justify-between pt-2">
+                    <span>未归档 {visibleOpen.length}</span>
+                    <span>按住拖动排序</span>
+                  </div>
+                )}
+                <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+                  <SortableContext items={visibleOpen.map((h) => `pmenu:${h.project.id}`)} strategy={verticalListSortingStrategy}>
+                    {visibleOpen.map((h) => (
+                      <SwitcherRow
+                        key={h.project.id}
+                        h={h}
+                        sortable
+                        selected={h.project.id === selectedId}
+                        onPick={() => pick(h.project.id)}
+                        meta={
+                          h.project.status === 'active' ? (
+                            `${h.progressPercent}%`
+                          ) : (
+                            <span style={{ color: PROJECT_STATUS_TONE[h.project.status].fg }}>{STATUS_SHORT[h.project.status]}</span>
+                          )
+                        }
+                      />
+                    ))}
+                  </SortableContext>
+                </DndContext>
+                {visibleArchived.length > 0 && (
+                  <div
+                    className="sg-menu-group mt-1 pt-2"
+                    style={{ borderTop: visibleOpen.length > 0 ? '1px solid var(--hairline)' : undefined }}
+                  >
+                    已归档 {visibleArchived.length} · 点开可以查看或重新启用
+                  </div>
+                )}
+                {visibleArchived.map((h) => (
+                  <SwitcherRow
+                    key={h.project.id}
+                    h={h}
+                    sortable={false}
+                    selected={h.project.id === selectedId}
+                    onPick={() => pick(h.project.id)}
+                    meta={h.project.completedAt ? isoDateOfTs(h.project.completedAt) : ''}
+                  />
                 ))}
-              </select>
-            </label>
-            {visibleOpen.length === 0 && visibleArchived.length === 0 && <p className="px-2 py-1 text-xs text-[var(--ink-muted)]">没有符合此状态的项目</p>}
-            {visibleOpen.length > 0 && (
-              <div className="px-2 pb-1 pt-0.5 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                未归档 {visibleOpen.length}
               </div>
-            )}
-            {visibleOpen.map((h) =>
-              row(
-                h,
-                <span style={{ color: h.project.status === 'blocked' ? 'var(--danger)' : undefined }}>
-                  {h.project.status === 'active' ? `${h.progressPercent}%` : STATUS_LABEL[h.project.status]}
-                </span>,
-              ),
-            )}
-            {visibleArchived.length > 0 && (
-              <div
-                className="mt-1 px-2 pb-1 pt-2 text-[11px]"
-                style={{ color: 'var(--ink-muted)', borderTop: visibleOpen.length > 0 ? '1px solid var(--hairline)' : undefined }}
-              >
-                已归档 {visibleArchived.length} · 点开可以查看或重新启用
-              </div>
-            )}
-            {visibleArchived.map((h) => row(h, h.project.completedAt ? isoDateOfTs(h.project.completedAt) : ''))}
-          </section>
-        </>
-      )}
+            </motion.section>
+          </>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

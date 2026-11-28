@@ -38,7 +38,6 @@ pub fn run() {
             desktop::get_close_to_tray,
             desktop::set_close_to_tray,
             desktop::show_main_window_cmd,
-            desktop::show_personal_todo_window,
             desktop::hide_popover_cmd,
             desktop::open_data_directory,
             desktop::open_local_path_cmd,

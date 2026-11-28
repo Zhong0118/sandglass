@@ -2,6 +2,23 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.7.0] - 2026-11-28
+
+### 改进
+
+- **临时待办并入菜单栏面板**：去掉独立小窗。面板新增「临时待办」分页，「记待办」记下的就是临时待办，可以勾选、取消勾选，点文件夹图标先选项目、再选阶段归入。右键菜单栏图标的「记一条临时待办」会直接打开面板并聚焦输入框。首页「今天要做」末尾也列出没做完的临时待办，最下面可以直接记一条；⌘K 输入一句话后可选「记为临时待办」。
+- **侧栏「首页」数字**改为今天要做的条数（含未完成的临时待办）。
+- **意境态开始即全屏专注**：在意境态点「开始专注」或「继续」直接进入全屏专注，Esc 回到意境态。
+- **下拉与筛选**：全应用的原生下拉换成跟随主题的菜单（项目状态、交付物验收、笔记筛选与排序、阶段收尾、状态栏置顶项目等），支持键盘操作。「全部项目」改为状态分段筛选并显示数量，列表里可以上下拖动排序。
+- **笔记标题**：长标题自动换行，不再被截断；所属项目挪到标题下面的「项目 · 关联」一行。
+- **使用指南**：新增「名词速查」，并按当前功能更新首页、菜单栏、临时待办和项目切换的说明。
+
+### 修复
+
+- 首页在冷启动、从别的页面切回、意境态与推进态切换时看起来「加载两次」：去掉重复的入场动画，切换形态时的模块入场压缩到约 0.3 秒。
+- 滚动区域在内容变长出现滚动条时，内容不再往左跳。
+- 完成的临时待办 14 天后自动清理，不再无限累积。
+
 ## [2.6.0] - 2026-11-28
 
 ### 新增
@@ -166,6 +183,10 @@
 
 在 [Layman-art/Research-Workbench](https://github.com/Layman-art/Research-Workbench) 的基础上增加 Tauri macOS 支持、月历视图、合并笔记与项目工作台，发布于原 fork 仓库（v1.0.1）。
 
+[2.7.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.7.0
+[2.6.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.6.0
+[2.5.1]: https://github.com/Zhong0118/sandglass/releases/tag/v2.5.1
+[2.5.0]: https://github.com/Zhong0118/sandglass/compare/v2.4.0...v2.5.1
 [2.4.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.4.0
 [2.3.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.3.0
 [2.2.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.2.0

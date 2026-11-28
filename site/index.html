@@ -63,7 +63,7 @@
         <ol class="rhythm">
           <li><b>早上</b><span>推进视图里看「今天要做」与临近交付，点「下一步」决定先做哪件</span></li>
           <li><b>白天</b><span>番茄或正计时；停下时写一句「停手现场」，回来一眼接上</span></li>
-          <li><b>随手</b><span>计划外做成的事，回车补记一条，也算今天的沉淀</span></li>
+          <li><b>随手</b><span>想起的零碎事记成临时待办，空了再归入项目；计划外做成的事，回车补记一条，也算今天的沉淀</span></li>
           <li><b>晚上</b><span>一分钟复盘：推进了什么、卡在哪、明天先做什么</span></li>
           <li><b>周末</b><span>周报汇总投入、完成、阶段与交付物变化，复制成 Markdown</span></li>
         </ol>
@@ -81,7 +81,7 @@
           <span class="k l2">├ 任务</span><span>阶段里具体要做的一件事，可拆子步骤、开专注、设每天 / 每周重复</span>
           <span class="k l2">└ 交付物</span><span>阶段要交出去的成果，有目标日期和验收状态</span>
           <span class="gap"></span>
-          <span class="k">今天要做</span><span>设了截止或排期的任务，到那天自动出现在首页</span>
+          <span class="k">今天要做</span><span>设了截止或排期的任务，到那天自动出现在首页；没做完的临时待办也排在这里</span>
           <span class="k">笔记</span><span>挂在项目上，还可以关联到具体的阶段、任务或交付物</span>
         </div>
       </div>
@@ -98,7 +98,7 @@
             <div class="kicker">总览与推进</div>
             <h3>首页：静下来，或者全部摊开</h3>
             <ul>
-              <li><b>意境态</b>只留主视觉和一个计时，适合专注时摆在屏幕上；往下滚或按 ↓，形变成能看到所有项目轨道的<b>推进态</b>。</li>
+              <li><b>意境态</b>是安静的落地页，点「开始专注」直接进入全屏专注；往下滚或按 ↓，形变成能看到所有项目轨道的<b>推进态</b>。</li>
               <li>番茄钟或正计时由后台进程按真实时间计算，收起窗口、合盖再打开都不丢。三种白噪音，一键全屏专注。</li>
               <li>主视觉跟着今天的专注量变化：沙越积越多，水位慢慢上涨，卫星一颗颗点亮。</li>
             </ul>
@@ -179,7 +179,7 @@
         <div class="clip-row">
           <figure class="clip">
             <video data-autoplay data-src="clips/popover.mp4" poster="clips/popover.webp" muted loop playsinline width="960" height="840"></video>
-            <figcaption>菜单栏快捷面板：开始专注、勾选今天的任务、速记</figcaption>
+            <figcaption>菜单栏快捷面板：开始专注、勾选今天的任务、记临时待办并归入项目</figcaption>
           </figure>
           <figure class="clip">
             <video data-autoplay data-src="clips/complete.mp4" poster="clips/complete.webp" muted loop playsinline width="960" height="660"></video>
@@ -234,8 +234,8 @@
         <h2>完整功能清单</h2>
         <div class="checklist">
           <div><h3>专注</h3><ul><li>番茄钟 / 正计时，后台计时不丢</li><li>溪流、雨声、海浪真实录音白噪音</li><li>全屏专注，空格暂停</li><li>停手现场与分心记录</li><li>每日专注目标</li></ul></div>
-          <div><h3>项目与阶段</h3><ul><li>多项目并行，颜色与分类</li><li>阶段模板：可自定义，也能从项目存为模板</li><li>阶段结论与阶段汇报 Markdown</li><li>交付物与验收状态</li><li>本地文件夹与外部链接</li></ul></div>
-          <div><h3>任务</h3><ul><li>按阶段筛选的四列任务板</li><li>子步骤、排期时段、截止日</li><li>每天 / 每周重复</li><li>「今天要做」自动汇总逾期与当天</li><li>计划外产出一键补记</li></ul></div>
+          <div><h3>项目与阶段</h3><ul><li>多项目并行，颜色与分类</li><li>按状态筛选，拖动排序</li><li>阶段模板：可自定义，也能从项目存为模板</li><li>阶段结论与阶段汇报 Markdown</li><li>交付物与验收状态</li><li>本地文件夹与外部链接</li></ul></div>
+          <div><h3>任务</h3><ul><li>按阶段筛选的四列任务板</li><li>子步骤、排期时段、截止日</li><li>每天 / 每周重复</li><li>「今天要做」自动汇总逾期与当天</li><li>临时待办：随手记，再归入项目和阶段</li><li>计划外产出一键补记</li></ul></div>
           <div><h3>时间与复盘</h3><ul><li>甘特时间轴与每日投入点阵</li><li>24 小时分布与黄金窗</li><li>14 天趋势、13 周热力图</li><li>晚间一分钟复盘</li><li>按自然周的周报</li></ul></div>
           <div><h3>笔记</h3><ul><li>分屏 Markdown</li><li>四种模板</li><li>关联到阶段 / 任务 / 交付物</li><li>按更新、创建、项目、类型排序</li></ul></div>
           <div><h3>macOS 与数据</h3><ul><li>菜单栏文字与快捷面板</li><li>交付到期与复盘提醒</li><li>本地 SQLite，自动备份与一键恢复</li><li>JSON / .ics / PNG / Markdown 导出</li><li>⌘K 命令面板，检查更新</li></ul></div>
@@ -261,7 +261,7 @@
           <ul>
             <li>Apple Silicon（M 系列芯片）</li>
             <li>macOS 12 Monterey 或更新</li>
-            <li>安装包约 7 MB，离线可用</li>
+            <li>安装包约 10 MB，离线可用</li>
           </ul>
           <p class="note">Intel Mac 可以按 <a href="https://github.com/Zhong0118/sandglass#本地开发">README</a> 自行构建。</p>
           <p><a class="btn btn-primary" href="https://github.com/Zhong0118/sandglass/releases/latest">前往下载</a></p>

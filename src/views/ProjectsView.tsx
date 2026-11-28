@@ -87,9 +87,6 @@ export function ProjectsView() {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.18 }}
       className="flex flex-col gap-4"
     >
       {/* ==================== 项目切换：L0 下划线标签 ==================== */}
@@ -116,6 +113,7 @@ export function ProjectsView() {
               archived={archivedHealth}
               selectedId={activeProject?.id ?? null}
               onSelect={selectProject}
+              onMove={(a, o) => void moveProject(a, o)}
             />
           )}
           <button
