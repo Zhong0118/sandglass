@@ -33,6 +33,7 @@
     if (persist) {
       try { localStorage.setItem(KEY, t); } catch { /* 隐私模式 */ }
     }
+    window.dispatchEvent(new CustomEvent('sandglass:motif', { detail: t }));
   }
 
   document.addEventListener('click', (e) => {
@@ -56,7 +57,7 @@
           v.play().catch(() => {});
         } else v.pause();
       }
-    }, { threshold: 0.35 });
+    }, { threshold: 0.25 });
     videos.forEach((v) => io.observe(v));
   }
 })();

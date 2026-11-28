@@ -21,6 +21,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "build:guide": "node scripts/build-guide.mjs",
+    "build:site-hero": "node scripts/build-site-hero.mjs",
     "check": "npm run lint && npm run test && npm run build",
     "tauri": "tauri",
     "dev:desktop": "tauri dev",

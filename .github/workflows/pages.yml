@@ -8,6 +8,8 @@ on:
       - 'assets/readme/**'
       - 'docs/guide.md'
       - 'scripts/build-guide.mjs'
+      - 'scripts/build-site-hero.mjs'
+      - 'src/components/hero/engines.ts'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -39,6 +41,10 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npm run build:guide
+
+      # 首屏点阵主视觉直接打包自应用的 engines.ts，部署前重新生成，避免和应用不一致
+      - name: Build homepage hero
+        run: npm run build:site-hero
 
       - name: Assemble site
         run: |
