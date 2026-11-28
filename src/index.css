@@ -139,17 +139,6 @@ button {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
-/*
- * 滚动容器永远预留滚动条的位置：内容从「不用滚」变成「要滚」时，
- * 自定义滚动条（6px，非浮层）不会把内容往左挤一下。
- */
-.overflow-y-auto,
-.overflow-auto,
-.overflow-y-scroll,
-dialog {
-  scrollbar-gutter: stable;
-}
-
 /* 下拉菜单（Select、项目选择）：浮起的表面 + 选项行 */
 .sg-menu {
   background: var(--bg-surface);
@@ -183,9 +172,13 @@ dialog {
   letter-spacing: var(--label-track, 0.04em);
 }
 
-/* Crisp narrow scrollbars */
+/*
+ * 竖向滚动条：原生的宽度设为 0、不占布局，由 platform/overlayScrollbar.ts 画浮层细条。
+ * 接鼠标的 macOS 上 WKWebView 的 scrollbar-gutter 按原生 17px 预留、却画 6px 自定义条，
+ * 滚动条一出现内容就往右跳（用户反馈，2026-11-28）。横向滚动条保留 6px 细条。
+ */
 ::-webkit-scrollbar {
-  width: 6px;
+  width: 0;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
@@ -194,6 +187,27 @@ dialog {
 ::-webkit-scrollbar-thumb {
   background: var(--hairline-strong);
   border-radius: 3px;
+}
+
+.sg-scroll-thumb {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 100;
+  width: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ink-muted) 45%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease, background-color 120ms ease;
+}
+.sg-scroll-thumb.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.sg-scroll-thumb:hover,
+.sg-scroll-thumb.is-dragging {
+  background: color-mix(in srgb, var(--ink-muted) 75%, transparent);
 }
 
 /* Markdown prose inside Notes */

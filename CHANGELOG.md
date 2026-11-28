@@ -2,6 +2,12 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.7.1] - 2026-11-28
+
+### 修复
+
+- **滚动条不再让内容跳动**：接鼠标的 Mac 上，2.7.0 给滚动区域右侧预留的位置偏宽，滚动条出现时内容反而往右跳。现在竖向滚动条改成不占位置的浮层细条：滚动时出现，停下约 1 秒淡出；鼠标移到滚动区域右边缘也会出现，可以按住拖动。
+
 ## [2.7.0] - 2026-11-28
 
 ### 改进
@@ -183,6 +189,7 @@
 
 在 [Layman-art/Research-Workbench](https://github.com/Layman-art/Research-Workbench) 的基础上增加 Tauri macOS 支持、月历视图、合并笔记与项目工作台，发布于原 fork 仓库（v1.0.1）。
 
+[2.7.1]: https://github.com/Zhong0118/sandglass/releases/tag/v2.7.1
 [2.7.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.7.0
 [2.6.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.6.0
 [2.5.1]: https://github.com/Zhong0118/sandglass/releases/tag/v2.5.1
