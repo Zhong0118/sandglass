@@ -2,7 +2,7 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [2.3.0] - 2026-11-28
 
 项目和任务一多，逾期和超期总会出现。这一版给它们一个处理出口，也给会越堆越长的列表加了上限。
 
@@ -109,4 +109,7 @@
 
 在 [Layman-art/Research-Workbench](https://github.com/Layman-art/Research-Workbench) 的基础上增加 Tauri macOS 支持、月历视图、合并笔记与项目工作台，发布于原 fork 仓库（v1.0.1）。
 
+[2.3.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.3.0
+[2.2.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.2.0
+[2.1.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.1.0
 [2.0.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.0.0
