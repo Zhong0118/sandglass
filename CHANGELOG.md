@@ -2,6 +2,23 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.4.0] - 2026-11-28
+
+本地 Agent（MCP）能管的事多了很多：排计划、拆任务、阶段延期或收尾、写汇报和笔记、开专注，都可以直接跟 Claude Code、Codex、OpenCode 说。
+
+### 新增
+
+- **本地 Agent 能做的事**：从 9 个工具扩到 24 个。
+  - 新增读取：任务详情、笔记搜索与全文、周报和项目 / 阶段汇报。
+  - 新增写入：修改和删除任务、加子步骤，新建项目（可套模板）、改项目信息 / 状态 / 主推 / 停手现场，新增阶段、阶段延期（后续阶段一起顺延）与收尾，新增和修改交付物，新建和追加笔记，控制专注计时。
+- **读取结果直接带上结论**：逾期天数、阶段超期天数、顺延次数、子步骤进度、是否主推或阻塞项目，助手不用自己推算。
+- **使用规则写进接口说明**：改动前先列方案给你确认；拆任务第一步 10 分钟内能开始；每天主线最多 3 件；写汇报只用材料里的事实。删除任务、把项目标为已完成，要你在流沙里点确认。
+- **检测本机的 AI 助手**（设置 › 本地 Agent）：检测 Node 与 Claude Code、Codex、OpenCode、Gemini CLI、Claude 桌面版、Cursor 是否已接入，登记的位置过期了会提示；没接入的给出对应命令或配置。「测试连接」会真的启动一次接口、读一次今天要做的。
+
+### 修复
+
+- 设置页给 Claude Code 的接入命令改为全局（`-s user`）：原来的命令只在执行它的那个目录下生效。
+
 ## [2.3.0] - 2026-11-28
 
 项目和任务一多，逾期和超期总会出现。这一版给它们一个处理出口，也给会越堆越长的列表加了上限。
@@ -109,6 +126,7 @@
 
 在 [Layman-art/Research-Workbench](https://github.com/Layman-art/Research-Workbench) 的基础上增加 Tauri macOS 支持、月历视图、合并笔记与项目工作台，发布于原 fork 仓库（v1.0.1）。
 
+[2.4.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.4.0
 [2.3.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.3.0
 [2.2.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.2.0
 [2.1.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.1.0

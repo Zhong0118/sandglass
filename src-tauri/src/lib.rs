@@ -1,4 +1,5 @@
 mod agent;
+mod agent_env;
 mod backup;
 mod database;
 mod desktop;
@@ -27,6 +28,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             agent::agent_api_set,
             agent::agent_respond,
+            agent_env::agent_env_check,
+            agent_env::agent_selftest,
             backup::backup_write,
             backup::backup_list,
             backup::backup_read,

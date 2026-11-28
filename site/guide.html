@@ -149,16 +149,28 @@
         </section>
         <section class="g-sec" id="s9">
           <h2>本地 Agent（MCP）</h2>
-          <p>如果你在用 Claude Code、Codex 这类本机 AI 助手，可以让它们直接读写流沙：</p>
+          <p>如果你在用 Claude Code、Codex、OpenCode 这类本机 AI 助手，可以让它们直接读写流沙，不用在两边来回复制。</p>
 <ol>
 <li>在 <strong>设置 › 本地 Agent（MCP）</strong> 里打开「本地 Agent 接口」（默认关闭）。</li>
-<li>复制设置页里给出的命令，在终端执行一次，例如 Claude Code：<code>claude mcp add sandglass -- node &quot;/Applications/Sandglass.app/Contents/Resources/mcp/sandglass-mcp.mjs&quot;</code>。需要 Node 18 或更高版本。</li>
-<li>之后就可以对助手说「看看我今天要做什么」「把这个任务记到论文项目里」「帮我写今天的复盘」。</li>
+<li>设置页会检测本机：有没有 Node（18 或更高版本），装了哪些助手（Claude Code、Codex、OpenCode、Gemini CLI、Claude 桌面版、Cursor），它们接入了没有。没接入的点开就有对应的命令或配置，复制去执行一次，例如 Claude Code：<code>claude mcp add -s user sandglass -- node &quot;/Applications/Sandglass.app/Contents/Resources/mcp/sandglass-mcp.mjs&quot;</code>。</li>
+<li>点「测试连接」：流沙会像助手一样启动一次接口、读一次今天要做的，确认整条路是通的。</li>
+<li>之后直接跟助手说话就行。</li>
 </ol>
+<p><strong>可以这样说</strong></p>
 <ul>
-<li><strong>能读</strong>：项目列表（状态、阻塞原因、进度、当前阶段）、单个项目的阶段与交付物、今天要做的、临近交付、最近的专注统计。</li>
-<li><strong>能写</strong>：新建任务、勾掉任务、补记计划外产出、写复盘。写入会在界面上弹出提示。</li>
-<li><strong>安全</strong>：接口只监听本机 127.0.0.1，每次打开都换一个随机令牌，令牌存在只有你的账户能读的文件里。接口打开、但流沙没在运行时，助手只能读最近一次保存的数据，不能写；接口关着时读和写都不提供。</li>
+<li>「看看我今天该先做什么」「这周怎么排」</li>
+<li>「论文那个拖了好几次的任务帮我拆一下」</li>
+<li>「阶段 2 超期了，帮我往后顺一周」「这个阶段差不多了，收尾吧」</li>
+<li>「把这周的周报写成发给导师的一段话」</li>
+<li>「CRM 项目的停手现场帮我更新一下」「把刚才的讨论记成一篇会议纪要，关联到阶段 2」</li>
+<li>「开始专注 25 分钟，就做消融表那个任务」</li>
+</ul>
+<p><strong>能做什么</strong></p>
+<ul>
+<li><strong>读</strong>：项目（状态、进度、当前阶段、超期的阶段、逾期任务数）、单个项目的阶段 / 交付物 / 任务 / 笔记、任务详情、今天要做的（带逾期天数和顺延次数）、交付物、专注统计、笔记搜索与全文、周报和项目 / 阶段汇报。</li>
+<li><strong>写</strong>：任务（新建、修改、勾掉、删除、加子步骤）、项目（新建并套模板、改信息、状态、主推、停手现场）、阶段（新增、延期、收尾、写结论）、交付物、笔记（新建、追加）、专注计时、计划外产出、复盘。写入会在界面上弹出提示。</li>
+<li><strong>规则</strong>：助手改动前会先把方案列给你确认；删除任务和把项目标为已完成，流沙会弹确认框，要你自己点。</li>
+<li><strong>安全</strong>：接口只监听本机 127.0.0.1，每次打开都换一个随机令牌，令牌存在只有你的账户能读的文件里。接口打开、但流沙没在运行时，助手只能读最近一次保存的数据，不能写；接口关着时读和写都不提供。检测只读各助手的配置文件，不会改动它们。</li>
 </ul>
         </section>
         <section class="g-sec" id="s10">

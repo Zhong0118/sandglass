@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createSeedSnapshot } from '../data/seed';
 import { normalizeSnapshot } from '../data/normalize';
-import { parseAddTask, parseCompleteTask, parseLogUnplanned, parseWriteReview, runAgentRead, AgentInputError } from '../domain/agentApi';
+import { runAgentRead, AgentInputError } from '../domain/agentApi';
+import { parseAddTask, parseCompleteTask, parseLogUnplanned, parseWriteReview } from '../domain/agentWrite';
 import { sortPhases } from '../domain/phase';
 import { defaultProjectForNewTask, liveTasks, pickFocusTask } from '../domain/projectStatus';
 import { computeProjectProgress } from '../domain/telemetry';

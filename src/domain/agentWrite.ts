@@ -1,0 +1,328 @@
+/**
+ * 本地 Agent 写操作的参数校验：只校验、换算成 store 能直接用的参数，不碰数据。
+ * 真正落库由运行中的应用调用 store 完成（platform/agentService.ts）——外部直接写数据库会被内存快照覆盖。
+ */
+import type { DeliverableStatus, NoteRef, NoteTemplate, Project, ProjectStatus, SandglassSnapshot, Task, TaskBoardStatus } from './types';
+import { isArchived } from './projectStatus';
+import { rescheduleTaskList } from './reschedule';
+import { AgentInputError, date, findPhase, findProject, findTask, int, str } from './agentApi';
+import { todayIso } from '../utils/date';
+
+type Args = Record<string, unknown>;
+
+/** 参数里给了这个字段（包括空串 / null，表示清空） */
+const given = (a: Args, k: string) => k in a && a[k] !== undefined;
+const cleared = (v: unknown) => v === null || v === '';
+function bool(v: unknown, name: string): boolean | undefined {
+  if (v === undefined) return undefined;
+  if (typeof v !== 'boolean') throw new AgentInputError(`${name} 要是 true 或 false`);
+  return v;
+}
+function oneOf<T extends string>(v: unknown, name: string, allowed: readonly T[]): T | undefined {
+  if (v === undefined || v === null || v === '') return undefined;
+  if (!allowed.includes(String(v) as T)) throw new AgentInputError(`${name} 只能是 ${allowed.join(' / ')}`);
+  return String(v) as T;
+}
+
+/** 写操作用：项目必须存在且没有归档 */
+function writableProject(s: SandglassSnapshot, v: unknown, name = 'project_id'): Project {
+  const p = findProject(s, str(v, name, { required: true, max: 200 })!);
+  if (isArchived(p)) throw new AgentInputError(`项目「${p.title}」已完成归档，不能再往里写；需要的话先用 update_project 把 status 改回 active`);
+  return p;
+}
+function optionalProject(s: SandglassSnapshot, v: unknown): Project | null {
+  return str(v, 'project_id', { max: 200 }) ? writableProject(s, v) : null;
+}
+/** 写操作用：任务必须存在，且不在已归档的项目里 */
+function editableTask(s: SandglassSnapshot, a: Args): Task {
+  const t = findTask(s, str(a.task_id, 'task_id', { required: true, max: 200 })!);
+  const p = t.projectId ? s.projects.find((x) => x.id === t.projectId) : null;
+  if (p && isArchived(p)) throw new AgentInputError(`任务所在的项目「${p.title}」已归档，不能再改`);
+  return t;
+}
+
+/* ---------------- 任务 ---------------- */
+
+export function parseAddTask(s: SandglassSnapshot, a: Args) {
+  const p = optionalProject(s, a.project_id);
+  const phaseRef = str(a.phase_id, 'phase_id', { max: 200 });
+  if (!p && phaseRef) throw new AgentInputError('指定 phase_id 时也要给 project_id');
+  const milestoneId = p ? (phaseRef ? findPhase(p, phaseRef).id : p.milestones.find((m) => !m.done)?.id ?? null) : null;
+  return {
+    title: str(a.title, 'title', { required: true, max: 200 })!,
+    notes: str(a.notes, 'notes', { max: 4000 }),
+    projectId: p?.id ?? null,
+    milestoneId,
+    dueDate: date(a.due_date, 'due_date') ?? null,
+    scheduledDate: date(a.scheduled_date, 'scheduled_date') ?? null,
+    priority: oneOf(a.priority, 'priority', ['low', 'medium', 'high'] as const),
+    estimatedMinutes: int(a.estimated_minutes, 'estimated_minutes', 0, 1440),
+  };
+}
+
+export function parseCompleteTask(s: SandglassSnapshot, a: Args) {
+  return editableTask(s, a);
+}
+
+export function parseDeleteTask(s: SandglassSnapshot, a: Args) {
+  return editableTask(s, a);
+}
+
+/** 改任务：只改给出的字段；截止日往后挪记一次顺延（与「整理逾期」同一规则）；空串 = 清空 */
+export function parseUpdateTask(s: SandglassSnapshot, a: Args, now = Date.now()) {
+  const t = editableTask(s, a);
+  if (t.done) throw new AgentInputError(`任务「${t.title}」已经完成了`);
+  const patch: Partial<Task> = {};
+  if (given(a, 'title')) patch.title = str(a.title, 'title', { required: true, max: 200 })!;
+  if (given(a, 'notes')) patch.notes = cleared(a.notes) ? '' : str(a.notes, 'notes', { max: 4000 })!;
+  if (given(a, 'due_date')) {
+    const [next] = rescheduleTaskList([t], [t.id], cleared(a.due_date) ? null : date(a.due_date, 'due_date')!, now);
+    patch.dueDate = next.dueDate;
+    patch.deferCount = next.deferCount;
+  }
+  if (given(a, 'scheduled_date')) {
+    patch.scheduledDate = cleared(a.scheduled_date) ? null : date(a.scheduled_date, 'scheduled_date')!;
+    if (!patch.scheduledDate) {
+      patch.scheduledStart = null;
+      patch.scheduledEnd = null;
+    }
+  }
+  if (given(a, 'priority')) patch.priority = oneOf(a.priority, 'priority', ['low', 'medium', 'high'] as const);
+  if (given(a, 'estimated_minutes')) patch.estimatedMinutes = int(a.estimated_minutes, 'estimated_minutes', 0, 1440) ?? 0;
+  if (given(a, 'board_status'))
+    patch.boardStatus = oneOf<TaskBoardStatus>(a.board_status, 'board_status', ['todo', 'doing', 'review'] as const);
+  if (given(a, 'phase_id')) {
+    const p = t.projectId ? s.projects.find((x) => x.id === t.projectId) : undefined;
+    if (cleared(a.phase_id)) patch.milestoneId = null;
+    else if (!p) throw new AgentInputError('这个任务不属于任何项目，不能指定阶段');
+    else patch.milestoneId = findPhase(p, str(a.phase_id, 'phase_id', { max: 200 })!).id;
+  }
+  for (const k of Object.keys(patch) as (keyof Task)[]) if (patch[k] === undefined) delete patch[k];
+  if (Object.keys(patch).length === 0)
+    throw new AgentInputError('至少改一项：title / notes / due_date / scheduled_date / priority / estimated_minutes / board_status / phase_id');
+  return { task: t, patch };
+}
+
+/** 给任务追加子步骤：1–8 条，跳过和已有子步骤重名的 */
+export function parseAddSubtasks(s: SandglassSnapshot, a: Args) {
+  const t = editableTask(s, a);
+  if (t.done) throw new AgentInputError(`任务「${t.title}」已经完成了，不用再拆`);
+  if (!Array.isArray(a.steps) || a.steps.length === 0 || a.steps.length > 8)
+    throw new AgentInputError('steps 要是 1–8 条子步骤组成的数组');
+  const existing = new Set(t.subtasks.map((st) => st.title));
+  const steps = a.steps
+    .map((v, i) => str(v, `steps[${i}]`, { required: true, max: 120 })!)
+    .filter((title, i, arr) => !existing.has(title) && arr.indexOf(title) === i);
+  return { task: t, steps, skipped: a.steps.length - steps.length };
+}
+
+export function parseLogUnplanned(s: SandglassSnapshot, a: Args) {
+  return {
+    title: str(a.title, 'title', { required: true, max: 200 })!,
+    projectId: optionalProject(s, a.project_id)?.id ?? null,
+    minutes: int(a.minutes, 'minutes', 0, 600) ?? 15,
+  };
+}
+
+export function parseWriteReview(a: Args, now = new Date()) {
+  const patch: { winNote?: string; blockerNote?: string; nextStepNote?: string; mood?: number } = {};
+  const win = str(a.win, 'win', { max: 2000 });
+  const blocker = str(a.blocker, 'blocker', { max: 2000 });
+  const next = str(a.next_step, 'next_step', { max: 2000 });
+  if (win !== undefined) patch.winNote = win;
+  if (blocker !== undefined) patch.blockerNote = blocker;
+  if (next !== undefined) patch.nextStepNote = next;
+  const mood = int(a.mood, 'mood', 1, 5);
+  if (mood !== undefined) patch.mood = mood;
+  if (Object.keys(patch).length === 0) throw new AgentInputError('至少写一项：win / blocker / next_step / mood');
+  return { date: date(a.date, 'date') ?? todayIso(now), patch };
+}
+
+/* ---------------- 项目 ---------------- */
+
+export function parseCreateProject(s: SandglassSnapshot, a: Args, now = new Date()) {
+  const title = str(a.title, 'title', { required: true, max: 120 })!;
+  const tplRef = str(a.template, 'template', { max: 120 });
+  const templates = s.settings.projectTemplates;
+  const template = tplRef ? templates.find((t) => t.id === tplRef || t.name === tplRef) : undefined;
+  if (tplRef && !template)
+    throw new AgentInputError(`没有这个阶段模板：${tplRef}。可用的有：${templates.map((t) => t.name).join('、') || '（无）'}`);
+  const startDate = date(a.start_date, 'start_date') ?? todayIso(now);
+  const deadline = date(a.deadline, 'deadline') ?? null;
+  if (deadline && deadline < startDate) throw new AgentInputError('deadline 不能早于 start_date');
+  return {
+    title,
+    description: str(a.description, 'description', { max: 2000 }),
+    stakeholder: str(a.stakeholder, 'stakeholder', { max: 120 }),
+    tag: str(a.tag, 'tag', { max: 40 }),
+    startDate,
+    deadline,
+    status: oneOf<ProjectStatus>(a.status, 'status', ['planned', 'active'] as const) ?? 'active',
+    templateId: template?.id ?? null,
+  };
+}
+
+/** 改项目：字段、状态（阻塞要原因；标完成要用户在应用里确认）、主推 */
+export function parseUpdateProject(s: SandglassSnapshot, a: Args) {
+  const p = findProject(s, str(a.project_id, 'project_id', { required: true, max: 200 })!);
+  const status = oneOf<ProjectStatus>(a.status, 'status', ['planned', 'active', 'blocked', 'done'] as const);
+  const patch: Partial<Project> = {};
+  if (given(a, 'title')) patch.title = str(a.title, 'title', { required: true, max: 120 })!;
+  if (given(a, 'description')) patch.description = cleared(a.description) ? '' : str(a.description, 'description', { max: 2000 })!;
+  if (given(a, 'stakeholder')) patch.stakeholder = cleared(a.stakeholder) ? '' : str(a.stakeholder, 'stakeholder', { max: 120 })!;
+  if (given(a, 'resume_note')) patch.resumeNote = cleared(a.resume_note) ? '' : str(a.resume_note, 'resume_note', { max: 500 })!;
+  if (given(a, 'deadline')) {
+    patch.deadline = cleared(a.deadline) ? null : date(a.deadline, 'deadline')!;
+    if (patch.deadline && patch.deadline < p.startDate) throw new AgentInputError(`deadline 不能早于项目开始日 ${p.startDate}`);
+  }
+  const pinned = bool(a.pinned, 'pinned');
+  if (isArchived(p) && (Object.keys(patch).length || pinned) && (!status || status === 'done'))
+    throw new AgentInputError(`项目「${p.title}」已归档；要改它先把 status 改回 active`);
+  const reason = str(a.blocked_reason, 'blocked_reason', { max: 300 });
+  if (status === 'blocked' && !reason && !(p.status === 'blocked' && p.blockedReason))
+    throw new AgentInputError('切到阻塞（blocked）要写一句原因：blocked_reason');
+  if (!Object.keys(patch).length && status === undefined && pinned === undefined)
+    throw new AgentInputError('至少改一项：title / description / stakeholder / deadline / resume_note / status / pinned');
+  return { project: p, patch, status: status === p.status && !reason ? undefined : status, reason: reason ?? p.blockedReason, pinned: pinned === p.pinned ? undefined : pinned };
+}
+
+/* ---------------- 阶段 ---------------- */
+
+export function parseAddPhase(s: SandglassSnapshot, a: Args) {
+  const p = writableProject(s, a.project_id);
+  const start = date(a.start_date, 'start_date');
+  const end = date(a.end_date, 'end_date');
+  if (!start || !end) throw new AgentInputError('新阶段要给 start_date 和 end_date');
+  if (end < start) throw new AgentInputError('end_date 不能早于 start_date');
+  return { project: p, title: str(a.title, 'title', { required: true, max: 120 })!, start, end, summary: str(a.summary, 'summary', { max: 4000 }) ?? '' };
+}
+
+/**
+ * 改阶段：名称 / 开始日 / 阶段结论；改截止日（默认后面没完成的阶段一起顺延，超出项目截止日时一并顺延）；
+ * done=true 收尾（没做完的任务默认移到下一个没完成的阶段，move_open_tasks_to="stay" 留在原地）；done=false 重新打开。
+ */
+export function parseUpdatePhase(s: SandglassSnapshot, a: Args) {
+  const p = writableProject(s, a.project_id);
+  const ms = findPhase(p, str(a.phase_id, 'phase_id', { required: true, max: 200 })!);
+  const patch: { title?: string; startDate?: string; summary?: string } = {};
+  if (given(a, 'title')) patch.title = str(a.title, 'title', { required: true, max: 120 })!;
+  if (given(a, 'summary')) patch.summary = cleared(a.summary) ? '' : str(a.summary, 'summary', { max: 4000 })!;
+  if (given(a, 'start_date')) patch.startDate = date(a.start_date, 'start_date')!;
+  const end = date(a.end_date, 'end_date');
+  if ((patch.startDate ?? ms.startDate) > (end ?? ms.date)) throw new AgentInputError('开始日不能晚于截止日');
+  const done = bool(a.done, 'done');
+  let moveTo: string | null = null;
+  if (done === true && !ms.done) {
+    const ref = str(a.move_open_tasks_to, 'move_open_tasks_to', { max: 200 });
+    if (ref === 'stay') moveTo = null;
+    else if (ref) {
+      const target = findPhase(p, ref);
+      if (target.id === ms.id) throw new AgentInputError('move_open_tasks_to 不能是这个阶段自己');
+      moveTo = target.id;
+    } else {
+      const idx = p.milestones.indexOf(ms);
+      moveTo = p.milestones.slice(idx + 1).find((m) => !m.done)?.id ?? null;
+    }
+  }
+  if (!Object.keys(patch).length && !end && done === undefined)
+    throw new AgentInputError('至少改一项：title / start_date / end_date / summary / done');
+  return {
+    project: p,
+    phase: ms,
+    patch,
+    end: end && end !== ms.date ? end : undefined,
+    shiftLater: bool(a.shift_later, 'shift_later') ?? true,
+    extendDeadline: bool(a.extend_deadline, 'extend_deadline') ?? true,
+    done: done === ms.done ? undefined : done,
+    moveTo,
+  };
+}
+
+/* ---------------- 交付物 ---------------- */
+
+const DELIVERABLE_STATUSES = ['not_started', 'in_progress', 'review', 'delivered', 'rework'] as const;
+
+export function parseAddDeliverable(s: SandglassSnapshot, a: Args) {
+  const p = writableProject(s, a.project_id);
+  const phaseRef = str(a.phase_id, 'phase_id', { max: 200 });
+  return {
+    project: p,
+    input: {
+      title: str(a.title, 'title', { required: true, max: 200 })!,
+      milestoneId: phaseRef ? findPhase(p, phaseRef).id : p.milestones.find((m) => !m.done)?.id ?? null,
+      status: oneOf<DeliverableStatus>(a.status, 'status', DELIVERABLE_STATUSES),
+      targetDate: date(a.target_date, 'target_date') ?? null,
+      outcomeNote: str(a.outcome_note, 'outcome_note', { max: 2000 }),
+    },
+  };
+}
+
+export function parseUpdateDeliverable(s: SandglassSnapshot, a: Args) {
+  const p = writableProject(s, a.project_id);
+  const id = str(a.deliverable_id, 'deliverable_id', { required: true, max: 200 })!;
+  const d = p.deliverables.find((x) => x.id === id || x.title === id);
+  if (!d) throw new AgentInputError(`项目「${p.title}」里没有交付物：${id}（用 get_project 查 id）`);
+  const patch: Partial<{ title: string; status: DeliverableStatus; targetDate: string | null; outcomeNote: string; milestoneId: string | null }> = {};
+  if (given(a, 'title')) patch.title = str(a.title, 'title', { required: true, max: 200 })!;
+  if (given(a, 'status')) patch.status = oneOf<DeliverableStatus>(a.status, 'status', DELIVERABLE_STATUSES);
+  if (given(a, 'target_date')) patch.targetDate = cleared(a.target_date) ? null : date(a.target_date, 'target_date')!;
+  if (given(a, 'outcome_note')) patch.outcomeNote = cleared(a.outcome_note) ? '' : str(a.outcome_note, 'outcome_note', { max: 2000 })!;
+  if (given(a, 'phase_id')) patch.milestoneId = cleared(a.phase_id) ? null : findPhase(p, str(a.phase_id, 'phase_id', { max: 200 })!).id;
+  for (const k of Object.keys(patch) as (keyof typeof patch)[]) if (patch[k] === undefined) delete patch[k];
+  if (!Object.keys(patch).length) throw new AgentInputError('至少改一项：title / status / target_date / outcome_note / phase_id');
+  return { project: p, deliverable: d, patch };
+}
+
+/* ---------------- 笔记 ---------------- */
+
+/** 写笔记：给 note_id 就在末尾追加（也可改标题）；不给就新建 */
+export function parseWriteNote(s: SandglassSnapshot, a: Args) {
+  const noteId = str(a.note_id, 'note_id', { max: 200 });
+  const content = str(a.content, 'content', { max: 20000 });
+  const title = str(a.title, 'title', { max: 200 });
+  if (noteId) {
+    const n = s.notes.find((x) => x.id === noteId);
+    if (!n) throw new AgentInputError(`找不到笔记：${noteId}（先用 search_notes 查 id）`);
+    if (!content && !title) throw new AgentInputError('追加笔记要给 content（或者只改 title）');
+    return { kind: 'append' as const, note: n, content, title };
+  }
+  if (!content) throw new AgentInputError('新建笔记要给 content');
+  const p = optionalProject(s, a.project_id);
+  const refs: NoteRef[] = [];
+  if (a.refs !== undefined) {
+    if (!p) throw new AgentInputError('要关联阶段 / 任务 / 交付物，先给 project_id');
+    if (!Array.isArray(a.refs) || a.refs.length > 10) throw new AgentInputError('refs 要是最多 10 个 { kind, id } 组成的数组');
+    for (const r of a.refs as Args[]) {
+      const kind = oneOf(r?.kind, 'refs.kind', ['milestone', 'task', 'deliverable'] as const);
+      const id = str(r?.id, 'refs.id', { required: true, max: 200 })!;
+      const ok =
+        kind === 'milestone' ? p.milestones.some((m) => m.id === id)
+        : kind === 'deliverable' ? p.deliverables.some((d) => d.id === id)
+        : s.tasks.some((t) => t.id === id && t.projectId === p.id);
+      if (!kind || !ok) throw new AgentInputError(`关联对象不在项目「${p.title}」里：${String(r?.kind)} ${id}`);
+      refs.push({ kind, id });
+    }
+  }
+  return {
+    kind: 'create' as const,
+    title: title ?? content.split('\n')[0].replace(/^#+\s*/, '').slice(0, 60),
+    content,
+    projectId: p?.id ?? null,
+    template: oneOf<NoteTemplate>(a.template, 'template', ['quick', 'meeting', 'experiment', 'literature'] as const) ?? 'quick',
+    refs,
+  };
+}
+
+/* ---------------- 专注 ---------------- */
+
+export function parseFocus(s: SandglassSnapshot, a: Args) {
+  const action = oneOf(a.action, 'action', ['start', 'pause', 'resume', 'finish'] as const);
+  if (!action) throw new AgentInputError('缺少参数 action：start / pause / resume / finish');
+  if (action === 'start') {
+    const t = str(a.task_id, 'task_id', { max: 200 }) ? editableTask(s, a) : null;
+    if (t?.done) throw new AgentInputError(`任务「${t.title}」已经完成了`);
+    return { action, taskId: t?.id ?? null, minutes: int(a.minutes, 'minutes', 1, 240) };
+  }
+  if (action === 'finish') return { action, markDone: bool(a.mark_task_done, 'mark_task_done') ?? false };
+  return { action };
+}

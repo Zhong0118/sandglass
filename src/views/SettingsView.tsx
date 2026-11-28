@@ -586,7 +586,7 @@ export function SettingsView() {
       </Section>
 
       {/* ==================== 本地 Agent ==================== */}
-      <Section title="本地 Agent（MCP）" hint="让 Claude Code、Codex 等本机 AI 助手读你的项目进度，帮你记任务、写复盘。只在本机，不联网。">
+      <Section title="本地 Agent（MCP）" hint="让 Claude Code、Codex、OpenCode 等本机 AI 助手读写你的项目、阶段、任务和笔记：排计划、拆任务、写汇报都可以直接跟它说。只在本机，不联网。">
         <Row label="打开本地 Agent 接口" hint="默认关闭；关着时 Agent 读不到也写不了任何数据">
           <Toggle checked={settings.agentApiEnabled} label="打开本地 Agent 接口" onChange={(v) => void updateSettings({ agentApiEnabled: v })} />
         </Row>

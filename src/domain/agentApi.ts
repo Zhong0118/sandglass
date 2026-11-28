@@ -1,54 +1,163 @@
 /**
- * 给本地 Agent（MCP）用的读写接口。
+ * 给本地 Agent（MCP）用的读接口：纯函数，输入一份快照，输出精简过的 JSON。
+ * 应用内（运行时）和 MCP 桥（应用没开时读数据库）共用这一份代码。
  *
- * - 读：纯函数，输入一份快照，输出精简过的 JSON。应用内（运行时）和 MCP 桥（应用没开时读数据库）共用这一份代码。
- * - 写：只做参数校验，真正落库由运行中的应用调用 store 完成（见 platform/agentService.ts）。
+ * 能算好的结论（逾期天数、阶段超期、顺延次数、子步骤进度）都在这里算好再给，
+ * 助手不用自己推算，也不容易算错。写操作的参数校验在 agentWrite.ts。
  */
-import { PROJECT_STATUS_LABEL, type SandglassSnapshot, type Task } from './types';
+import { PROJECT_STATUS_LABEL, type NoteItem, type Project, type SandglassSnapshot, type Task, type TimerSnapshot } from './types';
 import { computeProjectHealth, phaseTaskCounts } from './telemetry';
-import { isArchived, isTodayTodo, liveTasks } from './projectStatus';
-import { phaseName } from './phase';
-import { isoDateOfTs, shiftIso, todayIso } from '../utils/date';
+import { isOverdue, isTodayTodo, liveTasks } from './projectStatus';
+import { phaseCode, phaseName, phaseOverdueDays } from './phase';
+import { resolveNoteRef } from './noteRefs';
+import { daysFromToday, isoDateOfTs, shiftIso, todayIso } from '../utils/date';
+import { computeWeeklyReport, weekStartOf, weeklyReportMarkdown } from '../utils/weeklyReport';
+import { buildProjectPhaseReportMarkdown } from '../utils/artifactExport';
 
 export class AgentInputError extends Error {}
 
-const taskBrief = (t: Task, projectTitle?: string) => ({
-  id: t.id,
-  title: t.title,
-  project: projectTitle ?? null,
-  projectId: t.projectId,
-  phaseId: t.milestoneId,
-  done: t.done,
-  dueDate: t.dueDate,
-  scheduledDate: t.scheduledDate,
-  scheduledTime: t.scheduledStart ? `${t.scheduledStart}${t.scheduledEnd ? `-${t.scheduledEnd}` : ''}` : null,
-  priority: t.priority,
-  recurring: t.recurrence !== 'none' ? t.recurrence : null,
-});
-
-function projectTitles(s: SandglassSnapshot) {
-  return new Map(s.projects.map((p) => [p.id, p.title]));
+/** 应用内读时可以多给的东西（应用没开时没有） */
+export interface AgentReadExtras {
+  timer?: TimerSnapshot;
 }
 
+/* ---------------- 共用的小工具 ---------------- */
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+export function str(v: unknown, name: string, { required = false, max = 500 } = {}): string | undefined {
+  if (v === undefined || v === null || v === '') {
+    if (required) throw new AgentInputError(`缺少参数 ${name}`);
+    return undefined;
+  }
+  if (typeof v !== 'string') throw new AgentInputError(`${name} 必须是字符串`);
+  const t = v.trim();
+  if (required && !t) throw new AgentInputError(`缺少参数 ${name}`);
+  if (t.length > max) throw new AgentInputError(`${name} 太长（最多 ${max} 字）`);
+  return t;
+}
+export function date(v: unknown, name: string): string | undefined {
+  const t = str(v, name, { max: 10 });
+  if (t === undefined) return t;
+  // 格式对、而且是真实存在的日期（拒绝 2026-02-30 这类会被 Date 顺延的值）
+  const d = ISO.test(t) ? new Date(`${t}T00:00:00Z`) : null;
+  if (!d || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== t)
+    throw new AgentInputError(`${name} 要用 YYYY-MM-DD 格式，并且是存在的日期`);
+  return t;
+}
+/** 可选的整数参数：给了就必须是 min–max 之间的数 */
+export function int(v: unknown, name: string, min: number, max: number): number | undefined {
+  if (v === undefined || v === null || v === '') return undefined;
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN;
+  if (!Number.isFinite(n) || n < min || n > max) throw new AgentInputError(`${name} 要是 ${min}–${max} 之间的数`);
+  return Math.round(n);
+}
+/** 按 id 或完整名称找项目；名称撞车时要求改用 id */
+export function findProject(s: SandglassSnapshot, ref: string): Project {
+  const byId = s.projects.find((x) => x.id === ref);
+  if (byId) return byId;
+  const byTitle = s.projects.filter((x) => x.title === ref);
+  if (byTitle.length > 1)
+    throw new AgentInputError(`有 ${byTitle.length} 个项目都叫「${ref}」，请改用 id：${byTitle.map((p) => p.id).join('、')}`);
+  if (!byTitle[0]) throw new AgentInputError(`找不到项目：${ref}（先用 list_projects 查 id）`);
+  return byTitle[0];
+}
+/** 在项目里按 id 或阶段名称找阶段 */
+export function findPhase(p: Project, ref: string) {
+  const m = p.milestones.find((x) => x.id === ref || phaseName(x.title) === ref || x.title === ref);
+  if (!m) throw new AgentInputError(`项目「${p.title}」里没有阶段：${ref}（用 get_project 查阶段 id）`);
+  return m;
+}
+export function findTask(s: SandglassSnapshot, id: string): Task {
+  const t = s.tasks.find((x) => x.id === id);
+  if (!t) throw new AgentInputError(`找不到任务：${id}（先用 get_today 或 get_project 查 id）`);
+  return t;
+}
+
+const phaseLabel = (p: Project | undefined, milestoneId: string | null) => {
+  if (!p || !milestoneId) return null;
+  const idx = p.milestones.findIndex((m) => m.id === milestoneId);
+  return idx < 0 ? null : `${phaseCode(idx)} ${phaseName(p.milestones[idx].title)}`;
+};
+
+/** 任务的摘要：列表里用 */
+function taskBrief(t: Task, projects: Map<string, Project>, today: string) {
+  const p = t.projectId ? projects.get(t.projectId) : undefined;
+  return {
+    id: t.id,
+    title: t.title,
+    project: p?.title ?? null,
+    projectId: t.projectId,
+    projectStatus: p ? p.status : undefined,
+    pinnedProject: p?.pinned || undefined,
+    phase: phaseLabel(p, t.milestoneId),
+    phaseId: t.milestoneId,
+    board: t.boardStatus,
+    done: t.done,
+    priority: t.priority,
+    dueDate: t.dueDate,
+    overdueDays: isOverdue(t, today) ? -daysFromToday(t.dueDate!, today) : undefined,
+    scheduledDate: t.scheduledDate,
+    scheduledTime: t.scheduledStart ? `${t.scheduledStart}${t.scheduledEnd ? `-${t.scheduledEnd}` : ''}` : null,
+    estimatedMinutes: t.estimatedMinutes || undefined,
+    deferCount: t.deferCount || undefined,
+    subtasks: t.subtasks.length ? `${t.subtasks.filter((x) => x.done).length}/${t.subtasks.length}` : undefined,
+    recurring: t.recurrence !== 'none' ? t.recurrence : undefined,
+  };
+}
+
+const projectMap = (s: SandglassSnapshot) => new Map(s.projects.map((p) => [p.id, p]));
+
+function phaseInfo(p: Project, tasks: Task[], today: string) {
+  const current = p.milestones.find((m) => !m.done);
+  return p.milestones.map((m, i) => {
+    const c = phaseTaskCounts(tasks, m.id);
+    return {
+      id: m.id,
+      code: phaseCode(i),
+      title: phaseName(m.title),
+      start: m.startDate,
+      end: m.date,
+      done: m.done,
+      current: m === current || undefined,
+      overdueDays: phaseOverdueDays(m, today) || undefined,
+      tasks: `${c.done}/${c.total}`,
+      summary: m.summary || undefined,
+    };
+  });
+}
+
+/* ---------------- 读 ---------------- */
+
 export function listProjects(s: SandglassSnapshot, opts: { includeArchived?: boolean } = {}, now = new Date()) {
+  const today = todayIso(now);
   return computeProjectHealth(s.projects, s.tasks, s.focusSessions, now)
     .filter((h) => opts.includeArchived || h.project.status !== 'done')
     .map((h) => {
       const p = h.project;
-      const current = p.milestones.find((m) => !m.done) ?? null;
+      const tasks = s.tasks.filter((t) => t.projectId === p.id && !t.done);
+      const idx = p.milestones.findIndex((m) => !m.done);
+      const current = idx >= 0 ? p.milestones[idx] : null;
+      const late = p.status === 'done' ? [] : p.milestones.filter((m) => phaseOverdueDays(m, today) > 0);
       return {
         id: p.id,
         title: p.title,
         status: p.status,
         statusLabel: PROJECT_STATUS_LABEL[p.status],
         blockedReason: p.status === 'blocked' ? p.blockedReason : undefined,
+        pinned: p.pinned || undefined,
         completedAt: p.completedAt ? isoDateOfTs(p.completedAt) : undefined,
         tag: p.tag || null,
         stakeholder: p.stakeholder || null,
+        start: p.startDate,
         deadline: p.deadline,
         daysLeft: h.daysLeft,
         progress: `${h.progress.label} · ${h.progressPercent}%`,
-        currentPhase: current ? { id: current.id, title: phaseName(current.title), start: current.startDate, end: current.date } : null,
+        currentPhase: current
+          ? { id: current.id, code: phaseCode(idx), title: phaseName(current.title), start: current.startDate, end: current.date, overdueDays: phaseOverdueDays(current, today) || undefined }
+          : null,
+        overduePhases: late.length ? late.map((m) => ({ id: m.id, title: phaseName(m.title), overdueDays: phaseOverdueDays(m, today) })) : undefined,
+        openTasks: tasks.length,
+        overdueTasks: tasks.filter((t) => isOverdue(t, today)).length || undefined,
         stagnantDays: h.stagnant ? h.daysSinceActivity : undefined,
         focusHours: Math.round((h.totalFocusMinutes / 60) * 10) / 10,
         resumeNote: p.resumeNote || null,
@@ -57,58 +166,102 @@ export function listProjects(s: SandglassSnapshot, opts: { includeArchived?: boo
 }
 
 export function getProject(s: SandglassSnapshot, projectId: string, now = new Date()) {
+  const today = todayIso(now);
   const p = findProject(s, projectId);
   const summary = listProjects({ ...s, projects: [p] }, { includeArchived: true }, now)[0];
+  const projects = projectMap(s);
   const tasks = s.tasks.filter((t) => t.projectId === p.id);
+  const since = shiftIso(today, -7);
   return {
     ...summary,
     description: p.description || null,
-    phases: p.milestones.map((m) => {
-      const c = phaseTaskCounts(tasks, m.id);
-      return {
-        id: m.id,
-        title: phaseName(m.title),
-        start: m.startDate,
-        end: m.date,
-        done: m.done,
-        tasks: `${c.done}/${c.total}`,
-        summary: m.summary || null,
-      };
-    }),
+    phases: phaseInfo(p, tasks, today),
     deliverables: p.deliverables.map((d) => ({
       id: d.id,
       title: d.title,
       status: d.status,
       targetDate: d.targetDate,
+      overdue: d.status !== 'delivered' && !!d.targetDate && d.targetDate < today ? true : undefined,
       phaseId: d.milestoneId,
       outcomeNote: d.outcomeNote || null,
     })),
-    openTasks: tasks.filter((t) => !t.done).map((t) => taskBrief(t, p.title)),
+    openTasks: tasks.filter((t) => !t.done).map((t) => taskBrief(t, projects, today)),
+    doneLast7Days: tasks
+      .filter((t) => t.done && t.completedAt && isoDateOfTs(t.completedAt) >= since)
+      .sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0))
+      .map((t) => ({ id: t.id, title: t.title, completedOn: isoDateOfTs(t.completedAt!) })),
+    notes: s.notes
+      .filter((n) => n.projectId === p.id)
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, 20)
+      .map((n) => ({ id: n.id, title: n.title || '无标题', updatedOn: isoDateOfTs(n.updatedAt) })),
     links: p.links.map((l) => ({ label: l.label, url: l.url })),
     localPaths: p.localPaths.map((l) => ({ label: l.label, path: l.path })),
   };
 }
 
-export function getToday(s: SandglassSnapshot, now = new Date()) {
+export function getTask(s: SandglassSnapshot, taskId: string, now = new Date()) {
   const today = todayIso(now);
-  const titles = projectTitles(s);
-  const todo = liveTasks(s.tasks, s.projects)
+  const t = findTask(s, taskId);
+  const projects = projectMap(s);
+  const p = t.projectId ? projects.get(t.projectId) : undefined;
+  const ms = p?.milestones.find((m) => m.id === t.milestoneId);
+  const deliverable = p?.deliverables.find((d) => d.id === t.deliverableId);
+  return {
+    ...taskBrief(t, projects, today),
+    notes: t.notes || null,
+    subtaskList: t.subtasks.map((x) => ({ title: x.title, done: x.done })),
+    phaseDates: ms ? { start: ms.startDate, end: ms.date, overdueDays: phaseOverdueDays(ms, today) || undefined } : undefined,
+    deliverable: deliverable ? { id: deliverable.id, title: deliverable.title, status: deliverable.status } : null,
+    actualMinutes: t.actualMinutes || undefined,
+    createdOn: isoDateOfTs(t.createdAt),
+    completedOn: t.completedAt ? isoDateOfTs(t.completedAt) : undefined,
+    relatedNotes: s.notes
+      .filter((n) => n.refs.some((r) => r.kind === 'task' && r.id === t.id))
+      .map((n) => ({ id: n.id, title: n.title || '无标题' })),
+  };
+}
+
+export function getToday(s: SandglassSnapshot, now = new Date(), extras: AgentReadExtras = {}) {
+  const today = todayIso(now);
+  const projects = projectMap(s);
+  const live = liveTasks(s.tasks, s.projects);
+  const todo = live
     .filter((t) => isTodayTodo(t, today))
-    .map((t) => ({ ...taskBrief(t, titles.get(t.projectId ?? '')), overdue: !!t.dueDate && t.dueDate < today }))
-    .sort((a, b) => Number(b.overdue) - Number(a.overdue) || (a.scheduledTime ?? '99').localeCompare(b.scheduledTime ?? '99'));
+    .map((t) => taskBrief(t, projects, today))
+    .sort((a, b) => (b.overdueDays ?? 0) - (a.overdueDays ?? 0) || (a.scheduledTime ?? '99').localeCompare(b.scheduledTime ?? '99'));
   const doneToday = s.tasks
     .filter((t) => t.done && t.completedAt && isoDateOfTs(t.completedAt) === today)
-    .map((t) => ({ id: t.id, title: t.title, project: titles.get(t.projectId ?? '') ?? null, unplanned: t.isQuickWin }));
+    .map((t) => ({ id: t.id, title: t.title, project: projects.get(t.projectId ?? '')?.title ?? null, unplanned: t.isQuickWin || undefined }));
   const focusMinutes = s.focusSessions
     .filter((f) => isoDateOfTs(f.endedAt) === today)
     .reduce((acc, f) => acc + f.durationMinutes, 0);
   const review = s.dailyReviews.find((r) => r.date === today) ?? null;
+  const lateStages = s.projects
+    .filter((p) => p.status === 'active' || p.status === 'blocked')
+    .flatMap((p) => p.milestones.filter((m) => phaseOverdueDays(m, today) > 0).map((m) => ({ project: p.title, projectId: p.id, phaseId: m.id, title: phaseName(m.title), end: m.date, overdueDays: phaseOverdueDays(m, today) })));
+  const timer = extras.timer;
+  const timerTask = timer?.taskId ? s.tasks.find((t) => t.id === timer.taskId) : undefined;
   return {
     date: today,
+    now: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
     focusMinutes,
     dailyGoalHours: s.settings.dailyGoalHours,
+    pinnedProjects: s.projects.filter((p) => p.pinned && p.status !== 'done').map((p) => p.title),
+    blockedProjects: s.projects.filter((p) => p.status === 'blocked').map((p) => ({ title: p.title, reason: p.blockedReason })),
     todo,
+    overdueCount: todo.filter((t) => t.overdueDays).length,
+    lateStages,
     doneToday,
+    timer: timer
+      ? {
+          state: timer.running ? 'running' : timer.startedAt ? 'paused' : 'idle',
+          mode: timer.mode,
+          task: timerTask ? { id: timerTask.id, title: timerTask.title } : null,
+          elapsedMinutes: Math.floor((timer.accumulatedMs + (timer.running && timer.resumedAt ? now.getTime() - timer.resumedAt : 0)) / 60000),
+          targetMinutes: timer.mode === 'pomodoro' ? Math.round(timer.targetSeconds / 60) : undefined,
+        }
+      : undefined,
     review: review ? { win: review.winNote, blocker: review.blockerNote, next: review.nextStepNote, mood: review.mood } : null,
   };
 }
@@ -126,6 +279,7 @@ export function listDeliverables(s: SandglassSnapshot, opts: { withinDays?: numb
           title: d.title,
           project: p.title,
           projectId: p.id,
+          phase: phaseLabel(p, d.milestoneId),
           status: d.status,
           targetDate: d.targetDate,
           overdue: !!d.targetDate && d.targetDate < today,
@@ -138,7 +292,7 @@ export function focusStats(s: SandglassSnapshot, opts: { days?: number } = {}, n
   const days = Math.min(90, Math.max(1, Math.round(opts.days ?? 7)));
   const today = todayIso(now);
   const start = shiftIso(today, -(days - 1));
-  const titles = projectTitles(s);
+  const titles = new Map(s.projects.map((p) => [p.id, p.title]));
   const byDay = new Map<string, number>();
   const byProject = new Map<string, number>();
   for (const f of s.focusSessions) {
@@ -164,128 +318,86 @@ export function focusStats(s: SandglassSnapshot, opts: { days?: number } = {}, n
   };
 }
 
-/* ---------------- 写操作的参数 ---------------- */
+function noteRefs(s: SandglassSnapshot, n: NoteItem) {
+  const p = n.projectId ? s.projects.find((x) => x.id === n.projectId) : undefined;
+  return n.refs.map((r) => resolveNoteRef(r, p, s.tasks)).filter((r) => r !== null).map((r) => ({ kind: r.ref.kind, id: r.ref.id, label: r.label }));
+}
 
-const ISO = /^\d{4}-\d{2}-\d{2}$/;
-function str(v: unknown, name: string, { required = false, max = 500 } = {}): string | undefined {
-  if (v === undefined || v === null || v === '') {
-    if (required) throw new AgentInputError(`缺少参数 ${name}`);
-    return undefined;
+export function searchNotes(s: SandglassSnapshot, opts: { query?: string; projectId?: string; limit?: number }) {
+  const q = opts.query?.toLowerCase();
+  const pid = opts.projectId ? findProject(s, opts.projectId).id : undefined;
+  const titles = new Map(s.projects.map((p) => [p.id, p.title]));
+  return s.notes
+    .filter((n) => (!pid || n.projectId === pid) && (!q || n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q)))
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, opts.limit ?? 20)
+    .map((n) => {
+      const body = n.content.replace(/\s+/g, ' ').trim();
+      const at = q ? Math.max(0, body.toLowerCase().indexOf(q) - 40) : 0;
+      return {
+        id: n.id,
+        title: n.title || '无标题',
+        project: titles.get(n.projectId ?? '') ?? null,
+        template: n.template,
+        updatedOn: isoDateOfTs(n.updatedAt),
+        snippet: (at > 0 ? '…' : '') + body.slice(at, at + 160) + (body.length > at + 160 ? '…' : ''),
+      };
+    });
+}
+
+export function getNote(s: SandglassSnapshot, noteId: string) {
+  const n = s.notes.find((x) => x.id === noteId);
+  if (!n) throw new AgentInputError(`找不到笔记：${noteId}（先用 search_notes 查 id）`);
+  return {
+    id: n.id,
+    title: n.title || '无标题',
+    project: s.projects.find((p) => p.id === n.projectId)?.title ?? null,
+    projectId: n.projectId,
+    template: n.template,
+    refs: noteRefs(s, n),
+    createdOn: isoDateOfTs(n.createdAt),
+    updatedOn: isoDateOfTs(n.updatedAt),
+    content: n.content,
+  };
+}
+
+export function getReport(s: SandglassSnapshot, a: Record<string, unknown>, now = new Date()) {
+  const today = todayIso(now);
+  if (a.kind === 'week') {
+    const start = weekStartOf(date(a.week_start, 'week_start') ?? today);
+    const r = computeWeeklyReport(s, start, today);
+    return { kind: 'week', weekStart: r.weekStart, markdown: weeklyReportMarkdown(r) };
   }
-  if (typeof v !== 'string') throw new AgentInputError(`${name} 必须是字符串`);
-  const t = v.trim();
-  if (required && !t) throw new AgentInputError(`缺少参数 ${name}`);
-  if (t.length > max) throw new AgentInputError(`${name} 太长（最多 ${max} 字）`);
-  return t;
+  if (a.kind === 'project') {
+    const p = findProject(s, str(a.project_id, 'project_id', { required: true, max: 200 })!);
+    const phaseRef = str(a.phase_id, 'phase_id', { max: 200 });
+    const ms = phaseRef ? findPhase(p, phaseRef) : null;
+    return { kind: 'project', project: p.title, phase: ms ? phaseName(ms.title) : null, markdown: buildProjectPhaseReportMarkdown(p, s.tasks, s.focusSessions, ms?.id ?? null, s.notes) };
+  }
+  throw new AgentInputError('kind 只能是 week（周报）或 project（项目 / 阶段汇报）');
 }
-function date(v: unknown, name: string): string | undefined {
-  const t = str(v, name, { max: 10 });
-  if (t === undefined) return t;
-  // 格式对、而且是真实存在的日期（拒绝 2026-02-30 这类会被 Date 顺延的值）
-  const d = ISO.test(t) ? new Date(`${t}T00:00:00Z`) : null;
-  if (!d || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== t)
-    throw new AgentInputError(`${name} 要用 YYYY-MM-DD 格式，并且是存在的日期`);
-  return t;
-}
-/** 可选的整数参数：给了就必须是 min–max 之间的数 */
-function int(v: unknown, name: string, min: number, max: number): number | undefined {
-  if (v === undefined || v === null || v === '') return undefined;
-  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN;
-  if (!Number.isFinite(n) || n < min || n > max) throw new AgentInputError(`${name} 要是 ${min}–${max} 之间的数`);
-  return Math.round(n);
-}
-/** 按 id 或完整名称找项目；名称撞车时要求改用 id */
-function findProject(s: SandglassSnapshot, ref: string) {
-  const byId = s.projects.find((x) => x.id === ref);
-  if (byId) return byId;
-  const byTitle = s.projects.filter((x) => x.title === ref);
-  if (byTitle.length > 1)
-    throw new AgentInputError(`有 ${byTitle.length} 个项目都叫「${ref}」，请改用 id：${byTitle.map((p) => p.id).join('、')}`);
-  if (!byTitle[0]) throw new AgentInputError(`找不到项目：${ref}（先用 list_projects 查 id）`);
-  return byTitle[0];
-}
-/** 写操作用：项目必须存在且没有归档 */
-function resolveProject(s: SandglassSnapshot, v: unknown): string | null {
-  const ref = str(v, 'project_id', { max: 200 });
-  if (!ref) return null;
-  const p = findProject(s, ref);
-  if (isArchived(p)) throw new AgentInputError(`项目「${p.title}」已完成归档，不能再往里写；需要的话先在流沙里重新启用它`);
-  return p.id;
-}
-
-export function parseAddTask(s: SandglassSnapshot, a: Record<string, unknown>) {
-  const projectId = resolveProject(s, a.project_id);
-  const phaseRef = str(a.phase_id, 'phase_id', { max: 200 });
-  let milestoneId: string | null = null;
-  if (projectId) {
-    const p = s.projects.find((x) => x.id === projectId)!;
-    if (phaseRef) {
-      const m = p.milestones.find((x) => x.id === phaseRef || phaseName(x.title) === phaseRef);
-      if (!m) throw new AgentInputError(`项目「${p.title}」里没有阶段：${phaseRef}`);
-      milestoneId = m.id;
-    } else milestoneId = p.milestones.find((m) => !m.done)?.id ?? null;
-  } else if (phaseRef) throw new AgentInputError('指定 phase_id 时也要给 project_id');
-  const priority = a.priority === undefined ? undefined : String(a.priority);
-  if (priority !== undefined && !['low', 'medium', 'high'].includes(priority))
-    throw new AgentInputError('priority 只能是 low / medium / high');
-  return {
-    title: str(a.title, 'title', { required: true, max: 200 })!,
-    notes: str(a.notes, 'notes', { max: 4000 }),
-    projectId,
-    milestoneId,
-    dueDate: date(a.due_date, 'due_date') ?? null,
-    scheduledDate: date(a.scheduled_date, 'scheduled_date') ?? null,
-    priority: priority as Task['priority'] | undefined,
-  };
-}
-
-export function parseCompleteTask(s: SandglassSnapshot, a: Record<string, unknown>) {
-  const id = str(a.task_id, 'task_id', { required: true, max: 200 })!;
-  const t = s.tasks.find((x) => x.id === id);
-  if (!t) throw new AgentInputError(`找不到任务：${id}（先用 get_today 或 get_project 查 id）`);
-  const p = t.projectId ? s.projects.find((x) => x.id === t.projectId) : null;
-  if (p && isArchived(p)) throw new AgentInputError(`任务所在的项目「${p.title}」已归档，不能再改`);
-  return t;
-}
-
-export function parseLogUnplanned(s: SandglassSnapshot, a: Record<string, unknown>) {
-  return {
-    title: str(a.title, 'title', { required: true, max: 200 })!,
-    projectId: resolveProject(s, a.project_id),
-    minutes: int(a.minutes, 'minutes', 0, 600) ?? 15,
-  };
-}
-
-export function parseWriteReview(a: Record<string, unknown>, now = new Date()) {
-  const patch: { winNote?: string; blockerNote?: string; nextStepNote?: string; mood?: number } = {};
-  const win = str(a.win, 'win', { max: 2000 });
-  const blocker = str(a.blocker, 'blocker', { max: 2000 });
-  const next = str(a.next_step, 'next_step', { max: 2000 });
-  if (win !== undefined) patch.winNote = win;
-  if (blocker !== undefined) patch.blockerNote = blocker;
-  if (next !== undefined) patch.nextStepNote = next;
-  const mood = int(a.mood, 'mood', 1, 5);
-  if (mood !== undefined) patch.mood = mood;
-  if (Object.keys(patch).length === 0) throw new AgentInputError('至少写一项：win / blocker / next_step / mood');
-  return { date: date(a.date, 'date') ?? todayIso(now), patch };
-}
-
-export const AGENT_READ_METHODS = ['list_projects', 'get_project', 'get_today', 'list_deliverables', 'focus_stats'] as const;
-export const AGENT_WRITE_METHODS = ['add_task', 'complete_task', 'log_unplanned', 'write_review'] as const;
 
 /** 读操作的统一入口（应用内和 MCP 桥共用） */
-export function runAgentRead(s: SandglassSnapshot, method: string, a: Record<string, unknown>, now = new Date()): unknown {
+export function runAgentRead(s: SandglassSnapshot, method: string, a: Record<string, unknown>, now = new Date(), extras: AgentReadExtras = {}): unknown {
   switch (method) {
     case 'list_projects':
       return listProjects(s, { includeArchived: a.include_archived === true }, now);
     case 'get_project':
       return getProject(s, str(a.project_id, 'project_id', { required: true, max: 200 })!, now);
+    case 'get_task':
+      return getTask(s, str(a.task_id, 'task_id', { required: true, max: 200 })!, now);
     case 'get_today':
-      return getToday(s, now);
+      return getToday(s, now, extras);
     case 'list_deliverables':
       return listDeliverables(s, { withinDays: int(a.within_days, 'within_days', 0, 3650) }, now);
     case 'focus_stats':
       return focusStats(s, { days: int(a.days, 'days', 1, 90) }, now);
+    case 'search_notes':
+      return searchNotes(s, { query: str(a.query, 'query', { max: 200 }), projectId: str(a.project_id, 'project_id', { max: 200 }), limit: int(a.limit, 'limit', 1, 100) });
+    case 'get_note':
+      return getNote(s, str(a.note_id, 'note_id', { required: true, max: 200 })!);
+    case 'get_report':
+      return getReport(s, a, now);
     default:
       throw new AgentInputError(`未知的读操作：${method}`);
   }

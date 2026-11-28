@@ -11,7 +11,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { AGENT_WRITE_METHODS, runAgentRead } from '../src/domain/agentApi';
+import { runAgentRead } from '../src/domain/agentApi';
+import { AGENT_INSTRUCTIONS, AGENT_TOOLS, AGENT_WRITE_METHODS } from '../src/domain/agentTools';
 import { normalizeSnapshot } from '../src/data/normalize';
 
 const DATA_DIR = process.env.SANDGLASS_DATA_DIR ?? join(homedir(), 'Library', 'Application Support', 'com.sandglass.workbench');
@@ -19,85 +20,7 @@ const AGENT_FILE = join(DATA_DIR, 'agent.json');
 const DB_FILE = join(DATA_DIR, 'sandglass.db');
 
 type Args = Record<string, unknown>;
-interface Tool {
-  name: string;
-  description: string;
-  inputSchema: { type: 'object'; properties: Record<string, unknown>; required?: string[] };
-}
-
-const s = (description: string) => ({ type: 'string', description });
-const TOOLS: Tool[] = [
-  {
-    name: 'list_projects',
-    description: '列出项目：状态（规划中/推进中/阻塞/已完成）、阻塞原因、按阶段算的进度、当前阶段、截止日与剩余天数、停滞天数、累计专注、停手现场。默认不含已归档（已完成）的项目。',
-    inputSchema: { type: 'object', properties: { include_archived: { type: 'boolean', description: '是否包含已完成（已归档）的项目' } } },
-  },
-  {
-    name: 'get_project',
-    description: '一个项目的详情：各阶段（起止、完成情况、阶段结论）、交付物、未完成任务、链接与本地路径。',
-    inputSchema: { type: 'object', properties: { project_id: s('项目 id，或完整的项目名称') }, required: ['project_id'] },
-  },
-  {
-    name: 'get_today',
-    description: '今天：要做的任务（逾期、今天截止、排在今天）、今天已完成的、今日专注分钟数与目标、今天的复盘。',
-    inputSchema: { type: 'object', properties: {} },
-  },
-  {
-    name: 'list_deliverables',
-    description: '未交付的交付物，按目标日期排序，标出逾期。',
-    inputSchema: { type: 'object', properties: { within_days: { type: 'number', description: '只看今天起多少天内到期的' } } },
-  },
-  {
-    name: 'focus_stats',
-    description: '最近 N 天的专注统计：每天分钟数、按项目汇总、活跃天数、完成任务数。',
-    inputSchema: { type: 'object', properties: { days: { type: 'number', description: '天数，默认 7，最多 90' } } },
-  },
-  {
-    name: 'add_task',
-    description: '新建任务（需要流沙正在运行）。不指定阶段时挂到项目的当前阶段。',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        title: s('任务标题'),
-        project_id: s('项目 id 或完整名称，可省略'),
-        phase_id: s('阶段 id 或阶段名称，可省略'),
-        notes: s('备注'),
-        due_date: s('截止日期 YYYY-MM-DD'),
-        scheduled_date: s('排在哪天做 YYYY-MM-DD'),
-        priority: { type: 'string', enum: ['low', 'medium', 'high'] },
-      },
-      required: ['title'],
-    },
-  },
-  {
-    name: 'complete_task',
-    description: '把一个任务标为完成（需要流沙正在运行）。任务 id 从 get_today 或 get_project 里拿。',
-    inputSchema: { type: 'object', properties: { task_id: s('任务 id') }, required: ['task_id'] },
-  },
-  {
-    name: 'log_unplanned',
-    description: '补记一条计划外产出：直接记为今天已完成，并计入专注时长（需要流沙正在运行）。',
-    inputSchema: {
-      type: 'object',
-      properties: { title: s('做了什么'), project_id: s('项目 id 或完整名称，可省略'), minutes: { type: 'number', description: '花了多少分钟，默认 15' } },
-      required: ['title'],
-    },
-  },
-  {
-    name: 'write_review',
-    description: '写当天（或指定日期）的复盘：收获、卡点、下一步、心情 1–5。只更新给出的字段（需要流沙正在运行）。',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        date: s('日期 YYYY-MM-DD，默认今天'),
-        win: s('今天的收获'),
-        blocker: s('卡点'),
-        next_step: s('下一步'),
-        mood: { type: 'number', description: '心情 1–5' },
-      },
-    },
-  },
-];
+const TOOLS = AGENT_TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
 
 class AppNotRunning extends Error {}
 
@@ -145,7 +68,7 @@ function readSnapshotFromDb(): Promise<string> {
 
 async function runTool(name: string, args: Args): Promise<{ data: unknown; note?: string }> {
   if (!TOOLS.some((t) => t.name === name)) throw new Error(`没有这个工具：${name}`);
-  const isWrite = (AGENT_WRITE_METHODS as readonly string[]).includes(name);
+  const isWrite = AGENT_WRITE_METHODS.includes(name);
   try {
     return { data: await callApp(name, args) };
   } catch (err) {
@@ -178,8 +101,7 @@ async function onMessage(msg: { id?: number | string; method?: string; params?: 
         protocolVersion: typeof params.protocolVersion === 'string' ? params.protocolVersion : '2025-06-18',
         capabilities: { tools: {} },
         serverInfo: { name: 'sandglass', title: '流沙 · Sandglass', version: __APP_VERSION__ },
-        instructions:
-          '流沙是本地的多项目推进工作台。先用 list_projects / get_today 了解现状；写操作（add_task、complete_task、log_unplanned、write_review）需要流沙正在运行并打开了本地 Agent 接口。',
+        instructions: AGENT_INSTRUCTIONS,
       });
     case 'ping':
       return reply({});
