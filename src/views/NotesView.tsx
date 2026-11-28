@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -36,8 +36,9 @@ const NOTE_SORT_KEY = 'sandglass.notes.sort';
 
 export function NotesView() {
   const { notes, projects, addNote, updateNote, deleteNote, showToast } = useSandglassStore();
+  const pendingNoteId = useSandglassStore((st) => st.pendingNoteId);
   const [filter, setFilter] = useState<'all' | NoteTemplate>('all');
-  const [selectedId, setSelectedId] = useState<string | null>(notes[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(pendingNoteId ?? notes[0]?.id ?? null);
   const [editorMode, setEditorMode] = useState<'split' | 'edit' | 'preview'>('split');
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -55,9 +56,8 @@ export function NotesView() {
       // 偏好写不进去不影响使用
     }
   };
-  const pendingNoteId = useSandglassStore((st) => st.pendingNoteId);
   const consumePendingNote = useSandglassStore((st) => st.consumePendingNote);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!pendingNoteId) return;
     setSelectedId(pendingNoteId);
     setFilter('all');

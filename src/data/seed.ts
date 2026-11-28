@@ -27,6 +27,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   reviewReminderTime: '21:30',
   deliverableReminderEnabled: true,
   deliverableReminderTime: '09:00',
+  deliverableLookaheadDays: 14,
   closeToTray: true,
   autoCheckUpdates: true,
   agentApiEnabled: false,

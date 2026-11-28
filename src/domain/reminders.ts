@@ -77,7 +77,7 @@ export function deliverableDigest(projects: Project[], day: string): { title: st
   if (dueToday.length > 0) parts.push(`今天：${nameList(dueToday)}`);
   if (dueTomorrow.length > 0) parts.push(`明天：${nameList(dueTomorrow)}`);
   if (overdue > 0 && (dueToday.length > 0 || dueTomorrow.length > 0)) parts.push(`另有 ${overdue} 项已逾期`);
-  if (parts.length === 0) parts.push('打开「总览与推进」看看临近交付，更新状态或改期');
+  if (parts.length === 0) parts.push('打开「首页」看看临近交付，更新状态或改期');
   return { title, body: parts.join('；') };
 }
 

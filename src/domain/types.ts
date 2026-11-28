@@ -80,11 +80,20 @@ export interface Subtask {
   done: boolean;
 }
 
+export type PersonalTodoLane = 'today' | 'later';
+
+export type PersonalTodoAction =
+  | { kind: 'add'; title: string }
+  | { kind: 'move'; taskId: string; lane: PersonalTodoLane }
+  | { kind: 'complete'; taskId: string }
+  | { kind: 'assign'; taskId: string; projectId: string; milestoneId: string | null };
+
 export interface Task {
   id: string;
   title: string;
   notes: string;
   projectId: string | null;
+  personalTodoLane?: PersonalTodoLane | null;
   milestoneId: string | null;
   deliverableId: string | null;
   boardStatus: TaskBoardStatus;
@@ -188,6 +197,7 @@ export interface AppSettings {
   reviewReminderTime: string; // HH:MM
   deliverableReminderEnabled: boolean;
   deliverableReminderTime: string; // HH:MM
+  deliverableLookaheadDays: number;
   closeToTray: boolean;
   /** 启动时静默检查新版本（至多每天一次） */
   autoCheckUpdates: boolean;
@@ -200,6 +210,10 @@ export interface AppSettings {
   /** 新建项目时可选的阶段模板 */
   projectTemplates: ProjectTemplate[];
 }
+
+export const MAX_DELIVERABLE_LOOKAHEAD_DAYS = 365;
+export const isDeliverableLookaheadDays = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_DELIVERABLE_LOOKAHEAD_DAYS;
 
 export interface SandglassSnapshot {
   projects: Project[];

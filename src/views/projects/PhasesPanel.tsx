@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, Flag, FolderOpen, PackageCheck, Pencil, Trash2, X } from 'lucide-react';
 import { Dialog } from '../../components/Dialog';
 import { MilestoneChip } from '../../components/EntityChip';
@@ -14,7 +14,7 @@ import { shiftIso, todayIso } from '../../utils/date';
 import { copyPhaseReport, DELIVERABLE_TONE, openLocalPath } from './shared';
 
 /** 「阶段与交付」：每个阶段的起止、交付物、阶段结论与相关笔记；新增 / 编辑阶段和交付物的弹窗 */
-export function PhasesPanel({ project, projectTasks }: { project: Project; projectTasks: Task[] }) {
+export function PhasesPanel({ project, projectTasks, focusedDeliverableId }: { project: Project; projectTasks: Task[]; focusedDeliverableId: string | null }) {
   const {
     tasks,
     notes: allNotes,
@@ -30,6 +30,13 @@ export function PhasesPanel({ project, projectTasks }: { project: Project; proje
     deleteDeliverable,
     saveProjectAsTemplate,
   } = useSandglassStore();
+  const deliverableControl = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    if (!focusedDeliverableId) return;
+    const control = deliverableControl.current;
+    control?.focus({ preventScroll: true });
+    control?.scrollIntoView({ block: 'center' });
+  }, [focusedDeliverableId]);
 
   // 「存为模板」的命名框
   const [templateDraft, setTemplateDraft] = useState<{ projectId: string; name: string } | null>(null);
@@ -60,7 +67,7 @@ export function PhasesPanel({ project, projectTasks }: { project: Project; proje
     if (!project) return null;
     const tone = DELIVERABLE_TONE[del.status];
     return (
-      <div key={del.id} className="sg-row pb-2.5">
+      <div key={del.id} className="sg-row pb-2.5" style={{ background: del.id === focusedDeliverableId ? 'var(--accent-soft)' : undefined }}>
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <span className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold">
             <PackageCheck size={13} className="shrink-0" style={{ color: 'var(--ink-muted)' }} />
@@ -68,6 +75,7 @@ export function PhasesPanel({ project, projectTasks }: { project: Project; proje
           </span>
           <div className="flex shrink-0 items-center gap-1.5">
             <select
+              ref={del.id === focusedDeliverableId ? deliverableControl : undefined}
               value={del.status}
               onChange={(e) =>
                 void updateDeliverable(project.id, del.id, {

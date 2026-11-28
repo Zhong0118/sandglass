@@ -253,7 +253,7 @@ export function getToday(s: SandglassSnapshot, now = new Date(), extras: AgentRe
     .map((t) => taskBrief(t, projects, today))
     .sort((a, b) => (b.overdueDays ?? 0) - (a.overdueDays ?? 0) || (a.scheduledTime ?? '99').localeCompare(b.scheduledTime ?? '99'));
   const todo = page(eligible, options);
-  const doneToday = page(s.tasks.filter((t) => t.done && t.completedAt && isoDateOfTs(t.completedAt) === today), options);
+  const doneToday = page(s.tasks.filter((t) => !t.personalTodoLane && t.done && t.completedAt && isoDateOfTs(t.completedAt) === today), options);
   const focusMinutes = s.focusSessions
     .filter((f) => isoDateOfTs(f.endedAt) === today)
     .reduce((acc, f) => acc + f.durationMinutes, 0);
@@ -329,7 +329,7 @@ export function focusStats(s: SandglassSnapshot, opts: { days?: number } = {}, n
     const d = shiftIso(start, i);
     return { date: d, minutes: byDay.get(d) ?? 0 };
   });
-  const completed = s.tasks.filter((t) => t.done && t.completedAt && isoDateOfTs(t.completedAt) >= start).length;
+  const completed = s.tasks.filter((t) => !t.personalTodoLane && t.done && t.completedAt && isoDateOfTs(t.completedAt) >= start).length;
   return {
     from: start,
     to: today,

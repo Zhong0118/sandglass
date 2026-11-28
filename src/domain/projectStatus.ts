@@ -22,14 +22,14 @@ export function defaultProjectForNewTask(projects: Project[]): Project | null {
 }
 
 /** 去掉已归档项目里的任务：今天要做、焦点任务、统计分母、菜单栏面板都只看这些 */
-export function liveTasks<T extends Pick<Task, 'projectId'>>(tasks: T[], projects: Project[]): T[] {
+export function liveTasks<T extends Pick<Task, 'projectId' | 'personalTodoLane'>>(tasks: T[], projects: Project[]): T[] {
   const archived = archivedProjectIds(projects);
-  return archived.size === 0 ? tasks : tasks.filter((t) => !inArchivedProject(t, archived));
+  return tasks.filter((t) => !t.personalTodoLane && !inArchivedProject(t, archived));
 }
 
 /** 「今天要做」：逾期、今天截止、排在今天（首页列表与本地 Agent 共用） */
-export const isTodayTodo = (t: Pick<Task, 'done' | 'dueDate' | 'scheduledDate'>, today: string) =>
-  !t.done && ((!!t.dueDate && t.dueDate <= today) || t.scheduledDate === today);
+export const isTodayTodo = (t: Pick<Task, 'done' | 'dueDate' | 'scheduledDate' | 'personalTodoLane'>, today: string) =>
+  !t.personalTodoLane && !t.done && ((!!t.dueDate && t.dueDate <= today) || t.scheduledDate === today);
 
 /** 逾期：没完成、截止日已过（不含已归档项目里的任务，由调用方先用 liveTasks 过滤） */
 export const isOverdue = (t: Pick<Task, 'done' | 'dueDate'>, today: string) => !t.done && !!t.dueDate && t.dueDate < today;
@@ -44,10 +44,10 @@ export const MAX_PINNED = 3;
 export function pickFocusTask(tasks: Task[], projects: Project[], timerTaskId: string | null = null): Task | null {
   if (timerTaskId) {
     const t = tasks.find((x) => x.id === timerTaskId);
-    if (t) return t;
+    if (t && !t.personalTodoLane) return t;
   }
   const status = new Map(projects.map((p) => [p.id, p.status]));
-  const live = tasks.filter((t) => !t.done && status.get(t.projectId ?? '') !== 'done');
+  const live = tasks.filter((t) => !t.personalTodoLane && !t.done && status.get(t.projectId ?? '') !== 'done');
   return (
     live.find((t) => t.isFocus) ??
     live.find((t) => !t.projectId || status.get(t.projectId) === 'active') ??

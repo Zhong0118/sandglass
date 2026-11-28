@@ -72,7 +72,7 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
     .filter((s) => inWeek(isoDateOfTs(s.endedAt), prevStart, prevEnd))
     .reduce((acc, s) => acc + s.durationMinutes, 0);
   const completed = tasks
-    .filter((t) => t.done && t.completedAt !== null && inWeek(isoDateOfTs(t.completedAt), weekStart, weekEnd))
+    .filter((t) => !t.personalTodoLane && t.done && t.completedAt !== null && inWeek(isoDateOfTs(t.completedAt), weekStart, weekEnd))
     .sort((a, b) => (a.completedAt ?? 0) - (b.completedAt ?? 0));
 
   const withDue = completed.filter((t) => t.dueDate);
@@ -158,7 +158,7 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
     otherCompleted: completed.filter((t) => !t.projectId || !projects.some((p) => p.id === t.projectId)),
     upcomingDeliverables,
     overdueTasks: tasks
-      .filter((t) => !t.done && !!t.dueDate && t.dueDate < today)
+      .filter((t) => !t.personalTodoLane && !t.done && !!t.dueDate && t.dueDate < today)
       .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!)),
     reviews,
     today,

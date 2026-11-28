@@ -1,5 +1,6 @@
 // 快照的纯函数规范化：应用加载数据和 MCP 桥（Node，读数据库）共用，不依赖 Tauri
 import type { AppSettings, FocusSession, Milestone, NoteItem, NoteRef, Project, SandglassSnapshot, Task } from '../domain/types';
+import { isDeliverableLookaheadDays } from '../domain/types';
 import { shiftIso, todayIso } from '../utils/date';
 import { DEFAULT_SETTINGS } from './seed';
 import { normalizeProjectColor } from '../domain/projectColors';
@@ -54,6 +55,9 @@ function normalizeTask(t: Partial<Task>): Task {
     projectId: t.projectId ?? null,
     milestoneId: t.milestoneId ?? null,
     deliverableId: t.deliverableId ?? null,
+    ...(!t.projectId && (t.personalTodoLane === 'today' || t.personalTodoLane === 'later')
+      ? { personalTodoLane: t.personalTodoLane }
+      : {}),
     boardStatus: t.boardStatus ?? (done ? 'done' : t.isFocus ? 'doing' : 'todo'),
     done,
     isFocus: Boolean(t.isFocus),
@@ -118,6 +122,9 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
     settings: {
       ...DEFAULT_SETTINGS,
       ...rawSettings,
+      deliverableLookaheadDays: isDeliverableLookaheadDays(rawSettings.deliverableLookaheadDays)
+        ? rawSettings.deliverableLookaheadDays
+        : DEFAULT_SETTINGS.deliverableLookaheadDays,
       preferredSound,
       // 已存在的快照没有该字段 = 旧版本老用户，不能再弹首启引导（其中「从空白开始」会清数据）
       onboarded: rawSettings.onboarded ?? true,

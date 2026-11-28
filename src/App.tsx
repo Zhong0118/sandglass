@@ -19,11 +19,12 @@ import { THEME_MOTION } from './theme/motion';
 import { computeTodayStats, computeWeeklyTelemetry } from './domain/telemetry';
 import type { NavView } from './domain/types';
 import { currentWindowLabel, desktopBridge } from './platform/desktop';
+import { listenPersonalTodoActions } from './platform/personalTodos';
 import { hasPendingSave, useSandglassStore } from './store/useSandglassStore';
 import { soundEngine } from './utils/soundEngine';
 import { attachAgentBridge } from './platform/agentService';
 import { onHomeTracks } from './domain/projectStatus';
-import { formatFriendlyDate, formatHoursShort, todayIso } from './utils/date';
+import { formatFriendlyDate, formatHoursShort } from './utils/date';
 import { MotifIcon } from './components/MotifIcon';
 import { PixelMeter } from './components/PixelMeter';
 import { CompletionConfetti } from './components/CompletionConfetti';
@@ -118,6 +119,20 @@ export default function App() {
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
+
+  useEffect(() => {
+    if (isPopoverWindow || phase !== 'ready' || !desktopBridge.isDesktop()) return;
+    let closed = false;
+    let off: (() => void) | undefined;
+    void listenPersonalTodoActions().then((dispose) => {
+      if (closed) dispose();
+      else off = dispose;
+    }).catch(() => {});
+    return () => {
+      closed = true;
+      off?.();
+    };
+  }, [isPopoverWindow, phase]);
 
   // 计时器唯一事实源在 Rust（浏览器预览为内存模拟），这里只订阅变更
   useEffect(() => {
@@ -360,7 +375,7 @@ export default function App() {
   }> = [
     {
       key: 'today',
-      label: '总览与推进',
+      label: '首页',
       icon: <MotifIcon motif={settings.motif} size={16} />,
       badge: projects.filter((p) => onHomeTracks(p.status)).length,
     },
@@ -393,7 +408,7 @@ export default function App() {
   ];
 
   const pageMeta: Record<NavView, [string, string]> = {
-    today: ['总览与推进', `${formatFriendlyDate(todayIso())} · 多项目轨道与交付主控台`],
+    today: ['今天', formatFriendlyDate(today)],
     projects: [
       '项目工作台',
       '阶段任务看板 · 交付物验收 · 本地路径与外部链接现场',

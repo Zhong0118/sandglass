@@ -6,6 +6,7 @@ import {
   ArrowUp,
   BarChart3,
   Calendar,
+  ListTodo,
   FileText,
   FolderKanban,
   Maximize2,
@@ -23,6 +24,7 @@ import { useSandglassStore } from '../store/useSandglassStore';
 import { useAppearance } from '../hooks/useAppearance';
 import { MotifIcon } from './MotifIcon';
 import { useGuideStore } from '../hooks/useGuide';
+import { desktopBridge } from '../platform/desktop';
 
 interface PaletteAction {
   id: string;
@@ -166,7 +168,7 @@ export function CommandPalette() {
           close();
         },
       })),
-      { id: 'nav-today', group: '页面', label: '总览与推进', icon: <MotifIcon motif={settings.motif} size={15} />, run: go('today') },
+      { id: 'nav-today', group: '页面', label: '首页', icon: <MotifIcon motif={settings.motif} size={15} />, run: go('today') },
       { id: 'nav-projects', group: '页面', label: '项目工作台', icon: <FolderKanban size={15} />, run: go('projects') },
       { id: 'nav-calendar', group: '页面', label: '甘特时间轴', icon: <Calendar size={15} />, run: go('calendar') },
       { id: 'nav-telemetry', group: '页面', label: '复盘与档案', icon: <BarChart3 size={15} />, run: go('telemetry') },
@@ -188,7 +190,18 @@ export function CommandPalette() {
       });
     }
 
-    for (const t of tasks.filter((x) => !x.done)) {
+    if (desktopBridge.isDesktop()) list.push({
+      id: 'act-personal-todos',
+      group: '操作',
+      label: '打开临时待办',
+      icon: <ListTodo size={15} />,
+      run: () => {
+        close();
+        void desktopBridge.showPersonalTodoWindow().catch((error) => useSandglassStore.getState().showToast(String(error)));
+      },
+    });
+
+    for (const t of tasks.filter((x) => !x.done && !x.personalTodoLane)) {
       list.push({
         id: `t-${t.id}`,
         group: '专注',

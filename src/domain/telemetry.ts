@@ -49,12 +49,13 @@ export function computeTodayStats(
   const projectMap = new Map(projects.map((p) => [p.id, p]));
 
   const completedToday = tasks
-    .filter((t) => t.done && t.completedAt !== null && isoDateOfTs(t.completedAt) === today)
+    .filter((t) => !t.personalTodoLane && t.done && t.completedAt !== null && isoDateOfTs(t.completedAt) === today)
     .sort((a, b) => (a.completedAt ?? 0) - (b.completedAt ?? 0));
 
   const archived = archivedProjectIds(projects);
   const activeToday = tasks.filter(
     (t) =>
+      !t.personalTodoLane &&
       !t.done &&
       !inArchivedProject(t, archived) &&
       (t.isFocus ||
@@ -103,7 +104,7 @@ export function computeTodayStats(
 
   // Next scheduled event today
   const upcomingScheduled = tasks
-    .filter((t) => !t.done && !inArchivedProject(t, archived) && t.scheduledDate === today && t.scheduledStart)
+    .filter((t) => !t.personalTodoLane && !t.done && !inArchivedProject(t, archived) && t.scheduledDate === today && t.scheduledStart)
     .map((task) => ({ task, minutesUntil: minutesUntilTime(task.scheduledStart!, now) }))
     .filter((item) => item.minutesUntil >= -10)
     .sort((a, b) => a.minutesUntil - b.minutesUntil);
@@ -177,7 +178,7 @@ export function computeWeeklyTelemetry(
       currentOverdueCount += 1;
       onTimeDenominator += 1;
     }
-    if (t.done && t.completedAt !== null) {
+    if (!t.personalTodoLane && t.done && t.completedAt !== null) {
       const day = isoDateOfTs(t.completedAt);
       activeDates.add(day);
       if (day >= weekStart && day <= today) {
@@ -278,7 +279,7 @@ export function computeDailyTrend(
     if (pt) pt.focusMinutes += s.durationMinutes;
   }
   for (const t of tasks) {
-    if (t.done && t.completedAt !== null) {
+    if (!t.personalTodoLane && t.done && t.completedAt !== null) {
       const pt = map.get(isoDateOfTs(t.completedAt));
       if (pt) pt.completedTasks += 1;
     }
@@ -351,7 +352,7 @@ export function computeHeatmap90(
     if (d) d.focusMinutes += s.durationMinutes;
   }
   for (const t of tasks) {
-    if (t.done && t.completedAt !== null) {
+    if (!t.personalTodoLane && t.done && t.completedAt !== null) {
       const d = map.get(isoDateOfTs(t.completedAt));
       if (d) d.completedTasks += 1;
     }

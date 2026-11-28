@@ -3,6 +3,7 @@ import { useSortable } from '@dnd-kit/sortable';
 import { motion } from 'framer-motion';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { ProjectHealthItem } from '../../domain/telemetry';
+import { PROJECT_STATUS_LABEL, type ProjectStatus } from '../../domain/types';
 import { isoDateOfTs } from '../../utils/date';
 
 /**
@@ -105,6 +106,9 @@ export function ProjectSwitcherMenu({
   onSelect: (id: string) => void;
 }) {
   const [show, setShow] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<ProjectStatus | 'all'>('all');
+  const visibleOpen = statusFilter === 'all' ? open : open.filter(({ project }) => project.status === statusFilter);
+  const visibleArchived = statusFilter === 'all' || statusFilter === 'done' ? archived : [];
   const selectedArchived = archived.some((h) => h.project.id === selectedId);
   const pick = (id: string) => {
     onSelect(id);
@@ -146,16 +150,32 @@ export function ProjectSwitcherMenu({
       {show && (
         <>
           <div className="fixed inset-0 z-30" onClick={() => setShow(false)} />
-          <div
+          <section
+            aria-label="全部项目"
             className="absolute right-0 top-8 z-40 max-h-[60vh] w-[300px] overflow-y-auto rounded-[var(--radius-lg)] p-1.5"
             style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline-strong)', boxShadow: 'var(--shadow-float)' }}
           >
-            {open.length > 0 && (
+            <label className="mb-1 flex items-center justify-between gap-2 px-2 py-1 text-xs">
+              <span>状态筛选</span>
+              <select
+                aria-label="按项目状态筛选"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as ProjectStatus | 'all')}
+                className="rounded-[var(--radius-sm)] bg-[var(--badge-bg)] px-2 py-1"
+              >
+                <option value="all">全部状态</option>
+                {(Object.keys(PROJECT_STATUS_LABEL) as ProjectStatus[]).map((status) => (
+                  <option key={status} value={status}>{PROJECT_STATUS_LABEL[status]}</option>
+                ))}
+              </select>
+            </label>
+            {visibleOpen.length === 0 && visibleArchived.length === 0 && <p className="px-2 py-1 text-xs text-[var(--ink-muted)]">没有符合此状态的项目</p>}
+            {visibleOpen.length > 0 && (
               <div className="px-2 pb-1 pt-0.5 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                进行中 {open.length}
+                未归档 {visibleOpen.length}
               </div>
             )}
-            {open.map((h) =>
+            {visibleOpen.map((h) =>
               row(
                 h,
                 <span style={{ color: h.project.status === 'blocked' ? 'var(--danger)' : undefined }}>
@@ -163,16 +183,16 @@ export function ProjectSwitcherMenu({
                 </span>,
               ),
             )}
-            {archived.length > 0 && (
+            {visibleArchived.length > 0 && (
               <div
                 className="mt-1 px-2 pb-1 pt-2 text-[11px]"
-                style={{ color: 'var(--ink-muted)', borderTop: open.length > 0 ? '1px solid var(--hairline)' : undefined }}
+                style={{ color: 'var(--ink-muted)', borderTop: visibleOpen.length > 0 ? '1px solid var(--hairline)' : undefined }}
               >
-                已归档 {archived.length} · 点开可以查看或重新启用
+                已归档 {visibleArchived.length} · 点开可以查看或重新启用
               </div>
             )}
-            {archived.map((h) => row(h, h.project.completedAt ? isoDateOfTs(h.project.completedAt) : ''))}
-          </div>
+            {visibleArchived.map((h) => row(h, h.project.completedAt ? isoDateOfTs(h.project.completedAt) : ''))}
+          </section>
         </>
       )}
     </div>

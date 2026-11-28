@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { horizontalListSortingStrategy, SortableContext } from '@dnd-kit/sortable';
 import { motion } from 'framer-motion';
 import { Plus } from 'lucide-react';
+import { RelatedNotes } from '../components/RelatedNotes';
 import { computeProjectHealth } from '../domain/telemetry';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { CreateProjectDialog } from './projects/CreateProjectDialog';
@@ -14,29 +15,33 @@ import { TaskBoard } from './projects/TaskBoard';
 
 /**
  * 项目工作台：顶部项目标签（可拖动排序、可横向滚动、「全部」菜单含已归档），
- * 下面是当前项目的项目头和三个视角：阶段任务板 / 阶段与交付 / 项目设置与资料。
+ * 下面是当前项目的项目头、任务板、阶段与交付、笔记及项目资料。
  * 各部分在 ./projects/ 里。
  */
 export function ProjectsView() {
   const projects = useSandglassStore((s) => s.projects);
   const tasks = useSandglassStore((s) => s.tasks);
   const focusSessions = useSandglassStore((s) => s.focusSessions);
+  const notes = useSandglassStore((s) => s.notes);
+  const openNote = useSandglassStore((s) => s.openNote);
   const selectedProjectId = useSandglassStore((s) => s.selectedProjectId);
   const setSelectedProjectId = useSandglassStore((s) => s.setSelectedProjectId);
   const moveProject = useSandglassStore((s) => s.moveProject);
 
-  const [studioTab, setStudioTab] = useState<StudioTab>('board');
-  const [milestoneFilter, setMilestoneFilter] = useState<string>('all');
+  const pendingTarget = useSandglassStore((s) => s.pendingProjectTarget);
+  const consumeProjectTarget = useSandglassStore((s) => s.consumeProjectTarget);
+  const [studioTab, setStudioTab] = useState<StudioTab>(pendingTarget?.kind === 'deliverable' ? 'milestones' : 'board');
+  const [milestoneFilter, setMilestoneFilter] = useState(pendingTarget?.kind === 'milestone' ? pendingTarget.id : 'all');
+  const [focusedDeliverableId, setFocusedDeliverableId] = useState(pendingTarget?.kind === 'deliverable' ? pendingTarget.id : null);
   const [showCreateProject, setShowCreateProject] = useState(false);
-  const pendingMilestoneFilter = useSandglassStore((s) => s.pendingMilestoneFilter);
-  const consumeMilestoneFilter = useSandglassStore((s) => s.consumeMilestoneFilter);
-  // 从首页阶段胶囊 / 时间轴跳转过来：带上阶段筛选并切到任务板
-  useEffect(() => {
-    if (!pendingMilestoneFilter) return;
-    setMilestoneFilter(pendingMilestoneFilter);
-    setStudioTab('board');
-    consumeMilestoneFilter();
-  }, [consumeMilestoneFilter, pendingMilestoneFilter]);
+  // 在首次绘制前选对标签页，也处理工作台已打开时收到的导航。
+  useLayoutEffect(() => {
+    if (!pendingTarget) return;
+    setStudioTab(pendingTarget.kind === 'deliverable' ? 'milestones' : 'board');
+    setMilestoneFilter(pendingTarget.kind === 'milestone' ? pendingTarget.id : 'all');
+    setFocusedDeliverableId(pendingTarget.kind === 'deliverable' ? pendingTarget.id : null);
+    consumeProjectTarget();
+  }, [consumeProjectTarget, pendingTarget]);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
@@ -62,6 +67,10 @@ export function ProjectsView() {
     () => (activeProject ? tasks.filter((t) => t.projectId === activeProject.id) : []),
     [activeProject, tasks],
   );
+  const projectNotes = useMemo(
+    () => activeProject ? notes.filter((note) => note.projectId === activeProject.id).sort((a, b) => b.updatedAt - a.updatedAt) : [],
+    [activeProject, notes],
+  );
 
   const handleProjectDragEnd = (event: DragEndEvent) => {
     const a = String(event.active.id);
@@ -73,6 +82,7 @@ export function ProjectsView() {
   const selectProject = (id: string) => {
     setSelectedProjectId(id);
     setMilestoneFilter('all');
+    setFocusedDeliverableId(null);
   };
 
   return (
@@ -100,7 +110,7 @@ export function ProjectsView() {
         </DndContext>
 
         <div className="mb-2 flex shrink-0 items-center gap-1">
-          {healthList.length > 1 && (
+          {healthList.length > 0 && (
             <ProjectSwitcherMenu
               open={openHealth}
               archived={archivedHealth}
@@ -138,8 +148,12 @@ export function ProjectsView() {
           <ProjectHeader
             health={activeHealth}
             taskCount={projectTasks.length}
+            noteCount={projectNotes.length}
             studioTab={studioTab}
-            setStudioTab={setStudioTab}
+            setStudioTab={(tab) => {
+              setStudioTab(tab);
+              setFocusedDeliverableId(null);
+            }}
           />
 
           {studioTab === 'board' && (
@@ -152,7 +166,20 @@ export function ProjectsView() {
             />
           )}
           {/* 按项目重置弹窗与表单的草稿 */}
-          {studioTab === 'milestones' && <PhasesPanel key={activeProject.id} project={activeProject} projectTasks={projectTasks} />}
+          {studioTab === 'milestones' && (
+            <PhasesPanel key={activeProject.id} project={activeProject} projectTasks={projectTasks} focusedDeliverableId={focusedDeliverableId} />
+          )}
+          {studioTab === 'notes' && (
+            <div className="max-w-2xl">
+              <RelatedNotes
+                notes={projectNotes}
+                onOpen={openNote}
+                limit={projectNotes.length}
+                emptyText="这个项目还没有笔记"
+                showHeading={false}
+              />
+            </div>
+          )}
           {studioTab === 'context' && <ProjectSettingsPanel key={activeProject.id} project={activeProject} />}
         </>
       )}

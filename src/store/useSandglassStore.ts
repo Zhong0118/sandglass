@@ -20,6 +20,8 @@ import type {
   NoteItem,
   NoteRef,
   NoteTemplate,
+  PersonalTodoAction,
+  PersonalTodoLane,
   Project,
   ProjectLink,
   ProjectStatus,
@@ -67,8 +69,8 @@ interface SandglassStore {
   hyperfocusOpen: boolean;
   cmdkOpen: boolean;
   selectedProjectId: string | null;
-  /** 从首页 / 时间轴跳转到项目工作台时要带过去的阶段筛选 */
-  pendingMilestoneFilter: string | null;
+  /** 跨页面打开项目时要选中的阶段或交付物 */
+  pendingProjectTarget: { kind: 'milestone' | 'deliverable'; id: string } | null;
   /** 从 ⌘K 打开某篇笔记 */
   pendingNoteId: string | null;
   /** 逾期整理弹窗 */
@@ -106,7 +108,8 @@ interface SandglassStore {
   setCmdkOpen: (open: boolean) => void;
   setSelectedProjectId: (id: string | null) => void;
   openProject: (projectId: string, milestoneId?: string | null) => void;
-  consumeMilestoneFilter: () => void;
+  openDeliverable: (projectId: string, deliverableId: string) => void;
+  consumeProjectTarget: () => void;
   openNote: (noteId: string) => void;
   consumePendingNote: () => void;
   setHomeMode: (mode: 'calm' | 'detail') => void;
@@ -125,6 +128,7 @@ interface SandglassStore {
     title: string;
     notes?: string;
     projectId?: string | null;
+    personalTodoLane?: PersonalTodoLane;
     milestoneId?: string | null;
     deliverableId?: string | null;
     boardStatus?: TaskBoardStatus;
@@ -138,6 +142,7 @@ interface SandglassStore {
     recurrence?: Task['recurrence'];
     subtasks?: Task['subtasks'];
   }) => Promise<Task>;
+  applyPersonalTodoAction: (action: PersonalTodoAction) => Promise<void>;
   logQuickWin: (title: string, projectId?: string | null, minutes?: number) => Promise<void>;
   toggleTaskDone: (id: string) => Promise<void>;
   moveTaskBoardStatus: (id: string, boardStatus: TaskBoardStatus) => Promise<void>;
@@ -286,6 +291,7 @@ const SAVE_DEBOUNCE_MS = 400;
 let saveTimer: number | undefined;
 let saveDirty = false;
 let saveRevision = 0;
+let hydrateGeneration = 0;
 let savesInFlight = 0;
 let saveChain: Promise<void> = Promise.resolve();
 
@@ -336,6 +342,7 @@ export function applyTaskPatch(
   const target = tasks.find((t) => t.id === id);
   if (!target) return { tasks, newlyDone: false };
   const merged: Task = { ...target, ...patch, updatedAt: now };
+  if (merged.projectId && merged.personalTodoLane) merged.personalTodoLane = null;
   if (patch.dueDate !== undefined) merged.deferCount = deferCountAfter(target, patch.dueDate);
   if (patch.boardStatus !== undefined) {
     merged.done = patch.boardStatus === 'done';
@@ -392,7 +399,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
   hyperfocusOpen: false,
   cmdkOpen: false,
   selectedProjectId: null,
-  pendingMilestoneFilter: null,
+  pendingProjectTarget: null,
   pendingNoteId: null,
   triageOpen: false,
   phaseSlip: null,
@@ -414,9 +421,10 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
   hydrate: async () => {
     if (get().phase === 'ready' && hasPendingSave()) return;
     const revisionAtStart = saveRevision;
+    const generation = ++hydrateGeneration;
     try {
       const snap = await sandglassRepository.load();
-      if (saveRevision !== revisionAtStart) return;
+      if (saveRevision !== revisionAtStart || hydrateGeneration !== generation) return;
       const defaultProjId = snap.projects.find((p) => p.status === 'active')?.id ?? snap.projects[0]?.id ?? null;
       set((state) => ({
         phase: 'ready',
@@ -437,7 +445,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
       }));
       get().syncTrayAndBadge();
     } catch (err) {
-      if (saveRevision !== revisionAtStart) return;
+      if (saveRevision !== revisionAtStart || hydrateGeneration !== generation) return;
       set({ phase: 'error', error: err instanceof Error ? err.message : String(err) });
     }
   },
@@ -510,13 +518,15 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     set({ confirmDialog: null });
   },
 
-  setView: (view) => set({ view }),
+  setView: (view) => set({ view, pendingProjectTarget: null, pendingNoteId: null }),
   setHyperfocusOpen: (open) => set({ hyperfocusOpen: open }),
   setCmdkOpen: (open) => set({ cmdkOpen: open }),
   setSelectedProjectId: (id) => set({ selectedProjectId: id }),
   openProject: (projectId, milestoneId = null) =>
-    set({ selectedProjectId: projectId, pendingMilestoneFilter: milestoneId, view: 'projects' }),
-  consumeMilestoneFilter: () => set({ pendingMilestoneFilter: null }),
+    set({ selectedProjectId: projectId, pendingProjectTarget: milestoneId ? { kind: 'milestone', id: milestoneId } : null, view: 'projects' }),
+  openDeliverable: (projectId, deliverableId) =>
+    set({ selectedProjectId: projectId, pendingProjectTarget: { kind: 'deliverable', id: deliverableId }, view: 'projects' }),
+  consumeProjectTarget: () => set({ pendingProjectTarget: null }),
   openNote: (noteId) => set({ pendingNoteId: noteId, view: 'notes' }),
   consumePendingNote: () => set({ pendingNoteId: null }),
   setHomeMode: (mode) => {
@@ -562,6 +572,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
       title: input.title.trim(),
       notes: input.notes?.trim() ?? '',
       projectId: input.projectId ?? null,
+      ...(input.personalTodoLane && !input.projectId ? { personalTodoLane: input.personalTodoLane } : {}),
       milestoneId: input.milestoneId ?? null,
       deliverableId: input.deliverableId ?? null,
       boardStatus,
@@ -586,6 +597,41 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     set((s) => ({ tasks: [task, ...s.tasks] }));
     await get().persist();
     return task;
+  },
+
+  applyPersonalTodoAction: async (action) => {
+    if (action.kind === 'add') {
+      const title = action.title.trim();
+      if (!title) throw new Error('请填写待办标题');
+      await get().addTask({ title, personalTodoLane: 'today' });
+      return;
+    }
+
+    const { tasks, projects } = get();
+    const task = tasks.find((item) => item.id === action.taskId);
+    if (!task?.personalTodoLane || task.projectId) throw new Error('这条记录已不在临时待办中');
+
+    let patch: Partial<Task>;
+    if (action.kind === 'assign') {
+      const project = projects.find((item) => item.id === action.projectId && item.status !== 'done');
+      if (!project) throw new Error('请选择可用的项目');
+      if (action.milestoneId && !project.milestones.some((stage) => stage.id === action.milestoneId)) {
+        throw new Error('所选阶段已变更，请重新选择');
+      }
+      patch = {
+        projectId: project.id,
+        milestoneId: action.milestoneId,
+        personalTodoLane: null,
+        scheduledDate: !task.done && task.personalTodoLane === 'today' ? todayIso() : task.scheduledDate,
+      };
+    } else if (action.kind === 'move') {
+      if (task.done) throw new Error('已完成的待办无须再安排');
+      patch = { personalTodoLane: action.lane };
+    } else {
+      patch = { done: true };
+    }
+    set({ tasks: applyTaskPatch(tasks, task.id, patch).tasks });
+    await get().persist();
   },
 
   logQuickWin: async (title, projectId = null, minutes = 20) => {
@@ -1554,6 +1600,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
   },
 
   syncTrayAndBadge: () => {
+    if (currentWindowLabel() === 'todo') return;
     const { settings, timer, tasks, projects, focusSessions } = get();
     const todayStats = computeTodayStats(tasks, projects, focusSessions, settings.dailyGoalHours);
     void timerService()

@@ -11,7 +11,7 @@ import { useSandglassStore } from '../../store/useSandglassStore';
 import { formatHoursShort, isoDateOfTs } from '../../utils/date';
 import { copyPhaseReport, openLocalPath } from './shared';
 
-export type StudioTab = 'board' | 'milestones' | 'context';
+export type StudioTab = 'board' | 'milestones' | 'notes' | 'context';
 
 const PROJECT_STATUSES: ProjectStatus[] = ['planned', 'active', 'blocked', 'done'];
 const STATUS_HINT: Record<ProjectStatus, string> = {
@@ -25,11 +25,13 @@ const STATUS_HINT: Record<ProjectStatus, string> = {
 export function ProjectHeader({
   health,
   taskCount,
+  noteCount,
   studioTab,
   setStudioTab,
 }: {
   health: ProjectHealthItem;
   taskCount: number;
+  noteCount: number;
   studioTab: StudioTab;
   setStudioTab: (tab: StudioTab) => void;
 }) {
@@ -160,27 +162,19 @@ export function ProjectHeader({
 
           <div className="flex flex-wrap items-center gap-2">
             {project.status !== 'done' && <PinButton projectId={project.id} pinned={project.pinned} withLabel />}
-            <div className="flex rounded-[var(--radius-md)] p-0.5 text-xs" style={{ background: 'var(--badge-bg)' }}>
-              {PROJECT_STATUSES.map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => {
-                    if (st === project.status) return;
-                    if (st === 'blocked') setBlockDraft({ projectId: project.id, reason: project.blockedReason });
-                    else void setProjectStatus(project.id, st);
-                  }}
-                  title={STATUS_HINT[st]}
-                  className="rounded-[var(--radius-sm)] px-2 py-1 font-medium transition-colors"
-                  style={{
-                    background: project.status === st ? 'var(--bg-surface)' : 'transparent',
-                    color: project.status === st ? 'var(--ink-primary)' : 'var(--ink-muted)',
-                  }}
-                >
-                  {PROJECT_STATUS_LABEL[st]}
-                </button>
-              ))}
-            </div>
+            <select
+              aria-label="项目状态"
+              value={project.status}
+              onChange={(e) => {
+                const status = e.target.value as ProjectStatus;
+                if (status === 'blocked') setBlockDraft({ projectId: project.id, reason: project.blockedReason });
+                else void setProjectStatus(project.id, status);
+              }}
+              title={STATUS_HINT[project.status]}
+              className="h-8 rounded-[var(--radius-md)] bg-[var(--badge-bg)] px-2 text-xs font-medium"
+            >
+              {PROJECT_STATUSES.map((status) => <option key={status} value={status}>{PROJECT_STATUS_LABEL[status]}</option>)}
+            </select>
 
             <button
               type="button"
@@ -200,6 +194,7 @@ export function ProjectHeader({
             [
               { key: 'board', label: '阶段任务板', count: taskCount },
               { key: 'milestones', label: '阶段与交付', count: project.milestones.length },
+              { key: 'notes', label: '项目笔记', count: noteCount },
               { key: 'context', label: '项目设置与资料', count: null },
             ] as const
           ).map((tab) => {

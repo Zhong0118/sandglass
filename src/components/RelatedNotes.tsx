@@ -16,24 +16,28 @@ export function RelatedNotes({
   onCreate,
   emptyText = '还没有相关笔记',
   limit = 5,
+  showHeading = true,
 }: {
   notes: NoteItem[];
   onOpen: (id: string) => void;
   onCreate?: () => void;
   emptyText?: string;
   limit?: number;
+  showHeading?: boolean;
 }) {
   return (
     <div>
-      <div className="mb-1.5 flex items-center justify-between">
-        <span className="sg-label">相关笔记 {notes.length}</span>
-        {onCreate && (
-          <button type="button" onClick={onCreate} className="sg-link flex items-center gap-1">
-            <PenLine size={11} />
-            写一篇
-          </button>
-        )}
-      </div>
+      {(showHeading || onCreate) && (
+        <div className="mb-1.5 flex items-center justify-between">
+          {showHeading && <span className="sg-label">相关笔记 {notes.length}</span>}
+          {onCreate && (
+            <button type="button" onClick={onCreate} className="sg-link flex items-center gap-1">
+              <PenLine size={11} />
+              写一篇
+            </button>
+          )}
+        </div>
+      )}
       {notes.length === 0 ? (
         <p className="text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
           {emptyText}

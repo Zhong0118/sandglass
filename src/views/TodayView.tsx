@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import {
   AlertCircle,
@@ -39,6 +39,7 @@ import { desktopBridge } from '../platform/desktop';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { daysFromToday, formatHoursShort, formatTimeHHMM, formatTimerMMSS, shiftIso, todayIso } from '../utils/date';
 import { HeroScene } from '../components/hero/HeroScene';
+import { Dialog } from '../components/Dialog';
 import { MotifIcon } from '../components/MotifIcon';
 import { PixelClock } from '../components/PixelClock';
 import { PixelMeter } from '../components/PixelMeter';
@@ -57,9 +58,6 @@ const DELIVERABLE_TONE: Record<DeliverableStatus, { bg: string; fg: string }> = 
   delivered: { bg: 'var(--success-soft)', fg: 'var(--success)' },
   rework: { bg: 'var(--danger-soft)', fg: 'var(--danger)' },
 };
-
-/** 临近交付的时间窗口（天） */
-const NEAR_DAYS = 14;
 
 
 /* ================================================================
@@ -95,19 +93,18 @@ function useHomeModel() {
 
   const deliverables = useMemo(() => {
     const today = todayIso();
-    const horizon = shiftIso(today, NEAR_DAYS);
-    const list: Array<{ project: Project; deliverable: Deliverable; near: boolean }> = [];
+    const horizon = shiftIso(today, settings.deliverableLookaheadDays);
+    const list: Array<{ project: Project; deliverable: Deliverable }> = [];
     for (const p of projects) {
       if (p.status === 'done') continue;
       for (const d of p.deliverables) {
-        if (d.status === 'delivered') continue;
-        list.push({ project: p, deliverable: d, near: !!d.targetDate && d.targetDate <= horizon });
+        if (d.status === 'delivered' || !d.targetDate || d.targetDate > horizon) continue;
+        list.push({ project: p, deliverable: d });
       }
     }
     list.sort((a, b) => (a.deliverable.targetDate ?? '9999').localeCompare(b.deliverable.targetDate ?? '9999'));
-    const planned = projects.some((p) => p.deliverables.length > 0);
-    return { list: list.slice(0, 5), nearCount: list.filter((x) => x.near).length, total: list.length, planned };
-  }, [projects]);
+    return list;
+  }, [projects, settings.deliverableLookaheadDays]);
 
   const liveFocusMinutes = todayStats.focusMinutes + (timerActive ? Math.floor(elapsedSeconds / 60) : 0);
 
@@ -356,7 +353,7 @@ function CalmHome({ m, onExpand }: { m: HomeModel; onExpand: () => void }) {
 
       <div className="relative flex shrink-0 justify-center gap-12 pb-7 pt-4">
         <CalmStat m={m} id="hours" value={formatHoursShort(m.liveFocusMinutes)} label={copy.statHours} />
-        <CalmStat m={m} id="deliv" value={String(m.deliverables.nearCount)} label={copy.statDeliverables} />
+        <CalmStat m={m} id="deliv" value={String(m.deliverables.length)} label={copy.statDeliverables} />
         <CalmStat m={m} id="streak" value={`${m.weekly.streakDays} 天`} label={copy.statStreak} />
         <motion.button
           variants={tm.item}
@@ -1095,7 +1092,9 @@ function TodayTodo({ m }: { m: HomeModel }) {
 /* ---------------- 右栏：今天要做 + 临近交付（L2）+ 计划外产出 / 今日完成（L3） ---------------- */
 function SideColumn({ m }: { m: HomeModel }) {
   const { motion: tm, deliverables, copy, todayStats, focusProject } = m;
-  const openProject = useSandglassStore((s) => s.openProject);
+  const { deliverableLookaheadDays } = m.settings;
+  const horizonText = deliverableLookaheadDays === 0 ? '今天到期或已逾期' : `未来 ${deliverableLookaheadDays} 天内到期或已逾期`;
+  const openDeliverable = useSandglassStore((s) => s.openDeliverable);
   const updateDeliverable = useSandglassStore((s) => s.updateDeliverable);
   const logQuickWin = useSandglassStore((s) => s.logQuickWin);
   const setView = useSandglassStore((s) => s.setView);
@@ -1103,6 +1102,108 @@ function SideColumn({ m }: { m: HomeModel }) {
   const [quickWin, setQuickWin] = useState('');
   const [showDone, setShowDone] = useState(false);
   const today = todayIso();
+
+  const [showDeliverables, setShowDeliverables] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const closeDeliverablesButton = useRef<HTMLButtonElement>(null);
+  const allDeliverablesButton = useRef<HTMLButtonElement>(null);
+  const dialogTitle = useId();
+  const supportsModal = typeof HTMLDialogElement !== 'undefined' && typeof HTMLDialogElement.prototype.showModal === 'function';
+
+  useLayoutEffect(() => {
+    if (!showDeliverables) return;
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    if (!dialog) closeDeliverablesButton.current?.focus();
+  }, [showDeliverables]);
+
+  const closeDeliverables = () => {
+    if (dialogRef.current?.open) dialogRef.current.close();
+    else allDeliverablesButton.current?.focus();
+    setShowDeliverables(false);
+  };
+
+  const renderDelivery = ({ project, deliverable: d }: (typeof deliverables)[number]) => {
+    const tone = DELIVERABLE_TONE[d.status];
+    const overdue = !!d.targetDate && d.targetDate < today;
+    return (
+      <div key={d.id} className="sg-row flex items-center gap-2.5 py-2.5">
+        <select
+          value={d.status}
+          onChange={(e) =>
+            void updateDeliverable(project.id, d.id, { status: e.target.value as DeliverableStatus })
+          }
+          aria-label={`验收状态：${d.title}`}
+          className="shrink-0 cursor-pointer appearance-none rounded-[var(--radius-sm)] px-2 py-0.5 text-center text-[11px] font-semibold outline-none"
+          style={{ background: tone.bg, color: tone.fg }}
+        >
+          {(Object.keys(DELIVERABLE_STATUS_LABEL) as DeliverableStatus[]).map((s) => (
+            <option key={s} value={s}>
+              {DELIVERABLE_STATUS_LABEL[s]}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          onClick={() => {
+            if (showDeliverables) closeDeliverables();
+            openDeliverable(project.id, d.id);
+          }}
+          className="min-w-0 flex-1 text-left"
+        >
+          <span className="block truncate text-[12.5px] hover:text-[var(--accent-ink)]">{d.title}</span>
+          {/* 副行永远是「项目 › 阶段」，不再用服务对象顶替项目名 */}
+          <span className="flex min-w-0 items-center gap-1 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+            <span className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]" style={{ background: project.color }} />
+            <span className="truncate">
+              {project.title}
+              {(() => {
+                const i = project.milestones.findIndex((m) => m.id === d.milestoneId);
+                return i >= 0 ? ` › 阶段${i + 1}` : '';
+              })()}
+            </span>
+          </span>
+        </button>
+        {d.localPath && (
+          <button
+            type="button"
+            onClick={async () => showToast((await desktopBridge.openLocalPath(d.localPath)).message)}
+            title={`打开本地文件：${d.localPath}`}
+            className="shrink-0 hover:text-[var(--accent-ink)]"
+            style={{ color: 'var(--ink-muted)' }}
+            aria-label="打开本地文件"
+          >
+            <FolderOpen size={12} />
+          </button>
+        )}
+        {d.targetDate && (
+          <span
+            className="font-mono-num shrink-0 text-[11px]"
+            style={{ color: overdue ? 'var(--danger)' : 'var(--ink-muted)' }}
+          >
+            {d.targetDate.slice(5)}
+          </span>
+        )}
+      </div>
+    );
+  };
+
+  const dialogContents = showDeliverables && (
+    <div className="flex min-h-0 flex-col p-5">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h2 id={dialogTitle} className="sg-section-title">{copy.statDeliverables}</h2>
+        <button ref={closeDeliverablesButton} type="button" onClick={closeDeliverables} className="sg-link shrink-0">关闭</button>
+      </div>
+      <p className="mb-2 text-xs" style={{ color: 'var(--ink-muted)' }}>
+        {horizonText}的未交付事项
+      </p>
+      <div className="min-h-0 overflow-y-auto overscroll-contain">
+        {deliverables.length ? deliverables.map(renderDelivery) : (
+          <p className="py-3 text-xs" style={{ color: 'var(--ink-muted)' }}>暂无临近交付</p>
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <section className="min-w-0">
@@ -1117,83 +1218,43 @@ function SideColumn({ m }: { m: HomeModel }) {
             className="font-mono-num text-[14px]"
             style={{ color: 'var(--ink-muted)' }}
           >
-            {deliverables.nearCount}
+            {deliverables.length}
           </motion.span>
         </h2>
-        <motion.button variants={tm.item} type="button" onClick={() => setView('projects')} className="sg-link">
-          全部 {deliverables.total} →
-        </motion.button>
+        {deliverables.length > 0 && (
+          <motion.button ref={allDeliverablesButton} variants={tm.item} type="button" onClick={() => setShowDeliverables(true)} className="sg-link">
+            查看全部 {deliverables.length} 项
+          </motion.button>
+        )}
       </div>
 
       <motion.div variants={tm.item}>
-        {deliverables.list.length === 0 ? (
+        {deliverables.length > 0 ? deliverables.slice(0, 5).map(renderDelivery) : (
           <p className="py-4 text-xs" style={{ color: 'var(--ink-muted)' }}>
-            {deliverables.planned ? '所有已规划的交付物都已交付。' : '还没有规划交付物——在项目工作台点「新增交付物」。'}
+            暂无{horizonText}的交付物
           </p>
-        ) : (
-          deliverables.list.map(({ project, deliverable: d }) => {
-            const tone = DELIVERABLE_TONE[d.status];
-            const overdue = !!d.targetDate && d.targetDate < today;
-            return (
-              <div key={d.id} className="sg-row flex items-center gap-2.5 py-2.5">
-                <select
-                  value={d.status}
-                  onChange={(e) =>
-                    void updateDeliverable(project.id, d.id, { status: e.target.value as DeliverableStatus })
-                  }
-                  aria-label={`验收状态：${d.title}`}
-                  className="shrink-0 cursor-pointer appearance-none rounded-[var(--radius-sm)] px-2 py-0.5 text-center text-[11px] font-semibold outline-none"
-                  style={{ background: tone.bg, color: tone.fg }}
-                >
-                  {(Object.keys(DELIVERABLE_STATUS_LABEL) as DeliverableStatus[]).map((s) => (
-                    <option key={s} value={s}>
-                      {DELIVERABLE_STATUS_LABEL[s]}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={() => openProject(project.id)}
-                  className="min-w-0 flex-1 text-left"
-                >
-                  <span className="block truncate text-[12.5px] hover:text-[var(--accent-ink)]">{d.title}</span>
-                  {/* 副行永远是「项目 › 阶段」，不再用服务对象顶替项目名 */}
-                  <span className="flex min-w-0 items-center gap-1 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                    <span className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]" style={{ background: project.color }} />
-                    <span className="truncate">
-                      {project.title}
-                      {(() => {
-                        const i = project.milestones.findIndex((m) => m.id === d.milestoneId);
-                        return i >= 0 ? ` › 阶段${i + 1}` : '';
-                      })()}
-                    </span>
-                  </span>
-                </button>
-                {d.localPath && (
-                  <button
-                    type="button"
-                    onClick={async () => showToast((await desktopBridge.openLocalPath(d.localPath)).message)}
-                    title={`打开本地文件：${d.localPath}`}
-                    className="shrink-0 hover:text-[var(--accent-ink)]"
-                    style={{ color: 'var(--ink-muted)' }}
-                    aria-label="打开本地文件"
-                  >
-                    <FolderOpen size={12} />
-                  </button>
-                )}
-                {d.targetDate && (
-                  <span
-                    className="font-mono-num shrink-0 text-[11px]"
-                    style={{ color: overdue ? 'var(--danger)' : 'var(--ink-muted)' }}
-                  >
-                    {d.targetDate.slice(5)}
-                  </span>
-                )}
-              </div>
-            );
-          })
         )}
       </motion.div>
+      {showDeliverables && (supportsModal ? (
+        <dialog
+          ref={dialogRef}
+          aria-labelledby={dialogTitle}
+          onClose={() => setShowDeliverables(false)}
+          className="fixed inset-0 m-auto max-h-[86vh] w-[calc(100%-2rem)] max-w-[580px] overflow-y-auto overscroll-contain rounded-[var(--radius-xl)] backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-black/30 backdrop:backdrop-blur-[3px]"
+          style={{
+            background: 'var(--bg-surface)',
+            color: 'var(--ink-primary)',
+            border: '1px solid var(--hairline-strong)',
+            boxShadow: 'var(--shadow-float)',
+          }}
+        >
+          {dialogContents}
+        </dialog>
+      ) : (
+        <Dialog open onClose={closeDeliverables} ariaLabel={copy.statDeliverables}>
+          {dialogContents}
+        </Dialog>
+      ))}
 
       <motion.form
         variants={tm.item}
@@ -1306,6 +1367,7 @@ export function TodayView() {
       }
     };
     const onWheel = (e: WheelEvent) => {
+      if (e.target instanceof Element && e.target.closest('dialog, [role="dialog"]')) return;
       const now = performance.now();
       if (now < lockedUntil || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
       if (homeMode === 'calm') {
@@ -1328,7 +1390,7 @@ export function TodayView() {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const el = document.activeElement;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el as HTMLElement).isContentEditable)) return;
-      if (document.querySelector('[role="dialog"]')) return;
+      if (document.querySelector('[role="dialog"], dialog[open]')) return;
       if (homeMode === 'calm' && e.key === 'ArrowDown') {
         e.preventDefault();
         setHomeMode('detail');

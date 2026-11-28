@@ -277,6 +277,15 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
           )}
         </span>
         <div className="flex shrink-0 items-center gap-1">
+          {desktopBridge.isDesktop() && (
+            <button
+              type="button"
+              onClick={() => void desktopBridge.showPersonalTodoWindow().catch((error) => useSandglassStore.getState().showToast(String(error)))}
+              className="rounded-[var(--radius-sm)] px-2 py-1 text-xs font-medium hover:bg-[var(--bg-hover)]"
+            >
+              临时待办
+            </button>
+          )}
           <button
             onClick={() => openMain('telemetry')}
             className="rounded-[var(--radius-sm)] px-2 py-1 text-xs font-medium hover:bg-[var(--bg-hover)]"
