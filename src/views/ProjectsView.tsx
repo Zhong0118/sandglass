@@ -5,24 +5,26 @@ import { motion } from 'framer-motion';
 import { PanelLeft, Plus } from 'lucide-react';
 import { RelatedNotes } from '../components/RelatedNotes';
 import { computeProjectHealth } from '../domain/telemetry';
+import { useLocalPref } from '../hooks/useLocalPref';
 import { useSandglassStore } from '../store/useSandglassStore';
+import { isWidthIn } from '../utils/resizable';
 import { CreateProjectDialog } from './projects/CreateProjectDialog';
 import { PhasesPanel } from './projects/PhasesPanel';
 import { ProjectHeader, type StudioTab } from './projects/ProjectHeader';
 import { ProjectSettingsPanel } from './projects/ProjectSettingsPanel';
 import { ProjectSidebar, type ProjectListLayout } from './projects/ProjectSidebar';
-import { SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, useLocalPref } from './projects/projectListPrefs';
+import { PROJECT_SIDEBAR, PROJECT_SIDEBAR_DEFAULT } from './projects/projectListPrefs';
 import { ProjectSwitcherMenu, ProjectTab, ProjectTabScroller } from './projects/ProjectTabs';
 import { TaskBoard } from './projects/TaskBoard';
 
 const isLayout = (v: unknown): v is ProjectListLayout => v === 'tabs' || v === 'sidebar';
-const isWidth = (v: unknown): v is number => typeof v === 'number' && v >= SIDEBAR_MIN && v <= SIDEBAR_MAX;
+const isWidth = isWidthIn(PROJECT_SIDEBAR);
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 
 /**
  * 项目工作台：项目列表有两种排法——
  * - 横排：顶部标签（可拖动排序、可横向滚动、「全部」菜单含已归档）
- * - 竖排：左侧项目侧栏（上下拖动排序、可改宽度、可一键收起）
+ * - 竖排：左侧项目侧栏（上下拖动排序、可拖宽、可收起成窄条）
  * 旁边是当前项目的项目头、任务板、阶段与交付、笔记及项目资料。各部分在 ./projects/ 里。
  */
 export function ProjectsView() {
@@ -42,7 +44,7 @@ export function ProjectsView() {
   const [focusedDeliverableId, setFocusedDeliverableId] = useState(pendingTarget?.kind === 'deliverable' ? pendingTarget.id : null);
   const [showCreateProject, setShowCreateProject] = useState(false);
   const [layout, setLayout] = useLocalPref<ProjectListLayout>('sandglass.projects.layout', 'tabs', isLayout);
-  const [sidebarWidth, setSidebarWidth] = useLocalPref('sandglass.projects.sidebarWidth', SIDEBAR_DEFAULT, isWidth);
+  const [sidebarWidth, setSidebarWidth] = useLocalPref('sandglass.projects.sidebarWidth', PROJECT_SIDEBAR_DEFAULT, isWidth);
   const [sidebarCollapsed, setSidebarCollapsed] = useLocalPref('sandglass.projects.sidebarCollapsed', false, isBool);
   // 在首次绘制前选对标签页，也处理工作台已打开时收到的导航。
   useLayoutEffect(() => {

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
   Search,
@@ -13,6 +13,8 @@ import {
   Plus,
   ArrowUp,
   CircleHelp,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { MOTIFS } from './domain/motifs';
 import { THEME_MOTION } from './theme/motion';
@@ -42,6 +44,9 @@ import { UpdateBanner } from './components/UpdateBanner';
 import { GuideDialog } from './components/GuideDialog';
 import { useGuideStore } from './hooks/useGuide';
 import { useToday } from './hooks/useToday';
+import { useLocalPref } from './hooks/useLocalPref';
+import { ResizeHandle } from './components/ResizeHandle';
+import { clampWidth, isWidthIn, resolveSidebarDrag, type SidebarSize } from './utils/resizable';
 
 // 页面按需加载：状态栏弹窗窗口只需要 PopoverApp，不再下载整套工作台（看板拖拽、Markdown 等）
 const VIEW_LOADERS = {
@@ -77,6 +82,13 @@ if (typeof window !== 'undefined') window.setTimeout(revealMainWindow, 4000); //
 
 const Onboarding = lazy(() => import('./components/Onboarding').then((m) => ({ default: m.Onboarding })));
 
+/** 左侧主导航：可拖宽（双击复原），往左拖到底或 ⌃⌘S 收起成只有图标的窄条（宽度要让出红绿灯） */
+const NAV_SIDEBAR: SidebarSize = { rail: 72, min: 184, max: 320 };
+const NAV_SIDEBAR_DEFAULT = 224;
+const isNavWidth = isWidthIn(NAV_SIDEBAR);
+const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+const NAV_EASE = '220ms cubic-bezier(0.22, 1, 0.36, 1)';
+
 function resolveTheme(mode: 'system' | 'light' | 'dark'): 'light' | 'dark' {
   if (mode === 'light' || mode === 'dark') return mode;
   if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
@@ -109,6 +121,20 @@ export default function App() {
   } = useSandglassStore();
 
   const [popoverPreviewOpen, setPopoverPreviewOpen] = useState(false);
+  const [navWidth, setNavWidth] = useLocalPref('sandglass.nav.width', NAV_SIDEBAR_DEFAULT, isNavWidth);
+  const [navCollapsed, setNavCollapsed] = useLocalPref('sandglass.nav.collapsed', false, isBool);
+  // 拖动途中的预览；松手才写偏好
+  const [navPreview, setNavPreview] = useState<ReturnType<typeof resolveSidebarDrag> | null>(null);
+  // 只有点按钮 / 快捷键收起展开时才做宽度过渡；拖动跟手，进出首页意境态保持瞬间
+  const [navAnimating, setNavAnimating] = useState(false);
+  const toggleNav = useCallback(
+    (next: boolean) => {
+      setNavAnimating(true);
+      setNavCollapsed(next);
+      window.setTimeout(() => setNavAnimating(false), 260);
+    },
+    [setNavCollapsed],
+  );
 
   const isPopoverWindow = useMemo(() => {
     if (typeof window === 'undefined') return false;
@@ -118,6 +144,18 @@ export default function App() {
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
+
+  // ⌃⌘S 收起 / 展开侧栏（macOS 访达、邮件的习惯键位）
+  useEffect(() => {
+    if (isPopoverWindow) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.metaKey || !e.ctrlKey || e.altKey || e.shiftKey || e.code !== 'KeyS') return;
+      e.preventDefault();
+      toggleNav(!navCollapsed);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isPopoverWindow, navCollapsed, toggleNav]);
 
   // 计时器唯一事实源在 Rust（浏览器预览为内存模拟），这里只订阅变更
   useEffect(() => {
@@ -404,6 +442,13 @@ export default function App() {
     settings: ['设置', 'macOS 状态栏、主题与本地备份'],
   };
 
+  const navRail = navPreview ? navPreview.collapsed : navCollapsed;
+  const navW = navRail ? NAV_SIDEBAR.rail : navPreview && !navPreview.collapsed ? navPreview.width : navWidth;
+  const navTransition = navAnimating && settings.motion !== 'reduce' ? NAV_EASE : undefined;
+  const goalPct = Math.min(100, Math.round((todayStats.focusMinutes / Math.max(60, settings.dailyGoalHours * 60)) * 100));
+  const focusSegments = todayStats.strata.map((seg) => ({ percent: (goalPct * seg.percent) / 100, color: seg.color }));
+  const focusLabel = `${formatHoursShort(todayStats.focusMinutes)} / ${settings.dailyGoalHours}h`;
+
   return (
     <MotionConfig reducedMotion={reducedMotionSetting}>
       <div className="bg-dot-grid relative h-screen min-h-0 w-full overflow-hidden">
@@ -411,144 +456,239 @@ export default function App() {
          * 首页意境态时侧栏滑出、主列瞬间占满：共享元素按最终布局计算形变，侧栏只做视觉位移 */}
         <motion.aside
           initial={false}
-          animate={immersive ? { x: -232, opacity: 0 } : { x: 0, opacity: 1 }}
+          animate={immersive ? { x: -(navW + 8), opacity: 0 } : { x: 0, opacity: 1 }}
           transition={themeMotion.layout}
           aria-hidden={immersive}
           inert={immersive}
-          className="absolute inset-y-0 left-0 z-10 flex h-screen min-h-0 w-[224px] flex-col overflow-hidden px-3 pb-3.5 pt-3 select-none"
+          className="absolute inset-y-0 left-0 z-10 flex h-screen min-h-0 flex-col overflow-hidden px-3 pb-3.5 pt-3 select-none"
           style={{
+            width: navW,
+            transition: navTransition && `width ${navTransition}`,
             background: 'var(--bg-sidebar)',
             borderRight: '1px solid var(--hairline-strong)',
           }}
         >
-          {/* macOS traffic light drag spacer + Studio Brand Lockup */}
-          <div
-            data-tauri-drag-region
-            className="mb-3 flex h-8 items-center justify-end pr-1"
-          >
-            <div className="flex items-center gap-2">
-              <MotifIcon motif={settings.motif} size={16} className="text-[var(--accent)]" />
-              <span className="text-[13.5px] font-bold tracking-tight">
-                {motif.name} · {motif.english}
-              </span>
-            </div>
-          </div>
-
-          {/* ⌘K Search Trigger */}
-          <button
-            onClick={() => setCmdkOpen(true)}
-            className="px-btn mb-4 flex h-8.5 w-full items-center gap-2 rounded-[var(--radius-md)] px-2.5 text-xs font-medium"
-            style={{
-              background: 'var(--bg-surface)',
-              color: 'var(--ink-muted)',
-            }}
-          >
-            <Search size={14} />
-            <span>搜索或命令</span>
-            <span
-              className="font-mono-num ml-auto rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px]"
-              style={{ background: 'var(--bg-window)' }}
-            >
-              ⌘K
-            </span>
-          </button>
-
-          {/* Morph-Animated Nav List */}
-          <nav className="flex flex-col gap-0.5" aria-label="主导航">
-            {navItems.map((item) => {
-              const active = view === item.key;
-              return (
-                <button
-                  key={item.key}
-                  data-nav={item.key}
-                  onClick={() => setView(item.key)}
-                  className="relative flex h-9 items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-left text-[13.5px] font-medium transition-colors"
-                  style={{
-                    color: active ? 'var(--ink-primary)' : 'var(--ink-secondary)',
-                    fontWeight: active ? 600 : 500,
-                  }}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="sidebar-active-pill"
-                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                      className="absolute inset-0 rounded-[var(--radius-md)]"
-                      style={{
-                        background: 'var(--bg-surface)',
-                        border: '1px solid var(--hairline-strong)',
-                        boxShadow: 'var(--shadow-card)',
-                      }}
-                    />
-                  )}
-                  <span className="relative z-10" style={{ color: active ? 'var(--accent)' : 'currentColor' }}>
-                    {item.icon}
+          {navRail ? (
+            <>
+              <div data-tauri-drag-region className="mb-3 h-8 shrink-0" />
+              <button
+                onClick={() => setCmdkOpen(true)}
+                title="搜索或命令（⌘K）"
+                aria-label="搜索或命令"
+                className="px-btn mb-4 flex h-8.5 w-12 shrink-0 items-center justify-center rounded-[var(--radius-md)]"
+                style={{ background: 'var(--bg-surface)', color: 'var(--ink-muted)' }}
+              >
+                <Search size={15} />
+              </button>
+              <nav className="flex flex-col gap-0.5" aria-label="主导航">
+                {navItems.map((item) => {
+                  const active = view === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      data-nav={item.key}
+                      onClick={() => setView(item.key)}
+                      title={item.label}
+                      aria-label={item.label}
+                      aria-current={active ? 'page' : undefined}
+                      className="relative flex h-9 w-12 items-center justify-center rounded-[var(--radius-md)] transition-colors"
+                      style={{ color: active ? 'var(--accent)' : 'var(--ink-secondary)' }}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="sidebar-active-pill"
+                          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                          className="absolute inset-0 rounded-[var(--radius-md)]"
+                          style={{
+                            background: 'var(--bg-surface)',
+                            border: '1px solid var(--hairline-strong)',
+                            boxShadow: 'var(--shadow-card)',
+                          }}
+                        />
+                      )}
+                      <span className="relative z-10">{item.icon}</span>
+                      {item.badge !== undefined && item.badge > 0 && (
+                        <span
+                          className="font-mono-num absolute -right-0.5 -top-0.5 z-10 min-w-[16px] rounded-[var(--radius-sm)] px-1 text-center text-[10px] font-semibold leading-[15px]"
+                          style={{
+                            background: active ? 'var(--accent-soft)' : 'var(--badge-bg)',
+                            color: active ? 'var(--accent-ink)' : 'var(--ink-muted)',
+                          }}
+                        >
+                          {item.badge > 99 ? '99+' : item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+              <button
+                type="button"
+                onClick={() => useGuideStore.getState().open()}
+                title="使用指南"
+                aria-label="使用指南"
+                className="mt-auto mb-2 flex h-8 w-12 shrink-0 items-center justify-center rounded-[var(--radius-md)] transition-colors hover:bg-[var(--bg-hover)]"
+                style={{ color: 'var(--ink-muted)' }}
+              >
+                <CircleHelp size={15} />
+              </button>
+              <div
+                title={`今日专注 ${focusLabel}`}
+                className="w-12 rounded-[var(--radius-md)] px-1.5 py-2"
+                style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline-strong)', boxShadow: 'var(--shadow-card)' }}
+              >
+                <div className="font-mono-num mb-1.5 text-center text-[11px] font-semibold">{formatHoursShort(todayStats.focusMinutes)}</div>
+                <PixelMeter blocks={5} height={5} segments={focusSegments} />
+              </div>
+            </>
+          ) : (
+            <>
+              {/* macOS traffic light drag spacer + Studio Brand Lockup */}
+              <div
+                data-tauri-drag-region
+                className="mb-3 flex h-8 items-center justify-end pr-1"
+              >
+                <div className="flex items-center gap-2">
+                  <MotifIcon motif={settings.motif} size={16} className="text-[var(--accent)]" />
+                  <span className="truncate text-[13.5px] font-bold tracking-tight">
+                    {navW >= NAV_SIDEBAR_DEFAULT ? `${motif.name} · ${motif.english}` : motif.name}
                   </span>
-                  <span className="relative z-10 flex-1 truncate">{item.label}</span>
-                  {item.badge !== undefined && item.badge > 0 && (
-                    <span
-                      className="font-mono-num relative z-10 rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px] font-semibold"
+                </div>
+              </div>
+
+              {/* ⌘K Search Trigger */}
+              <button
+                onClick={() => setCmdkOpen(true)}
+                className="px-btn mb-4 flex h-8.5 w-full items-center gap-2 rounded-[var(--radius-md)] px-2.5 text-xs font-medium"
+                style={{
+                  background: 'var(--bg-surface)',
+                  color: 'var(--ink-muted)',
+                }}
+              >
+                <Search size={14} />
+                <span>搜索或命令</span>
+                <span
+                  className="font-mono-num ml-auto rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px]"
+                  style={{ background: 'var(--bg-window)' }}
+                >
+                  ⌘K
+                </span>
+              </button>
+
+              {/* Morph-Animated Nav List */}
+              <nav className="flex flex-col gap-0.5" aria-label="主导航">
+                {navItems.map((item) => {
+                  const active = view === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      data-nav={item.key}
+                      onClick={() => setView(item.key)}
+                      className="relative flex h-9 items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 text-left text-[13.5px] font-medium transition-colors"
                       style={{
-                        background: active ? 'var(--accent-soft)' : 'var(--badge-bg)',
-                        color: active ? 'var(--accent-ink)' : 'var(--ink-muted)',
+                        color: active ? 'var(--ink-primary)' : 'var(--ink-secondary)',
+                        fontWeight: active ? 600 : 500,
                       }}
                     >
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
+                      {active && (
+                        <motion.span
+                          layoutId="sidebar-active-pill"
+                          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                          className="absolute inset-0 rounded-[var(--radius-md)]"
+                          style={{
+                            background: 'var(--bg-surface)',
+                            border: '1px solid var(--hairline-strong)',
+                            boxShadow: 'var(--shadow-card)',
+                          }}
+                        />
+                      )}
+                      <span className="relative z-10" style={{ color: active ? 'var(--accent)' : 'currentColor' }}>
+                        {item.icon}
+                      </span>
+                      <span className="relative z-10 flex-1 truncate">{item.label}</span>
+                      {item.badge !== undefined && item.badge > 0 && (
+                        <span
+                          className="font-mono-num relative z-10 rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px] font-semibold"
+                          style={{
+                            background: active ? 'var(--accent-soft)' : 'var(--badge-bg)',
+                            color: active ? 'var(--accent-ink)' : 'var(--ink-muted)',
+                          }}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
 
-          <button
-            type="button"
-            onClick={() => useGuideStore.getState().open()}
-            className="mt-auto mb-2 flex h-8 items-center gap-2 rounded-[var(--radius-md)] px-2.5 text-left text-[12.5px] transition-colors hover:bg-[var(--bg-hover)]"
-            style={{ color: 'var(--ink-muted)' }}
-          >
-            <CircleHelp size={15} />
-            使用指南
-          </button>
+              <button
+                type="button"
+                onClick={() => useGuideStore.getState().open()}
+                className="mt-auto mb-2 flex h-8 items-center gap-2 rounded-[var(--radius-md)] px-2.5 text-left text-[12.5px] transition-colors hover:bg-[var(--bg-hover)]"
+                style={{ color: 'var(--ink-muted)' }}
+              >
+                <CircleHelp size={15} />
+                使用指南
+              </button>
 
-          {/* Sidebar Bottom: Daily Focus Progress (Segmented Pixel Blocks) */}
-          <div
-            className="rounded-[var(--radius-lg)] p-3"
-            style={{
-              background: 'var(--bg-surface)',
-              border: '1px solid var(--hairline-strong)',
-              boxShadow: 'var(--shadow-card)',
-            }}
-          >
-            <div className="mb-2 flex items-center justify-between text-xs" style={{ color: 'var(--ink-muted)' }}>
-              <span>今日专注</span>
-              <strong className="font-mono-num font-semibold" style={{ color: 'var(--ink-primary)' }}>
-                {formatHoursShort(todayStats.focusMinutes)} / {settings.dailyGoalHours}h
-              </strong>
-            </div>
-            <div className="mb-2">
-              {(() => {
-                const goalPct = Math.min(
-                  100,
-                  Math.round((todayStats.focusMinutes / Math.max(60, settings.dailyGoalHours * 60)) * 100),
-                );
-                const segs = todayStats.strata.map((seg) => ({
-                  percent: (goalPct * seg.percent) / 100,
-                  color: seg.color,
-                }));
-                return <PixelMeter blocks={16} height={7} segments={segs} />;
-              })()}
-            </div>
-            <div className="font-mono-num flex items-center justify-between text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-              <span>STREAK {weekly.streakDays}D</span>
-              <span>GRADE {todayStats.grade}</span>
-            </div>
-          </div>
+              {/* Sidebar Bottom: Daily Focus Progress (Segmented Pixel Blocks) */}
+              <div
+                className="rounded-[var(--radius-lg)] p-3"
+                style={{
+                  background: 'var(--bg-surface)',
+                  border: '1px solid var(--hairline-strong)',
+                  boxShadow: 'var(--shadow-card)',
+                }}
+              >
+                <div className="mb-2 flex items-center justify-between text-xs" style={{ color: 'var(--ink-muted)' }}>
+                  <span>今日专注</span>
+                  <strong className="font-mono-num font-semibold" style={{ color: 'var(--ink-primary)' }}>
+                    {focusLabel}
+                  </strong>
+                </div>
+                <div className="mb-2">
+                  <PixelMeter blocks={16} height={7} segments={focusSegments} />
+                </div>
+                <div className="font-mono-num flex items-center justify-between text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                  <span>STREAK {weekly.streakDays}D</span>
+                  <span>GRADE {todayStats.grade}</span>
+                </div>
+              </div>
+            </>
+          )}
         </motion.aside>
+        {!immersive && (
+          <div className="absolute inset-y-0 z-20 w-0" style={{ left: navW, transition: navTransition && `left ${navTransition}` }}>
+            <ResizeHandle
+              label="调整侧栏宽度"
+              value={navW}
+              min={NAV_SIDEBAR.min}
+              max={NAV_SIDEBAR.max}
+              title={navRail ? '往右拖动展开侧栏（⌃⌘S）' : '拖动调整宽度，往左拖到底收起（⌃⌘S）；双击恢复默认'}
+              onDrag={(raw) => setNavPreview(resolveSidebarDrag(raw, NAV_SIDEBAR))}
+              onDragEnd={(raw) => {
+                setNavPreview(null);
+                const next = resolveSidebarDrag(raw, NAV_SIDEBAR);
+                if (next.collapsed !== navCollapsed) setNavCollapsed(next.collapsed);
+                if (!next.collapsed && next.width !== navWidth) setNavWidth(next.width);
+              }}
+              onReset={() => (navCollapsed ? toggleNav(false) : setNavWidth(NAV_SIDEBAR_DEFAULT))}
+              onStep={(d) => {
+                if (navCollapsed) {
+                  if (d > 0) toggleNav(false);
+                  return;
+                }
+                setNavWidth(clampWidth(navWidth + d, NAV_SIDEBAR));
+              }}
+            />
+          </div>
+        )}
 
         {/* ==================== MAIN WORKSPACE COLUMN ==================== */}
         <div
           className="flex h-screen min-h-0 min-w-0 flex-col overflow-hidden"
-          style={{ marginLeft: immersive ? 0 : 224 }}
+          style={{ marginLeft: immersive ? 0 : navW, transition: navTransition && `margin-left ${navTransition}` }}
         >
           {!immersive && (
           <header
@@ -556,6 +696,16 @@ export default function App() {
             className="flex h-14 shrink-0 items-center justify-between gap-4 px-6"
           >
             <div className="flex min-w-0 items-baseline gap-3">
+              <button
+                type="button"
+                onClick={() => toggleNav(!navCollapsed)}
+                title={navCollapsed ? '展开侧栏（⌃⌘S）' : '收起侧栏（⌃⌘S）'}
+                aria-label={navCollapsed ? '展开侧栏' : '收起侧栏'}
+                className="-ml-2 flex h-7 w-7 shrink-0 items-center justify-center self-center rounded-[var(--radius-md)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)]"
+                style={{ color: 'var(--ink-muted)' }}
+              >
+                {navCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+              </button>
               <h1 className="text-lg font-bold tracking-tight">{pageMeta[view][0]}</h1>
               <span className="font-mono-num hidden truncate text-xs sm:inline" style={{ color: 'var(--ink-muted)' }}>
                 {pageMeta[view][1]}
