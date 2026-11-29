@@ -96,8 +96,8 @@ export function ProjectTabScroller({ selectedId, children }: { selectedId: strin
 const STATUS_SHORT: Record<ProjectStatus, string> = { planned: '规划中', active: '推进中', blocked: '阻塞', done: '已归档' };
 type SwitcherFilter = ProjectStatus | 'all';
 
-/** 「全部项目」菜单里的一行：点击切换；未归档的可以上下拖动调整顺序（与标签栏共用顺序） */
-function SwitcherRow({
+/** 项目列表里的一行（「全部」菜单和竖排侧栏共用）：点击切换；未归档的可以上下拖动调整顺序（全应用共用这一顺序） */
+export function SwitcherRow({
   h,
   selected,
   sortable,
@@ -115,6 +115,7 @@ function SwitcherRow({
   return (
     <div
       ref={sort.setNodeRef}
+      data-prow={h.project.id}
       className="group relative"
       style={{
         transform: y ? `translate3d(0, ${y}px, 0)` : undefined,
@@ -162,6 +163,52 @@ function SwitcherRow({
   );
 }
 
+/** 未归档项目的右侧小字：推进中显示进度，其余显示状态 */
+function projectMeta(h: ProjectHealthItem): ReactNode {
+  return h.project.status === 'active' ? (
+    `${h.progressPercent}%`
+  ) : (
+    <span style={{ color: PROJECT_STATUS_TONE[h.project.status].fg }}>{STATUS_SHORT[h.project.status]}</span>
+  );
+}
+
+/** 可上下拖动排序的未归档项目列表（「全部」菜单和竖排侧栏共用） */
+export function SortableProjectRows({
+  items,
+  selectedId,
+  onPick,
+  onMove,
+}: {
+  items: ProjectHealthItem[];
+  selectedId: string | null;
+  onPick: (id: string) => void;
+  onMove: (activeId: string, overId: string) => void;
+}) {
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  const onDragEnd = (event: DragEndEvent) => {
+    const a = String(event.active.id);
+    const o = String(event.over?.id ?? '');
+    if (!a.startsWith('pmenu:') || !o.startsWith('pmenu:') || a === o) return;
+    onMove(a.slice(6), o.slice(6));
+  };
+  return (
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+      <SortableContext items={items.map((h) => `pmenu:${h.project.id}`)} strategy={verticalListSortingStrategy}>
+        {items.map((h) => (
+          <SwitcherRow
+            key={h.project.id}
+            h={h}
+            sortable
+            selected={h.project.id === selectedId}
+            onPick={() => onPick(h.project.id)}
+            meta={projectMeta(h)}
+          />
+        ))}
+      </SortableContext>
+    </DndContext>
+  );
+}
+
 /** 「全部项目」菜单：按状态筛选、一眼看全、直接跳过去、上下拖动排序；已归档的也在这里 */
 export function ProjectSwitcherMenu({
   open,
@@ -178,7 +225,6 @@ export function ProjectSwitcherMenu({
 }) {
   const [show, setShow] = useState(false);
   const [statusFilter, setStatusFilter] = useState<SwitcherFilter>('all');
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   const visibleOpen = statusFilter === 'all' ? open : open.filter(({ project }) => project.status === statusFilter);
   const visibleArchived = statusFilter === 'all' || statusFilter === 'done' ? archived : [];
   const selectedArchived = archived.some((h) => h.project.id === selectedId);
@@ -197,13 +243,6 @@ export function ProjectSwitcherMenu({
   const filters = (['all', 'active', 'blocked', 'planned', 'done'] as SwitcherFilter[]).filter(
     (f) => f === 'all' || counts[f] > 0 || f === statusFilter,
   );
-
-  const onDragEnd = (event: DragEndEvent) => {
-    const a = String(event.active.id);
-    const o = String(event.over?.id ?? '');
-    if (!a.startsWith('pmenu:') || !o.startsWith('pmenu:') || a === o) return;
-    onMove(a.slice(6), o.slice(6));
-  };
 
   return (
     <div className="relative">
@@ -272,26 +311,7 @@ export function ProjectSwitcherMenu({
                     <span>按住拖动排序</span>
                   </div>
                 )}
-                <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-                  <SortableContext items={visibleOpen.map((h) => `pmenu:${h.project.id}`)} strategy={verticalListSortingStrategy}>
-                    {visibleOpen.map((h) => (
-                      <SwitcherRow
-                        key={h.project.id}
-                        h={h}
-                        sortable
-                        selected={h.project.id === selectedId}
-                        onPick={() => pick(h.project.id)}
-                        meta={
-                          h.project.status === 'active' ? (
-                            `${h.progressPercent}%`
-                          ) : (
-                            <span style={{ color: PROJECT_STATUS_TONE[h.project.status].fg }}>{STATUS_SHORT[h.project.status]}</span>
-                          )
-                        }
-                      />
-                    ))}
-                  </SortableContext>
-                </DndContext>
+                <SortableProjectRows items={visibleOpen} selectedId={selectedId} onPick={pick} onMove={onMove} />
                 {visibleArchived.length > 0 && (
                   <div
                     className="sg-menu-group mt-1 pt-2"

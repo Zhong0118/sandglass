@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useState } from 'react';
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { horizontalListSortingStrategy, SortableContext } from '@dnd-kit/sortable';
 import { motion } from 'framer-motion';
-import { Plus } from 'lucide-react';
+import { PanelLeft, Plus } from 'lucide-react';
 import { RelatedNotes } from '../components/RelatedNotes';
 import { computeProjectHealth } from '../domain/telemetry';
 import { useSandglassStore } from '../store/useSandglassStore';
@@ -10,13 +10,20 @@ import { CreateProjectDialog } from './projects/CreateProjectDialog';
 import { PhasesPanel } from './projects/PhasesPanel';
 import { ProjectHeader, type StudioTab } from './projects/ProjectHeader';
 import { ProjectSettingsPanel } from './projects/ProjectSettingsPanel';
+import { ProjectSidebar, type ProjectListLayout } from './projects/ProjectSidebar';
+import { SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, useLocalPref } from './projects/projectListPrefs';
 import { ProjectSwitcherMenu, ProjectTab, ProjectTabScroller } from './projects/ProjectTabs';
 import { TaskBoard } from './projects/TaskBoard';
 
+const isLayout = (v: unknown): v is ProjectListLayout => v === 'tabs' || v === 'sidebar';
+const isWidth = (v: unknown): v is number => typeof v === 'number' && v >= SIDEBAR_MIN && v <= SIDEBAR_MAX;
+const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+
 /**
- * 项目工作台：顶部项目标签（可拖动排序、可横向滚动、「全部」菜单含已归档），
- * 下面是当前项目的项目头、任务板、阶段与交付、笔记及项目资料。
- * 各部分在 ./projects/ 里。
+ * 项目工作台：项目列表有两种排法——
+ * - 横排：顶部标签（可拖动排序、可横向滚动、「全部」菜单含已归档）
+ * - 竖排：左侧项目侧栏（上下拖动排序、可改宽度、可一键收起）
+ * 旁边是当前项目的项目头、任务板、阶段与交付、笔记及项目资料。各部分在 ./projects/ 里。
  */
 export function ProjectsView() {
   const projects = useSandglassStore((s) => s.projects);
@@ -34,6 +41,9 @@ export function ProjectsView() {
   const [milestoneFilter, setMilestoneFilter] = useState(pendingTarget?.kind === 'milestone' ? pendingTarget.id : 'all');
   const [focusedDeliverableId, setFocusedDeliverableId] = useState(pendingTarget?.kind === 'deliverable' ? pendingTarget.id : null);
   const [showCreateProject, setShowCreateProject] = useState(false);
+  const [layout, setLayout] = useLocalPref<ProjectListLayout>('sandglass.projects.layout', 'tabs', isLayout);
+  const [sidebarWidth, setSidebarWidth] = useLocalPref('sandglass.projects.sidebarWidth', SIDEBAR_DEFAULT, isWidth);
+  const [sidebarCollapsed, setSidebarCollapsed] = useLocalPref('sandglass.projects.sidebarCollapsed', false, isBool);
   // 在首次绘制前选对标签页，也处理工作台已打开时收到的导航。
   useLayoutEffect(() => {
     if (!pendingTarget) return;
@@ -50,6 +60,7 @@ export function ProjectsView() {
     [focusSessions, projects, tasks],
   );
 
+  const sidebarMode = layout === 'sidebar' && healthList.length > 0;
   // 已完成的项目收进「已归档」，不占标签栏
   const openHealth = useMemo(() => healthList.filter((h) => h.project.status !== 'done'), [healthList]);
   const archivedHealth = useMemo(
@@ -85,49 +96,8 @@ export function ProjectsView() {
     setFocusedDeliverableId(null);
   };
 
-  return (
-    <motion.div
-      className="flex flex-col gap-4"
-    >
-      {/* ==================== 项目切换：L0 下划线标签 ==================== */}
-      <div className="flex items-end justify-between gap-3" style={{ borderBottom: '1px solid var(--hairline)' }}>
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleProjectDragEnd}>
-          <SortableContext items={openHealth.map((h) => `ptab:${h.project.id}`)} strategy={horizontalListSortingStrategy}>
-            <ProjectTabScroller selectedId={activeProject?.id ?? null}>
-              {openHealth.map((h) => (
-                <ProjectTab
-                  key={h.project.id}
-                  item={h}
-                  selected={activeProject?.id === h.project.id}
-                  onSelect={() => selectProject(h.project.id)}
-                />
-              ))}
-            </ProjectTabScroller>
-          </SortableContext>
-        </DndContext>
-
-        <div className="mb-2 flex shrink-0 items-center gap-1">
-          {healthList.length > 0 && (
-            <ProjectSwitcherMenu
-              open={openHealth}
-              archived={archivedHealth}
-              selectedId={activeProject?.id ?? null}
-              onSelect={selectProject}
-              onMove={(a, o) => void moveProject(a, o)}
-            />
-          )}
-          <button
-            type="button"
-            onClick={() => setShowCreateProject(true)}
-            className="flex h-7 items-center gap-1 rounded-[var(--radius-btn)] px-2.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
-            style={{ color: 'var(--ink-secondary)' }}
-          >
-            <Plus size={13} />
-            新建项目
-          </button>
-        </div>
-      </div>
-
+  const projectContent = (
+    <>
       {!activeProject || !activeHealth ? (
         <div className="flex flex-col items-center gap-3 py-20 text-center text-sm" style={{ color: 'var(--ink-muted)' }}>
           还没有项目。一个长期目标（一篇论文、一次交付、一门课）就是一条项目轨道。
@@ -179,6 +149,84 @@ export function ProjectsView() {
             </div>
           )}
           {studioTab === 'context' && <ProjectSettingsPanel key={activeProject.id} project={activeProject} />}
+        </>
+      )}
+    </>
+  );
+
+  return (
+    <motion.div className={sidebarMode ? 'flex items-start gap-5' : 'flex flex-col gap-4'}>
+      {sidebarMode ? (
+        <>
+          <ProjectSidebar
+            open={openHealth}
+            archived={archivedHealth}
+            selectedId={activeProject?.id ?? null}
+            width={sidebarWidth}
+            collapsed={sidebarCollapsed}
+            onSelect={selectProject}
+            onMove={(a, o) => void moveProject(a, o)}
+            onCreate={() => setShowCreateProject(true)}
+            onWidthChange={setSidebarWidth}
+            onCollapsedChange={setSidebarCollapsed}
+            onLayoutChange={setLayout}
+          />
+          <div className="flex min-w-0 flex-1 flex-col gap-4">{projectContent}</div>
+        </>
+      ) : (
+        <>
+          {/* ==================== 项目切换：L0 下划线标签 ==================== */}
+          <div className="flex items-end justify-between gap-3" style={{ borderBottom: '1px solid var(--hairline)' }}>
+            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleProjectDragEnd}>
+              <SortableContext items={openHealth.map((h) => `ptab:${h.project.id}`)} strategy={horizontalListSortingStrategy}>
+                <ProjectTabScroller selectedId={activeProject?.id ?? null}>
+                  {openHealth.map((h) => (
+                    <ProjectTab
+                      key={h.project.id}
+                      item={h}
+                      selected={activeProject?.id === h.project.id}
+                      onSelect={() => selectProject(h.project.id)}
+                    />
+                  ))}
+                </ProjectTabScroller>
+              </SortableContext>
+            </DndContext>
+
+            <div className="mb-2 flex shrink-0 items-center gap-1">
+              {healthList.length > 0 && (
+                <ProjectSwitcherMenu
+                  open={openHealth}
+                  archived={archivedHealth}
+                  selectedId={activeProject?.id ?? null}
+                  onSelect={selectProject}
+                  onMove={(a, o) => void moveProject(a, o)}
+                />
+              )}
+              {healthList.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setLayout('sidebar')}
+                  title="改为竖排侧栏"
+                  aria-label="改为竖排侧栏"
+                  className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-btn)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)]"
+                  style={{ color: 'var(--ink-muted)' }}
+                >
+                  <PanelLeft size={15} />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowCreateProject(true)}
+                className="flex h-7 items-center gap-1 rounded-[var(--radius-btn)] px-2.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
+                style={{ color: 'var(--ink-secondary)' }}
+              >
+                <Plus size={13} />
+                新建项目
+              </button>
+            </div>
+          </div>
+
+          {projectContent}
         </>
       )}
 
