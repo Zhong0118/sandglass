@@ -262,9 +262,11 @@ export async function attachAgentBridge(): Promise<() => void> {
 }
 
 export interface AgentClientInfo {
-  id: 'claude-code' | 'codex' | 'opencode' | 'gemini' | 'claude-desktop' | 'cursor';
+  id: 'claude-code' | 'codex' | 'opencode' | 'gemini' | 'claude-desktop' | 'cursor' | 'antigravity' | 'workbuddy' | 'pi';
   name: string;
   installed: boolean;
+  commandPath: string | null;
+  setupBlocker: string | null;
   configPath: string;
   registered: boolean;
   stale: boolean;

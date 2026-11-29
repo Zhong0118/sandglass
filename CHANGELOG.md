@@ -2,6 +2,13 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.7.2] - 2026-11-29
+
+### 改进
+
+- **本地 Agent（MCP）**：新增 Antigravity、WorkBuddy 和 Pi 的用户范围接入。设置里可以一次复制包含本机路径的配置提示词，交给一个有本机权限的助手批量登记。单独的命令与配置也会按检测结果显示。
+- **客户端提示**：WorkBuddy 在自定义连接器里完成信任；Pi 需要 0.99 或更高版本才能使用原生 MCP。
+
 ## [2.7.1] - 2026-11-28
 
 ### 修复
@@ -189,6 +196,7 @@
 
 在 [Layman-art/Research-Workbench](https://github.com/Layman-art/Research-Workbench) 的基础上增加 Tauri macOS 支持、月历视图、合并笔记与项目工作台，发布于原 fork 仓库（v1.0.1）。
 
+[2.7.2]: https://github.com/Zhong0118/sandglass/releases/tag/v2.7.2
 [2.7.1]: https://github.com/Zhong0118/sandglass/releases/tag/v2.7.1
 [2.7.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.7.0
 [2.6.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.6.0

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, ChevronRight, CircleAlert, Copy, LoaderCircle, Plug, RefreshCw } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useSandglassStore } from '../store/useSandglassStore';
@@ -10,11 +10,38 @@ import {
   type AgentSelfTest,
 } from '../platform/agentService';
 import { isTauriRuntime } from '../data/repository';
+import { setupFor, setupPrompt } from '../platform/agentSetup';
 
-const DEFAULT_BRIDGE = '/Applications/Sandglass.app/Contents/Resources/mcp/sandglass-mcp.mjs';
+function CopyButton({ text, label, className }: { text: string; label: string; className: string }) {
+  const [feedback, setFeedback] = useState<'copied' | 'failed' | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setFeedback('copied');
+    } catch {
+      setFeedback('failed');
+    }
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setFeedback(null), 2000);
+  }
+
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-x-2">
+      <button type="button" onClick={() => void copy()} className={className}>
+        {feedback === 'copied' ? <Check size={12} aria-hidden /> : <Copy size={12} aria-hidden />}
+        {label}
+      </button>
+      <span role="status" style={{ color: feedback === 'failed' ? 'var(--danger)' : 'var(--success)' }}>
+        {feedback === 'copied' ? '已复制' : feedback === 'failed' ? '复制失败' : ''}
+      </span>
+    </div>
+  );
+}
 
 function CopyLine({ label, text }: { label?: string; text: string }) {
-  const [copied, setCopied] = useState(false);
   return (
     <div className="flex flex-col gap-1">
       {label && (
@@ -26,52 +53,10 @@ function CopyLine({ label, text }: { label?: string; text: string }) {
         <code className="font-mono-num min-w-0 flex-1 whitespace-pre-wrap break-all text-[11.5px] leading-relaxed" style={{ color: 'var(--ink-primary)' }}>
           {text}
         </code>
-        <button
-          type="button"
-          onClick={() => {
-            void navigator.clipboard.writeText(text).then(() => {
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            });
-          }}
-          className="flex shrink-0 items-center gap-1 rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px] hover:bg-[var(--bg-hover)] motion-safe:transition motion-safe:active:scale-95"
-          style={{ color: copied ? 'var(--success)' : 'var(--ink-muted)' }}
-          aria-label={`复制${label ? `：${label}` : ''}`}
-        >
-          {copied ? <Check size={12} /> : <Copy size={12} />}
-          {copied ? '已复制' : '复制'}
-        </button>
+        <CopyButton text={text} label={label ? `复制${label}` : '复制'} className="flex min-h-6 items-center gap-1 rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px] text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] motion-safe:transition motion-safe:active:scale-95" />
       </div>
     </div>
   );
-}
-
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", `'"'"'`)}'`;
-}
-
-function setupFor(c: AgentClientInfo, bridge: string, nodePath: string | null): { hint: string; text: string } {
-  const node = `node ${shellQuote(bridge)}`;
-  const json = (cmd: string) =>
-    JSON.stringify({ mcpServers: { sandglass: { command: cmd, args: [bridge] } } }, null, 2);
-  switch (c.id) {
-    case 'claude-code': {
-      const name = c.registrations.find((entry) => entry.project !== null && entry.enabled && !entry.stale)?.name ?? 'sandglass';
-      return { hint: '在终端登记到 Claude Code 的用户范围', text: `claude mcp add --scope user ${shellQuote(name)} -- ${node}` };
-    }
-    case 'codex':
-      return { hint: '在终端登记到 Codex 的用户范围', text: `codex mcp add sandglass -- ${node}` };
-    case 'opencode':
-      return {
-        hint: '在 OpenCode 2 的终端中运行下方命令。OpenCode 1 请运行 opencode mcp add，按提示选择全局登记和本地服务器',
-        text: `opencode mcp add sandglass --global -- ${node}`,
-      };
-    case 'gemini':
-      return { hint: `将登记合并到 ${c.configPath}`, text: json('node') };
-    case 'claude-desktop':
-    case 'cursor':
-      return { hint: `将登记合并到 ${c.configPath}，填入 Node 的完整路径后重启助手`, text: json(nodePath ?? 'node') };
-  }
 }
 
 function RegistrationDetails({ client, entry, bridge }: { client: AgentClientInfo['id']; entry: AgentClientInfo['registrations'][number]; bridge: string }) {
@@ -89,7 +74,7 @@ function RegistrationDetails({ client, entry, bridge }: { client: AgentClientInf
   return (
     <div className="flex flex-col gap-1 break-words" style={{ color: 'var(--ink-muted)' }}>
       <span>「{entry.name}」 · {location} · {entry.stale ? '旧路径' : entry.enabled ? '已登记' : '已停用'}</span>
-      {entry.stale && (
+      {entry.stale && bridge && (
         <>
           <span>在 {entry.configPath} 的 {section} 中，将对应登记的桥接路径更新为下方路径</span>
           <CopyLine label="桥接文件路径" text={bridge} />
@@ -107,7 +92,9 @@ function ClientRow({ c, env }: { c: AgentClientInfo; env: AgentEnv }) {
   const warn = c.registered && !good;
   const [open, setOpen] = useState(warn);
   const reduceMotion = useReducedMotion();
-  const status = good
+  const status = c.setupBlocker
+    ? '需要检查版本'
+    : good
     ? '已登记'
     : global
       ? '部分登记需检查'
@@ -119,10 +106,9 @@ function ClientRow({ c, env }: { c: AgentClientInfo; env: AgentEnv }) {
             ? '登记已停用'
             : c.installed
               ? '未接入'
-              : '没装';
+              : '未检测到';
   const tone = good ? 'var(--success)' : warn ? 'var(--warning)' : 'var(--ink-muted)';
-  const bridge = env.bridgePath || DEFAULT_BRIDGE;
-  const setup = c.registrations.every((r) => r.project !== null) ? setupFor(c, bridge, env.node.path) : null;
+  const setup = c.registrations.every((r) => r.project !== null) ? setupFor(c, env) : null;
   return (
     <div className="flex flex-col gap-1.5" style={{ opacity: c.installed || c.registered ? 1 : 0.6 }}>
       <button type="button" onClick={() => setOpen((v) => !v)} className="flex items-center gap-2 rounded-[var(--radius-sm)] py-1 text-left hover:bg-[var(--bg-hover)] motion-safe:transition motion-safe:active:scale-[0.99]" aria-expanded={open}>
@@ -145,8 +131,16 @@ function ClientRow({ c, env }: { c: AgentClientInfo; env: AgentEnv }) {
             transition={{ duration: reduceMotion ? 0 : 0.16 }}
           >
             {c.registrations.map((entry) => (
-              <RegistrationDetails key={JSON.stringify([entry.configPath, entry.project, entry.section, entry.name])} client={c.id} entry={entry} bridge={bridge} />
+              <RegistrationDetails key={JSON.stringify([entry.configPath, entry.project, entry.section, entry.name])} client={c.id} entry={entry} bridge={env.bridgePath} />
             ))}
+            {c.setupBlocker && <span style={{ color: 'var(--warning)' }}>{c.setupBlocker}</span>}
+            {global && c.id === 'workbuddy' && (
+              <span style={{ color: 'var(--ink-muted)' }}>如果 WorkBuddy 尚未连接，在自定义连接器中找到 sandglass，按界面提示点「信任」。</span>
+            )}
+            {!c.installed && <span style={{ color: 'var(--ink-muted)' }}>打开或安装助手后，点「重新检测」。</span>}
+            {c.installed && !c.commandPath && (c.id === 'claude-code' || c.id === 'codex' || c.id === 'opencode' || c.id === 'pi') && (
+              <span style={{ color: 'var(--ink-muted)' }}>检测到了用户配置。确认终端能运行该助手后，点「重新检测」。</span>
+            )}
             {setup && (
               <>
                 <span style={{ color: 'var(--ink-muted)' }}>{setup.hint}</span>
@@ -191,7 +185,7 @@ export function AgentApiDetails() {
   if (!enabled) {
     return access?.error ? <p role="status" className="pb-4 text-xs text-[var(--danger)]">{access.error}</p> : null;
   }
-  const bridge = env?.bridgePath || DEFAULT_BRIDGE;
+  const prompt = env && setupPrompt(env);
   const quiet = 'flex h-7 items-center gap-1.5 rounded-[var(--radius-btn)] px-2.5 text-xs font-medium hover:bg-[var(--bg-hover)] disabled:opacity-50';
 
   return (
@@ -231,13 +225,20 @@ export function AgentApiDetails() {
                     ? `Node ${env.node.version} 太旧了，需要 18 或更高版本`
                     : '没找到 Node：MCP 桥要用 Node 18 或更高版本运行，先到 nodejs.org 装一个'}
               </div>
+              {!env.bridgePath && <span style={{ color: 'var(--warning)' }}>找不到 MCP 桥，请从完整的流沙桌面应用打开此设置。</span>}
+              {prompt && (
+                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-wrap items-center gap-2 pb-1">
+                  <CopyButton text={prompt} label="复制配置提示词" className={`${quiet} bg-[var(--badge-bg)] text-[var(--ink-primary)] motion-safe:transition motion-safe:active:scale-95`} />
+                  <span style={{ color: 'var(--ink-muted)' }}>发给一个能操作本机文件和终端的助手，批量登记下方可接入的客户端。</span>
+                </motion.div>
+              )}
               {env.clients.map((c) => (
                 <ClientRow key={c.id} c={c} env={env} />
               ))}
               <div className="mt-1 flex flex-wrap items-center gap-2 pt-2" style={{ borderTop: '1px solid var(--hairline)' }}>
                 <button
                   type="button"
-                  disabled={!env.node.ok || test === 'running'}
+                  disabled={!env.node.ok || !env.bridgePath || test === 'running'}
                   onClick={() => {
                     setTest('running');
                     void selfTestAgent().then(setTest).catch((e) => setTest({ ok: false, toolCount: 0, todoCount: null, millis: 0, error: String(e) }));
@@ -262,13 +263,7 @@ export function AgentApiDetails() {
             </>
           )}
         </div>
-      ) : (
-        <>
-          <CopyLine label="Claude Code" text={`claude mcp add --scope user sandglass -- node ${shellQuote(bridge)}`} />
-          <CopyLine label="Codex" text={`codex mcp add sandglass -- node ${shellQuote(bridge)}`} />
-          <CopyLine label="OpenCode 2" text={`opencode mcp add sandglass --global -- node ${shellQuote(bridge)}`} />
-        </>
-      )}
+      ) : null}
 
       <p style={{ color: 'var(--ink-muted)' }}>
         接入后直接跟助手说就行：「看看我今天该先做什么」「论文那个拖了好几次的任务帮我拆一下」「阶段 2 超期了，帮我往后顺一周」「把这周的周报写成发给导师的一段话」。

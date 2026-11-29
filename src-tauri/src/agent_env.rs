@@ -32,8 +32,10 @@ pub struct NodeInfo {
 pub struct ClientInfo {
     id: &'static str,
     name: &'static str,
-    /// 找到了程序或它的配置目录
+    /// 找到了程序或它的用户配置
     installed: bool,
+    command_path: Option<String>,
+    setup_blocker: Option<String>,
     config_path: String,
     /// 配置里登记了流沙的桥
     registered: bool,
@@ -42,6 +44,14 @@ pub struct ClientInfo {
     /// Claude Code 只在某些目录下登记（local scope）时，列出这些目录
     local_only: Vec<String>,
     registrations: Vec<Registration>,
+}
+
+impl ClientInfo {
+    fn with_command(mut self, command: Option<PathBuf>) -> Self {
+        self.command_path = command.and_then(|p| p.into_os_string().into_string().ok());
+        self.installed |= self.command_path.is_some();
+        self
+    }
 }
 
 #[derive(Serialize)]
@@ -111,10 +121,13 @@ fn probe_shell() -> HashMap<String, PathBuf> {
         })
         .unwrap_or_else(|| PathBuf::from("/bin/zsh"));
     let script = if shell.ends_with("fish") {
-        "for b in node claude codex opencode gemini cursor; set -l p (command -s $b); \
-         if set -q p[1]; printf '__SG__%s=%s\\n' \"$b\" \"$p[1]\"; end; end"
+        "for b in node claude codex opencode gemini cursor agy antigravity pi; set -l p (command -s $b); \
+         if set -q p[1]; printf '__SG__%s=%s\\n' \"$b\" \"$p[1]\"; end; end; \
+         printf '__SG__PI_CODING_AGENT_DIR=%s\\n' \"$PI_CODING_AGENT_DIR\""
     } else {
-        "for b in node claude codex opencode gemini cursor; do printf '__SG__%s=%s\\n' \"$b\" \"$(command -v \"$b\" 2>/dev/null)\"; done"
+        "for b in node claude codex opencode gemini cursor agy antigravity pi; do \
+         printf '__SG__%s=%s\\n' \"$b\" \"$(command -v \"$b\" 2>/dev/null)\"; done; \
+         printf '__SG__PI_CODING_AGENT_DIR=%s\\n' \"${PI_CODING_AGENT_DIR-}\""
     };
     let mut cmd = Command::new(shell);
     cmd.args(["-ilc", script]);
@@ -123,9 +136,23 @@ fn probe_shell() -> HashMap<String, PathBuf> {
         .filter_map(|l| l.strip_prefix("__SG__"))
         .filter_map(|l| l.split_once('='))
         .map(|(k, v)| (k, PathBuf::from(v)))
-        .filter(|(_, p)| p.is_absolute() && p.is_file())
+        .filter(|(k, p)| p.is_absolute() && (*k == "PI_CODING_AGENT_DIR" || is_executable(p)))
         .map(|(k, v)| (k.to_string(), v))
         .collect()
+}
+
+fn is_executable(path: &Path) -> bool {
+    let Ok(metadata) = path.metadata() else {
+        return false;
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if metadata.permissions().mode() & 0o111 == 0 {
+            return false;
+        }
+    }
+    metadata.is_file()
 }
 
 fn node_major(version: &str) -> Option<u32> {
@@ -325,7 +352,7 @@ fn registration(
         section,
         enablement_config_path: None,
         enabled: flag != disabled,
-        stale: script != bridge,
+        stale: !bridge.is_empty() && script != bridge,
     })
 }
 
@@ -360,7 +387,9 @@ fn summarize_client(
     ClientInfo {
         id,
         name,
-        installed: installed || config.exists(),
+        installed: installed || config.is_file(),
+        command_path: None,
+        setup_blocker: None,
         config_path: config.to_string_lossy().into_owned(),
         registered: !registrations.is_empty(),
         stale: registrations.iter().any(|r| r.stale),
@@ -545,6 +574,46 @@ fn env_path(name: &str) -> Option<PathBuf> {
         .filter(|path| path.is_absolute())
 }
 
+fn pi_has_native_mcp(version: &str) -> bool {
+    let version = version.strip_prefix('v').unwrap_or(version);
+    let core = version.split_once('+').map_or(version, |(core, _)| core);
+    let parts: Vec<_> = core.split('.').map(str::parse::<u32>).collect();
+    matches!(parts.as_slice(), [Ok(major), Ok(minor), Ok(_)] if (*major, *minor) >= (0, 99))
+}
+
+fn pi_client(
+    command: Option<PathBuf>,
+    config: PathBuf,
+    bridge: &str,
+    node: &NodeInfo,
+) -> ClientInfo {
+    let mut info = client("pi", "Pi", false, config, bridge).with_command(command);
+    if let Some(command) = &info.command_path {
+        let mut cmd = Command::new(command);
+        cmd.arg("--version");
+        // npm 安装的 Pi 通过 PATH 启动 Node，GUI 启动时 PATH 可能不含终端里的 Node。
+        if let Some(node_dir) = node.path.as_deref().and_then(|p| Path::new(p).parent()) {
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            let dirs = std::iter::once(node_dir.to_path_buf()).chain(std::env::split_paths(&path));
+            if let Ok(path) = std::env::join_paths(dirs) {
+                cmd.env("PATH", path);
+            }
+        }
+        info.setup_blocker = match run_with_timeout(cmd, Duration::from_secs(2)) {
+            Some(version) if pi_has_native_mcp(version.trim()) => None,
+            Some(version) if !version.trim().is_empty() => Some(format!(
+                "Pi {} 需要升级到 0.99 或更高版本才能使用原生 MCP。",
+                version.trim()
+            )),
+            _ => Some(
+                "无法检测 Pi 版本，请在终端运行 pi --version。原生 MCP 需要 Pi 0.99 或更高版本。"
+                    .into(),
+            ),
+        };
+    }
+    info
+}
+
 fn check(app: &AppHandle) -> AgentEnv {
     let bridge = app
         .path()
@@ -552,10 +621,17 @@ fn check(app: &AppHandle) -> AgentEnv {
             format!("mcp/{BRIDGE_FILE}"),
             tauri::path::BaseDirectory::Resource,
         )
-        .map(|p| p.to_string_lossy().into_owned())
+        .ok()
+        .filter(|p| p.is_file())
+        .and_then(|p| p.into_os_string().into_string().ok())
         .unwrap_or_default();
     let found = probe_shell();
-    let bin = |b: &str| found.contains_key(b) || path_candidates(b).any(|p| p.is_file());
+    let bin = |b: &str| {
+        found
+            .get(b)
+            .cloned()
+            .or_else(|| path_candidates(b).find(|p| is_executable(p)))
+    };
     let node = detect_node(&found);
     let h = home();
     let opencode_dir = env_path("XDG_CONFIG_HOME")
@@ -563,37 +639,59 @@ fn check(app: &AppHandle) -> AgentEnv {
         .join("opencode");
     let codex_dir = env_path("CODEX_HOME").unwrap_or_else(|| h.join(".codex"));
     let claude_dir = env_path("CLAUDE_CONFIG_DIR").unwrap_or_else(|| h.clone());
+    let pi_dir = env_path("PI_CODING_AGENT_DIR")
+        .or_else(|| found.get("PI_CODING_AGENT_DIR").cloned())
+        .unwrap_or_else(|| h.join(".pi/agent"));
+    let app_exists = |name: &str| {
+        Path::new("/Applications").join(name).is_dir() || h.join("Applications").join(name).is_dir()
+    };
     let clients = vec![
-        claude_code(bin("claude"), claude_dir.join(".claude.json"), &bridge),
+        claude_code(false, claude_dir.join(".claude.json"), &bridge).with_command(bin("claude")),
         client(
             "codex",
             "Codex",
-            bin("codex"),
+            false,
             codex_dir.join("config.toml"),
             &bridge,
-        ),
-        opencode(bin("opencode"), &opencode_dir, &bridge),
+        )
+        .with_command(bin("codex")),
+        opencode(false, &opencode_dir, &bridge).with_command(bin("opencode")),
         client(
             "gemini",
             "Gemini CLI",
-            bin("gemini"),
+            bin("gemini").is_some(),
             h.join(".gemini/settings.json"),
             &bridge,
         ),
         client(
             "claude-desktop",
             "Claude 桌面版",
-            Path::new("/Applications/Claude.app").exists(),
+            app_exists("Claude.app"),
             h.join("Library/Application Support/Claude/claude_desktop_config.json"),
             &bridge,
         ),
         client(
             "cursor",
             "Cursor",
-            bin("cursor") || Path::new("/Applications/Cursor.app").exists(),
+            bin("cursor").is_some() || app_exists("Cursor.app"),
             h.join(".cursor/mcp.json"),
             &bridge,
         ),
+        client(
+            "antigravity",
+            "Antigravity",
+            app_exists("Antigravity.app") || bin("agy").is_some() || bin("antigravity").is_some(),
+            h.join(".gemini/config/mcp_config.json"),
+            &bridge,
+        ),
+        client(
+            "workbuddy",
+            "WorkBuddy",
+            app_exists("WorkBuddy.app"),
+            h.join(".workbuddy/mcp.json"),
+            &bridge,
+        ),
+        pi_client(bin("pi"), pi_dir.join("mcp.json"), &bridge, &node),
     ];
     AgentEnv {
         node,
@@ -823,6 +921,45 @@ mod tests {
         assert_eq!(node_major("v24.19.0"), Some(24));
         assert_eq!(node_major("v16.1.0").map(|m| m >= 18), Some(false));
         assert_eq!(node_major("garbage"), None);
+    }
+
+    #[test]
+    fn recognizes_pi_versions_with_native_mcp() {
+        assert!(!pi_has_native_mcp("0.73.0"));
+        assert!(!pi_has_native_mcp("0.99.0-beta.1"));
+        assert!(pi_has_native_mcp("0.99.0"));
+        assert!(pi_has_native_mcp("v1.0.0"));
+        assert!(!pi_has_native_mcp("1.0"));
+        assert!(!pi_has_native_mcp("unknown"));
+    }
+
+    #[test]
+    fn detects_sandglass_in_new_clients_user_configs() {
+        let dir = std::env::temp_dir().join(format!("sg-new-clients-{}", std::process::id()));
+        let bridge = "/Current/Sandglass.app/Contents/Resources/mcp/sandglass-mcp.mjs";
+        for (id, default_path) in [
+            ("antigravity", ".gemini/config/mcp_config.json"),
+            ("workbuddy", ".workbuddy/mcp.json"),
+            ("pi", ".pi/agent/mcp.json"),
+        ] {
+            let config = dir.join(default_path);
+            fs::create_dir_all(config.parent().unwrap()).unwrap();
+            let entry = |path| {
+                serde_json::json!({
+                    "mcpServers": {"sandglass": {"command": "/Node/bin/node", "args": [path]}}
+                })
+            };
+            fs::write(&config, entry(bridge).to_string()).unwrap();
+            let current = client(id, id, false, config.clone(), bridge);
+            assert!(
+                current.installed && current.registered && !current.stale,
+                "{id}"
+            );
+            fs::write(&config, entry("/Old/sandglass-mcp.mjs").to_string()).unwrap();
+            let stale = client(id, id, false, config, bridge);
+            assert!(stale.registered && stale.stale, "{id}");
+        }
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
