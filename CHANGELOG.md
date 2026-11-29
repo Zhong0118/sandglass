@@ -2,7 +2,7 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [未发布]
+## [2.7.3] - 2026-11-29
 
 ### 新增
 
@@ -203,6 +203,7 @@
 
 在 [Layman-art/Research-Workbench](https://github.com/Layman-art/Research-Workbench) 的基础上增加 Tauri macOS 支持、月历视图、合并笔记与项目工作台，发布于原 fork 仓库（v1.0.1）。
 
+[2.7.3]: https://github.com/Zhong0118/sandglass/releases/tag/v2.7.3
 [2.7.2]: https://github.com/Zhong0118/sandglass/releases/tag/v2.7.2
 [2.7.1]: https://github.com/Zhong0118/sandglass/releases/tag/v2.7.1
 [2.7.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.7.0
