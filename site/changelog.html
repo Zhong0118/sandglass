@@ -1,0 +1,283 @@
+<!doctype html>
+<!-- 本文件由 scripts/build-changelog.mjs 从 CHANGELOG.md 生成，请改源文件后运行 npm run build:changelog -->
+<html lang="zh-CN" data-motif="sandglass">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>更新日志 · 流沙 Sandglass</title>
+  <meta name="description" content="流沙 · Sandglass 每个版本的新增、改进与修复。最新版本 v2.7.3（2026-11-29）。">
+  <link rel="icon" type="image/png" href="img/favicon.png">
+  <link rel="stylesheet" href="style.css?v=3">
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <a class="brand" href="./"><img src="img/app-icon.png" alt="">流沙 · Sandglass</a>
+      <nav>
+        <a href="./#features">功能</a>
+        <a href="guide.html">指南</a>
+        <a href="changelog.html" aria-current="page">更新日志</a>
+        <a href="./#install">下载</a>
+        <a class="gh" href="https://github.com/Zhong0118/sandglass">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap guide">
+    <aside class="g-toc cl-toc">
+      <div class="eyebrow">版本</div>
+      <ol>
+          <li><a href="#v2-7-3"><span>v2.7.3</span><time>2026-11-29</time></a></li>
+          <li><a href="#v2-7-2"><span>v2.7.2</span><time>2026-11-29</time></a></li>
+          <li><a href="#v2-7-1"><span>v2.7.1</span><time>2026-11-28</time></a></li>
+          <li><a href="#v2-7-0"><span>v2.7.0</span><time>2026-11-28</time></a></li>
+          <li><a href="#v2-6-0"><span>v2.6.0</span><time>2026-11-28</time></a></li>
+          <li><a href="#v2-5-1"><span>v2.5.1</span><time>2026-11-28</time></a></li>
+          <li><a href="#v2-5-0"><span>v2.5.0</span><time>2026-11-28</time></a></li>
+          <li><a href="#v2-4-0"><span>v2.4.0</span><time>2026-11-28</time></a></li>
+          <li><a href="#v2-3-0"><span>v2.3.0</span><time>2026-11-28</time></a></li>
+          <li><a href="#v2-2-0"><span>v2.2.0</span><time>2026-11-28</time></a></li>
+          <li><a href="#v2-1-0"><span>v2.1.0</span><time>2026-11-27</time></a></li>
+          <li><a href="#v2-0-0"><span>v2.0.0</span><time>2026-11-27</time></a></li>
+          <li><a href="#v1-x"><span>1.x</span><time>2026-08</time></a></li>
+      </ol>
+    </aside>
+    <article class="g-body">
+      <h1 class="g-title">更新日志</h1>
+      <p class="sub">每个版本的新增、改进与修复。已安装的流沙可以在「设置 › 关于与更新」里检查更新；安装包在 <a href="https://github.com/Zhong0118/sandglass/releases/latest">GitHub Releases</a> 下载。</p>
+        <section class="g-sec cl-sec" id="v2-7-3">
+          <h2><a href="https://github.com/Zhong0118/sandglass/releases/tag/v2.7.3">v2.7.3</a> <span class="cl-latest">最新</span></h2>
+          <div class="cl-meta"><time>2026-11-29</time></div>
+          <h3>新增</h3>
+<ul>
+<li><strong>项目列表可以竖着排</strong>：项目工作台可在横排标签和竖排侧栏之间切换。竖排时项目在左侧上下排开，按住拖动排序，已归档的折叠在底部，不再需要「全部」下拉菜单。侧栏右边缘可拖动改宽度（双击恢复默认），也能一键收起成色点窄条。排法和宽度记在本机。</li>
+<li><strong>左侧侧栏可以拖宽、收起</strong>：按住侧栏右边缘拖动改宽度，双击恢复默认；往左拖到底、点页面标题左边的按钮或按 ⌃⌘S，就收起成只有图标的窄条，图标上的角标照常显示，再拖出来或再按一次就展开。竖排的项目侧栏也能往左拖到底收起、往外拖展开。</li>
+</ul>
+        </section>
+        <section class="g-sec cl-sec" id="v2-7-2">
+          <h2><a href="https://github.com/Zhong0118/sandglass/releases/tag/v2.7.2">v2.7.2</a></h2>
+          <div class="cl-meta"><time>2026-11-29</time></div>
+          <h3>改进</h3>
+<ul>
+<li><strong>本地 Agent（MCP）</strong>：新增 Antigravity、WorkBuddy 和 Pi 的用户范围接入。设置里可以一次复制包含本机路径的配置提示词，交给一个有本机权限的助手批量登记。单独的命令与配置也会按检测结果显示。</li>
+<li><strong>客户端提示</strong>：WorkBuddy 在自定义连接器里完成信任；Pi 需要 0.99 或更高版本才能使用原生 MCP。</li>
+</ul>
+        </section>
+        <section class="g-sec cl-sec" id="v2-7-1">
+          <h2><a href="https://github.com/Zhong0118/sandglass/releases/tag/v2.7.1">v2.7.1</a></h2>
+          <div class="cl-meta"><time>2026-11-28</time></div>
+          <h3>修复</h3>
+<ul>
+<li><strong>滚动条不再让内容跳动</strong>：接鼠标的 Mac 上，2.7.0 给滚动区域右侧预留的位置偏宽，滚动条出现时内容反而往右跳。现在竖向滚动条改成不占位置的浮层细条：滚动时出现，停下约 1 秒淡出；鼠标移到滚动区域右边缘也会出现，可以按住拖动。</li>
+</ul>
+        </section>
+        <section class="g-sec cl-sec" id="v2-7-0">
+          <h2><a href="https://github.com/Zhong0118/sandglass/releases/tag/v2.7.0">v2.7.0</a></h2>
+          <div class="cl-meta"><time>2026-11-28</time></div>
+          <h3>改进</h3>
+<ul>
+<li><strong>临时待办并入菜单栏面板</strong>：去掉独立小窗。面板新增「临时待办」分页，「记待办」记下的就是临时待办，可以勾选、取消勾选，点文件夹图标先选项目、再选阶段归入。右键菜单栏图标的「记一条临时待办」会直接打开面板并聚焦输入框。首页「今天要做」末尾也列出没做完的临时待办，最下面可以直接记一条；⌘K 输入一句话后可选「记为临时待办」。</li>
+<li><strong>侧栏「首页」数字</strong>改为今天要做的条数（含未完成的临时待办）。</li>
+<li><strong>意境态开始即全屏专注</strong>：在意境态点「开始专注」或「继续」直接进入全屏专注，Esc 回到意境态。</li>
+<li><strong>下拉与筛选</strong>：全应用的原生下拉换成跟随主题的菜单（项目状态、交付物验收、笔记筛选与排序、阶段收尾、状态栏置顶项目等），支持键盘操作。「全部项目」改为状态分段筛选并显示数量，列表里可以上下拖动排序。</li>
+<li><strong>笔记标题</strong>：长标题自动换行，不再被截断；所属项目挪到标题下面的「项目 · 关联」一行。</li>
+<li><strong>使用指南</strong>：新增「名词速查」，并按当前功能更新首页、菜单栏、临时待办和项目切换的说明。</li>
+</ul>
+<h3>修复</h3>
+<ul>
+<li>首页在冷启动、从别的页面切回、意境态与推进态切换时看起来「加载两次」：去掉重复的入场动画，切换形态时的模块入场压缩到约 0.3 秒。</li>
+<li>滚动区域在内容变长出现滚动条时，内容不再往左跳。</li>
+<li>完成的临时待办 14 天后自动清理，不再无限累积。</li>
+</ul>
+        </section>
+        <section class="g-sec cl-sec" id="v2-6-0">
+          <h2><a href="https://github.com/Zhong0118/sandglass/releases/tag/v2.6.0">v2.6.0</a></h2>
+          <div class="cl-meta"><time>2026-11-28</time></div>
+          <h3>新增</h3>
+<ul>
+<li><strong>临时待办小窗</strong>：右键点菜单栏图标，或用 ⌘K 搜索「打开临时待办」。只填标题就能记下，未完成事项会留在「今天」或「稍后」。待办可直接勾选，也可归入项目和阶段，保留原记录和完成状态。</li>
+<li><strong>临近交付天数</strong>：在「设置 › 提醒」调整首页提前显示的天数，默认 14 天。填 0 时显示今天到期和已逾期的交付物。系统通知仍汇总今天、明天到期和已逾期的成果。</li>
+</ul>
+<h3>改进</h3>
+<ul>
+<li><strong>首页</strong>：侧栏简化为「首页」，页头显示「今天」和日期。「查看全部」在首页打开完整的临近交付清单。</li>
+<li><strong>项目状态</strong>：通过一个下拉菜单切换状态，「全部项目」支持按状态筛选，可直接打开已归档项目。</li>
+</ul>
+<h3>修复</h3>
+<ul>
+<li>从首页点交付物会打开对应项目的「阶段与交付」，并定位到那条交付物。</li>
+<li>项目工作台可直接打开关联笔记，点击标题即定位到对应的笔记正文。</li>
+</ul>
+        </section>
+        <section class="g-sec cl-sec" id="v2-5-1">
+          <h2><a href="https://github.com/Zhong0118/sandglass/releases/tag/v2.5.1">v2.5.1</a></h2>
+          <div class="cl-meta"><time>2026-11-28</time></div>
+          <ul>
+<li><strong>待机动效</strong>：开始专注前也能看见沙粒落下和潮面起伏，沙堆和基准水位保持当前高度。开始计时后才累积进度。「减少动效」时仍以静态画面显示进度。</li>
+<li><strong>全屏专注</strong>：文案会随待机、暂停和番茄钟完成切换。</li>
+</ul>
+        </section>
+        <section class="g-sec cl-sec" id="v2-5-0">
+          <h2><a href="https://github.com/Zhong0118/sandglass/compare/v2.4.0...v2.5.1">v2.5.0</a></h2>
+          <div class="cl-meta"><time>2026-11-28</time></div>
+          <p>流沙与潮汐的主视觉随专注进度变化。这一版也修复了本地 Agent、项目排期和计时的一批问题。</p>
+<h3>改进</h3>
+<ul>
+<li><strong>专注动画</strong>：首页按今日累计与每日目标填充，全屏按本轮进度填充。沙粒落地后堆进下室，潮汐水位随计时上涨。暂停时沙粒停住，潮面轻微起伏。番茄钟到点保留满格，下轮重新开始。</li>
+<li><strong>大列表</strong>：「整理逾期」分批显示任务，批量改期仍覆盖全部逾期任务。Agent 的「今天要做」和「项目详情」支持分页，在数据量大时也能分批读取。</li>
+<li><strong>本地助手检测</strong>：设置页区分有效登记、停用、旧路径和 Claude Code 的目录登记，并用随应用打包的 MCP 桥测试连接。</li>
+</ul>
+<h3>修复</h3>
+<ul>
+<li><strong>本地 Agent 接口开关</strong>：关闭后同时撤销实时和离线访问。恢复备份不会改掉当前设备的接口授权。旧版已启用接口的用户，升级后打开一次流沙即可继续使用离线读取。</li>
+<li><strong>Agent 写入与确认</strong>：写请求按顺序处理，保存到 SQLite 后才报告成功。主推名额不足时，整次项目更新会被拒绝。把项目标为已完成时，同一请求的其他字段也等确认后一起保存。已阻塞项目可以单独更新阻塞原因。</li>
+<li><strong>任务和阶段日期</strong>：界面和 Agent 使用同一条顺延计数规则。一次修改阶段起止日并收尾时，延期、后续阶段顺延及任务去向统一计算。甘特图拖动按松手位置保存，取消拖动会复原。</li>
+<li><strong>逾期整理和首页</strong>：任务已排在今天时，移除截止日仍会保留这条排期。关闭逾期整理后，键盘焦点回到打开弹窗的位置。首页只多出一个项目时，该项目也会收进折叠区。</li>
+<li><strong>笔记和计时</strong>：Agent 追加笔记时保留 Markdown 缩进，归档项目的笔记继续只读。重复请求暂停或继续时，计时器保持请求指定的状态。</li>
+</ul>
+        </section>
+        <section class="g-sec cl-sec" id="v2-4-0">
+          <h2><a href="https://github.com/Zhong0118/sandglass/releases/tag/v2.4.0">v2.4.0</a></h2>
+          <div class="cl-meta"><time>2026-11-28</time></div>
+          <p>本地 Agent（MCP）能管的事多了很多：排计划、拆任务、阶段延期或收尾、写汇报和笔记、开专注，都可以直接跟 Claude Code、Codex、OpenCode 说。</p>
+<h3>新增</h3>
+<ul>
+<li><strong>本地 Agent 能做的事</strong>：从 9 个工具扩到 24 个。
+<ul>
+<li>新增读取：任务详情、笔记搜索与全文、周报和项目 / 阶段汇报。</li>
+<li>新增写入：修改和删除任务、加子步骤，新建项目（可套模板）、改项目信息 / 状态 / 主推 / 停手现场，新增阶段、阶段延期（后续阶段一起顺延）与收尾，新增和修改交付物，新建和追加笔记，控制专注计时。</li>
+</ul>
+</li>
+<li><strong>读取结果直接带上结论</strong>：逾期天数、阶段超期天数、顺延次数、子步骤进度、是否主推或阻塞项目，助手不用自己推算。</li>
+<li><strong>使用规则写进接口说明</strong>：改动前先列方案给你确认；拆任务第一步 10 分钟内能开始；每天主线最多 3 件；写汇报只用材料里的事实。删除任务、把项目标为已完成，要你在流沙里点确认。</li>
+<li><strong>检测本机的 AI 助手</strong>（设置 › 本地 Agent）：检测 Node 与 Claude Code、Codex、OpenCode、Gemini CLI、Claude 桌面版、Cursor 是否已接入，登记的位置过期了会提示；没接入的给出对应命令或配置。「测试连接」会真的启动一次接口、读一次今天要做的。</li>
+</ul>
+<h3>修复</h3>
+<ul>
+<li>设置页给 Claude Code 的接入命令改为全局（<code>-s user</code>）：原来的命令只在执行它的那个目录下生效。</li>
+</ul>
+        </section>
+        <section class="g-sec cl-sec" id="v2-3-0">
+          <h2><a href="https://github.com/Zhong0118/sandglass/releases/tag/v2.3.0">v2.3.0</a></h2>
+          <div class="cl-meta"><time>2026-11-28</time></div>
+          <p>项目和任务一多，逾期和超期总会出现。这一版给它们一个处理出口，也给会越堆越长的列表加了上限。</p>
+<h3>新增</h3>
+<ul>
+<li><strong>整理逾期任务</strong>：「今天要做」里有逾期时右上角出现「整理逾期 N」（⌘K 里也有）。按项目分组列出所有逾期任务，每项一键改到今天、明天、下周一或某天，去掉截止日，或者直接勾掉；也能全部一次改到同一天。顺延三次以上的任务会提示拆小。</li>
+<li><strong>阶段超期处理</strong>：阶段过了截止日没完成，首页轨道、「阶段与交付」和甘特图里标出「超期 N 天 · 处理」。可以延期（后面没完成的阶段一起顺延，超出项目截止日时可一并顺延）或收尾（标为完成，剩下的任务移到下一个阶段）。</li>
+<li><strong>甘特图拖动阶段</strong>：拖阶段条中间整段平移，拖右边缘只改截止日；超期的阶段条有警示描边。</li>
+<li><strong>主推项目</strong>：最多 3 个，在首页轨道卡片或项目页右上角设置；有主推时首页只展开它们。</li>
+</ul>
+<h3>改进</h3>
+<ul>
+<li>首页项目轨道最多展开 5 个项目，其余收进「其余 N 个项目」；阻塞原因过长时不再撑破轨道行。</li>
+<li>任务板「已完成」列默认只显示最近一周完成的，更早的可以展开；阶段筛选条改为单行、可横向滚动，长阶段名截断，「新建任务」不再被挤到下一行。</li>
+<li>本周排期每天先列没做完的，最多显示 6 项，多的可以展开；已归档项目的任务不再出现。</li>
+<li>复盘页的项目进度把「规划中」的项目排在最后。</li>
+</ul>
+        </section>
+        <section class="g-sec cl-sec" id="v2-2-0">
+          <h2><a href="https://github.com/Zhong0118/sandglass/releases/tag/v2.2.0">v2.2.0</a></h2>
+          <div class="cl-meta"><time>2026-11-28</time></div>
+          <p>项目多了以后更好整理：工作台标签栏能滚动、能一眼看全；甘特图点阶段就在旁边编辑。同时修了一批状态与数据一致性问题，本地 Agent 接口收得更紧。</p>
+<h3>改进</h3>
+<ul>
+<li><strong>项目标签栏</strong>：项目多了可以用滚轮或触控板横向滚动，两端有箭头提示还有没露出来的项目，切换后选中的标签自动滚进视野；右侧「全部」菜单一次列出进行中和已归档的所有项目（原「已归档」按钮并入这里）。</li>
+<li><strong>甘特图</strong>：点阶段后在右侧打开阶段面板，写阶段结论、勾任务、改交付物状态都不用再滚到页面最底部；再点一次或按 Esc 关闭。项目超过 4 个时阶段默认折叠，工具栏可以一键全部展开 / 折叠。</li>
+<li><strong>图表悬停浮层</strong>不再被侧边栏挡住或被页面边缘裁掉（复盘与档案的「黄金窗」等）。</li>
+<li><strong>新增阶段</strong>时，起止日期默认接在最后一个阶段之后；日期必填。新增交付物时目标日期重置为一周后。</li>
+<li>周报：只在本周的周报里标出阻塞的项目，翻看过去的周不再显示；周报面板里阻塞的项目始终列出并标红。</li>
+<li>「设置 › 关于与更新」去掉重复的「使用指南」入口（侧栏底部和 ⌘K 里都有）。</li>
+</ul>
+<h3>修复</h3>
+<ul>
+<li><strong>阶段顺序统一</strong>：阶段一律按开始日期排序，编号、「当前阶段」、进度和 Agent 默认挂的阶段不会再互相对不上。</li>
+<li><strong>已完成（归档）的项目不再往前推</strong>：它的任务不再出现在「今天要做」、首页焦点任务和菜单栏面板里，状态栏不再显示它的截止倒计时，新建任务也不会默认选到它；进度文字直接显示「已完成」。</li>
+<li>阶段的任务计数各处统一（重复任务不计入）。</li>
+</ul>
+<h3>本地 Agent（MCP）</h3>
+<ul>
+<li>设置里关着「本地 Agent 接口」时，助手什么都读不到（以前流沙没开时仍可读最近保存的数据）。</li>
+<li>不能往已归档的项目里写；项目重名时要求改用 id；日期必须是真实存在的日期，数量类参数检查范围。</li>
+<li>连接信息文件 <code>agent.json</code> 从创建起就只有本账户可读；接口对请求头大小和读取总时长设了上限。</li>
+</ul>
+        </section>
+        <section class="g-sec cl-sec" id="v2-1-0">
+          <h2><a href="https://github.com/Zhong0118/sandglass/releases/tag/v2.1.0">v2.1.0</a></h2>
+          <div class="cl-meta"><time>2026-11-27</time></div>
+          <p>使用指南与检查更新；项目状态有了实际作用，进度按阶段算，白噪音换成真实录音，并开放给本地 Agent（MCP）。</p>
+<h3>新增</h3>
+<ul>
+<li><strong>项目状态</strong>：规划中的项目不上首页、不判停滞；切到「阻塞等待」要写一句原因，首页、项目页、复盘页和周报里标红显示，阻塞期间不判停滞；标为「已完成」前先确认，记下完成日期，项目移出首页和标签栏，收进「已归档」，可随时重新启用。</li>
+<li><strong>本地 Agent（MCP）</strong>：设置里打开后，Claude Code、Codex 等本机 AI 助手可以读项目、阶段、今天要做的、交付物和专注统计，也能新建任务、勾掉任务、补记计划外产出、写复盘。接口只监听 127.0.0.1，每次打开换一个随机令牌，默认关闭；流沙没开时只能读最近保存的数据。</li>
+<li><strong>使用指南</strong>：侧栏底部「使用指南」或 ⌘K 随时打开，从核心概念、一天怎么用，到项目状态、本地 Agent、数据备份与常见问题。展示站的指南页与它同源。</li>
+<li><strong>检查更新</strong>：启动时每天最多查一次 GitHub 上的正式发布，有新版在右下角提示，可以跳过某个版本；「设置 › 关于与更新」里可以手动检查、关闭自动检查，也能打开更新日志或反馈问题。</li>
+<li><strong>白噪音音量与试听</strong>：「设置 › 专注」里调音量，点「试听」先听 8 秒。</li>
+</ul>
+<h3>改进</h3>
+<ul>
+<li><strong>进度按阶段算</strong>：已完成的阶段加上当前阶段的任务完成比例，显示为「阶段 2/3 · 任务 6/9 · 58%」；重复任务不再计入进度。</li>
+<li><strong>白噪音换成真实录音</strong>：溪流、雨声、海浪三段实地录音（BigSoundBank，CC0），剪成无缝循环，切换时交叉淡入淡出。原来的「细沙 / 轻雨 / 低频」相应改名。</li>
+<li><strong>建好之后也能改</strong>：项目标题旁加「编辑」，原「对象与现场资料」页改名为「项目设置与资料」并可改项目颜色；阶段可以改名和起止日期；交付物可以改名称、归属阶段、目标日期、路径与链接。</li>
+<li>新建 / 编辑任务的弹窗更宽，备注区更大；任务弹窗的项目列表不再列出已归档的项目。</li>
+<li>展示站：顶部开关切换主题时，整页截图一起换；新增交互短片、三套主题对比、完整功能清单与系统要求。</li>
+<li>安装包声明的最低系统版本改为 macOS 12；发布说明直接取自本更新日志对应版本的内容。</li>
+</ul>
+<h3>修复</h3>
+<ul>
+<li>没有归属阶段的交付物以前在「阶段与交付」里看不到，现在单独列出。</li>
+</ul>
+        </section>
+        <section class="g-sec cl-sec" id="v2-0-0">
+          <h2><a href="https://github.com/Zhong0118/sandglass/releases/tag/v2.0.0">v2.0.0</a></h2>
+          <div class="cl-meta"><time>2026-11-27</time></div>
+          <p>「流沙 · Sandglass」的第一个正式版本：从科研工作台的 macOS 移植版整体重写为 Tauri 2 原生应用，并在独立仓库发布。</p>
+<h3>新增</h3>
+<ul>
+<li><strong>三套主题包</strong>：流沙、潮汐、星轨各有自己的色板、字体、主视觉、动效、完成反馈与文案，均支持浅色 / 深色 / 跟随系统；菜单栏图标随主题切换。</li>
+<li><strong>首页两种形态</strong>：意境态只留主视觉与计时，推进态展示项目轨道、「今天要做」、临近交付与计划外产出，两者之间是连续的形变过渡。</li>
+<li><strong>专注计时</strong>：番茄钟 / 正计时由 Rust 侧统一计时，窗口隐藏、休眠唤醒都不丢；三种白噪音；全屏专注。</li>
+<li><strong>项目工作台</strong>：项目标签可拖拽排序（拖动时其余标签实时让位）；按阶段筛选的任务看板；阶段结论、交付物验收状态与一键阶段汇报 Markdown。</li>
+<li><strong>自定义分类与阶段模板</strong>：在「设置 › 项目分类与模板」里增删改分类（改名同步到所有项目）和阶段模板（每段名称与天数）；现成项目的阶段可以「存为模板」；新建项目时预览模板排出的阶段与总天数。</li>
+<li><strong>甘特时间轴</strong>：按项目着色的项目条、阶段条与每日投入点阵。</li>
+<li><strong>复盘与档案</strong>：24 小时专注分布（每个小时与中心「黄金窗」都可悬停查看）、14 天投入与产出、13 周热力图（均可悬停查看明细）；今日沉淀卡（PNG / Markdown）；晚间一分钟复盘；按项目筛选、可分页的阶段档案。</li>
+<li><strong>周报</strong>：按自然周汇总投入、完成任务、各项目阶段与交付物、本周笔记和复盘摘录，复制或保存为 Markdown。</li>
+<li><strong>笔记关联</strong>：笔记可关联到阶段、任务或交付物，任务弹窗、阶段页与阶段汇报里反向可见；笔记列表可按更新时间、创建时间、项目或类型排序。</li>
+<li><strong>提醒</strong>：每天汇总今天 / 明天到期与已逾期的交付物；当天复盘未写时提醒；由 Rust 后台线程准点发出，窗口收进菜单栏后照样生效。</li>
+<li><strong>自动备份</strong>：每天第一次打开时存一份 JSON（保留 7 天），恢复备份、清空数据、换成演示数据前另存一份；设置里可一键恢复。</li>
+<li><strong>菜单栏</strong>：可自选显示内容的状态栏文字；左键快捷面板可开始专注、勾选任务、速记。</li>
+<li><strong>首次启动引导</strong>：选主题、认识「项目 › 阶段 › 任务 / 交付物」的关系，选择带示例数据或从空白开始。</li>
+<li>完成任务时的小彩带；点阵沙漏 App 图标。</li>
+</ul>
+<h3>改进</h3>
+<ul>
+<li>「阶段」统一命名为「阶段1 / 阶段2 …」，阶段、任务、交付物使用一致的视觉标记，项目名始终是第一身份，服务对象只在项目头与导出中出现。</li>
+<li>加大窗口、卡片与侧栏的层次对比，输入框统一底色与描边，更容易分清可填写区域。</li>
+<li>启动时主窗口等数据和首屏就绪后再显示，不再闪烁；各页面按需加载。</li>
+<li>跨过午夜时，「今天」相关的统计、状态栏与页面自动切到新的一天。</li>
+<li>输入框提示文字调淡（40% 透明度），不再像已填好的内容。</li>
+</ul>
+<h3>修复</h3>
+<ul>
+<li>数据写入改为事务，快照损坏时保留原文并另存备份，不会被示例数据覆盖。</li>
+<li>计时器在暂停、休眠与多窗口之间保持一致，结束一轮只记录一次。</li>
+<li>推进视图里的点阵沙漏在 300px 尺寸下只画出上半截。</li>
+</ul>
+        </section>
+        <section class="g-sec cl-sec" id="v1-x">
+          <h2>1.x</h2>
+          <div class="cl-meta"><time>2026-08</time><span class="cl-note">科研工作台 macOS 移植版</span></div>
+          <p>在 <a href="https://github.com/Layman-art/Research-Workbench" node="[object Object]" rel="noopener">Layman-art/Research-Workbench</a> 的基础上增加 Tauri macOS 支持、月历视图、合并笔记与项目工作台，发布于原 fork 仓库（v1.0.1）。</p>
+        </section>
+    </article>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>有问题或建议？<a href="https://github.com/Zhong0118/sandglass/issues/new">在 GitHub 提一个 issue</a></span>
+      <span>MIT License · <a href="https://github.com/Zhong0118/sandglass">GitHub</a></span>
+    </div>
+  </footer>
+  <script src="theme.js?v=2"></script>
+</body>
+</html>
