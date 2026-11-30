@@ -28,8 +28,22 @@ describe('Sandglass telemetry & elastic status bar', () => {
     expect(['S', 'A', 'B', 'C']).toContain(stats.grade);
   });
 
+  it('does not count tasks of archived projects or personal todos as overdue', () => {
+    const base = computeWeeklyTelemetry(seed.tasks, seed.focusSessions, seed.projects, now);
+    const live = seed.tasks.find((t) => t.projectId && !t.done && seed.projects.some((p) => p.id === t.projectId && p.status !== 'done'))!;
+    const overdue = { ...live, id: 'overdue-x', dueDate: shiftIso(todayIso(now), -3) };
+    const withLive = computeWeeklyTelemetry([...seed.tasks, overdue], seed.focusSessions, seed.projects, now);
+    expect(withLive.currentOverdueCount).toBe(base.currentOverdueCount + 1);
+    const archived = seed.projects.map((p) => (p.id === live.projectId ? { ...p, status: 'done' as const } : p));
+    const archivedRun = computeWeeklyTelemetry([...seed.tasks, overdue], seed.focusSessions, archived, now);
+    const archivedBase = computeWeeklyTelemetry(seed.tasks, seed.focusSessions, archived, now);
+    expect(archivedRun.currentOverdueCount).toBe(archivedBase.currentOverdueCount);
+    const todo = { ...overdue, id: 'todo-x', projectId: null, milestoneId: null, personalTodoLane: 'today' as const };
+    expect(computeWeeklyTelemetry([...seed.tasks, todo], seed.focusSessions, seed.projects, now).currentOverdueCount).toBe(base.currentOverdueCount);
+  });
+
   it('computes weekly telemetry, streak, and distraction reasons', () => {
-    const weekly = computeWeeklyTelemetry(seed.tasks, seed.focusSessions, now);
+    const weekly = computeWeeklyTelemetry(seed.tasks, seed.focusSessions, seed.projects, now);
     expect(weekly.thisWeekMinutes).toBeGreaterThan(0);
     expect(weekly.streakDays).toBeGreaterThan(0);
     expect(weekly.distractionsThisWeek).toBeGreaterThan(0);

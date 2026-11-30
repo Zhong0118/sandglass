@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { ArrowUpRight, RefreshCw } from 'lucide-react';
+import { ChangelogDialog } from './ChangelogDialog';
 import { useUpdateStore } from '../hooks/useUpdateCheck';
 import { desktopBridge } from '../platform/desktop';
 
@@ -24,11 +26,13 @@ export function UpdateButton({ className }: { className: string }) {
 
 export function AboutLinks({ className }: { className: string }) {
   // 使用指南在侧边栏和 ⌘K 里，这里不再重复
+  const [changelogOpen, setChangelogOpen] = useState(false);
   return (
     <div className="flex flex-wrap items-center gap-1">
-      <button type="button" onClick={() => void desktopBridge.openExternal(`${REPO}/blob/main/CHANGELOG.md`)} className={className}>
+      <button type="button" onClick={() => setChangelogOpen(true)} className={className}>
         更新日志
       </button>
+      <ChangelogDialog open={changelogOpen} onClose={() => setChangelogOpen(false)} />
       <button type="button" onClick={() => void desktopBridge.openExternal(`${REPO}/issues/new`)} className={className}>
         反馈问题
       </button>

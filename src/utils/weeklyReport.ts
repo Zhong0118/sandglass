@@ -8,6 +8,7 @@ import {
   type Task,
 } from '../domain/types';
 import { phaseCode, phaseName } from '../domain/phase';
+import { isOverdue, liveTasks } from '../domain/projectStatus';
 import { phaseTaskCounts } from '../domain/telemetry';
 import { formatHoursShort, getWeekDates, isoDateOfTs, isoWeekNumber, parseIsoDate, shiftIso, todayIso } from './date';
 
@@ -157,8 +158,9 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
     projects: sections,
     otherCompleted: completed.filter((t) => !t.projectId || !projects.some((p) => p.id === t.projectId)),
     upcomingDeliverables,
-    overdueTasks: tasks
-      .filter((t) => !t.personalTodoLane && !t.done && !!t.dueDate && t.dueDate < today)
+    // 逾期只列还在推进的项目（已归档项目里的任务不算）
+    overdueTasks: liveTasks(tasks, projects)
+      .filter((t) => isOverdue(t, today))
       .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!)),
     reviews,
     today,

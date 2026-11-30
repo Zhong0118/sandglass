@@ -327,17 +327,33 @@ export function NotesView() {
                 className="mb-3 grid grid-cols-1 gap-2 rounded-[var(--radius-md)] p-2 text-xs md:grid-cols-4"
                 style={{ background: 'var(--badge-bg)' }}
               >
-                <input
-                  value={activeNote.literature.authors}
-                  onChange={(e) =>
-                    void updateNote(activeNote.id, {
-                      literature: { ...activeNote.literature!, authors: e.target.value },
-                    })
-                  }
-                  placeholder="作者"
-                  className="rounded-[var(--radius-lg)] px-2 py-1 outline-none"
-                  style={{ background: 'var(--bg-surface)' }}
-                />
+                <div className="flex items-center gap-1">
+                  <input
+                    value={activeNote.literature.authors}
+                    onChange={(e) =>
+                      void updateNote(activeNote.id, {
+                        literature: { ...activeNote.literature!, authors: e.target.value },
+                      })
+                    }
+                    placeholder="作者"
+                    className="min-w-0 flex-1 rounded-[var(--radius-lg)] px-2 py-1 outline-none"
+                    style={{ background: 'var(--bg-surface)' }}
+                  />
+                  <input
+                    value={activeNote.literature.year ?? ''}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '').slice(0, 4);
+                      void updateNote(activeNote.id, {
+                        literature: { ...activeNote.literature!, year: digits ? Number(digits) : null },
+                      });
+                    }}
+                    inputMode="numeric"
+                    placeholder="年份"
+                    aria-label="发表年份"
+                    className="num w-14 shrink-0 rounded-[var(--radius-lg)] px-2 py-1 outline-none"
+                    style={{ background: 'var(--bg-surface)' }}
+                  />
+                </div>
                 <input
                   value={activeNote.literature.doi}
                   onChange={(e) =>

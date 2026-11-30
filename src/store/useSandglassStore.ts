@@ -4,7 +4,7 @@ import { createSeedSnapshot, DEFAULT_SETTINGS } from '../data/seed';
 import { buildStatusBarContext, computeTodayStats, countsForProgress } from '../domain/telemetry';
 import { cleanTagInput, phasesFromTemplate, templateFromProject } from '../domain/projectTemplates';
 import { phaseName, sortPhases } from '../domain/phase';
-import { MAX_PINNED, pickFocusTask } from '../domain/projectStatus';
+import { MAX_PINNED, pickFocusTask, todayTodoCount } from '../domain/projectStatus';
 import { closePhase, deadlineAfterSlip, deferCountAfter, planPhaseSlip, rescheduleTaskList } from '../domain/reschedule';
 import type {
   AppSettings,
@@ -1045,11 +1045,18 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     if (!ok) return false;
     set((s) => {
       const remaining = s.projects.filter((p) => p.id !== id);
+      const statusBar = s.settings.statusBar;
       return {
         projects: remaining,
         tasks: s.tasks.map((t) =>
           t.projectId === id ? { ...t, projectId: null, milestoneId: null, deliverableId: null } : t,
         ),
+        // 笔记保留，但不再挂在已删除的项目上；关联的阶段 / 任务 / 交付物都属于这个项目，一并清掉
+        notes: s.notes.map((n) => (n.projectId === id ? { ...n, projectId: null, refs: [] } : n)),
+        settings:
+          statusBar.pinnedDdlProjectId === id
+            ? { ...s.settings, statusBar: { ...statusBar, pinnedDdlProjectId: null } }
+            : s.settings,
         selectedProjectId: s.selectedProjectId === id ? (remaining[0]?.id ?? null) : s.selectedProjectId,
       };
     });
@@ -1609,8 +1616,8 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     void timerService()
       .setTrayContext(buildStatusBarContext(settings, timer, todayStats, projects, tasks))
       .catch(() => {});
-    const remainingFocus = tasks.filter((t) => !t.done && t.isFocus).length;
-    void desktopBridge.setBadgeCount(remainingFocus);
+    // 和侧栏首页角标同一口径：今天要做 + 没做完的临时待办（已归档项目不算）
+    void desktopBridge.setBadgeCount(todayTodoCount(tasks, projects, todayIso()));
   },
 }));
 

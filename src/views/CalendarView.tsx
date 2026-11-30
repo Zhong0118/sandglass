@@ -109,6 +109,18 @@ export function CalendarView() {
 
   const weekDates = useMemo(() => getWeekDates(today), [today]);
   const weekTasks = useMemo(() => liveTasks(tasks, projects), [projects, tasks]);
+  // 每个项目的每日投入点阵：只随任务 / 专注记录 / 日期范围变化，拖动阶段条时不重算
+  const pulseOf = useMemo(() => {
+    const cache = new Map<string, ReturnType<typeof computeProjectDailyPulse>>();
+    return (id: string) => {
+      let pulse = cache.get(id);
+      if (!pulse) {
+        pulse = computeProjectDailyPulse(id, tasks, focusSessions, ganttDates);
+        cache.set(id, pulse);
+      }
+      return pulse;
+    };
+  }, [focusSessions, ganttDates, tasks]);
   const [expandedDays, setExpandedDays] = useState<Set<string>>(() => new Set());
 
   const calcBarGeometry = (startIso: string, endIso: string, keepVisible = false) => {
@@ -341,7 +353,7 @@ export function CalendarView() {
                   const isExpanded = isProjectExpanded(p.id);
                   const projEnd = p.deadline ?? shiftIso(p.startDate, 21);
                   const projBar = calcBarGeometry(p.startDate, projEnd);
-                  const dailyPulse = computeProjectDailyPulse(p.id, tasks, focusSessions, ganttDates);
+                  const dailyPulse = pulseOf(p.id);
 
                   return (
                     <div

@@ -17,7 +17,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-const MAX_BODY: usize = 64 * 1024;
+// 笔记正文最多 2 万字，中文 UTF-8 约 60KB，再加 JSON 包装；留足余量
+const MAX_BODY: usize = 256 * 1024;
 const MAX_HEADERS: usize = 16 * 1024;
 const READ_DEADLINE: Duration = Duration::from_secs(10);
 const REPLY_TIMEOUT: Duration = Duration::from_secs(15);

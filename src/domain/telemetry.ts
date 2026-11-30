@@ -8,7 +8,7 @@ import {
   todayIso,
 } from '../utils/date';
 import { MOTIFS } from './motifs';
-import { archivedProjectIds, inArchivedProject, isArchived, onHomeTracks } from './projectStatus';
+import { archivedProjectIds, inArchivedProject, isArchived, isOverdue, onHomeTracks } from './projectStatus';
 import type { TrayContext } from '../platform/timerService';
 import type {
   AppSettings,
@@ -142,8 +142,10 @@ export interface WeeklyTelemetry {
 export function computeWeeklyTelemetry(
   tasks: Task[],
   sessions: FocusSession[],
+  projects: Project[],
   now = new Date(),
 ): WeeklyTelemetry {
+  const archived = archivedProjectIds(projects);
   const today = todayIso(now);
   const weekStart = shiftIso(today, -6);
   const prevWeekStart = shiftIso(today, -13);
@@ -174,7 +176,8 @@ export function computeWeeklyTelemetry(
   let currentOverdueCount = 0;
 
   for (const t of tasks) {
-    if (!t.done && t.dueDate && t.dueDate < today) {
+    // 逾期只看还在推进的：临时待办、已归档项目里的任务不算
+    if (!t.personalTodoLane && !inArchivedProject(t, archived) && isOverdue(t, today)) {
       currentOverdueCount += 1;
       onTimeDenominator += 1;
     }

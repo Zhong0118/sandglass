@@ -87,7 +87,7 @@ export function TaskDialog() {
   const [scheduledEnd, setScheduledEnd] = useState<string>('');
   const [estimatedMinutes, setEstimatedMinutes] = useState<number>(45);
   const [recurrence, setRecurrence] = useState<RecurrenceRule>('none');
-  const [isFocus, setIsFocus] = useState<boolean>(true);
+  const [isFocus, setIsFocus] = useState<boolean>(false);
   const [subtasks, setSubtasks] = useState<Subtask[]>([]);
   const [newSubText, setNewSubText] = useState('');
   const [showMore, setShowMore] = useState(false);
@@ -115,7 +115,6 @@ export function TaskDialog() {
       setIsFocus(editingTask.isFocus);
       setSubtasks(editingTask.subtasks);
     } else {
-      const today = todayIso();
       const defProjId = taskDialog.defaultProjectId ?? defaultProjectForNewTask(projects)?.id ?? null;
       const defProj = defProjId ? projects.find((p) => p.id === defProjId) : null;
       const defMsId =
@@ -127,13 +126,14 @@ export function TaskDialog() {
       setDeliverableId(taskDialog.defaultDeliverableId ?? null);
       setBoardStatus('todo');
       setPriority('medium');
-      setDueDate(taskDialog.defaultScheduledDate ?? today);
+      // 和 store.addTask 一致：新建默认不设截止日、不进主推，避免远期任务挤进「今天要做」
+      setDueDate(taskDialog.defaultScheduledDate ?? '');
       setScheduledDate(taskDialog.defaultScheduledDate ?? '');
       setScheduledStart(taskDialog.defaultScheduledDate ? '14:00' : '');
       setScheduledEnd(taskDialog.defaultScheduledDate ? '15:00' : '');
       setEstimatedMinutes(45);
       setRecurrence('none');
-      setIsFocus(true);
+      setIsFocus(false);
       setSubtasks([]);
     }
 
@@ -217,6 +217,12 @@ export function TaskDialog() {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    // 下拉菜单开着时 Esc 只收起菜单，不关掉整个弹窗（否则草稿会丢）
+    if (e.key === 'Escape' && activePopover) {
+      e.stopPropagation();
+      setActivePopover(null);
+      return;
+    }
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
       e.preventDefault();
       void handleSave();

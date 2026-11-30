@@ -33,7 +33,9 @@ const versions = md
     const date = m ? m[2] : (head.match(/（([^）]+)）/)?.[1] ?? '');
     const note = m ? '' : head.replace(/^\S+\s*[—-]\s*/, '').replace(/（[^）]+）$/, '');
     return { version, date, note, body, url: refs.get(version) ?? null };
-  });
+  })
+  // 「未发布」还没发版，不放到展示站
+  .filter((v) => !v.version.startsWith('[未发布') && v.version !== '未发布');
 
 const latest = versions[0];
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

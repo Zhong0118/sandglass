@@ -21,6 +21,7 @@ import { WeeklyReportPanel } from '../components/WeeklyReportPanel';
 import { ChartTooltip, TipRow } from '../components/ChartTooltip';
 import { useChartTip } from '../hooks/useChartTip';
 import { phaseCode, phaseName } from '../domain/phase';
+import { liveTasks } from '../domain/projectStatus';
 import { DELIVERABLE_STATUS_LABEL } from '../domain/types';
 
 const ARCHIVE_PAGE_SIZE = 4;
@@ -99,7 +100,7 @@ export function TelemetryView() {
     () => computeTodayStats(tasks, projects, focusSessions, settings.dailyGoalHours),
     [focusSessions, projects, settings.dailyGoalHours, tasks],
   );
-  const weekly = useMemo(() => computeWeeklyTelemetry(tasks, focusSessions), [focusSessions, tasks]);
+  const weekly = useMemo(() => computeWeeklyTelemetry(tasks, focusSessions, projects), [focusSessions, projects, tasks]);
   const polar = useMemo(() => computePolarClock(focusSessions), [focusSessions]);
   /** 24 小时分布的悬停明细：每个整点的专注轮数与各项目分钟 */
   const hourStats = useMemo(() => {
@@ -119,7 +120,7 @@ export function TelemetryView() {
     () => computeProjectHealth(projects, tasks, focusSessions),
     [focusSessions, projects, tasks],
   );
-  const traps = useMemo(() => computeProcrastinationTraps(tasks), [tasks]);
+  const traps = useMemo(() => computeProcrastinationTraps(liveTasks(tasks, projects)), [projects, tasks]);
 
   const maxTrendMins = Math.max(60, ...trend14.map((d) => d.focusMinutes));
   const maxTrendTasks = Math.max(3, ...trend14.map((d) => d.completedTasks));

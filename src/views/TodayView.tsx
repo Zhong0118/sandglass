@@ -73,7 +73,7 @@ function useHomeModel() {
     () => computeTodayStats(tasks, projects, sessions, settings.dailyGoalHours),
     [projects, sessions, settings.dailyGoalHours, tasks],
   );
-  const weekly = useMemo(() => computeWeeklyTelemetry(tasks, sessions), [sessions, tasks]);
+  const weekly = useMemo(() => computeWeeklyTelemetry(tasks, sessions, projects), [projects, sessions, tasks]);
   const health = useMemo(() => computeProjectHealth(projects, tasks, sessions), [projects, sessions, tasks]);
 
   const focusTask: Task | null = pickFocusTask(tasks, projects, timer.taskId);

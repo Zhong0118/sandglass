@@ -309,9 +309,9 @@ export default function App() {
     [focusSessions, projects, settings.dailyGoalHours, tasks, today],
   );
   const weekly = useMemo(
-    () => computeWeeklyTelemetry(tasks, focusSessions),
+    () => computeWeeklyTelemetry(tasks, focusSessions, projects),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- today 变化时需要重新计算
-    [focusSessions, tasks, today],
+    [focusSessions, projects, tasks, today],
   );
   useEffect(() => {
     if (phase === 'ready') useSandglassStore.getState().syncTrayAndBadge();
