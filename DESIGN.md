@@ -55,7 +55,7 @@
 - 周报（复盘与档案右栏 `WeeklyReportPanel`）：按自然周（周一至周日）统计，`computeWeeklyReport` + `weeklyReportMarkdown`（`src/utils/weeklyReport.ts`）；本周没有任何动静的项目不写进周报；逾期以生成当天为准；复盘摘录拼句时去掉每段末尾句号（2026-11-27）
 - 项目分类与阶段模板存在 `settings.projectTags` / `settings.projectTemplates`（`src/domain/projectTemplates.ts`）：模板只存阶段名称与天数，新建时从起始日首尾相接排出；改名分类同步改项目，删分类后项目变「未分类」（空串）；老数据没有列表时用默认值并补上项目里在用的分类（2026-11-27）
 - 输入框 placeholder 统一为 `--ink-muted` 的 40%（`index.css`），不在组件里单独设色（用户确认，2026-11-27）
-- 使用指南唯一来源是 `docs/guide.md`：应用内 `GuideDialog` 以 `?raw` 读取并按二级标题分章；展示站 `site/guide.html` 由 `npm run build:guide` 生成（Pages 部署时重新生成）。改指南只改这一个文件（2026-11-27）
+- 使用指南唯一来源是 `docs/guide.md`：应用内 `GuideDialog` 以 `?raw` 读取并按二级标题分章；展示站 `site/guide.html` 由 `npm run build:guide` 生成（Vercel 部署时由 `npm run build:site` 重新生成，见 `vercel.json`）。改指南只改这一个文件（2026-11-27）
 - 检查更新为轻量版（用户选择，2026-11-27）：只查 GitHub `releases/latest`，有新版提示并打开下载页，不在应用内下载替换；自动检查至多每 20 小时一次、仅桌面端；CSP `connect-src` 只额外放行 `https://api.github.com`
 - 自动备份（`src-tauri/src/backup.rs` + `src/platform/backupService.ts`）：每天第一次打开存 `daily-日期.json`（留 7 份），恢复 / 清空 / 换演示数据前存 `before-动作-时间.json`（留 5 份）；文件名白名单校验防路径穿越；先写临时文件再改名；格式与「导出备份」相同（2026-11-27）
 - 阶段 / 里程碑：旗帜图标 + `阶段N` + 项目色空心描边（`MilestoneChip`）；交付物：包裹图标 + 中性实底（`DeliverableChip`）；任务：卡片 / 勾选本身；高优：危险色 + 感叹号（`PriorityMark`）。三者不得共用同一底色（用户反馈，2026-11-27）

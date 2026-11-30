@@ -42,3 +42,6 @@ Thumbs.db
 
 # MCP 桥的构建产物（npm run build:mcp）
 dist-mcp/
+
+# 展示站构建产物（npm run build:site，Vercel 部署用）
+_site/

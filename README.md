@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/Zhong0118/sandglass/releases/latest"><b>下载 .dmg</b></a> ·
-  <a href="https://zhong0118.github.io/sandglass/">项目主页</a> ·
+  <a href="https://sandglass.moclab.top/">项目主页</a> ·
   <a href="./docs/guide.md">使用指南</a> ·
   <a href="./CHANGELOG.md">更新日志</a> ·
   <a href="#本地开发">本地开发</a>

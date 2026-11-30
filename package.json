@@ -5,7 +5,7 @@
   "type": "module",
   "description": "流沙 Sandglass — Local-first macOS execution, telemetry, and daily review workbench.",
   "author": "Zhong0118",
-  "homepage": "https://zhong0118.github.io/sandglass/",
+  "homepage": "https://sandglass.moclab.top/",
   "repository": {
     "type": "git",
     "url": "https://github.com/Zhong0118/sandglass.git"
@@ -23,6 +23,7 @@
     "build:guide": "node scripts/build-guide.mjs",
     "build:changelog": "node scripts/build-changelog.mjs",
     "build:site-hero": "node scripts/build-site-hero.mjs",
+    "build:site": "npm run build:guide && npm run build:changelog && npm run build:site-hero && rm -rf _site && mkdir -p _site/assets && cp -R site/. _site/ && cp -R assets/readme _site/assets/",
     "check": "npm run lint && npm run test && npm run build",
     "tauri": "tauri",
     "dev:desktop": "tauri dev",
