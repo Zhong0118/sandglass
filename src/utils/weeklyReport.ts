@@ -8,7 +8,7 @@ import {
   type Task,
 } from '../domain/types';
 import { phaseCode, phaseName } from '../domain/phase';
-import { isOverdue, liveTasks } from '../domain/projectStatus';
+import { archivedProjectIds, inArchivedProject, isOverdue } from '../domain/projectStatus';
 import { isManualSession, phaseTaskCounts } from '../domain/telemetry';
 import { formatHoursShort, getWeekDates, isoDateOfTs, isoWeekNumber, parseIsoDate, shiftIso, todayIso } from './date';
 
@@ -26,9 +26,9 @@ export interface WeeklyProjectSection {
   minutes: number;
   completed: Task[];
   /** 本周有交集的阶段：编号、名称、完成情况与任务进度 */
-  phases: Array<{ label: string; done: boolean; doneTasks: number; totalTasks: number }>;
+  phases: Array<{ label: string; done: boolean | null; doneTasks: number; totalTasks: number }>;
   /** 本周有更新、或目标日落在本周 / 下周的交付物 */
-  deliverables: Deliverable[];
+  deliverables: Array<Omit<Deliverable, 'status'> & { status: Deliverable['status'] | null }>;
   notes: NoteItem[];
   /** 阻塞原因：只在包含「今天」的这一周给出（状态是当前状态，不回写到过去的周） */
   blockedReason: string | null;
@@ -53,8 +53,10 @@ export interface WeeklyReport {
   upcomingDeliverables: Array<{ project: Project; deliverable: Deliverable }>;
   overdueTasks: Task[];
   reviews: DailyReview[];
-  /** 生成时的「今天」，用来判断逾期 */
+  /** 生成时的「今天」 */
   today: string;
+  /** 截止日早于此日期即为逾期 */
+  asOf: string;
 }
 
 const inWeek = (day: string, start: string, end: string) => day >= start && day <= end;
@@ -93,14 +95,27 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
     .sort((a, b) => a.date.localeCompare(b.date));
 
   const weekStartTs = parseIsoDate(weekStart).getTime();
-  const weekEndTs = parseIsoDate(shiftIso(weekEnd, 1)).getTime();
+  const nextWeekStart = shiftIso(weekEnd, 1);
+  const weekEndTs = parseIsoDate(nextWeekStart).getTime();
   const touchedThisWeek = (ts: number) => ts >= weekStartTs && ts < weekEndTs;
+  const ended = weekEnd < today;
+  const asOf = ended ? nextWeekStart : today;
+  const reportTasks = ended
+    ? tasks.filter((t) => t.createdAt < weekEndTs).map((t) => {
+        const done = t.completedAt !== null && t.completedAt < weekEndTs;
+        return { ...t, done, completedAt: done ? t.completedAt : null };
+      })
+    : tasks;
+  const archived = archivedProjectIds(
+    ended ? projects.filter((p) => p.completedAt !== null && p.completedAt < weekEndTs) : projects,
+  );
+  const statusKnown = (d: Deliverable) => !ended || d.updatedAt < weekEndTs;
 
   const sections: WeeklyProjectSection[] = [];
   for (const project of projects) {
     const minutes = weekSessions.filter((s) => s.projectId === project.id).reduce((acc, s) => acc + s.durationMinutes, 0);
     const projCompleted = completed.filter((t) => t.projectId === project.id);
-    const projTasks = tasks.filter((t) => t.projectId === project.id);
+    const projTasks = reportTasks.filter((t) => t.projectId === project.id);
     const phases = project.milestones
       .map((m, idx) => ({ m, idx }))
       .filter(({ m }) => m.startDate <= weekEnd && m.date >= weekStart)
@@ -108,14 +123,14 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
         const counts = phaseTaskCounts(projTasks, m.id);
         return {
           label: `${phaseCode(idx)} · ${phaseName(m.title)}`,
-          done: m.done,
+          done: ended && m.done ? null : m.done,
           doneTasks: counts.done,
           totalTasks: counts.total,
         };
       });
-    const deliverables = project.deliverables.filter(
-      (d) => touchedThisWeek(d.updatedAt) || (!!d.targetDate && inWeek(d.targetDate, weekStart, nextEnd)),
-    );
+    const deliverables = project.deliverables
+      .filter((d) => touchedThisWeek(d.updatedAt) || (!!d.targetDate && inWeek(d.targetDate, weekStart, nextEnd)))
+      .map((d) => statusKnown(d) ? d : { ...d, status: null, outcomeNote: '' });
     const projNotes = notes
       .filter((n) => n.projectId === project.id && touchedThisWeek(n.updatedAt))
       .sort((a, b) => b.updatedAt - a.updatedAt);
@@ -139,10 +154,10 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
   sections.sort((a, b) => b.minutes - a.minutes || b.completed.length - a.completed.length);
 
   const upcomingDeliverables = projects
-    .filter((p) => p.status !== 'done')
+    .filter((p) => !archived.has(p.id))
     .flatMap((project) =>
       project.deliverables
-        .filter((d) => d.status !== 'delivered' && !!d.targetDate && d.targetDate <= nextEnd)
+        .filter((d) => statusKnown(d) && d.status !== 'delivered' && !!d.targetDate && d.targetDate <= nextEnd)
         .map((deliverable) => ({ project, deliverable })),
     )
     .sort((a, b) => a.deliverable.targetDate!.localeCompare(b.deliverable.targetDate!));
@@ -161,12 +176,13 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
     projects: sections,
     otherCompleted: completed.filter((t) => !t.projectId || !projects.some((p) => p.id === t.projectId)),
     upcomingDeliverables,
-    // 逾期只列还在推进的项目（已归档项目里的任务不算）
-    overdueTasks: liveTasks(tasks, projects)
-      .filter((t) => isOverdue(t, today))
+    // 截止日没有修改历史，后来改期的任务只能按当前截止日判断。
+    overdueTasks: reportTasks
+      .filter((t) => !t.personalTodoLane && !inArchivedProject(t, archived) && isOverdue(t, asOf))
       .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!)),
     reviews,
     today,
+    asOf,
   };
 }
 
@@ -192,19 +208,23 @@ export function weeklyReportMarkdown(r: WeeklyReport): string {
     for (const s of r.projects) {
       lines.push('', `### ${s.project.title} · ${formatHoursShort(s.minutes)}`);
       if (s.blockedReason) lines.push(`- **阻塞**：${md(s.blockedReason)}`);
-      if (s.project.status === 'done' && s.project.completedAt) lines.push(`- **项目已完成**（${mmdd(isoDateOfTs(s.project.completedAt))}）`);
+      // 回看已结束的周时，周末之后才归档的项目不写「已完成」
+      if (s.project.status === 'done' && s.project.completedAt && s.project.completedAt < parseIsoDate(shiftIso(r.weekEnd, 1)).getTime()) lines.push(`- **项目已完成**（${mmdd(isoDateOfTs(s.project.completedAt))}）`);
       for (const ph of s.phases) {
-        const progress = ph.totalTasks > 0 ? `，任务 ${ph.doneTasks}/${ph.totalTasks}` : '';
-        lines.push(`- **${ph.label}**（${ph.done ? '已完成' : '推进中'}${progress}）`);
+        const details = [];
+        if (ph.done !== null) details.push(ph.done ? '已完成' : '推进中');
+        if (ph.totalTasks > 0 || ph.done === null) details.push(`任务 ${ph.doneTasks}/${ph.totalTasks}`);
+        lines.push(`- **${ph.label}**（${details.join('，')}）`);
       }
       if (s.completed.length > 0) {
         lines.push('- 本周完成：');
         for (const t of s.completed) lines.push(`  - ${md(t.title)}`);
       }
       for (const d of s.deliverables) {
+        const status = d.status === null ? '' : `— ${DELIVERABLE_STATUS_LABEL[d.status]}`;
         const due = d.targetDate ? ` · 目标 ${mmdd(d.targetDate)}` : '';
         const note = d.outcomeNote.trim() ? `：${md(d.outcomeNote)}` : '';
-        lines.push(`- 交付物「${md(d.title)}」— ${DELIVERABLE_STATUS_LABEL[d.status]}${due}${note}`);
+        lines.push(`- 交付物「${md(d.title)}」${status}${due}${note}`);
       }
       if (s.notes.length > 0) {
         lines.push(`- 笔记：${s.notes.map((n) => `${md(n.title || '未命名笔记')}（${mmdd(isoDateOfTs(n.updatedAt))}）`).join('；')}`);
@@ -220,7 +240,7 @@ export function weeklyReportMarkdown(r: WeeklyReport): string {
   if (r.upcomingDeliverables.length > 0 || r.overdueTasks.length > 0) {
     lines.push('', '## 下周关注');
     for (const { project, deliverable: d } of r.upcomingDeliverables) {
-      const overdue = d.targetDate! < r.today ? '（已逾期）' : '';
+      const overdue = d.targetDate! < r.asOf ? '（已逾期）' : '';
       lines.push(`- ${mmdd(d.targetDate!)} 交付「${md(d.title)}」${overdue} — ${project.title} · ${DELIVERABLE_STATUS_LABEL[d.status]}`);
     }
     if (r.overdueTasks.length > 0) {

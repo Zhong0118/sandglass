@@ -72,4 +72,59 @@ describe('周报', () => {
     expect(md).toContain('## 下周关注');
     expect(md).not.toContain('。；');
   });
+
+  describe('回看已结束的一周', () => {
+    const today = '2026-12-01';
+    const weekStart = '2026-11-16';
+    const seed = createSeedSnapshot(new Date(ts(today)));
+    const project = seed.projects[0];
+    const task = { ...seed.tasks[0], createdAt: ts('2026-11-18'), dueDate: '2026-11-20' };
+    const input = { projects: [project], tasks: [], focusSessions: [], notes: [], dailyReviews: [] };
+
+    it('周末之后创建的逾期任务只出现在当周周报', () => {
+      const late = { ...task, createdAt: ts('2026-11-30') };
+      const data = { ...input, tasks: [late] };
+      expect(computeWeeklyReport(data, '2026-11-30', today).overdueTasks).toEqual([late]);
+      expect(computeWeeklyReport(data, weekStart, today).overdueTasks).toEqual([]);
+    });
+
+    it('周末仍逾期的任务会保留，即使任务后来完成、项目后来归档', () => {
+      const tasks = [
+        { ...task, id: 'later', done: true, completedAt: ts('2026-11-25') },
+        { ...task, id: 'earlier', done: true, completedAt: ts('2026-11-21') },
+      ];
+      const archived = { ...project, status: 'done' as const, completedAt: ts('2026-11-26') };
+      const report = computeWeeklyReport({ ...input, projects: [archived], tasks }, weekStart, today);
+      expect(report.overdueTasks.map((t) => t.id)).toEqual(['later']);
+      expect(weeklyReportMarkdown(report)).not.toContain('项目已完成');
+    });
+
+    it('交付物只显示周末已知的状态，并按周末判断逾期', () => {
+      const draft = { ...project.deliverables[1], title: '初稿', updatedAt: ts('2026-11-19'), targetDate: '2026-11-20' };
+      const next = { ...draft, id: 'next', title: '定稿', targetDate: '2026-11-27' };
+      const later = { ...project.deliverables[0], title: '附件', updatedAt: ts('2026-11-26'), targetDate: next.targetDate };
+      const unknown = { ...next, id: 'unknown', updatedAt: ts('2026-11-23', 0) };
+      const report = computeWeeklyReport({
+        ...input, projects: [{ ...project, deliverables: [draft, next, later, unknown] }],
+      }, weekStart, today);
+      const lines = weeklyReportMarkdown(report).split('\n');
+      expect.soft(report.upcomingDeliverables.map(({ deliverable }) => deliverable.id)).toEqual([draft.id, next.id]);
+      expect.soft(lines.find((l) => l.startsWith('- 交付物「附件」'))).toBe('- 交付物「附件」 · 目标 11-27');
+      expect.soft(lines.find((l) => l.startsWith('- 11-20 交付「初稿」'))).toContain('（已逾期）');
+      expect.soft(lines.find((l) => l.startsWith('- 11-27 交付「定稿」'))).not.toContain('（已逾期）');
+    });
+
+    it('阶段只统计周末已有任务和完成数，完成时间未知时只显示任务进度', () => {
+      const phase = { ...project.milestones[0], title: '校对', startDate: weekStart, date: '2026-11-22', done: true };
+      const base = { ...task, milestoneId: phase.id };
+      const tasks = [
+        { ...base, id: 'earlier', done: true, completedAt: ts('2026-11-21') },
+        { ...base, id: 'later', done: true, completedAt: ts('2026-11-23', 0) },
+        { ...base, id: 'new', createdAt: ts('2026-11-23', 0) },
+      ];
+      const report = computeWeeklyReport({ ...input, projects: [{ ...project, milestones: [phase] }], tasks }, weekStart, today);
+      expect.soft(report.projects[0].phases[0]).toMatchObject({ done: null, doneTasks: 1, totalTasks: 2 });
+      expect.soft(weeklyReportMarkdown(report).split('\n')).toContain('- **阶段1 · 校对**（任务 1/2）');
+    });
+  });
 });
