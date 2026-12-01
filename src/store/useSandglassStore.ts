@@ -128,7 +128,8 @@ interface SandglassStore {
   // Task operations
   addTask: (input: NewTaskInput) => Promise<Task>;
   applyPersonalTodoAction: (action: PersonalTodoAction) => Promise<void>;
-  logQuickWin: (title: string, projectId?: string | null, minutes?: number) => Promise<void>;
+  /** 补记计划外产出：时长可以不填，不填只记成果，不记专注（R4） */
+  logQuickWin: (title: string, projectId?: string | null, minutes?: number | null) => Promise<void>;
   toggleTaskDone: (id: string) => Promise<void>;
   moveTaskBoardStatus: (id: string, boardStatus: TaskBoardStatus) => Promise<void>;
   toggleTaskFocus: (id: string) => Promise<void>;
@@ -562,7 +563,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     if (!(await commitOp(body))) throw new Error('没记上，请重试');
   },
 
-  logQuickWin: async (title, projectId = null, minutes = 20) => {
+  logQuickWin: async (title, projectId = null, minutes = null) => {
     const trimmed = title.trim();
     if (!trimmed) return;
     const committed = await commitOp({
@@ -571,12 +572,12 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
       sessionId: uid('fs'),
       title: trimmed,
       projectId,
-      minutes,
+      minutes: minutes && minutes > 0 ? minutes : null,
       today: todayIso(),
     });
     if (!committed) return;
     set((s) => ({ sandBurstTick: s.sandBurstTick + 1, celebrateTick: s.celebrateTick + 1 }));
-    get().showToast('已记录计划外产出并计入今日统计');
+    get().showToast(minutes && minutes > 0 ? `已记下计划外产出，补记 ${minutes} 分钟专注` : '已记下计划外产出，计入今日完成');
   },
 
   toggleTaskDone: async (id) => {

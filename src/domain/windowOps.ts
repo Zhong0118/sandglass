@@ -13,7 +13,7 @@ export type WindowOpBody =
   | { kind: 'task.done'; taskId: string; done: boolean }
   | { kind: 'todo.add'; taskId: string; title: string }
   | { kind: 'todo.assign'; taskId: string; projectId: string; milestoneId: string | null; today: string }
-  | { kind: 'win.log'; taskId: string; sessionId: string; title: string; projectId: string | null; minutes: number; today: string }
+  | { kind: 'win.log'; taskId: string; sessionId: string; title: string; projectId: string | null; minutes: number | null; today: string }
   | { kind: 'sound'; mode: SoundMode }
   | { kind: 'focus.record'; sessionId: string; focus: CompletedFocus };
 
@@ -68,14 +68,16 @@ export function applyWindowOp(data: WindowOpData, op: WindowOp): Changed {
             milestoneId: project?.milestones.find((m) => !m.done)?.id ?? null,
             boardStatus: 'done',
             dueDate: op.today,
-            estimatedMinutes: op.minutes,
+            estimatedMinutes: op.minutes ?? 0,
           },
           op.taskId,
           op.at,
         ),
-        actualMinutes: op.minutes,
+        actualMinutes: op.minutes ?? 0,
         isQuickWin: true,
       };
+      // 没填时长只记成果；填了才记一条补记的专注（R4）
+      if (!op.minutes) return { ...same, tasks: [task, ...tasks] };
       const session: FocusSession = {
         id: op.sessionId,
         taskId: task.id,
@@ -87,6 +89,7 @@ export function applyWindowOp(data: WindowOpData, op: WindowOp): Changed {
         distractionReasons: [],
         startedAt: op.at - op.minutes * 60_000,
         endedAt: op.at,
+        source: 'manual',
       };
       return { ...same, tasks: [task, ...tasks], focusSessions: [session, ...focusSessions] };
     }

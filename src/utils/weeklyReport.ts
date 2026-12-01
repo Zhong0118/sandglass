@@ -9,7 +9,7 @@ import {
 } from '../domain/types';
 import { phaseCode, phaseName } from '../domain/phase';
 import { isOverdue, liveTasks } from '../domain/projectStatus';
-import { phaseTaskCounts } from '../domain/telemetry';
+import { isManualSession, phaseTaskCounts } from '../domain/telemetry';
 import { formatHoursShort, getWeekDates, isoDateOfTs, isoWeekNumber, parseIsoDate, shiftIso, todayIso } from './date';
 
 /** 周报按自然周（周一到周日）统计 */
@@ -39,6 +39,8 @@ export interface WeeklyReport {
   weekEnd: string;
   weekNumber: number;
   focusMinutes: number;
+  /** focusMinutes 里补记的部分（R4） */
+  manualMinutes: number;
   prevFocusMinutes: number;
   completedCount: number;
   /** 有截止日的已完成任务里按时完成的比例；没有可比的任务时为 null */
@@ -150,6 +152,7 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
     weekEnd,
     weekNumber: isoWeekNumber(parseIsoDate(weekStart)),
     focusMinutes: weekSessions.reduce((acc, s) => acc + s.durationMinutes, 0),
+    manualMinutes: weekSessions.reduce((acc, s) => acc + (isManualSession(s) ? s.durationMinutes : 0), 0),
     prevFocusMinutes,
     completedCount: completed.length,
     onTimeRate,
@@ -179,7 +182,7 @@ export function weeklyReportMarkdown(r: WeeklyReport): string {
   const lines: string[] = [
     `# 周报 · 第 ${r.weekNumber} 周（${r.weekStart} ~ ${r.weekEnd}）`,
     '',
-    `- **专注投入**：${formatHoursShort(r.focusMinutes)}${deltaText}`,
+    `- **专注投入**：${formatHoursShort(r.focusMinutes)}${r.manualMinutes > 0 ? `（含补记 ${formatHoursShort(r.manualMinutes)}）` : ''}${deltaText}`,
     `- **完成任务**：${r.completedCount} 项${r.onTimeRate === null ? '' : `，按时 ${r.onTimeRate}%`}`,
     `- **活跃天数**：${r.activeDays} / 7 天 · 写复盘 ${r.reviewDays} 天`,
   ];

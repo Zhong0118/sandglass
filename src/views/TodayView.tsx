@@ -49,6 +49,7 @@ import { phaseName, phaseOverdueDays } from '../domain/phase';
 import { archivedProjectIds, inArchivedProject, isTodayTodo, onHomeTracks, personalTodos, pickFocusTask } from '../domain/projectStatus';
 import { AssignToProject } from '../components/AssignToProject';
 import { PinButton } from '../components/PinButton';
+import { QuickWinMinutes } from '../components/QuickWinMinutes';
 import { Select } from '../components/Select';
 import { DELIVERABLE_OPTIONS } from '../components/statusOptions';
 
@@ -1165,6 +1166,7 @@ function SideColumn({ m }: { m: HomeModel }) {
   const setView = useSandglassStore((s) => s.setView);
   const showToast = useSandglassStore((s) => s.showToast);
   const [quickWin, setQuickWin] = useState('');
+  const [quickWinMinutes, setQuickWinMinutes] = useState('');
   const [showDone, setShowDone] = useState(false);
   const today = todayIso();
 
@@ -1318,8 +1320,9 @@ function SideColumn({ m }: { m: HomeModel }) {
         onSubmit={(e) => {
           e.preventDefault();
           if (!quickWin.trim()) return;
-          void logQuickWin(quickWin, focusProject?.id ?? null, 20);
+          void logQuickWin(quickWin, focusProject?.id ?? null, Number(quickWinMinutes) || null);
           setQuickWin('');
+          setQuickWinMinutes('');
         }}
         className="mt-6 flex items-center gap-2 border-b pb-2"
         style={{ borderColor: 'var(--hairline)' }}
@@ -1329,9 +1332,12 @@ function SideColumn({ m }: { m: HomeModel }) {
           value={quickWin}
           onChange={(e) => setQuickWin(e.target.value)}
           placeholder="补记一条计划外产出，回车入账"
-          className="flex-1 bg-transparent text-xs outline-none"
+          className="min-w-0 flex-1 bg-transparent text-xs outline-none"
           style={{ color: 'var(--ink-primary)' }}
         />
+        <QuickWinMinutes value={quickWinMinutes} onChange={setQuickWinMinutes} />
+        {/* 有两个输入框时，表单里要有提交按钮，回车才会提交 */}
+        <button type="submit" className="sr-only">补记</button>
       </motion.form>
 
       <motion.div variants={tm.item} className="mt-2">

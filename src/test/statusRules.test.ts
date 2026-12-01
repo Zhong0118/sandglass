@@ -80,7 +80,7 @@ describe('Agent 参数校验', () => {
     expect(() => parseWriteReview({ mood: 'abc' })).toThrow(AgentInputError);
     expect(parseWriteReview({ mood: '4' }, now).patch.mood).toBe(4);
     expect(() => parseLogUnplanned(seed, { title: 'x', minutes: -5 })).toThrow(AgentInputError);
-    expect(parseLogUnplanned(seed, { title: 'x' }).minutes).toBe(15);
+    expect(parseLogUnplanned(seed, { title: 'x' }).minutes).toBeNull();
     expect(() => runAgentRead(seed, 'focus_stats', { days: 1000 }, now)).toThrow(AgentInputError);
     expect(() => runAgentRead(seed, 'list_deliverables', { within_days: 'soon' }, now)).toThrow(AgentInputError);
   });

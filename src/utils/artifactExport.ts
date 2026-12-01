@@ -130,7 +130,7 @@ export function buildMarkdownDailyReport(
     `# ${m.name} · 每日沉淀报告 (${todayStats.todayDate})`,
     '',
     `- **推进评级**：${todayStats.grade}`,
-    `- **有效专注**：${formatHoursShort(todayStats.focusMinutes)}`,
+    `- **有效专注**：${formatHoursShort(todayStats.focusMinutes)}${todayStats.manualMinutes > 0 ? `（含补记 ${formatHoursShort(todayStats.manualMinutes)}）` : ''}`,
     `- **完成任务**：${todayStats.doneCount} / ${todayStats.totalCount} (${todayStats.completionRate}%)`,
     '',
     '## 今日完成清单',

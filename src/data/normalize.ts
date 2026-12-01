@@ -92,6 +92,7 @@ function normalizeSession(s: Partial<FocusSession>): FocusSession {
     distractionReasons: Array.isArray(s.distractionReasons) ? s.distractionReasons : [],
     startedAt: s.startedAt ?? Date.now(),
     endedAt: s.endedAt ?? Date.now(),
+    ...(s.source === 'manual' ? { source: 'manual' as const } : {}),
   };
 }
 
@@ -121,10 +122,18 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
     (rawSettings.soundMode && rawSettings.soundMode !== 'off' ? rawSettings.soundMode : DEFAULT_SETTINGS.preferredSound);
   // 显式列出字段：旧版本遗留的 habits 等字段不会被继续带进快照
   const projects = Array.isArray(snapshot.projects) ? snapshot.projects.map(normalizeProject) : [];
+  const tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks.map(normalizeTask) : [];
+  // 以前补记计划外产出时按默认 20 / 15 分钟记的专注不是实测，标成补记（R4）
+  const quickWinIds = new Set(tasks.filter((t) => t.isQuickWin).map((t) => t.id));
   return {
     projects,
-    tasks: Array.isArray(snapshot.tasks) ? dropStaleTodos(snapshot.tasks.map(normalizeTask)) : [],
-    focusSessions: Array.isArray(snapshot.focusSessions) ? snapshot.focusSessions.map(normalizeSession) : [],
+    tasks: dropStaleTodos(tasks),
+    focusSessions: Array.isArray(snapshot.focusSessions)
+      ? snapshot.focusSessions.map((raw) => {
+          const s = normalizeSession(raw);
+          return s.taskId && quickWinIds.has(s.taskId) && !s.source ? { ...s, source: 'manual' as const } : s;
+        })
+      : [],
     dailyReviews: Array.isArray(snapshot.dailyReviews) ? snapshot.dailyReviews : [],
     notes: Array.isArray(snapshot.notes) ? snapshot.notes.map(normalizeNote) : [],
     settings: {

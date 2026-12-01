@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { Check, Pause, Play, Volume2, VolumeX, ArrowUpRight, FolderOpen } from 'lucide-react';
 import { listen } from '@tauri-apps/api/event';
 import { AssignToProject } from './AssignToProject';
+import { QuickWinMinutes } from './QuickWinMinutes';
 import { personalTodos } from '../domain/projectStatus';
 import { computeTodayStats } from '../domain/telemetry';
 import { useSandglassStore } from '../store/useSandglassStore';
@@ -35,6 +36,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
 
   const [capture, setCapture] = useState('');
   const [captureKind, setCaptureKind] = useState<'todo' | 'win'>('todo');
+  const [winMinutes, setWinMinutes] = useState('');
   const [tab, setTab] = useState<'next' | 'todo'>('next');
   const captureInput = useRef<HTMLInputElement>(null);
   const todos = useMemo(() => personalTodos(tasks, todayIso()), [tasks]);
@@ -92,7 +94,8 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
     const trimmed = capture.trim();
     if (!trimmed) return;
     if (captureKind === 'win') {
-      await logQuickWin(trimmed, null, 15);
+      await logQuickWin(trimmed, null, Number(winMinutes) || null);
+      setWinMinutes('');
     } else {
       await applyPersonalTodoAction({ kind: 'add', title: trimmed });
       setTab('todo');
@@ -332,9 +335,10 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
             value={capture}
             onChange={(e) => setCapture(e.target.value)}
             placeholder={captureKind === 'win' ? '记录刚完成的计划外事项…' : '记一条临时待办，回车保存…'}
-            className="flex-1 bg-transparent text-[13px] outline-none"
+            className="min-w-0 flex-1 bg-transparent text-[13px] outline-none"
             style={{ color: 'var(--ink-primary)' }}
           />
+          {captureKind === 'win' && <QuickWinMinutes value={winMinutes} onChange={setWinMinutes} />}
           <button
             type="submit"
             disabled={!capture.trim()}

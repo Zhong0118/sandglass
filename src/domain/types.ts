@@ -128,6 +128,8 @@ export interface FocusSession {
   distractionReasons: string[];
   startedAt: number;
   endedAt: number;
+  /** 'manual' = 补记的时长（起止时间是估的）；没有这个字段 = 计时器实测 */
+  source?: 'manual';
 }
 
 export interface DailyReview {

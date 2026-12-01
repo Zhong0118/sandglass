@@ -117,7 +117,8 @@ export function parseLogUnplanned(s: SandglassSnapshot, a: Args) {
   return {
     title: str(a.title, 'title', { required: true, max: 200 })!,
     projectId: optionalProject(s, a.project_id)?.id ?? null,
-    minutes: int(a.minutes, 'minutes', 0, 600) ?? 15,
+    // 省略或为 0 时只记成果，不记专注（R4）
+    minutes: int(a.minutes, 'minutes', 0, 600) || null,
   };
 }
 

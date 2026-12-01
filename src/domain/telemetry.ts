@@ -18,6 +18,27 @@ import type {
   Task,
 } from './types';
 
+/** 补记的专注（R4）：算进总时长，但起止时间是估的，不进 24 小时分布和专注深度 */
+export const isManualSession = (s: Pick<FocusSession, 'source'>) => s.source === 'manual';
+const manualMinutesOf = (sessions: FocusSession[]) =>
+  sessions.reduce((sum, s) => sum + (isManualSession(s) ? s.durationMinutes : 0), 0);
+
+/** 一轮专注按实际跨越的小时拆开：按起止时间里每个小时所占的比例分配专注分钟 */
+export function splitSessionByHour(s: Pick<FocusSession, 'startedAt' | 'endedAt' | 'durationMinutes'>): Array<{ hour: number; minutes: number }> {
+  const span = s.endedAt - s.startedAt;
+  // 起止异常（或跨了一周以上）时整轮算进开始的那个小时
+  if (span <= 0 || span > 7 * 86_400_000) return [{ hour: new Date(s.startedAt).getHours(), minutes: s.durationMinutes }];
+  const parts: Array<{ hour: number; minutes: number }> = [];
+  let t = s.startedAt;
+  while (t < s.endedAt) {
+    const d = new Date(t);
+    const end = Math.min(new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours() + 1).getTime(), s.endedAt);
+    parts.push({ hour: d.getHours(), minutes: (s.durationMinutes * (end - t)) / span });
+    t = end;
+  }
+  return parts;
+}
+
 export interface StrataSegment {
   projectId: string | null;
   label: string;
@@ -32,6 +53,8 @@ export interface TodayStats {
   totalCount: number;
   completionRate: number;
   focusMinutes: number;
+  /** focusMinutes 里补记的部分 */
+  manualMinutes: number;
   grade: 'S' | 'A' | 'B' | 'C';
   strata: StrataSegment[];
   nextEvent: { task: Task; minutesUntil: number } | null;
@@ -120,6 +143,7 @@ export function computeTodayStats(
     totalCount,
     completionRate,
     focusMinutes,
+    manualMinutes: manualMinutesOf(todaySessions),
     grade,
     strata,
     nextEvent: upcomingScheduled[0] ?? null,
@@ -129,6 +153,8 @@ export function computeTodayStats(
 
 export interface WeeklyTelemetry {
   thisWeekMinutes: number;
+  /** thisWeekMinutes 里补记的部分 */
+  manualThisWeekMinutes: number;
   lastWeekMinutes: number;
   weekDeltaMinutes: number;
   completedThisWeek: number;
@@ -151,6 +177,7 @@ export function computeWeeklyTelemetry(
   const prevWeekStart = shiftIso(today, -13);
 
   let thisWeekMinutes = 0;
+  let manualThisWeekMinutes = 0;
   let lastWeekMinutes = 0;
   let distractionsThisWeek = 0;
   const reasonCounts = new Map<string, number>();
@@ -161,6 +188,7 @@ export function computeWeeklyTelemetry(
     if (s.durationMinutes > 0) activeDates.add(day);
     if (day >= weekStart && day <= today) {
       thisWeekMinutes += s.durationMinutes;
+      if (isManualSession(s)) manualThisWeekMinutes += s.durationMinutes;
       distractionsThisWeek += s.distractions;
       for (const reason of s.distractionReasons) {
         reasonCounts.set(reason, (reasonCounts.get(reason) ?? 0) + 1);
@@ -208,6 +236,7 @@ export function computeWeeklyTelemetry(
 
   return {
     thisWeekMinutes,
+    manualThisWeekMinutes,
     lastWeekMinutes,
     weekDeltaMinutes: thisWeekMinutes - lastWeekMinutes,
     completedThisWeek,
@@ -232,8 +261,8 @@ export function computePolarClock(sessions: FocusSession[]): {
 } {
   const mins = new Array<number>(24).fill(0);
   for (const s of sessions) {
-    const h = new Date(s.startedAt).getHours();
-    mins[h] += s.durationMinutes;
+    if (isManualSession(s)) continue;
+    for (const part of splitSessionByHour(s)) mins[part.hour] += part.minutes;
   }
   const maxVal = Math.max(...mins, 1);
   let peakHour = 10;
@@ -257,6 +286,8 @@ export interface DailyTrendPoint {
   date: string;
   label: string;
   focusMinutes: number;
+  /** focusMinutes 里补记的部分 */
+  manualMinutes: number;
   completedTasks: number;
 }
 
@@ -274,12 +305,15 @@ export function computeDailyTrend(
       date,
       label: date.slice(5).replace('-', '/'),
       focusMinutes: 0,
+      manualMinutes: 0,
       completedTasks: 0,
     });
   }
   for (const s of sessions) {
     const pt = map.get(isoDateOfTs(s.endedAt));
-    if (pt) pt.focusMinutes += s.durationMinutes;
+    if (!pt) continue;
+    pt.focusMinutes += s.durationMinutes;
+    if (isManualSession(s)) pt.manualMinutes += s.durationMinutes;
   }
   for (const t of tasks) {
     if (!t.personalTodoLane && t.done && t.completedAt !== null) {
@@ -299,7 +333,8 @@ export interface DeepFlowDistribution {
   averageSessionMinutes: number;
 }
 
-export function computeDeepFlowDistribution(sessions: FocusSession[]): DeepFlowDistribution {
+export function computeDeepFlowDistribution(allSessions: FocusSession[]): DeepFlowDistribution {
+  const sessions = allSessions.filter((s) => !isManualSession(s));
   if (sessions.length === 0) {
     return {
       fragmentCount: 0,
@@ -335,6 +370,8 @@ export function computeDeepFlowDistribution(sessions: FocusSession[]): DeepFlowD
 export interface HeatmapDay {
   date: string;
   focusMinutes: number;
+  /** focusMinutes 里补记的部分 */
+  manualMinutes: number;
   completedTasks: number;
   level: 0 | 1 | 2 | 3 | 4;
 }
@@ -346,13 +383,15 @@ export function computeHeatmap90(
   now = new Date(),
 ): HeatmapDay[] {
   const today = todayIso(now);
-  const map = new Map<string, { focusMinutes: number; completedTasks: number }>();
+  const map = new Map<string, { focusMinutes: number; manualMinutes: number; completedTasks: number }>();
   for (let i = days - 1; i >= 0; i -= 1) {
-    map.set(shiftIso(today, -i), { focusMinutes: 0, completedTasks: 0 });
+    map.set(shiftIso(today, -i), { focusMinutes: 0, manualMinutes: 0, completedTasks: 0 });
   }
   for (const s of sessions) {
     const d = map.get(isoDateOfTs(s.endedAt));
-    if (d) d.focusMinutes += s.durationMinutes;
+    if (!d) continue;
+    d.focusMinutes += s.durationMinutes;
+    if (isManualSession(s)) d.manualMinutes += s.durationMinutes;
   }
   for (const t of tasks) {
     if (!t.personalTodoLane && t.done && t.completedAt !== null) {

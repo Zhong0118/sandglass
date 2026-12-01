@@ -147,8 +147,8 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'log_unplanned',
     write: true,
-    description: `补记一条计划外产出：直接记为今天已完成，并计入专注时长${RUNNING}。`,
-    inputSchema: obj({ title: s('做了什么'), project_id: s('项目 id 或完整名称，可省略'), minutes: n('花了多少分钟，默认 15') }, ['title']),
+    description: `补记一条计划外产出：直接记为今天已完成；给了 minutes 才计入专注时长，并标为补记${RUNNING}。`,
+    inputSchema: obj({ title: s('做了什么'), project_id: s('项目 id 或完整名称，可省略'), minutes: n('花了多少分钟；省略时只记成果') }, ['title']),
   },
   {
     name: 'write_review',

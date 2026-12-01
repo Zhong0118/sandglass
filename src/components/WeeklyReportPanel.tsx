@@ -85,10 +85,10 @@ export function WeeklyReportPanel() {
           {
             label: '专注',
             value: formatHoursShort(report.focusMinutes),
-            sub:
-              report.prevFocusMinutes === 0
-                ? '上周无记录'
-                : `比上周 ${delta >= 0 ? '+' : '−'}${formatHoursShort(Math.abs(delta))}`,
+            sub: [
+              report.manualMinutes > 0 ? `含补记 ${formatHoursShort(report.manualMinutes)}` : '',
+              report.prevFocusMinutes === 0 ? '上周无记录' : `比上周 ${delta >= 0 ? '+' : '−'}${formatHoursShort(Math.abs(delta))}`,
+            ].filter(Boolean).join('\n'),
           },
           {
             label: '完成',
@@ -102,7 +102,7 @@ export function WeeklyReportPanel() {
             <div className="num text-base font-semibold" style={{ color: 'var(--ink-primary)' }}>
               {k.value}
             </div>
-            <div className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+            <div className="whitespace-pre-line text-[11px]" style={{ color: 'var(--ink-muted)' }}>
               {k.sub}
             </div>
           </div>

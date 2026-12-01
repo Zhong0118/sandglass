@@ -11,6 +11,8 @@ import {
   computeProjectHealth,
   computeTodayStats,
   computeWeeklyTelemetry,
+  isManualSession,
+  splitSessionByHour,
 } from '../domain/telemetry';
 import { desktopBridge } from '../platform/desktop';
 import { useSandglassStore } from '../store/useSandglassStore';
@@ -30,7 +32,7 @@ const dayTitle = (iso: string) => {
   const [y, m, d] = iso.split('-').map(Number);
   return `${m}月${d}日 ${WEEKDAY[new Date(y, m - 1, d).getDay()]}`;
 };
-type HeatCell = { date: string; focusMinutes: number; completedTasks: number; level: number };
+type HeatCell = { date: string; focusMinutes: number; manualMinutes: number; completedTasks: number; level: number };
 
 export function TelemetryView() {
   const {
@@ -102,13 +104,15 @@ export function TelemetryView() {
   );
   const weekly = useMemo(() => computeWeeklyTelemetry(tasks, focusSessions, projects), [focusSessions, projects, tasks]);
   const polar = useMemo(() => computePolarClock(focusSessions), [focusSessions]);
-  /** 24 小时分布的悬停明细：每个整点的专注轮数与各项目分钟 */
+  /** 24 小时分布的悬停明细：每个整点的专注轮数与各项目分钟（和分布图同口径：只看实测，跨小时的一轮拆开） */
   const hourStats = useMemo(() => {
     const stats = Array.from({ length: 24 }, () => ({ sessions: 0, projects: new Map<string | null, number>() }));
     for (const s of focusSessions) {
-      const h = new Date(s.startedAt).getHours();
-      stats[h].sessions += 1;
-      stats[h].projects.set(s.projectId, (stats[h].projects.get(s.projectId) ?? 0) + s.durationMinutes);
+      if (isManualSession(s)) continue;
+      for (const { hour, minutes } of splitSessionByHour(s)) {
+        stats[hour].sessions += 1;
+        stats[hour].projects.set(s.projectId, (stats[hour].projects.get(s.projectId) ?? 0) + minutes);
+      }
     }
     return stats;
   }, [focusSessions]);
@@ -156,7 +160,9 @@ export function TelemetryView() {
           {
             label: '本周累计专注时长',
             val: formatHoursShort(weekly.thisWeekMinutes),
-            sub: `${weekly.weekDeltaMinutes >= 0 ? '↑ 较上周 +' : '↓ 较上周 -'}${formatHoursShort(Math.abs(weekly.weekDeltaMinutes))}`,
+            sub: `${weekly.weekDeltaMinutes >= 0 ? '↑ 较上周 +' : '↓ 较上周 -'}${formatHoursShort(Math.abs(weekly.weekDeltaMinutes))}${
+              weekly.manualThisWeekMinutes > 0 ? ` · 含补记 ${formatHoursShort(weekly.manualThisWeekMinutes)}` : ''
+            }`,
             tone: 'var(--accent-ink)',
           },
           {
@@ -425,6 +431,9 @@ export function TelemetryView() {
                       title={dayTitle(trend14[trendTip.tip.data.idx].date)}
                     >
                       <TipRow label="专注" value={formatHoursShort(trend14[trendTip.tip.data.idx].focusMinutes)} color="var(--heat-2)" />
+                      {trend14[trendTip.tip.data.idx].manualMinutes > 0 && (
+                        <TipRow label="其中补记" value={formatHoursShort(trend14[trendTip.tip.data.idx].manualMinutes)} />
+                      )}
                       <TipRow label="完成任务" value={`${trend14[trendTip.tip.data.idx].completedTasks} 项`} color="var(--ink-primary)" />
                     </ChartTooltip>
                   )}
@@ -489,6 +498,9 @@ export function TelemetryView() {
                     ) : (
                       <>
                         <TipRow label="专注" value={formatHoursShort(heatTip.tip.data.focusMinutes)} />
+                        {heatTip.tip.data.manualMinutes > 0 && (
+                          <TipRow label="其中补记" value={formatHoursShort(heatTip.tip.data.manualMinutes)} />
+                        )}
                         <TipRow label="完成任务" value={`${heatTip.tip.data.completedTasks} 项`} />
                         {[...(dayProjectMinutes.get(heatTip.tip.data.date)?.entries() ?? [])]
                           .sort((a, b) => b[1] - a[1])
@@ -538,7 +550,8 @@ export function TelemetryView() {
                   { label: '标准番茄 (15-29m)', count: deepFlow.standardCount, color: 'var(--heat-2)' },
                   { label: '短时段 (<15m)', count: deepFlow.fragmentCount, color: 'var(--heat-1)' },
                 ].map((row) => {
-                  const total = Math.max(1, focusSessions.length);
+                  // 和三档计数同口径：只算实测的轮数，补记不在里面
+                  const total = Math.max(1, deepFlow.deepCount + deepFlow.standardCount + deepFlow.fragmentCount);
                   const pct = Math.round((row.count / total) * 100);
                   return (
                     <div key={row.label}>
@@ -830,6 +843,11 @@ export function TelemetryView() {
                 <div className="num text-4xl font-extrabold tracking-tight text-[var(--ink-on-dark)]">
                   {formatHoursShort(todayStats.focusMinutes)}
                 </div>
+                {todayStats.manualMinutes > 0 && (
+                  <div className="font-mono-num mt-0.5 text-[11px] text-[var(--ink-on-dark-muted)]">
+                    含补记 {formatHoursShort(todayStats.manualMinutes)}
+                  </div>
+                )}
               </div>
               <div className="text-right">
                 <div className="text-xs text-[var(--ink-on-dark-muted)]">{motif.progressVerb}</div>
