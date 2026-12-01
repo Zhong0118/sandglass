@@ -1,7 +1,7 @@
 //! 自动备份：数据目录下的 `backups/` 里存 JSON 快照（与「导出备份」同格式）。
 //!
 //! - `daily-YYYY-MM-DD.json`：每天第一次打开（或跨过午夜）时存一份，保留最近 7 份
-//! - `before-<动作>-YYYY-MM-DD-HHMMSS.json`：导入 / 清空 / 恢复演示等覆盖性操作前存一份，保留最近 5 份
+//! - `before-<动作>-YYYY-MM-DD-HHMMSS.json`：导入 / 清空 / 恢复演示等覆盖性操作前存一份，几类合在一起按时间保留最近 5 份
 //!
 //! 文件名由前端给出日期戳（本地时区），这里只做白名单校验，防止路径穿越。
 
@@ -43,9 +43,18 @@ fn valid_name(name: &str) -> bool {
         && (stem.starts_with("daily-") || stem.starts_with("before-"))
 }
 
-/// 同一类备份按文件名（含日期戳，可直接字典序比较）只保留最新的 `keep` 份
+/// 文件名里的时间戳（可直接字典序比较）：`daily-<日期>` 取日期，`before-<动作>-<日期-时分秒>` 跳过动作
+fn stamp(name: &str) -> &str {
+    let stem = name.strip_suffix(".json").unwrap_or(name);
+    if let Some(rest) = stem.strip_prefix("before-") {
+        return rest.split_once('-').map_or(rest, |(_, stamp)| stamp);
+    }
+    stem.strip_prefix("daily-").unwrap_or(stem)
+}
+
+/// 同一类备份按时间戳只保留最新的 `keep` 份（不能按完整文件名排：`before-clear` 会排在 `before-reset` 前面）
 fn prune_names(mut names: Vec<String>, keep: usize) -> Vec<String> {
-    names.sort();
+    names.sort_by(|a, b| stamp(a).cmp(stamp(b)).then_with(|| a.cmp(b)));
     let excess = names.len().saturating_sub(keep);
     names.into_iter().take(excess).collect()
 }
@@ -131,5 +140,43 @@ mod tests {
         let names: Vec<String> = (1..=9).map(|d| format!("daily-2026-11-0{d}.json")).collect();
         let dropped = prune_names(names, 7);
         assert_eq!(dropped, vec!["daily-2026-11-01.json".to_string(), "daily-2026-11-02.json".to_string()]);
+    }
+
+    /// 清空、导入、重置三类合在一起按时间保留：新写的清空备份不能因为文件名排在前面被删掉
+    #[test]
+    fn prune_keeps_newest_safety_backup_across_kinds() {
+        let mut names: Vec<String> = (1..=5).map(|d| format!("before-reset-2026-11-2{d}-120000.json")).collect();
+        names.push("before-clear-2026-12-01-090000.json".into());
+        let dropped = prune_names(names, KEEP_SAFETY);
+        assert_eq!(dropped, vec!["before-reset-2026-11-21-120000.json".to_string()]);
+    }
+
+    #[test]
+    fn prune_on_disk_keeps_the_new_clear_backup() {
+        let unique = std::time::SystemTime::now().duration_since(UNIX_EPOCH).expect("clock").as_nanos();
+        let dir = std::env::temp_dir().join(format!("sandglass-backups-{}-{unique}", std::process::id()));
+        fs::create_dir_all(&dir).expect("create dir");
+        for d in 1..=5 {
+            fs::write(dir.join(format!("before-reset-2026-11-2{d}-120000.json")), "{}").expect("write");
+        }
+        let cleared = "before-clear-2026-12-01-090000.json";
+        fs::write(dir.join(cleared), r#"{"projects":[{"id":"p1"}]}"#).expect("write");
+        for d in 1..=8 {
+            fs::write(dir.join(format!("daily-2026-11-0{d}.json")), "{}").expect("write");
+        }
+
+        prune(&dir);
+
+        let left: Vec<String> = fs::read_dir(&dir)
+            .expect("read dir")
+            .map(|e| e.expect("entry").file_name().into_string().expect("utf8"))
+            .collect();
+        assert!(left.contains(&cleared.to_string()));
+        assert_eq!(fs::read_to_string(dir.join(cleared)).expect("read"), r#"{"projects":[{"id":"p1"}]}"#);
+        assert!(!left.contains(&"before-reset-2026-11-21-120000.json".to_string()));
+        assert_eq!(left.iter().filter(|n| n.starts_with("before-")).count(), KEEP_SAFETY);
+        assert_eq!(left.iter().filter(|n| n.starts_with("daily-")).count(), KEEP_DAILY);
+        assert!(!left.contains(&"daily-2026-11-01.json".to_string()));
+        fs::remove_dir_all(&dir).expect("cleanup");
     }
 }

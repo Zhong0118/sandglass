@@ -196,7 +196,7 @@
           <h2>数据、备份与更新</h2>
           <ul>
 <li>所有数据都在本机，不需要账号，也不联网（除了检查更新时查一次 GitHub）。本地 Agent 接口只对本机开放，默认关闭。数据库在 <code>~/Library/Application Support/com.sandglass.workbench/sandglass.db</code>。</li>
-<li><strong>自动备份</strong>：每天第一次打开时存一份，保留 7 天；恢复备份、清空数据、换成演示数据之前也会先存一份。在「设置 › 桌面与数据 › 自动备份」里一键恢复。</li>
+<li><strong>自动备份</strong>：每天第一次打开时存一份，保留 7 天；恢复备份、清空数据、换成演示数据之前也会先存一份，这类备份保留最近 5 份，存不下时操作不会执行。在「设置 › 桌面与数据 › 自动备份」里一键恢复。</li>
 <li><strong>导出</strong>：完整 JSON 备份、<code>.ics</code> 日历、PNG 沉淀卡，以及 Markdown 日报、周报和阶段汇报。</li>
 <li><strong>换电脑</strong>：在旧 Mac 上「导出备份」，在新 Mac 上「从备份恢复」。</li>
 <li><strong>检查更新</strong>：启动时每天最多查一次，有新版会在右下角提示；也可以在「设置 › 关于与更新」手动检查。下载新的 <code>.dmg</code>，把流沙拖进「应用程序」覆盖即可，数据不受影响。</li>

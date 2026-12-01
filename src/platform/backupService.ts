@@ -71,14 +71,9 @@ export const backupService = {
     return true;
   },
 
-  /** 覆盖性操作前存一份；失败不阻断操作，但返回 false 让调用方决定是否提示 */
-  async safety(reason: SafetyReason, snapshot: SandglassSnapshot): Promise<boolean> {
-    if (!isTauriRuntime()) return false;
-    try {
-      await invoke('backup_write', { name: `before-${reason}-${stampNow()}.json`, contents: backupPayload(snapshot) });
-      return true;
-    } catch {
-      return false;
-    }
+  /** 覆盖性操作前存一份。写不成就抛出原因，调用方据此取消操作；浏览器预览没有备份功能，直接返回 */
+  async safety(reason: SafetyReason, snapshot: SandglassSnapshot): Promise<void> {
+    if (!isTauriRuntime()) return;
+    await invoke('backup_write', { name: `before-${reason}-${stampNow()}.json`, contents: backupPayload(snapshot) });
   },
 };

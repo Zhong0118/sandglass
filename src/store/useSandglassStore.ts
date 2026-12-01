@@ -34,7 +34,7 @@ import type {
   TimerSnapshot,
 } from '../domain/types';
 import { currentWindowLabel, desktopBridge, type AgentAccess, type WindowLabel } from '../platform/desktop';
-import { backupService } from '../platform/backupService';
+import { backupService, type SafetyReason } from '../platform/backupService';
 import { IDLE_TIMER, timerIsActive, timerService } from '../platform/timerService';
 import { shiftIso, todayIso } from '../utils/date';
 
@@ -1405,8 +1405,9 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     if (!Array.isArray(raw.projects) || !Array.isArray(raw.tasks)) {
       return { ok: false, error: '缺少 projects 或 tasks 字段' };
     }
-    // 覆盖前先给当前数据存一份，恢复错了还能找回
-    await backupService.safety('import', get());
+    // 覆盖前先给当前数据存一份，恢复错了还能找回；存不下就不导入
+    const backupError = await backupBeforeOverwrite('import', get());
+    if (backupError) return { ok: false, error: backupError };
     const normalized = normalizeSnapshot({
       projects: raw.projects,
       tasks: raw.tasks,
@@ -1434,7 +1435,11 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
       danger: true,
     });
     if (!ok) return false;
-    await backupService.safety('reset', get());
+    const backupError = await backupBeforeOverwrite('reset', get());
+    if (backupError) {
+      get().showToast(`没有换成演示数据：${backupError}`);
+      return false;
+    }
     const seed = createSeedSnapshot();
     // 只替换数据，保留用户自己的主题、状态栏与专注设置
     set({
@@ -1474,7 +1479,11 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
       danger: true,
     });
     if (!ok) return false;
-    await backupService.safety('clear', get());
+    const backupError = await backupBeforeOverwrite('clear', get());
+    if (backupError) {
+      get().showToast(`没有清空：${backupError}`);
+      return false;
+    }
     set({
       projects: [],
       tasks: [],
@@ -1523,6 +1532,16 @@ async function commitOp(body: WindowOpBody): Promise<{ newlyDone: boolean } | nu
   if (popover) void desktopBridge.emitStateSync('popover');
   else await store.getState().persist();
   return { newlyDone };
+}
+
+/** 覆盖前先备份当前数据（R6）：写不成就返回原因，调用方取消操作、不动数据 */
+async function backupBeforeOverwrite(reason: SafetyReason, snapshot: SandglassSnapshot): Promise<string | null> {
+  try {
+    await backupService.safety(reason, snapshot);
+    return null;
+  } catch (err) {
+    return `没能先备份当前数据（${err instanceof Error ? err.message : String(err)}），当前数据没有改动`;
+  }
 }
 
 /** 收到其他窗口的同步（F9）：主窗口补写菜单栏排队的操作；菜单栏重新读取 */
