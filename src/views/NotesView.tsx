@@ -115,8 +115,15 @@ export function NotesView() {
     return null;
   };
 
-  const activeNote =
-    filtered.find((n) => n.id === selectedId) ?? filtered[0] ?? notes[0] ?? null;
+  // 正在编辑的笔记只认用户选中的那篇，不随搜索和筛选变化；没有选中时才取结果第一篇
+  const activeNote = notes.find((n) => n.id === selectedId) ?? filtered[0] ?? null;
+  const activeOutside = !!activeNote && !filtered.some((n) => n.id === activeNote.id);
+  /** 开始编辑就选中这篇：回退显示的第一篇改着改着不再匹配搜索，也不会换成别的 */
+  const editActive = (patch: Partial<NoteItem>) => {
+    if (!activeNote) return;
+    if (activeNote.id !== selectedId) setSelectedId(activeNote.id);
+    void updateNote(activeNote.id, patch);
+  };
 
   const handleCreate = async (tpl: NoteTemplate) => {
     const created = await addNote(tpl);
@@ -209,6 +216,11 @@ export function NotesView() {
           />
         </div>
         <div className="-mx-1 flex flex-1 flex-col overflow-y-auto">
+          {activeOutside && (
+            <p className="px-2 pb-2 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+              正在编辑的笔记不在当前搜索结果里
+            </p>
+          )}
           {filtered.length === 0 && (
             <p className="px-2 py-6 text-xs" style={{ color: 'var(--ink-muted)' }}>
               {query ? '没有匹配的笔记' : '还没有笔记，点「新建」选一个模板开始'}
@@ -280,7 +292,7 @@ export function NotesView() {
       >
         {!activeNote ? (
           <div className="flex flex-1 items-center justify-center text-sm" style={{ color: 'var(--ink-muted)' }}>
-            选择左侧模板新建第一篇笔记或文献摘录
+            {notes.length === 0 ? '选择左侧模板新建第一篇笔记或文献摘录' : '没有选中的笔记'}
           </div>
         ) : (
           <>
@@ -288,7 +300,7 @@ export function NotesView() {
               <NoteTitle
                 key={activeNote.id}
                 value={activeNote.title}
-                onChange={(title) => void updateNote(activeNote.id, { title })}
+                onChange={(title) => editActive({ title })}
               />
 
               <div className="flex shrink-0 items-center gap-2">
@@ -331,7 +343,7 @@ export function NotesView() {
                   <input
                     value={activeNote.literature.authors}
                     onChange={(e) =>
-                      void updateNote(activeNote.id, {
+                      editActive({
                         literature: { ...activeNote.literature!, authors: e.target.value },
                       })
                     }
@@ -343,7 +355,7 @@ export function NotesView() {
                     value={activeNote.literature.year ?? ''}
                     onChange={(e) => {
                       const digits = e.target.value.replace(/\D/g, '').slice(0, 4);
-                      void updateNote(activeNote.id, {
+                      editActive({
                         literature: { ...activeNote.literature!, year: digits ? Number(digits) : null },
                       });
                     }}
@@ -357,7 +369,7 @@ export function NotesView() {
                 <input
                   value={activeNote.literature.doi}
                   onChange={(e) =>
-                    void updateNote(activeNote.id, {
+                    editActive({
                       literature: { ...activeNote.literature!, doi: e.target.value },
                     })
                   }
@@ -369,7 +381,7 @@ export function NotesView() {
                   <input
                     value={activeNote.literature.url}
                     onChange={(e) =>
-                      void updateNote(activeNote.id, {
+                      editActive({
                         literature: { ...activeNote.literature!, url: e.target.value },
                       })
                     }
@@ -393,7 +405,7 @@ export function NotesView() {
                   variant="field"
                   value={activeNote.literature.readingStatus}
                   onChange={(readingStatus) =>
-                    void updateNote(activeNote.id, {
+                    editActive({
                       literature: { ...activeNote.literature!, readingStatus },
                     })
                   }
@@ -407,7 +419,7 @@ export function NotesView() {
               {editorMode !== 'preview' && (
                 <textarea
                   value={activeNote.content}
-                  onChange={(e) => void updateNote(activeNote.id, { content: e.target.value })}
+                  onChange={(e) => editActive({ content: e.target.value })}
                   placeholder="支持完整 GFM Markdown 语法：标题、表格、代码块、清单与引用…"
                   className="h-full min-h-[400px] w-full resize-none bg-transparent p-1 font-mono text-[13px] leading-relaxed outline-none"
                   style={{ color: 'var(--ink-primary)' }}
