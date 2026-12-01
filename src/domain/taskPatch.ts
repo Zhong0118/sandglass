@@ -78,7 +78,7 @@ export function nextRecurrenceDate(baseIso: string, rule: Task['recurrence'], to
 
 /**
  * 任务状态变更的唯一入口：统一处理 done / boardStatus / completedAt，
- * 并在「首次进入完成」时生成重复任务的下一次。勾选、拖拽、弹窗、专注结束都走这里。
+ * 并在重复任务每一期第一次完成时生成下一期（重开再完成不再生成）。勾选、拖拽、弹窗、专注结束都走这里。
  */
 export function applyTaskPatch(
   tasks: Task[],
@@ -100,16 +100,22 @@ export function applyTaskPatch(
   const newlyDone = merged.done && !target.done;
 
   const spawned: Task[] = [];
-  if (newlyDone && merged.recurrence !== 'none') {
+  if (newlyDone && merged.recurrence !== 'none' && !target.spawnedNext) {
     const nextDue = nextRecurrenceDate(target.dueDate ?? todayIso(), merged.recurrence);
     if (nextDue) {
+      // 排期日和截止日一样往后推，但不晚于下一期截止日；没有排期的保持没有
+      const rolled = merged.scheduledDate ? nextRecurrenceDate(merged.scheduledDate, merged.recurrence) : null;
+      merged.spawnedNext = true;
       spawned.push({
         ...merged,
         id: uid('task'),
         boardStatus: 'todo',
         done: false,
+        isFocus: false,
+        spawnedNext: false,
         completedAt: null,
         dueDate: nextDue,
+        scheduledDate: rolled && rolled > nextDue ? nextDue : rolled,
         actualMinutes: 0,
         deferCount: 0,
         subtasks: merged.subtasks.map((st) => ({ ...st, done: false })),

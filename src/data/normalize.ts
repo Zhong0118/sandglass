@@ -71,6 +71,7 @@ function normalizeTask(t: Partial<Task>): Task {
     deferCount: t.deferCount ?? 0,
     subtasks: Array.isArray(t.subtasks) ? t.subtasks : [],
     recurrence: t.recurrence ?? 'none',
+    ...(t.spawnedNext ? { spawnedNext: true } : {}),
     isQuickWin: Boolean(t.isQuickWin),
     completedAt: t.completedAt ?? null,
     createdAt: t.createdAt ?? Date.now(),

@@ -109,6 +109,8 @@ export interface Task {
   deferCount: number;
   subtasks: Subtask[];
   recurrence: RecurrenceRule;
+  /** 重复任务的这一期已经生成过下一期：重开再完成不再生成 */
+  spawnedNext?: boolean;
   isQuickWin: boolean;
   completedAt: number | null;
   createdAt: number;
