@@ -10,6 +10,7 @@ import {
   FileText,
   FolderKanban,
   Maximize2,
+  Minimize2,
   Moon,
   Play,
   Plus,
@@ -24,6 +25,7 @@ import { useSandglassStore } from '../store/useSandglassStore';
 import { useAppearance } from '../hooks/useAppearance';
 import { MotifIcon } from './MotifIcon';
 import { useGuideStore } from '../hooks/useGuide';
+import { collapseToOrb } from '../platform/orbActions';
 
 interface PaletteAction {
   id: string;
@@ -133,6 +135,16 @@ export function CommandPalette() {
         run: () => {
           setHyperfocusOpen(true);
           close();
+        },
+      },
+      {
+        id: 'act-orb',
+        group: '操作',
+        label: '收起成小条',
+        icon: <Minimize2 size={15} />,
+        run: () => {
+          close();
+          void collapseToOrb();
         },
       },
       {

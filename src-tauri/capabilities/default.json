@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capabilities for Sandglass desktop and popover windows",
-  "windows": ["main", "popover"],
+  "description": "Default capabilities for Sandglass desktop, popover and floating bar windows",
+  "windows": ["main", "popover", "orb"],
   "permissions": [
     "core:default",
     "core:window:allow-close",
@@ -13,6 +13,7 @@
     "core:window:allow-toggle-maximize",
     "core:window:allow-set-badge-count",
     "core:window:allow-start-dragging",
+    "core:window:allow-set-theme",
     "core:event:default",
     "autostart:default",
     "dialog:default",

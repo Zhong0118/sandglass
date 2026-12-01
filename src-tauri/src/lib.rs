@@ -3,6 +3,7 @@ mod agent_env;
 mod backup;
 mod database;
 mod desktop;
+mod orb;
 mod reminders;
 mod timer;
 
@@ -10,6 +11,7 @@ mod timer;
 pub fn run() {
     let app = tauri::Builder::default()
         .manage(desktop::DesktopState::default())
+        .manage(orb::OrbState::default())
         .manage(timer::TimerStore::default())
         .manage(reminders::ReminderStore::default())
         .manage(agent::AgentState::default())
@@ -39,6 +41,8 @@ pub fn run() {
             desktop::set_close_to_tray,
             desktop::show_main_window_cmd,
             desktop::hide_popover_cmd,
+            orb::orb_collapse_cmd,
+            orb::orb_hide_cmd,
             desktop::open_data_directory,
             desktop::open_local_path_cmd,
             desktop::set_tray_labels,

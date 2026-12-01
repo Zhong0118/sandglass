@@ -39,6 +39,27 @@
         "alwaysOnTop": true,
         "skipTaskbar": true,
         "shadow": true
+      },
+      {
+        "label": "orb",
+        "title": "Sandglass Orb",
+        "url": "orb.html",
+        "width": 104,
+        "height": 32,
+        "resizable": false,
+        "visible": false,
+        "focus": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "shadow": true,
+        "acceptFirstMouse": true,
+        "windowEffects": {
+          "effects": ["popover"],
+          "state": "active",
+          "radius": 16
+        }
       }
     ],
     "security": {

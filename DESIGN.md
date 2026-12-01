@@ -42,6 +42,7 @@
 - `src/components/PixelMeter.tsx`：离散方块分段进度条组件（用户确认）
 - `src/components/Dialog.tsx` 与 `src/components/TaskDialog.tsx`：居中 macOS 弹窗基座与完整任务新建/编辑弹窗（用户确认）
 - `src/components/PopoverApp.tsx`：macOS 状态栏下拉快捷面板，复用同一 Zustand store；「接下来 / 临时待办」两个分页，底部记临时待办或补记计划外产出。右键菜单「记一条临时待办」由 Rust 在图标下打开面板并发 `sandglass:popover-capture` 聚焦输入框。不再有独立的临时待办小窗（用户要求，2026-11-28）
+- `src/orb/`（`orb.html` 单独入口）：悬浮小条窗口，104×32，系统毛玻璃（`windowEffects: popover`，圆角 16）上铺 40% 的 `--bg-surface`，悬停 85%；毛玻璃明暗跟工作台主题（`setTheme`）。专注时主题图标 + 剩余分钟 + 28px 进度条，不专注时「今天」+ 已专注时长。只读：计时订阅 Rust 计时器事件，时长和主题由主窗口广播（`platform/orb.ts`），不加载数据层。点击展开，移动超过 4px 算拖动，右键原生菜单。收起 / 展开是 Rust 里的原生窗口缩放（`src-tauri/src/orb.rs`，0.22s），主窗口内容先淡出、回来后淡入（`html.sg-to-orb`）；界面动效减弱时不缩放（2.7.7 U7，2026-12-02）
 - `src/components/NavSettings.tsx` + `domain/nav.ts`：侧栏顺序与隐藏（`settings.nav`），首页和设置不能隐藏、设置固定最下；`components/SettingsToc.tsx`：设置页内目录，从带 `data-toc` 的分节生成，容器宽度 ≥ 940 时在左侧，否则收成顶部一行（2.7.6 U1 / U2）
 - `src/components/AssignToProject.tsx`：临时待办「归入」：先选项目、再选阶段（默认当前阶段，可不指定），菜单栏面板与首页共用（2026-11-28）
 - `src/components/HyperfocusOverlay.tsx`：全屏专注层，使用主题暗室色；只保留主视觉、计时、任务与一个主操作，结束保存 / 白噪音 / 记分心收在底部弱化区（用户确认，2026-11-27）

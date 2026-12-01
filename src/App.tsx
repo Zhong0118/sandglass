@@ -23,6 +23,8 @@ import { todayTodoCount } from './domain/projectStatus';
 import { formatFriendlyDate, formatHoursShort } from './utils/date';
 import { MotifIcon } from './components/MotifIcon';
 import { NavIcon } from './components/NavIcon';
+import { useOrbBroadcast } from './hooks/useOrbBroadcast';
+import { collapseToOrb } from './platform/orbActions';
 import { NAV_LABEL, visibleNav } from './domain/nav';
 import { PixelMeter } from './components/PixelMeter';
 import { CompletionConfetti } from './components/CompletionConfetti';
@@ -301,6 +303,12 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- today 变化时需要重新计算
     [focusSessions, projects, settings.dailyGoalHours, tasks, today],
   );
+  // 悬浮小条显示的今天专注时长和主题由主窗口广播
+  useOrbBroadcast(!isPopoverWindow && phase === 'ready', {
+    focusMinutes: todayStats.focusMinutes,
+    motif: settings.motif,
+    themeMode: settings.themeMode,
+  });
   const weekly = useMemo(
     () => computeWeeklyTelemetry(tasks, focusSessions, projects),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- today 变化时需要重新计算
@@ -513,12 +521,19 @@ export default function App() {
                 data-tauri-drag-region
                 className="mb-3 flex h-8 items-center justify-end pr-1"
               >
-                <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  data-orb-anchor
+                  onClick={() => void collapseToOrb()}
+                  title="收起成小条"
+                  aria-label="收起成小条"
+                  className="-mr-1.5 flex min-w-0 items-center gap-2 rounded-[var(--radius-md)] px-1.5 py-1 transition-colors hover:bg-[var(--bg-hover)]"
+                >
                   <MotifIcon motif={settings.motif} size={16} className="text-[var(--accent)]" />
                   <span className="truncate text-[13.5px] font-bold tracking-tight">
                     {navW >= NAV_SIDEBAR_DEFAULT ? `${motif.name} · ${motif.english}` : motif.name}
                   </span>
-                </div>
+                </button>
               </div>
 
               {/* ⌘K Search Trigger */}

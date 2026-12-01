@@ -24,11 +24,16 @@ pub fn show_main_window(app: &AppHandle) {
     if let Some(popover) = app.get_webview_window("popover") {
         let _ = popover.hide();
     }
+    // 收成小条时，工作台从小条处展开（点小条、托盘「打开工作台」、点 Dock 图标都走这里）
+    if crate::orb::expand_from_orb(app) {
+        return;
+    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
+    let _ = app.emit_to("main", crate::orb::MAIN_SHOWN_EVENT, ());
 }
 
 fn toggle_popover(app: &AppHandle, rect: Rect) {
@@ -74,8 +79,9 @@ fn show_popover(app: &AppHandle, rect: Rect) {
     let _ = app.emit("sandglass:popover-opened", ());
 }
 
-const fn should_restore_on_reopen(has_visible_windows: bool) -> bool {
-    !has_visible_windows
+/// 点 Dock 图标：没有可见窗口，或者工作台收成了小条（小条可见、主窗口隐藏），都把工作台叫回来
+const fn should_restore_on_reopen(has_visible_windows: bool, main_visible: bool) -> bool {
+    !has_visible_windows || !main_visible
 }
 
 pub fn handle_run_event(app: &AppHandle, event: RunEvent) {
@@ -89,7 +95,11 @@ pub fn handle_run_event(app: &AppHandle, event: RunEvent) {
         ..
     } = event
     {
-        if should_restore_on_reopen(has_visible_windows) {
+        let main_visible = app
+            .get_webview_window("main")
+            .and_then(|w| w.is_visible().ok())
+            .unwrap_or(false);
+        if should_restore_on_reopen(has_visible_windows, main_visible) {
             show_main_window(app);
         }
     }
@@ -325,8 +335,10 @@ mod tests {
     }
 
     #[test]
-    fn dock_reopen_restores_only_when_every_window_is_hidden() {
-        assert!(should_restore_on_reopen(false));
-        assert!(!should_restore_on_reopen(true));
+    fn dock_reopen_restores_when_hidden_or_collapsed_to_orb() {
+        assert!(should_restore_on_reopen(false, false));
+        assert!(!should_restore_on_reopen(true, true));
+        // 只剩小条（或菜单栏面板）可见、主窗口隐藏时也叫回工作台
+        assert!(should_restore_on_reopen(true, false));
     }
 }
