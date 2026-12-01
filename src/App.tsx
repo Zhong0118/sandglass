@@ -21,7 +21,7 @@ import { THEME_MOTION } from './theme/motion';
 import { computeTodayStats, computeWeeklyTelemetry } from './domain/telemetry';
 import type { NavView } from './domain/types';
 import { currentWindowLabel, desktopBridge } from './platform/desktop';
-import { hasPendingSave, useSandglassStore } from './store/useSandglassStore';
+import { onWindowSync, useSandglassStore } from './store/useSandglassStore';
 import { soundEngine } from './utils/soundEngine';
 import { attachAgentBridge } from './platform/agentService';
 import { todayTodoCount } from './domain/projectStatus';
@@ -254,19 +254,15 @@ export default function App() {
     }).then((fn) => {
       unlistenNav = fn;
     });
-    const self = currentWindowLabel();
-    void desktopBridge.listenStateSync((source) => {
-      // 忽略自己发出的同步；本窗口还有未落盘修改时也不回读，避免旧快照覆盖刚输入的内容
-      if (source === self || hasPendingSave()) return;
-      void hydrate();
-    }).then((fn) => {
+    // 主窗口补写菜单栏排队的操作，菜单栏重新读取主窗口保存的数据（F9）
+    void desktopBridge.listenStateSync(onWindowSync).then((fn) => {
       unlistenSync = fn;
     });
     return () => {
       unlistenNav();
       unlistenSync();
     };
-  }, [hydrate, setHyperfocusOpen, setView]);
+  }, [setHyperfocusOpen, setView]);
 
   // Apply theme & motif attributes to <html>
   useEffect(() => {

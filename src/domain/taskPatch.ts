@@ -1,0 +1,125 @@
+import type { PersonalTodoLane, Task, TaskBoardStatus } from './types';
+import { deferCountAfter } from './reschedule';
+import { shiftIso, shiftMonthIso, todayIso } from '../utils/date';
+
+export const uid = (prefix = 'id'): string =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? `${prefix}-${crypto.randomUUID().slice(0, 8)}`
+    : `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+export interface NewTaskInput {
+  title: string;
+  notes?: string;
+  projectId?: string | null;
+  personalTodoLane?: PersonalTodoLane;
+  milestoneId?: string | null;
+  deliverableId?: string | null;
+  boardStatus?: TaskBoardStatus;
+  isFocus?: boolean;
+  dueDate?: string | null;
+  scheduledDate?: string | null;
+  scheduledStart?: string | null;
+  scheduledEnd?: string | null;
+  estimatedMinutes?: number;
+  priority?: Task['priority'];
+  recurrence?: Task['recurrence'];
+  subtasks?: Task['subtasks'];
+}
+
+export function buildTask(input: NewTaskInput, id: string, now: number): Task {
+  const boardStatus: TaskBoardStatus = input.boardStatus ?? (input.isFocus ? 'doing' : 'todo');
+  const done = boardStatus === 'done';
+  return {
+    id,
+    title: input.title.trim(),
+    notes: input.notes?.trim() ?? '',
+    projectId: input.projectId ?? null,
+    ...(input.personalTodoLane && !input.projectId ? { personalTodoLane: input.personalTodoLane } : {}),
+    milestoneId: input.milestoneId ?? null,
+    deliverableId: input.deliverableId ?? null,
+    boardStatus,
+    done,
+    // 默认不进入「今日焦点」、不设截止日，避免今日 x/y 的分母随所有新任务膨胀
+    isFocus: input.isFocus ?? false,
+    priority: input.priority ?? 'medium',
+    dueDate: input.dueDate !== undefined ? input.dueDate : null,
+    scheduledDate: input.scheduledDate ?? null,
+    scheduledStart: input.scheduledStart ?? null,
+    scheduledEnd: input.scheduledEnd ?? null,
+    estimatedMinutes: input.estimatedMinutes ?? 30,
+    actualMinutes: 0,
+    deferCount: 0,
+    subtasks: input.subtasks ?? [],
+    recurrence: input.recurrence ?? 'none',
+    isQuickWin: false,
+    completedAt: done ? now : null,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function step(baseIso: string, rule: Task['recurrence']): string | null {
+  if (rule === 'daily') return shiftIso(baseIso, 1);
+  if (rule === 'weekly') return shiftIso(baseIso, 7);
+  if (rule === 'monthly') return shiftMonthIso(baseIso, 1);
+  return null;
+}
+
+/** 下一次重复日期：从原截止日按规则推进，直到落在今天之后（逾期很久的任务不会生成一串过去日期） */
+export function nextRecurrenceDate(baseIso: string, rule: Task['recurrence'], today = todayIso()): string | null {
+  let next = step(baseIso, rule);
+  let guard = 0;
+  while (next && next <= today && guard < 400) {
+    next = step(next, rule);
+    guard += 1;
+  }
+  return next;
+}
+
+/**
+ * 任务状态变更的唯一入口：统一处理 done / boardStatus / completedAt，
+ * 并在「首次进入完成」时生成重复任务的下一次。勾选、拖拽、弹窗、专注结束都走这里。
+ */
+export function applyTaskPatch(
+  tasks: Task[],
+  id: string,
+  patch: Partial<Task>,
+  now = Date.now(),
+): { tasks: Task[]; newlyDone: boolean } {
+  const target = tasks.find((t) => t.id === id);
+  if (!target) return { tasks, newlyDone: false };
+  const merged: Task = { ...target, ...patch, updatedAt: now };
+  if (merged.projectId && merged.personalTodoLane) merged.personalTodoLane = null;
+  if (patch.dueDate !== undefined) merged.deferCount = deferCountAfter(target, patch.dueDate);
+  if (patch.boardStatus !== undefined) {
+    merged.done = patch.boardStatus === 'done';
+  } else if (patch.done !== undefined) {
+    merged.boardStatus = patch.done ? 'done' : target.boardStatus === 'done' ? 'doing' : target.boardStatus;
+  }
+  merged.completedAt = merged.done ? target.completedAt ?? now : null;
+  const newlyDone = merged.done && !target.done;
+
+  const spawned: Task[] = [];
+  if (newlyDone && merged.recurrence !== 'none') {
+    const nextDue = nextRecurrenceDate(target.dueDate ?? todayIso(), merged.recurrence);
+    if (nextDue) {
+      spawned.push({
+        ...merged,
+        id: uid('task'),
+        boardStatus: 'todo',
+        done: false,
+        completedAt: null,
+        dueDate: nextDue,
+        actualMinutes: 0,
+        deferCount: 0,
+        subtasks: merged.subtasks.map((st) => ({ ...st, done: false })),
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+  }
+  return {
+    tasks: [...spawned, ...tasks.map((t) => (t.id === id ? merged : t))],
+    newlyDone,
+  };
+}

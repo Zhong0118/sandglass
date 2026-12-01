@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { SandglassSnapshot } from '../domain/types';
+import type { WindowOp } from '../domain/windowOps';
 import { createSeedSnapshot } from './seed';
 import { normalizeSnapshot, type RawSnapshot } from './normalize';
 import { SANDGLASS_SCHEMA_V1 } from './schema';
@@ -32,6 +33,8 @@ const UPSERT_SQL = `INSERT INTO sandglass_kv (key, value, updated_at)
   VALUES (?, ?, ?)
   ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`;
 
+const parseOps = (raws: string[]) => raws.map((raw) => JSON.parse(raw) as WindowOp);
+
 class SandglassRepository {
   private sqliteInitialized = false;
   /** 开发用大数据集（?stress）：只在内存里，不保存 */
@@ -61,27 +64,33 @@ class SandglassRepository {
     }
   }
 
+  private async select<T>(sql: string, params: unknown[] = []): Promise<T[]> {
+    await this.ensureSqlite();
+    const url = await invoke<string>('get_database_url');
+    const { default: Database } = await import('@tauri-apps/plugin-sql');
+    const db = await Database.load(url);
+    return db.select<T[]>(sql, params);
+  }
+
+  private parseSnapshotRow(raw: string): Promise<SandglassSnapshot> {
+    return this.parseOrBackup(raw, (key) =>
+      invoke('execute_transaction', {
+        statements: [{ sql: UPSERT_SQL, params: [key, raw, Date.now()] }],
+      }),
+    );
+  }
+
   /**
    * 读取快照。只有在「确认不存在任何快照」时才写入演示数据；
    * 读取或解析失败一律抛错交给界面处理，不回退、不覆盖。
    */
   async load(): Promise<SandglassSnapshot> {
     if (isTauriRuntime()) {
-      await this.ensureSqlite();
-      const url = await invoke<string>('get_database_url');
-      const { default: Database } = await import('@tauri-apps/plugin-sql');
-      const db = await Database.load(url);
-      const rows = await db.select<Array<{ value: string }>>(
+      const rows = await this.select<{ value: string }>(
         'SELECT value FROM sandglass_kv WHERE key = ?',
         ['snapshot'],
       );
-      if (rows.length > 0 && rows[0].value) {
-        return this.parseOrBackup(rows[0].value, (key) =>
-          invoke('execute_transaction', {
-            statements: [{ sql: UPSERT_SQL, params: [key, rows[0].value, Date.now()] }],
-          }),
-        );
-      }
+      if (rows.length > 0 && rows[0].value) return this.parseSnapshotRow(rows[0].value);
       const seed = createSeedSnapshot();
       await this.save(seed);
       return seed;
@@ -110,14 +119,53 @@ class SandglassRepository {
     return seed;
   }
 
-  /** 保存失败会抛出，由调用方提示用户 */
-  async save(snapshot: SandglassSnapshot): Promise<void> {
+  /**
+   * 菜单栏读取（F9）：快照和操作队列用同一条语句读，两者一致。
+   * 还没有快照时只在内存里放演示数据，不写入——只有主窗口写快照。
+   */
+  async loadWithPendingOps(): Promise<{ snapshot: SandglassSnapshot; ops: WindowOp[] }> {
+    if (!isTauriRuntime()) return { snapshot: await this.load(), ops: [] };
+    const rows = await this.select<{ seq: number; value: string }>(
+      `SELECT 0 AS seq, value FROM sandglass_kv WHERE key = 'snapshot'
+       UNION ALL SELECT seq, op FROM sandglass_outbox ORDER BY seq`,
+    );
+    const head = rows[0]?.seq === 0 ? rows[0].value : '';
+    return {
+      snapshot: head ? await this.parseSnapshotRow(head) : createSeedSnapshot(),
+      ops: parseOps(rows.filter((row) => row.seq !== 0).map((row) => row.value)),
+    };
+  }
+
+  /** 主窗口补写时读出队列里的操作，按追加顺序 */
+  async readOps(): Promise<WindowOp[]> {
+    if (this.ephemeral || !isTauriRuntime()) return [];
+    const rows = await this.select<{ op: string }>('SELECT op FROM sandglass_outbox ORDER BY seq');
+    return parseOps(rows.map((row) => row.op));
+  }
+
+  /** 菜单栏追加一条操作；同一 id 只记一次 */
+  async appendOp(op: WindowOp): Promise<void> {
+    if (!isTauriRuntime()) throw new Error('只有桌面端的菜单栏会追加操作');
+    await this.ensureSqlite();
+    await invoke('execute_transaction', {
+      statements: [{
+        sql: 'INSERT OR IGNORE INTO sandglass_outbox (id, op, created_at) VALUES (?, ?, ?)',
+        params: [op.id, JSON.stringify(op), Date.now()],
+      }],
+    });
+  }
+
+  /** 保存失败会抛出，由调用方提示用户。ackOpIds：已套用进快照的操作，和快照在同一事务里删除 */
+  async save(snapshot: SandglassSnapshot, ackOpIds: string[] = []): Promise<void> {
     if (this.ephemeral) return;
     const serialized = JSON.stringify(snapshot);
     if (isTauriRuntime()) {
       await this.ensureSqlite();
+      const ack = ackOpIds.length
+        ? [{ sql: `DELETE FROM sandglass_outbox WHERE id IN (${ackOpIds.map(() => '?').join(', ')})`, params: ackOpIds }]
+        : [];
       await invoke('execute_transaction', {
-        statements: [{ sql: UPSERT_SQL, params: ['snapshot', serialized, Date.now()] }],
+        statements: [{ sql: UPSERT_SQL, params: ['snapshot', serialized, Date.now()] }, ...ack],
       });
       return;
     }

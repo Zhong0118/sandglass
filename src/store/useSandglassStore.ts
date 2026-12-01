@@ -6,6 +6,8 @@ import { cleanTagInput, phasesFromTemplate, templateFromProject } from '../domai
 import { phaseName, sortPhases } from '../domain/phase';
 import { MAX_PINNED, pickFocusTask, todayTodoCount } from '../domain/projectStatus';
 import { closePhase, deadlineAfterSlip, deferCountAfter, planPhaseSlip, rescheduleTaskList } from '../domain/reschedule';
+import { applyTaskPatch, buildTask, uid, type NewTaskInput } from '../domain/taskPatch';
+import { applyWindowOp, replayWindowOps, type WindowOp, type WindowOpBody } from '../domain/windowOps';
 import type {
   AppSettings,
   CompletedFocus,
@@ -21,7 +23,6 @@ import type {
   NoteRef,
   NoteTemplate,
   PersonalTodoAction,
-  PersonalTodoLane,
   Project,
   ProjectLink,
   ProjectStatus,
@@ -32,15 +33,12 @@ import type {
   TaskBoardStatus,
   TimerSnapshot,
 } from '../domain/types';
-import { currentWindowLabel, desktopBridge, type AgentAccess } from '../platform/desktop';
+import { currentWindowLabel, desktopBridge, type AgentAccess, type WindowLabel } from '../platform/desktop';
 import { backupService } from '../platform/backupService';
 import { IDLE_TIMER, timerIsActive, timerService } from '../platform/timerService';
-import { shiftIso, shiftMonthIso, todayIso } from '../utils/date';
+import { shiftIso, todayIso } from '../utils/date';
 
-export const uid = (prefix = 'id'): string =>
-  typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? `${prefix}-${crypto.randomUUID().slice(0, 8)}`
-    : `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+export { applyTaskPatch, nextRecurrenceDate, uid } from '../domain/taskPatch';
 
 const DELIVERABLE_CYCLE: DeliverableStatus[] = [
   'not_started',
@@ -100,6 +98,8 @@ interface SandglassStore {
   persist: () => Promise<void>;
   /** 立即落盘（导入、重置、窗口隐藏前） */
   flushPersist: (rejectOnError?: boolean) => Promise<void>;
+  /** 主窗口：把菜单栏排在队列里的操作套用到内存并立即保存（F9） */
+  drainOutbox: () => Promise<void>;
   initTimer: () => Promise<() => void>;
   requestConfirm: (opts: ConfirmOptions) => Promise<boolean>;
   resolveConfirm: (ok: boolean) => void;
@@ -126,24 +126,7 @@ interface SandglassStore {
   showToast: (msg: string) => void;
 
   // Task operations
-  addTask: (input: {
-    title: string;
-    notes?: string;
-    projectId?: string | null;
-    personalTodoLane?: PersonalTodoLane;
-    milestoneId?: string | null;
-    deliverableId?: string | null;
-    boardStatus?: TaskBoardStatus;
-    isFocus?: boolean;
-    dueDate?: string | null;
-    scheduledDate?: string | null;
-    scheduledStart?: string | null;
-    scheduledEnd?: string | null;
-    estimatedMinutes?: number;
-    priority?: Task['priority'];
-    recurrence?: Task['recurrence'];
-    subtasks?: Task['subtasks'];
-  }) => Promise<Task>;
+  addTask: (input: NewTaskInput) => Promise<Task>;
   applyPersonalTodoAction: (action: PersonalTodoAction) => Promise<void>;
   logQuickWin: (title: string, projectId?: string | null, minutes?: number) => Promise<void>;
   toggleTaskDone: (id: string) => Promise<void>;
@@ -296,9 +279,15 @@ let saveRevision = 0;
 let hydrateGeneration = 0;
 let savesInFlight = 0;
 let saveChain: Promise<void> = Promise.resolve();
+/** 已套用进内存、等这次保存一起从队列删除的操作 id */
+const pendingAcks = new Set<string>();
+let drainChain: Promise<void> = Promise.resolve();
 
-/** 本窗口是否有尚未落盘的修改（此时忽略其他窗口的同步，避免旧快照回写） */
-export function hasPendingSave(): boolean {
+/** 菜单栏窗口不写快照，写操作排进队列，由主窗口补写（F9） */
+const isPopoverWriter = () => currentWindowLabel() === 'popover';
+
+/** 本窗口是否有尚未落盘的修改（此时不重新读取，免得旧快照盖掉内存里的修改） */
+function hasPendingSave(): boolean {
   return saveDirty || savesInFlight > 0;
 }
 
@@ -310,72 +299,6 @@ function extractSnapshot(s: SandglassStore): SandglassSnapshot {
     dailyReviews: s.dailyReviews,
     notes: s.notes,
     settings: s.settings,
-  };
-}
-
-function step(baseIso: string, rule: Task['recurrence']): string | null {
-  if (rule === 'daily') return shiftIso(baseIso, 1);
-  if (rule === 'weekly') return shiftIso(baseIso, 7);
-  if (rule === 'monthly') return shiftMonthIso(baseIso, 1);
-  return null;
-}
-
-/** 下一次重复日期：从原截止日按规则推进，直到落在今天之后（逾期很久的任务不会生成一串过去日期） */
-export function nextRecurrenceDate(baseIso: string, rule: Task['recurrence'], today = todayIso()): string | null {
-  let next = step(baseIso, rule);
-  let guard = 0;
-  while (next && next <= today && guard < 400) {
-    next = step(next, rule);
-    guard += 1;
-  }
-  return next;
-}
-
-/**
- * 任务状态变更的唯一入口：统一处理 done / boardStatus / completedAt，
- * 并在「首次进入完成」时生成重复任务的下一次。勾选、拖拽、弹窗、专注结束都走这里。
- */
-export function applyTaskPatch(
-  tasks: Task[],
-  id: string,
-  patch: Partial<Task>,
-  now = Date.now(),
-): { tasks: Task[]; newlyDone: boolean } {
-  const target = tasks.find((t) => t.id === id);
-  if (!target) return { tasks, newlyDone: false };
-  const merged: Task = { ...target, ...patch, updatedAt: now };
-  if (merged.projectId && merged.personalTodoLane) merged.personalTodoLane = null;
-  if (patch.dueDate !== undefined) merged.deferCount = deferCountAfter(target, patch.dueDate);
-  if (patch.boardStatus !== undefined) {
-    merged.done = patch.boardStatus === 'done';
-  } else if (patch.done !== undefined) {
-    merged.boardStatus = patch.done ? 'done' : target.boardStatus === 'done' ? 'doing' : target.boardStatus;
-  }
-  merged.completedAt = merged.done ? target.completedAt ?? now : null;
-  const newlyDone = merged.done && !target.done;
-
-  const spawned: Task[] = [];
-  if (newlyDone && merged.recurrence !== 'none') {
-    const nextDue = nextRecurrenceDate(target.dueDate ?? todayIso(), merged.recurrence);
-    if (nextDue) {
-      spawned.push({
-        ...merged,
-        id: uid('task'),
-        boardStatus: 'todo',
-        done: false,
-        completedAt: null,
-        dueDate: nextDue,
-        actualMinutes: 0,
-        deferCount: 0,
-        subtasks: merged.subtasks.map((st) => ({ ...st, done: false })),
-        createdAt: now,
-        updatedAt: now,
-      });
-    }
-  }
-  return {
-    tasks: [...spawned, ...tasks.map((t) => (t.id === id ? merged : t))],
-    newlyDone,
   };
 }
 
@@ -425,8 +348,12 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     if (get().phase === 'ready' && hasPendingSave()) return;
     const revisionAtStart = saveRevision;
     const generation = ++hydrateGeneration;
+    const popover = isPopoverWriter();
     try {
-      const snap = await sandglassRepository.load();
+      // 菜单栏读到的是主窗口保存的快照，再套上队列里主窗口还没补写的操作
+      const snap = popover
+        ? await sandglassRepository.loadWithPendingOps().then(({ snapshot, ops }) => replayWindowOps(snapshot, ops))
+        : await sandglassRepository.load();
       if (saveRevision !== revisionAtStart || hydrateGeneration !== generation) return;
       const defaultProjId = snap.projects.find((p) => p.status === 'active')?.id ?? snap.projects[0]?.id ?? null;
       set((state) => ({
@@ -447,6 +374,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
             : defaultProjId,
       }));
       get().syncTrayAndBadge();
+      if (!popover) void get().drainOutbox();
     } catch (err) {
       if (saveRevision !== revisionAtStart || hydrateGeneration !== generation) return;
       set({ phase: 'error', error: err instanceof Error ? err.message : String(err) });
@@ -454,6 +382,10 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
   },
 
   persist: () => {
+    if (isPopoverWriter()) {
+      if (import.meta.env.DEV) console.error('菜单栏窗口不写快照：这个写操作要改走 commitOp');
+      return Promise.resolve();
+    }
     saveRevision += 1;
     saveDirty = true;
     if (saveTimer) window.clearTimeout(saveTimer);
@@ -462,6 +394,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
   },
 
   flushPersist: (rejectOnError = false) => {
+    if (isPopoverWriter()) return Promise.resolve();
     if (saveTimer) {
       window.clearTimeout(saveTimer);
       saveTimer = undefined;
@@ -470,8 +403,10 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     saveDirty = false;
     savesInFlight += 1;
     saveChain = saveChain.catch(() => {}).then(async () => {
+      const acks = [...pendingAcks];
       try {
-        await sandglassRepository.save(extractSnapshot(get()));
+        await sandglassRepository.save(extractSnapshot(get()), acks);
+        acks.forEach((id) => pendingAcks.delete(id));
         void desktopBridge.emitStateSync(currentWindowLabel());
       } catch (err) {
         saveDirty = true;
@@ -484,6 +419,29 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
       }
     });
     return rejectOnError ? saveChain : saveChain.catch(() => {});
+  },
+
+  drainOutbox: () => {
+    if (isPopoverWriter()) return Promise.resolve();
+    drainChain = drainChain.then(async () => {
+      if (get().phase !== 'ready') return;
+      let ops: WindowOp[];
+      try {
+        ops = await sandglassRepository.readOps();
+      } catch (err) {
+        get().showToast(`读取菜单栏的操作失败：${err instanceof Error ? err.message : String(err)}`);
+        return;
+      }
+      if (ops.length === 0) return;
+      const { projects, tasks, focusSessions, settings } = get();
+      const next = replayWindowOps({ projects, tasks, focusSessions, settings }, ops);
+      set({ tasks: next.tasks, focusSessions: next.focusSessions, settings: next.settings });
+      ops.forEach((op) => pendingAcks.add(op.id));
+      void get().persist();
+      // 保存失败已经提示过；操作留在队列，下次保存时一起删除
+      await get().flushPersist(true).catch(() => {});
+    });
+    return drainChain;
   },
 
   initTimer: async () => {
@@ -567,36 +525,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
   },
 
   addTask: async (input) => {
-    const now = Date.now();
-    const boardStatus: TaskBoardStatus = input.boardStatus ?? (input.isFocus ? 'doing' : 'todo');
-    const done = boardStatus === 'done';
-    const task: Task = {
-      id: uid('task'),
-      title: input.title.trim(),
-      notes: input.notes?.trim() ?? '',
-      projectId: input.projectId ?? null,
-      ...(input.personalTodoLane && !input.projectId ? { personalTodoLane: input.personalTodoLane } : {}),
-      milestoneId: input.milestoneId ?? null,
-      deliverableId: input.deliverableId ?? null,
-      boardStatus,
-      done,
-      // 默认不进入「今日焦点」、不设截止日，避免今日 x/y 的分母随所有新任务膨胀
-      isFocus: input.isFocus ?? false,
-      priority: input.priority ?? 'medium',
-      dueDate: input.dueDate !== undefined ? input.dueDate : null,
-      scheduledDate: input.scheduledDate ?? null,
-      scheduledStart: input.scheduledStart ?? null,
-      scheduledEnd: input.scheduledEnd ?? null,
-      estimatedMinutes: input.estimatedMinutes ?? 30,
-      actualMinutes: 0,
-      deferCount: 0,
-      subtasks: input.subtasks ?? [],
-      recurrence: input.recurrence ?? 'none',
-      isQuickWin: false,
-      completedAt: done ? now : null,
-      createdAt: now,
-      updatedAt: now,
-    };
+    const task = buildTask(input, uid('task'), Date.now());
     set((s) => ({ tasks: [task, ...s.tasks] }));
     await get().persist();
     return task;
@@ -606,7 +535,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     if (action.kind === 'add') {
       const title = action.title.trim();
       if (!title) throw new Error('请填写待办标题');
-      await get().addTask({ title, personalTodoLane: 'today' });
+      if (!(await commitOp({ kind: 'todo.add', taskId: uid('task'), title }))) throw new Error('没记上，请重试');
       return;
     }
 
@@ -614,93 +543,50 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     const task = tasks.find((item) => item.id === action.taskId);
     if (!task?.personalTodoLane || task.projectId) throw new Error('这条记录已不在临时待办中');
 
-    let patch: Partial<Task>;
+    let body: WindowOpBody;
     if (action.kind === 'assign') {
       const project = projects.find((item) => item.id === action.projectId && item.status !== 'done');
       if (!project) throw new Error('请选择可用的项目');
       if (action.milestoneId && !project.milestones.some((stage) => stage.id === action.milestoneId)) {
         throw new Error('所选阶段已变更，请重新选择');
       }
-      patch = {
-        projectId: project.id,
-        milestoneId: action.milestoneId,
-        personalTodoLane: null,
-        // 归入后仍排在今天，不会从「今天要做」里突然消失
-        scheduledDate: !task.done ? todayIso() : task.scheduledDate,
-      };
+      body = { kind: 'todo.assign', taskId: task.id, projectId: project.id, milestoneId: action.milestoneId, today: todayIso() };
     } else if (action.kind === 'move') {
       if (task.done) throw new Error('已完成的待办无须再安排');
-      patch = { personalTodoLane: action.lane };
+      set({ tasks: applyTaskPatch(tasks, task.id, { personalTodoLane: action.lane }).tasks });
+      await get().persist();
+      return;
     } else {
-      patch = { done: true };
+      body = { kind: 'task.done', taskId: task.id, done: true };
     }
-    set({ tasks: applyTaskPatch(tasks, task.id, patch).tasks });
-    await get().persist();
+    if (!(await commitOp(body))) throw new Error('没记上，请重试');
   },
 
   logQuickWin: async (title, projectId = null, minutes = 20) => {
     const trimmed = title.trim();
     if (!trimmed) return;
-    const now = Date.now();
-    const today = todayIso();
-    const proj = projectId ? get().projects.find((p) => p.id === projectId) : null;
-    const activeMs = proj?.milestones.find((m) => !m.done)?.id ?? null;
-
-    const task: Task = {
-      id: uid('win'),
+    const committed = await commitOp({
+      kind: 'win.log',
+      taskId: uid('win'),
+      sessionId: uid('fs'),
       title: trimmed,
-      notes: '',
       projectId,
-      milestoneId: activeMs,
-      deliverableId: null,
-      boardStatus: 'done',
-      done: true,
-      isFocus: false,
-      priority: 'medium',
-      dueDate: today,
-      scheduledDate: null,
-      scheduledStart: null,
-      scheduledEnd: null,
-      estimatedMinutes: minutes,
-      actualMinutes: minutes,
-      deferCount: 0,
-      subtasks: [],
-      recurrence: 'none',
-      isQuickWin: true,
-      completedAt: now,
-      createdAt: now,
-      updatedAt: now,
-    };
-    const session: FocusSession = {
-      id: uid('fs'),
-      taskId: task.id,
-      projectId,
-      taskTitle: trimmed,
-      mode: 'stopwatch',
-      durationMinutes: minutes,
-      distractions: 0,
-      distractionReasons: [],
-      startedAt: now - minutes * 60_000,
-      endedAt: now,
-    };
-    set((s) => ({
-      tasks: [task, ...s.tasks],
-      focusSessions: [session, ...s.focusSessions],
-      sandBurstTick: s.sandBurstTick + 1,
-      celebrateTick: s.celebrateTick + 1,
-    }));
-    await get().persist();
+      minutes,
+      today: todayIso(),
+    });
+    if (!committed) return;
+    set((s) => ({ sandBurstTick: s.sandBurstTick + 1, celebrateTick: s.celebrateTick + 1 }));
     get().showToast('已记录计划外产出并计入今日统计');
   },
 
   toggleTaskDone: async (id) => {
     const target = get().tasks.find((t) => t.id === id);
     if (!target) return;
-    const { tasks, newlyDone } = applyTaskPatch(get().tasks, id, { done: !target.done });
-    set((s) => ({ tasks, sandBurstTick: newlyDone ? s.sandBurstTick + 1 : s.sandBurstTick,
-      celebrateTick: newlyDone ? s.celebrateTick + 1 : s.celebrateTick }));
-    await get().persist();
-    if (newlyDone) get().showToast(target.personalTodoLane ? '临时待办已完成' : '已完成，已记录到项目与今日统计');
+    // 记目标状态而不是「切换」：菜单栏数据旧时，不会把已完成的任务改回未完成
+    const committed = await commitOp({ kind: 'task.done', taskId: id, done: !target.done });
+    if (!committed?.newlyDone) return;
+    set((s) => ({ sandBurstTick: s.sandBurstTick + 1, celebrateTick: s.celebrateTick + 1 }));
+    get().showToast(target.personalTodoLane ? '临时待办已完成' : '已完成，已记录到项目与今日统计');
   },
 
   moveTaskBoardStatus: async (id, boardStatus) => {
@@ -1503,14 +1389,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
 
   // 实际播放由主窗口根据「计时中 + soundMode」统一驱动（见 App.tsx），这里只改设置
   setSoundMode: async (mode) => {
-    set((s) => ({
-      settings: {
-        ...s.settings,
-        soundMode: mode,
-        preferredSound: mode === 'off' ? s.settings.preferredSound : mode,
-      },
-    }));
-    await get().persist();
+    await commitOp({ kind: 'sound', mode });
   },
 
   toggleSound: async () => {
@@ -1622,8 +1501,40 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
 }));
 
 /**
+ * 菜单栏也会调用的写操作走这里（F9）：主窗口直接套用，照常防抖保存；
+ * 菜单栏先把操作追加进队列，再在本地套用，然后通知主窗口补写。追加失败时提示，界面不变，返回 null。
+ */
+async function commitOp(body: WindowOpBody): Promise<{ newlyDone: boolean } | null> {
+  const store = useSandglassStore;
+  const op: WindowOp = { ...body, id: uid('op'), at: Date.now() };
+  const popover = isPopoverWriter();
+  if (popover) {
+    try {
+      await sandglassRepository.appendOp(op);
+    } catch (err) {
+      store.getState().showToast(`没记上：${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    }
+    // 让进行中的读取作废，免得读到的旧数据盖掉刚套用的操作
+    saveRevision += 1;
+  }
+  const { tasks, focusSessions, settings, newlyDone } = applyWindowOp(store.getState(), op);
+  store.setState({ tasks, focusSessions, settings });
+  if (popover) void desktopBridge.emitStateSync('popover');
+  else await store.getState().persist();
+  return { newlyDone };
+}
+
+/** 收到其他窗口的同步（F9）：主窗口补写菜单栏排队的操作；菜单栏重新读取 */
+export function onWindowSync(source: WindowLabel | null): void {
+  if (source === currentWindowLabel()) return;
+  const { drainOutbox, hydrate } = useSandglassStore.getState();
+  void (isPopoverWriter() ? hydrate() : drainOutbox());
+}
+
+/**
  * 把一轮结束的专注写入记录。不足 1 分钟不计入（避免 0 秒结束写出虚假的 1 分钟）。
- * 返回是否真正写入。
+ * 返回是否计入（菜单栏追加失败时另有提示）。
  */
 function recordFocus(done: CompletedFocus, verb: string, announce = true): boolean {
   const store = useSandglassStore;
@@ -1632,29 +1543,10 @@ function recordFocus(done: CompletedFocus, verb: string, announce = true): boole
     return false;
   }
   const minutes = Math.round(done.elapsedSeconds / 60);
-  const task = done.taskId ? store.getState().tasks.find((t) => t.id === done.taskId) ?? null : null;
-  const session: FocusSession = {
-    id: uid('fs'),
-    taskId: task?.id ?? null,
-    projectId: task?.projectId ?? null,
-    taskTitle: task?.title ?? '自由专注',
-    mode: done.mode,
-    durationMinutes: minutes,
-    distractions: done.distractions,
-    distractionReasons: done.distractionReasons,
-    startedAt: done.startedAt,
-    endedAt: done.endedAt,
-  };
-  store.setState((s) => ({
-    focusSessions: [session, ...s.focusSessions],
-    tasks: task
-      ? s.tasks.map((t) =>
-          t.id === task.id ? { ...t, actualMinutes: t.actualMinutes + minutes, updatedAt: Date.now() } : t,
-        )
-      : s.tasks,
-    sandBurstTick: s.sandBurstTick + 1,
-  }));
-  void store.getState().persist();
-  if (announce) store.getState().showToast(`${verb} ${minutes} 分钟`);
+  void commitOp({ kind: 'focus.record', sessionId: uid('fs'), focus: done }).then((committed) => {
+    if (!committed) return;
+    store.setState((s) => ({ sandBurstTick: s.sandBurstTick + 1 }));
+    if (announce) store.getState().showToast(`${verb} ${minutes} 分钟`);
+  });
   return true;
 }
