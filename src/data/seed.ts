@@ -1,4 +1,5 @@
 import { DEFAULT_PROJECT_TAGS, DEFAULT_PROJECT_TEMPLATES } from '../domain/projectTemplates';
+import { DEFAULT_NAV } from '../domain/nav';
 import { shiftIso, todayIso } from '../utils/date';
 import type {
   AppSettings,
@@ -34,6 +35,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoLaunch: false,
   projectTags: [...DEFAULT_PROJECT_TAGS],
   projectTemplates: DEFAULT_PROJECT_TEMPLATES.map((t) => ({ ...t, phases: t.phases.map((p) => ({ ...p })) })),
+  nav: { order: [...DEFAULT_NAV.order], hidden: [] },
   statusBar: {
     showFocusTimer: true,
     showTodayProgress: true,

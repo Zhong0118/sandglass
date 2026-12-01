@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 describe('临时待办', () => {
-  it('只填标题即可记下，今天和稍后跨天保留且不进入工作台待办', async () => {
+  it('只填标题即可记下，跨天保留且不进入工作台待办', async () => {
     const store = useSandglassStore.getState();
     await store.applyPersonalTodoAction({ kind: 'add', title: ' 拿快递 ' });
     let task = useSandglassStore.getState().tasks[0];
@@ -28,11 +28,18 @@ describe('临时待办', () => {
     expect(isTodayTodo(task, '2026-11-28')).toBe(false);
     expect(liveTasks([task], [project])).toEqual([]);
     expect(pickFocusTask([task], [project])).toBeNull();
-    await store.applyPersonalTodoAction({ kind: 'move', taskId: task.id, lane: 'later' });
 
     vi.setSystemTime(new Date(2026, 10, 29, 10));
     [task] = normalizeSnapshot({ ...seed, tasks: useSandglassStore.getState().tasks }).tasks;
-    expect(task).toMatchObject({ personalTodoLane: 'later', done: false, dueDate: null });
+    expect(task).toMatchObject({ personalTodoLane: 'today', done: false, dueDate: null });
+  });
+
+  it('旧数据里「以后」一栏的待办读取时并回「今天」，不丢', () => {
+    const base = { ...seed.tasks[0], projectId: null, milestoneId: null, deliverableId: null, done: false, completedAt: null };
+    const old = { ...base, id: 'old-later', title: '换护照', personalTodoLane: 'later' } as unknown as typeof base;
+    const [task] = normalizeSnapshot({ ...seed, tasks: [old] }).tasks;
+    expect(task).toMatchObject({ id: 'old-later', title: '换护照', personalTodoLane: 'today' });
+    expect(personalTodos([task], '2026-11-28').pending.map((t) => t.id)).toEqual(['old-later']);
   });
 
   it('勾选并归入项目时保留原记录与完成时间', async () => {
@@ -51,7 +58,7 @@ describe('临时待办', () => {
       id, projectId: project.id, milestoneId: project.milestones[0].id, title: '归档试验日志',
       personalTodoLane: null, done: true, completedAt,
     });
-    await expect(store.applyPersonalTodoAction({ kind: 'move', taskId: id, lane: 'today' })).rejects.toThrow();
+    await expect(store.applyPersonalTodoAction({ kind: 'complete', taskId: id })).rejects.toThrow();
   });
 
   it('首页角标和「今天要做」把没做完的临时待办算进去，做完的只在当天列出', async () => {
@@ -73,7 +80,6 @@ describe('临时待办', () => {
     const store = useSandglassStore.getState();
     await store.applyPersonalTodoAction({ kind: 'add', title: '整理实验日志' });
     const { id } = useSandglassStore.getState().tasks[0];
-    await store.applyPersonalTodoAction({ kind: 'move', taskId: id, lane: 'later' });
     await store.applyPersonalTodoAction({ kind: 'assign', taskId: id, projectId: project.id, milestoneId: null });
 
     const task = useSandglassStore.getState().tasks[0];
@@ -87,7 +93,7 @@ describe('临时待办', () => {
     const tasks = [
       { ...base, id: 'old-done', personalTodoLane: 'today' as const, done: true, completedAt: now.getTime() - 15 * day },
       { ...base, id: 'recent-done', personalTodoLane: 'today' as const, done: true, completedAt: now.getTime() - 3 * day },
-      { ...base, id: 'old-open', personalTodoLane: 'later' as const, done: false, completedAt: null, createdAt: now.getTime() - 40 * day },
+      { ...base, id: 'old-open', personalTodoLane: 'today' as const, done: false, completedAt: null, createdAt: now.getTime() - 40 * day },
       { ...seed.tasks[0], id: 'project-task', done: true, completedAt: now.getTime() - 40 * day },
     ];
     const ids = normalizeSnapshot({ ...seed, tasks }).tasks.map((t) => t.id);

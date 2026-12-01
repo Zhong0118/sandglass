@@ -2,11 +2,6 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
   Search,
-  BarChart3,
-  FolderKanban,
-  Calendar,
-  FileText,
-  Settings,
   Sun,
   Moon,
   Maximize2,
@@ -27,6 +22,8 @@ import { attachAgentBridge } from './platform/agentService';
 import { todayTodoCount } from './domain/projectStatus';
 import { formatFriendlyDate, formatHoursShort } from './utils/date';
 import { MotifIcon } from './components/MotifIcon';
+import { NavIcon } from './components/NavIcon';
+import { NAV_LABEL, visibleNav } from './domain/nav';
 import { PixelMeter } from './components/PixelMeter';
 import { CompletionConfetti } from './components/CompletionConfetti';
 import { HyperfocusOverlay } from './components/HyperfocusOverlay';
@@ -386,45 +383,17 @@ export default function App() {
     );
   }
 
-  const navItems: Array<{
-    key: NavView;
-    label: string;
-    icon: React.ReactNode;
-    badge?: number;
-  }> = [
-    {
-      key: 'today',
-      label: '首页',
-      icon: <MotifIcon motif={settings.motif} size={16} />,
-      badge: todayTodoCount(tasks, projects, today),
-    },
-    {
-      key: 'projects',
-      label: '项目工作台',
-      icon: <FolderKanban size={16} />,
-      badge: projects.filter((p) => p.status !== 'done').length,
-    },
-    {
-      key: 'calendar',
-      label: '甘特时间轴',
-      icon: <Calendar size={16} />,
-    },
-    {
-      key: 'telemetry',
-      label: '复盘与档案',
-      icon: <BarChart3 size={16} />,
-    },
-    {
-      key: 'notes',
-      label: '笔记',
-      icon: <FileText size={16} />,
-    },
-    {
-      key: 'settings',
-      label: '设置',
-      icon: <Settings size={16} />,
-    },
-  ];
+  const navBadge: Partial<Record<NavView, number>> = {
+    today: todayTodoCount(tasks, projects, today),
+    projects: projects.filter((p) => p.status !== 'done').length,
+  };
+  // 顺序和显示与否来自设置里的「侧栏」一节；隐藏的页面仍可从 ⌘K 进入
+  const navItems = visibleNav(settings.nav).map((key) => ({
+    key,
+    label: NAV_LABEL[key],
+    icon: <NavIcon view={key} motif={settings.motif} />,
+    badge: navBadge[key],
+  }));
 
   const pageMeta: Record<NavView, [string, string]> = {
     today: ['今天', formatFriendlyDate(today)],

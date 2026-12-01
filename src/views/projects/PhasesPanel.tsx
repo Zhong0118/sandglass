@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, ExternalLink, Flag, FolderOpen, PackageCheck, Pencil, Trash2, X } from 'lucide-react';
+import { Check, Copy, ExternalLink, Flag, FolderOpen, PackageCheck, Pencil, Trash2, X, Milestone, Package } from 'lucide-react';
 import { Dialog } from '../../components/Dialog';
 import { MilestoneChip } from '../../components/EntityChip';
 import { PixelMeter } from '../../components/PixelMeter';
@@ -14,6 +14,7 @@ import { shiftIso, todayIso } from '../../utils/date';
 import { copyPhaseReport, openLocalPath } from './shared';
 import { Select } from '../../components/Select';
 import { DELIVERABLE_OPTIONS } from '../../components/statusOptions';
+import { EmptyState } from '../../components/EmptyState';
 
 /** 「阶段与交付」：每个阶段的起止、交付物、阶段结论与相关笔记；新增 / 编辑阶段和交付物的弹窗 */
 export function PhasesPanel({ project, projectTasks, focusedDeliverableId }: { project: Project; projectTasks: Task[]; focusedDeliverableId: string | null }) {
@@ -346,12 +347,9 @@ export function PhasesPanel({ project, projectTasks, focusedDeliverableId }: { p
                     本阶段交付物 {msDeliverables.length}
                   </div>
                   {msDeliverables.length === 0 ? (
-                    <div
-                      className="rounded-[var(--radius-md)] p-3 text-xs"
-                      style={{ background: 'var(--badge-bg)', color: 'var(--ink-muted)' }}
-                    >
+                    <EmptyState icon={Package} className="py-1">
                       暂无挂接交付物，可点击右上角「新增交付物」明确该阶段要交付的文档、代码或报告
-                    </div>
+                    </EmptyState>
                   ) : (
                     <div className="flex flex-col gap-2.5">
                       {msDeliverables.map(renderDeliverable)}
@@ -408,9 +406,9 @@ export function PhasesPanel({ project, projectTasks, focusedDeliverableId }: { p
           );
         })()}
         {project.milestones.length === 0 && project.deliverables.length === 0 && (
-          <p className="py-6 text-xs" style={{ color: 'var(--ink-muted)' }}>
+          <EmptyState icon={Milestone} className="py-4">
             还没有阶段。点「新增阶段」把项目拆成几段，或者到设置里的「项目分类与模板」准备一套常用阶段。
-          </p>
+          </EmptyState>
         )}
       </div>
 

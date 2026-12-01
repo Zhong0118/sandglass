@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS } from './seed';
 import { normalizeProjectColor } from '../domain/projectColors';
 import { normalizeTags, normalizeTemplates } from '../domain/projectTemplates';
 import { sortPhases } from '../domain/phase';
+import { normalizeNav } from '../domain/nav';
 
 function normalizeMilestone(m: Partial<Milestone>): Milestone {
   const endDate = m.date || todayIso();
@@ -48,6 +49,7 @@ function normalizeProject(p: Partial<Project>): Project {
 
 function normalizeTask(t: Partial<Task>): Task {
   const done = Boolean(t.done);
+  const lane: unknown = t.personalTodoLane;
   return {
     id: t.id || `task-${Math.random().toString(36).slice(2, 8)}`,
     title: t.title || '未命名任务',
@@ -55,8 +57,9 @@ function normalizeTask(t: Partial<Task>): Task {
     projectId: t.projectId ?? null,
     milestoneId: t.milestoneId ?? null,
     deliverableId: t.deliverableId ?? null,
-    ...(!t.projectId && (t.personalTodoLane === 'today' || t.personalTodoLane === 'later')
-      ? { personalTodoLane: t.personalTodoLane }
+    // 旧版本还有「以后」一栏，界面上看不到，读取时并回「今天」
+    ...(!t.projectId && (lane === 'today' || lane === 'later')
+      ? { personalTodoLane: 'today' as const }
       : {}),
     boardStatus: t.boardStatus ?? (done ? 'done' : t.isFocus ? 'doing' : 'todo'),
     done,
@@ -152,6 +155,7 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
       // 项目上已经在用、但列表里没有的分类补进来，设置页才管得到它们
       projectTags: normalizeTags(rawSettings.projectTags, projects.map((p) => p.tag)),
       projectTemplates: normalizeTemplates(rawSettings.projectTemplates),
+      nav: normalizeNav(rawSettings.nav),
     },
   };
 }

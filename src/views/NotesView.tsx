@@ -4,7 +4,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
 import rehypeSanitize from 'rehype-sanitize';
-import { Plus, Trash2, ExternalLink, BookOpen, FlaskConical, FileText, Users, ChevronDown } from 'lucide-react';
+import { Plus, Trash2, ExternalLink, BookOpen, FlaskConical, FileText, Users, ChevronDown, NotebookPen, SearchX } from 'lucide-react';
 import {
   NOTE_TEMPLATE_LABEL,
   READING_STATUS_LABEL,
@@ -16,8 +16,12 @@ import { desktopBridge } from '../platform/desktop';
 import { isStressPreview } from '../data/repository';
 import { NoteRefsBar } from '../components/NoteRefsBar';
 import { Select } from '../components/Select';
+import { ResizeHandle } from '../components/ResizeHandle';
+import { useLocalPref } from '../hooks/useLocalPref';
+import { clampWidth, isWidthIn, type SidebarSize } from '../utils/resizable';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { formatTimeHHMM, isoDateOfTs } from '../utils/date';
+import { EmptyState } from '../components/EmptyState';
 
 const TEMPLATES: Array<{ key: NoteTemplate; icon: React.ReactNode }> = [
   { key: 'quick', icon: <FileText size={13} /> },
@@ -34,6 +38,11 @@ const NOTE_SORT_LABEL: Record<NoteSort, string> = {
   type: '按类型',
 };
 const NOTE_SORT_KEY = 'sandglass.notes.sort';
+
+/** 左侧笔记列表可拖宽（220–420px），双击复原；不收起，rail 只是类型要求 */
+const NOTE_LIST: SidebarSize = { rail: 220, min: 220, max: 420 };
+const NOTE_LIST_DEFAULT = 276;
+const isNoteListWidth = isWidthIn(NOTE_LIST);
 
 /** 笔记标题：长标题自动换行（最多 3 行后滚动），不再被右侧控件挤成截断 */
 function NoteTitle({ value, onChange }: { value: string; onChange: (title: string) => void }) {
@@ -62,6 +71,9 @@ function NoteTitle({ value, onChange }: { value: string; onChange: (title: strin
 }
 
 export function NotesView() {
+  const [listWidth, setListWidth] = useLocalPref('sandglass.notes.listWidth', NOTE_LIST_DEFAULT, isNoteListWidth);
+  const [listPreview, setListPreview] = useState<number | null>(null);
+  const listW = listPreview ?? listWidth;
   const { notes, projects, addNote, updateNote, deleteNote } = useSandglassStore();
   const pendingNoteId = useSandglassStore((st) => st.pendingNoteId);
   const [filter, setFilter] = useState<'all' | NoteTemplate>('all');
@@ -134,10 +146,25 @@ export function NotesView() {
 
   return (
     <motion.div
-      className="grid h-[calc(100vh-88px)] min-h-[560px] grid-cols-1 gap-4 lg:grid-cols-[276px_minmax(0,1fr)]"
+      className="grid h-[calc(100vh-88px)] min-h-[560px] grid-cols-1 gap-4 lg:grid-cols-[var(--note-list-w)_minmax(0,1fr)]"
+      style={{ '--note-list-w': `${listW}px` } as React.CSSProperties}
     >
       {/* Left Note Index */}
-      <aside className="flex min-h-0 flex-col pt-1">
+      <aside className="relative flex min-h-0 flex-col pt-1">
+        <ResizeHandle
+          label="调整笔记列表宽度"
+          value={listW}
+          min={NOTE_LIST.min}
+          max={NOTE_LIST.max}
+          className="hidden lg:block"
+          onDrag={(raw) => setListPreview(clampWidth(raw, NOTE_LIST))}
+          onDragEnd={(raw) => {
+            setListPreview(null);
+            setListWidth(clampWidth(raw, NOTE_LIST));
+          }}
+          onReset={() => setListWidth(NOTE_LIST_DEFAULT)}
+          onStep={(d) => setListWidth(clampWidth(listWidth + d, NOTE_LIST))}
+        />
         <div className="mb-3 flex items-center justify-between gap-2">
           <Select
             ariaLabel="按笔记模板筛选"
@@ -222,9 +249,9 @@ export function NotesView() {
             </p>
           )}
           {filtered.length === 0 && (
-            <p className="px-2 py-6 text-xs" style={{ color: 'var(--ink-muted)' }}>
+            <EmptyState icon={query ? SearchX : NotebookPen} className="px-2">
               {query ? '没有匹配的笔记' : '还没有笔记，点「新建」选一个模板开始'}
-            </p>
+            </EmptyState>
           )}
           {filtered.map((n, idx) => {
             const isSel = activeNote?.id === n.id;
@@ -291,8 +318,10 @@ export function NotesView() {
         className="sg-l1 flex min-h-0 flex-col p-5"
       >
         {!activeNote ? (
-          <div className="flex flex-1 items-center justify-center text-sm" style={{ color: 'var(--ink-muted)' }}>
-            {notes.length === 0 ? '选择左侧模板新建第一篇笔记或文献摘录' : '没有选中的笔记'}
+          <div className="flex flex-1 items-center justify-center">
+            <EmptyState icon={FileText} center>
+              {notes.length === 0 ? '点左上角「新建」选一个模板，写第一篇笔记或文献摘录' : '没有选中的笔记'}
+            </EmptyState>
           </div>
         ) : (
           <>

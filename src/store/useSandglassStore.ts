@@ -563,11 +563,6 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
         throw new Error('所选阶段已变更，请重新选择');
       }
       body = { kind: 'todo.assign', taskId: task.id, projectId: project.id, milestoneId: action.milestoneId, today: todayIso() };
-    } else if (action.kind === 'move') {
-      if (task.done) throw new Error('已完成的待办无须再安排');
-      set({ tasks: applyTaskPatch(tasks, task.id, { personalTodoLane: action.lane }).tasks });
-      await get().persist();
-      return;
     } else {
       body = { kind: 'task.done', taskId: task.id, done: true };
     }

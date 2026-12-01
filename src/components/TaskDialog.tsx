@@ -25,6 +25,7 @@ import {
 import { useSandglassStore, uid } from '../store/useSandglassStore';
 import { shiftIso, todayIso } from '../utils/date';
 import { Dialog } from './Dialog';
+import { TimeField } from './TimeField';
 import { phaseCode, phaseName } from '../domain/phase';
 import { RelatedNotes } from './RelatedNotes';
 import { notesLinkedTo } from '../domain/noteRefs';
@@ -537,12 +538,13 @@ export function TaskDialog() {
                 <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
                   开始时间
                 </label>
-                <input
-                  type="time"
+                <TimeField
+                  label="开始时间"
+                  allowEmpty
                   value={scheduledStart}
-                  onChange={(e) => {
-                    setScheduledStart(e.target.value);
-                    if (!scheduledDate) setScheduledDate(today);
+                  onChange={(v) => {
+                    setScheduledStart(v);
+                    if (v && !scheduledDate) setScheduledDate(today);
                   }}
                   className="font-mono-num w-full rounded-[var(--radius-sm)] px-2 py-1 text-xs outline-none"
                   style={{ background: 'var(--bg-surface)', color: 'var(--ink-primary)' }}
@@ -552,10 +554,11 @@ export function TaskDialog() {
                 <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
                   结束时间
                 </label>
-                <input
-                  type="time"
+                <TimeField
+                  label="结束时间"
+                  allowEmpty
                   value={scheduledEnd}
-                  onChange={(e) => setScheduledEnd(e.target.value)}
+                  onChange={setScheduledEnd}
                   className="font-mono-num w-full rounded-[var(--radius-sm)] px-2 py-1 text-xs outline-none"
                   style={{ background: 'var(--bg-surface)', color: 'var(--ink-primary)' }}
                 />

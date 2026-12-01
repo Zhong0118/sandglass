@@ -17,6 +17,9 @@ import {
   Sun,
   Volume2,
   VolumeX,
+  CalendarCheck,
+  FolderKanban,
+  Package,
 } from 'lucide-react';
 import { MOTIFS } from '../domain/motifs';
 import {
@@ -52,6 +55,7 @@ import { PinButton } from '../components/PinButton';
 import { QuickWinMinutes } from '../components/QuickWinMinutes';
 import { Select } from '../components/Select';
 import { DELIVERABLE_OPTIONS } from '../components/statusOptions';
+import { EmptyState } from '../components/EmptyState';
 
 
 
@@ -687,9 +691,11 @@ function TracksColumn({ m }: { m: HomeModel }) {
       </motion.div>
 
       {tracks.length === 0 ? (
-        <motion.p variants={tm.item} className="py-6 text-xs" style={{ color: 'var(--ink-muted)' }}>
-          还没有推进中的项目。到「项目工作台」新建一个长期项目，或把「规划中」的项目切到「推进中」，它就会出现在这里。
-        </motion.p>
+        <motion.div variants={tm.item}>
+          <EmptyState icon={FolderKanban} className="py-4">
+            还没有推进中的项目。到「项目工作台」新建一个长期项目，或把「规划中」的项目切到「推进中」，它就会出现在这里。
+          </EmptyState>
+        </motion.div>
       ) : (
         <motion.div variants={tm.item} className="flex flex-col">
           {visible.map((item) =>
@@ -1068,9 +1074,9 @@ function TodayTodo({ m }: { m: HomeModel }) {
       </div>
       <motion.div variants={tm.item}>
         {list.length === 0 ? (
-          <p className="py-3 text-xs" style={{ color: 'var(--ink-muted)' }}>
+          <EmptyState icon={CalendarCheck}>
             今天没有到期或排期的任务。给任务设「截止」或「排期」日期，它就会出现在这里；零碎的事在下面记一句就行。
-          </p>
+          </EmptyState>
         ) : (
           shown.map(({ t, overdue, personal }) => {
             const proj = t.projectId ? projectById.get(t.projectId) : undefined;
@@ -1258,7 +1264,7 @@ function SideColumn({ m }: { m: HomeModel }) {
       </p>
       <div className="min-h-0 overflow-y-auto overscroll-contain">
         {deliverables.length ? deliverables.map(renderDelivery) : (
-          <p className="py-3 text-xs" style={{ color: 'var(--ink-muted)' }}>暂无临近交付</p>
+          <EmptyState icon={Package}>暂无临近交付</EmptyState>
         )}
       </div>
     </div>
@@ -1289,9 +1295,7 @@ function SideColumn({ m }: { m: HomeModel }) {
 
       <motion.div variants={tm.item}>
         {deliverables.length > 0 ? deliverables.slice(0, 5).map(renderDelivery) : (
-          <p className="py-4 text-xs" style={{ color: 'var(--ink-muted)' }}>
-            暂无{horizonText}的交付物
-          </p>
+          <EmptyState icon={Package}>暂无{horizonText}的交付物</EmptyState>
         )}
       </motion.div>
       {showDeliverables && (supportsModal ? (

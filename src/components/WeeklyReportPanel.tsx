@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Copy, Download, Eye, EyeOff, NotebookText } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Download, Eye, EyeOff, NotebookText, CalendarX2 } from 'lucide-react';
 import { desktopBridge } from '../platform/desktop';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { formatHoursShort, shiftIso } from '../utils/date';
 import { computeWeeklyReport, weekStartOf, weeklyReportMarkdown } from '../utils/weeklyReport';
 import { useToday } from '../hooks/useToday';
+import { EmptyState } from './EmptyState';
 
 /** 复盘与档案右栏：按自然周生成周报 Markdown（可翻到前几周） */
 export function WeeklyReportPanel() {
@@ -136,9 +137,9 @@ export function WeeklyReportPanel() {
           ))}
         </div>
       ) : (
-        <p className="mb-3 text-xs" style={{ color: 'var(--ink-muted)' }}>
-          这一周没有专注记录或完成的任务。
-        </p>
+        <EmptyState icon={CalendarX2} className="mb-3 py-1">
+          这一周没有专注记录或完成的任务
+        </EmptyState>
       )}
 
       <div className="flex gap-1.5">

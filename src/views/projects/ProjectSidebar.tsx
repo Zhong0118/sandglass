@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight, PanelLeftClose, PanelLeftOpen, PanelTop, Plus } from 'lucide-react';
+import { ChevronRight, PanelLeftClose, PanelLeftOpen, PanelTop, Plus, FolderKanban } from 'lucide-react';
 import type { ProjectHealthItem } from '../../domain/telemetry';
 import { isoDateOfTs } from '../../utils/date';
 import { ResizeHandle } from '../../components/ResizeHandle';
 import { clampWidth, resolveSidebarDrag } from '../../utils/resizable';
 import { PROJECT_SIDEBAR, PROJECT_SIDEBAR_DEFAULT } from './projectListPrefs';
 import { SortableProjectRows, SwitcherRow } from './ProjectTabs';
+import { EmptyState } from '../../components/EmptyState';
 
 export type ProjectListLayout = 'tabs' | 'sidebar';
 
@@ -150,7 +151,7 @@ export function ProjectSidebar({
           </div>
 
           <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2 pr-2">
-            {open.length === 0 && <p className="px-2 py-3 text-xs text-[var(--ink-muted)]">没有进行中的项目</p>}
+            {open.length === 0 && <EmptyState icon={FolderKanban} className="px-2">没有进行中的项目</EmptyState>}
             <SortableProjectRows items={open} selectedId={selectedId} onPick={onSelect} onMove={onMove} />
 
             {archived.length > 0 && (

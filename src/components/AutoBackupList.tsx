@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { History, RotateCcw } from 'lucide-react';
+import { History, RotateCcw, Archive } from 'lucide-react';
 import { backupService, describeBackup, type BackupEntry } from '../platform/backupService';
 import { useSandglassStore } from '../store/useSandglassStore';
+import { EmptyState } from './EmptyState';
 
 const formatSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
@@ -58,9 +59,9 @@ export function AutoBackupList({ buttonClassName }: { buttonClassName: string })
               读取中…
             </p>
           ) : entries.length === 0 ? (
-            <p className="px-3 py-2.5 text-xs" style={{ color: 'var(--ink-muted)' }}>
+            <EmptyState icon={Archive} className="px-3">
               还没有自动备份。每天第一次打开流沙时会自动存一份。
-            </p>
+            </EmptyState>
           ) : (
             entries.map((e) => {
               const { kind, when } = describeBackup(e.name);

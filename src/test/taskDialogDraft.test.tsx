@@ -62,4 +62,21 @@ describe('任务弹窗草稿', () => {
       tasks: [], taskDialog: { open: false }, toast: '这条任务已经被删除了',
     });
   });
+
+  it('预约时段用 24 小时制输入：930 存成 09:30，不合法的退回原值', async () => {
+    useSandglassStore.setState({ tasks: [{ ...task, scheduledDate: null, scheduledStart: null, scheduledEnd: null }] });
+    useSandglassStore.getState().openTaskDialog({ taskId: task.id });
+    render(<TaskDialog />);
+    fireEvent.click(screen.getByRole('button', { name: /预约时段/ }));
+    const start = screen.getByRole('textbox', { name: '开始时间' });
+    fireEvent.change(start, { target: { value: '930' } });
+    fireEvent.blur(start);
+    expect(start).toHaveValue('09:30');
+    const end = screen.getByRole('textbox', { name: '结束时间' });
+    fireEvent.change(end, { target: { value: '25:00' } });
+    fireEvent.blur(end);
+    expect(end).toHaveValue('');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '保存修改' })); });
+    expect(useSandglassStore.getState().tasks[0]).toMatchObject({ scheduledStart: '09:30', scheduledEnd: null });
+  });
 });

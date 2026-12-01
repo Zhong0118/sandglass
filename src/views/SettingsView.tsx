@@ -9,6 +9,9 @@ import { desktopBridge } from '../platform/desktop';
 import { buildReminderPlan } from '../domain/reminders';
 import { loadFiredReminders } from '../platform/reminderService';
 import { Select } from '../components/Select';
+import { TimeField } from '../components/TimeField';
+import { NavSettings } from '../components/NavSettings';
+import { SettingsToc } from '../components/SettingsToc';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { buildIcsExport } from '../utils/artifactExport';
 import { todayIso } from '../utils/date';
@@ -23,9 +26,27 @@ import { HeroScene } from '../components/hero/HeroScene';
 import { useAppearance } from '../hooks/useAppearance';
 
 /* ---------------- 小部件：分组、行、分段选择 ---------------- */
-function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+/** 页面外壳：宽时左侧一列页内目录，窄时目录收成顶部一行（按容器宽度判断） */
+function SettingsShell({ children }: { children: ReactNode }) {
+  const contentRef = useRef<HTMLDivElement>(null);
   return (
-    <section className="py-6" style={{ borderTop: '1px solid var(--hairline)' }}>
+    <div className="@container pb-10">
+      <div className="mx-auto max-w-[760px] @min-[940px]:flex @min-[940px]:max-w-[940px] @min-[940px]:gap-10">
+        <div className="shrink-0 @min-[940px]:w-[140px]">
+          <SettingsToc contentRef={contentRef} />
+        </div>
+        <div ref={contentRef} className="min-w-0 flex-1">
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** toc：页内目录里的名字（默认同标题） */
+function Section({ title, toc, hint, children }: { title: string; toc?: string; hint?: string; children: ReactNode }) {
+  return (
+    <section data-toc={toc ?? title} className="py-6" style={{ borderTop: '1px solid var(--hairline)' }}>
       <div className="mb-3">
         <h2 className="sg-section-title">{title}</h2>
         {hint && (
@@ -160,41 +181,6 @@ function Stepper({ value, unit, onChange, min, max, step = 1 }: { value: number;
         +
       </button>
     </div>
-  );
-}
-
-/** 24 小时制 HH:MM。不用 <input type="time">：它跟随系统 12/24 小时制，窄宽度下会截掉上午 / 下午 */
-function TimeField({ value, onChange, disabled, label }: { value: string; onChange: (v: string) => void; disabled?: boolean; label: string }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  const commit = () => {
-    const m = /^(\d{1,2})[:：.]?(\d{2})$/.exec(draft.trim());
-    const h = m ? Number(m[1]) : NaN;
-    const min = m ? Number(m[2]) : NaN;
-    if (h >= 0 && h < 24 && min >= 0 && min < 60) {
-      const next = `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
-      setDraft(next);
-      if (next !== value) onChange(next);
-    } else {
-      setDraft(value);
-    }
-  };
-  return (
-    <input
-      type="text"
-      inputMode="numeric"
-      value={draft}
-      disabled={disabled}
-      aria-label={label}
-      placeholder="HH:MM"
-      maxLength={5}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-      }}
-      className="font-mono-num h-8 w-[64px] rounded-[var(--radius-md)] px-2 text-center text-xs outline-none disabled:opacity-50"
-    />
   );
 }
 
@@ -385,9 +371,9 @@ export function SettingsView() {
     'flex h-8 items-center gap-1.5 rounded-[var(--radius-btn)] px-3 text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]';
 
   return (
-    <div className="mx-auto max-w-[760px] pb-10">
+    <SettingsShell>
       {/* ==================== 主题：本页唯一 L1 ==================== */}
-      <section className="pb-6 pt-1">
+      <section data-toc="视觉主题" className="pb-6 pt-1">
         <h2 className="sg-section-title">视觉主题</h2>
         <p className="mt-0.5 text-xs" style={{ color: 'var(--ink-muted)' }}>
           每套主题都有自己的色板、材质、主视觉、动效与用词；卡片里就是它在当前明暗下的样子。
@@ -451,6 +437,11 @@ export function SettingsView() {
         </Row>
       </Section>
 
+      {/* ==================== 侧栏 ==================== */}
+      <Section title="侧栏" hint="拖动调整顺序，点眼睛显示或隐藏；隐藏的页面仍可以用 ⌘K 打开">
+        <NavSettings />
+      </Section>
+
       {/* ==================== 项目分类与模板 ==================== */}
       <Section title="项目分类与模板" hint="新建项目时可选的分类标签与阶段模板。">
         <ProjectCatalogSettings />
@@ -509,7 +500,7 @@ export function SettingsView() {
       </Section>
 
       {/* ==================== 状态栏 ==================== */}
-      <Section title="macOS 状态栏" hint="选择菜单栏上显示什么；左键点击状态栏图标打开快捷面板。">
+      <Section title="macOS 状态栏" toc="状态栏" hint="选择菜单栏上显示什么；左键点击状态栏图标打开快捷面板。">
         <div className="mb-2 flex items-center gap-2 rounded-[var(--radius-md)] px-3 py-2 text-xs" style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline)' }}>
           <span className="sg-label">预览</span>
           <span className="font-mono-num inline-flex items-center gap-1.5" style={{ color: 'var(--ink-primary)' }}>
@@ -622,7 +613,7 @@ export function SettingsView() {
       </Section>
 
       {/* ==================== 本地 Agent ==================== */}
-      <Section title="本地 Agent（MCP）" hint="让 Claude Code、Codex、OpenCode 等本机 AI 助手读写你的项目、阶段、任务和笔记：排计划、拆任务、写汇报都可以直接跟它说。只在本机，不联网。">
+      <Section title="本地 Agent（MCP）" toc="本地 Agent" hint="让 Claude Code、Codex、OpenCode 等本机 AI 助手读写你的项目、阶段、任务和笔记：排计划、拆任务、写汇报都可以直接跟它说。只在本机，不联网。">
         <Row label="打开本地 Agent 接口" hint="默认关闭；关着时 Agent 读不到也写不了任何数据">
           <Toggle checked={settings.agentApiEnabled} label="打开本地 Agent 接口" disabled={agentAccessBusy} onChange={(v) => void configureAgentAccess(v)} />
         </Row>
@@ -662,6 +653,6 @@ export function SettingsView() {
           </button>
         </Row>
       </section>
-    </div>
+    </SettingsShell>
   );
 }

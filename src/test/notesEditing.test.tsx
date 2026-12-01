@@ -80,3 +80,24 @@ describe('R1 笔记编辑对象不随搜索结果跳', () => {
     expect(note('note-a').content).toBe('讨论，继续写');
   });
 });
+
+describe('U3 笔记列表可调宽度', () => {
+  it('键盘微调后记住宽度，范围 220–420，双击恢复默认', () => {
+    localStorage.removeItem('sandglass.notes.listWidth');
+    const { unmount } = render(<NotesView />);
+    const handle = screen.getByRole('separator', { name: '调整笔记列表宽度' });
+    expect(handle).toHaveAttribute('aria-valuenow', '276');
+    fireEvent.keyDown(handle, { key: 'ArrowRight' });
+    expect(handle).toHaveAttribute('aria-valuenow', '292');
+    unmount();
+
+    render(<NotesView />);
+    const again = screen.getByRole('separator', { name: '调整笔记列表宽度' });
+    expect(again).toHaveAttribute('aria-valuenow', '292');
+    for (let i = 0; i < 20; i++) fireEvent.keyDown(again, { key: 'ArrowRight' });
+    expect(again).toHaveAttribute('aria-valuenow', '420');
+    fireEvent.doubleClick(again);
+    expect(again).toHaveAttribute('aria-valuenow', '276');
+    localStorage.removeItem('sandglass.notes.listWidth');
+  });
+});

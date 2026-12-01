@@ -12,6 +12,8 @@ import {
   PackageCheck,
   Flag,
   X,
+  ListTodo,
+  Package,
 } from 'lucide-react';
 import { computeProjectDailyPulse, computeProjectHealth, phaseTaskCounts } from '../domain/telemetry';
 import type { Milestone } from '../domain/types';
@@ -30,6 +32,7 @@ import { phaseCode, phaseName, phaseOverdueDays } from '../domain/phase';
 import { Select } from '../components/Select';
 import { DELIVERABLE_OPTIONS } from '../components/statusOptions';
 import { liveTasks } from '../domain/projectStatus';
+import { EmptyState } from '../components/EmptyState';
 
 const WEEK_DAY_LIMIT = 6;
 
@@ -722,7 +725,7 @@ export function CalendarView() {
                     <div className="sg-label mb-1.5">本阶段任务</div>
                     <div className="flex flex-col gap-0.5">
                       {tasks.filter((t) => t.milestoneId === inspectedMilestone.id).length === 0 && (
-                        <span className="text-xs" style={{ color: 'var(--ink-muted)' }}>还没有任务</span>
+                        <EmptyState icon={ListTodo} className="py-1">还没有任务</EmptyState>
                       )}
                       {tasks
                         .filter((t) => t.milestoneId === inspectedMilestone.id)
@@ -760,7 +763,7 @@ export function CalendarView() {
                     </div>
                     <div className="flex flex-col gap-1">
                       {inspectedProject.deliverables.filter((d) => d.milestoneId === inspectedMilestone.id).length === 0 && (
-                        <span className="text-xs" style={{ color: 'var(--ink-muted)' }}>这个阶段没有挂交付物</span>
+                        <EmptyState icon={Package} className="py-1">这个阶段没有挂交付物</EmptyState>
                       )}
                       {inspectedProject.deliverables
                         .filter((d) => d.milestoneId === inspectedMilestone.id)

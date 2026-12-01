@@ -1,4 +1,5 @@
 import type { ProjectTemplate } from './projectTemplates';
+import type { NavPrefs } from './nav';
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type MotifKey = 'sandglass' | 'tide' | 'meridian';
 export type MotionMode = 'system' | 'full' | 'reduce';
@@ -80,11 +81,11 @@ export interface Subtask {
   done: boolean;
 }
 
-export type PersonalTodoLane = 'today' | 'later';
+/** 临时待办只有「今天」一栏；旧数据里的「以后」读取时并回今天（2.7.6 U6） */
+export type PersonalTodoLane = 'today';
 
 export type PersonalTodoAction =
   | { kind: 'add'; title: string }
-  | { kind: 'move'; taskId: string; lane: PersonalTodoLane }
   | { kind: 'complete'; taskId: string }
   | { kind: 'assign'; taskId: string; projectId: string; milestoneId: string | null };
 
@@ -213,6 +214,8 @@ export interface AppSettings {
   projectTags: string[];
   /** 新建项目时可选的阶段模板 */
   projectTemplates: ProjectTemplate[];
+  /** 侧栏显示哪些页面、什么顺序 */
+  nav: NavPrefs;
 }
 
 export const MAX_DELIVERABLE_LOOKAHEAD_DAYS = 365;

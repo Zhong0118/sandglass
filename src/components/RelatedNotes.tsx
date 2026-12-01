@@ -1,6 +1,7 @@
-import { BookOpen, FileText, FlaskConical, PenLine, Users } from 'lucide-react';
+import { BookOpen, FileText, FlaskConical, PenLine, Users, NotebookPen } from 'lucide-react';
 import type { NoteItem, NoteTemplate } from '../domain/types';
 import { formatTimeHHMM, isoDateOfTs } from '../utils/date';
+import { EmptyState } from './EmptyState';
 
 const ICON: Record<NoteTemplate, typeof FileText> = {
   quick: FileText,
@@ -39,9 +40,9 @@ export function RelatedNotes({
         </div>
       )}
       {notes.length === 0 ? (
-        <p className="text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
+        <EmptyState icon={NotebookPen} className="py-0.5">
           {emptyText}
-        </p>
+        </EmptyState>
       ) : (
         <div className="flex flex-col">
           {notes.slice(0, limit).map((n) => {

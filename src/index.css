@@ -330,8 +330,36 @@ button {
 .sg-section-title {
   font-family: var(--font-display);
   font-weight: var(--display-weight);
-  font-size: 14px;
+  font-size: 16px;
+  line-height: 1.35;
   color: var(--ink-primary);
+}
+/* 空状态：辅助说明一级（12px、muted），线条图标在前，和区块标题、正文分开；放在 components 层，个别位置可用工具类改内边距 */
+@layer components {
+  .sg-empty {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding-block: 10px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--ink-muted);
+  }
+  .sg-empty-icon {
+    flex-shrink: 0;
+    margin-top: 2.5px;
+    opacity: 0.75;
+  }
+  .sg-empty-center {
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding-block: 40px;
+    text-align: center;
+  }
+  .sg-empty-center .sg-empty-icon {
+    margin-top: 0;
+  }
 }
 .sg-link {
   color: var(--accent-ink);

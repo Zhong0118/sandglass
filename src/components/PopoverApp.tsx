@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, Pause, Play, Volume2, VolumeX, ArrowUpRight, FolderOpen } from 'lucide-react';
+import { Check, Pause, Play, Volume2, VolumeX, ArrowUpRight, FolderOpen, ListTodo } from 'lucide-react';
 import { listen } from '@tauri-apps/api/event';
 import { AssignToProject } from './AssignToProject';
 import { QuickWinMinutes } from './QuickWinMinutes';
@@ -14,6 +14,7 @@ import { useAppearance } from '../hooks/useAppearance';
 import { useHeroData } from '../hooks/useHeroData';
 import { useTimerClock } from '../hooks/useTimerClock';
 import { liveTasks } from '../domain/projectStatus';
+import { EmptyState } from './EmptyState';
 
 /**
  * Lightweight macOS Menu Bar Popover Panel in micro-pixel dot-matrix craft.
@@ -214,10 +215,10 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
       <div className="mb-3 flex flex-1 flex-col gap-1 overflow-y-auto">
         {tab === 'todo' ? (
           todos.pending.length === 0 && todos.doneToday.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center gap-1 py-6 text-center text-xs" style={{ color: 'var(--ink-muted)' }}>
-              <span>没有临时待办</span>
-              <span className="text-[11px] opacity-80">在下面「记待办」写一句就行；想好了再归入项目</span>
-            </div>
+            <EmptyState icon={ListTodo} center className="flex-1 justify-center py-6">
+              <p>没有临时待办</p>
+              <p className="text-[11px]">在下面「记待办」写一句就行；想好了再归入项目</p>
+            </EmptyState>
           ) : (
             <>
               {todos.pending.map((t) => (

@@ -21,6 +21,15 @@
 - `--accent`、`--accent-soft`、`--accent-ink`：用于主按钮、导航激活态、专注计时冒号与核心数据系列（用户确认）
 - `--danger`、`--warning`、`--success`：分别用于逾期/紧急截止、高频顺延与停滞预警、完成态与临时补记（Agent 推断）
 - 字体与数字：`--font-sans`（系统中文无衬线）保证正文与笔记清晰易读；`--font-mono` 配合 `.num` 与 `src/components/PixelClock.tsx` 点阵数字用于计时器、统计指标与时间轴（用户确认）
+- 字号层级（2.7.6 U4，三套主题 × 浅色 / 深色通用）：
+
+  | 层级 | 字号 | 用法 |
+  |---|---|---|
+  | 页标题 | 18px 粗体 | 顶栏 `h1`，每页一个 |
+  | 区块标题 | 16px 主题标题字体（`.sg-section-title`） | 首页「今天要做」、数据页各图、设置各节 |
+  | 正文 | 13–14px | 任务、笔记、列表行 |
+  | 辅助说明 | 11–12px、`--ink-muted` | 提示、元信息；空状态统一用 `components/EmptyState.tsx`（线条图标 + 辅助说明，大块空白时居中） |
+
 - 形状与字形：圆角、按钮形状、点形、标题字体、标签字距与大小写都由主题包变量定义（`--radius-*`、`--radius-btn`、`--radius-dot`、`--font-display`、`--label-*`、`--kicker-track`），组件只引用变量（用户确认，2026-11-27）
 - 项目色使用主题槽位 `var(--proj-1..6)`，随主题与明暗切换；旧的十六进制项目色在读取时迁移到槽位（Agent 推断）
 - 动效语汇（`src/theme/motion.ts`）：流沙「沉降」——从上方落下、轻微下沉后停稳；潮汐「托起」——带模糊从下方浮起，节奏最慢；星轨「入轨」——沿弧线进入，起止精确无回弹。共享元素形变、模块入场与完成反馈都取自同一主题配置（用户确认，2026-11-27）
@@ -33,6 +42,7 @@
 - `src/components/PixelMeter.tsx`：离散方块分段进度条组件（用户确认）
 - `src/components/Dialog.tsx` 与 `src/components/TaskDialog.tsx`：居中 macOS 弹窗基座与完整任务新建/编辑弹窗（用户确认）
 - `src/components/PopoverApp.tsx`：macOS 状态栏下拉快捷面板，复用同一 Zustand store；「接下来 / 临时待办」两个分页，底部记临时待办或补记计划外产出。右键菜单「记一条临时待办」由 Rust 在图标下打开面板并发 `sandglass:popover-capture` 聚焦输入框。不再有独立的临时待办小窗（用户要求，2026-11-28）
+- `src/components/NavSettings.tsx` + `domain/nav.ts`：侧栏顺序与隐藏（`settings.nav`），首页和设置不能隐藏、设置固定最下；`components/SettingsToc.tsx`：设置页内目录，从带 `data-toc` 的分节生成，容器宽度 ≥ 940 时在左侧，否则收成顶部一行（2.7.6 U1 / U2）
 - `src/components/AssignToProject.tsx`：临时待办「归入」：先选项目、再选阶段（默认当前阶段，可不指定），菜单栏面板与首页共用（2026-11-28）
 - `src/components/HyperfocusOverlay.tsx`：全屏专注层，使用主题暗室色；只保留主视觉、计时、任务与一个主操作，结束保存 / 白噪音 / 记分心收在底部弱化区（用户确认，2026-11-27）
 - `src/components/CommandPalette.tsx`：`⌘K` 全局搜索与快捷命令浮层（Agent 推断）

@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useState } from 'react';
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { horizontalListSortingStrategy, SortableContext } from '@dnd-kit/sortable';
 import { motion } from 'framer-motion';
-import { PanelLeft, Plus } from 'lucide-react';
+import { PanelLeft, Plus, FolderKanban } from 'lucide-react';
 import { RelatedNotes } from '../components/RelatedNotes';
 import { computeProjectHealth } from '../domain/telemetry';
 import { useLocalPref } from '../hooks/useLocalPref';
@@ -16,6 +16,7 @@ import { ProjectSidebar, type ProjectListLayout } from './projects/ProjectSideba
 import { PROJECT_SIDEBAR, PROJECT_SIDEBAR_DEFAULT } from './projects/projectListPrefs';
 import { ProjectSwitcherMenu, ProjectTab, ProjectTabScroller } from './projects/ProjectTabs';
 import { TaskBoard } from './projects/TaskBoard';
+import { EmptyState } from '../components/EmptyState';
 
 const isLayout = (v: unknown): v is ProjectListLayout => v === 'tabs' || v === 'sidebar';
 const isWidth = isWidthIn(PROJECT_SIDEBAR);
@@ -101,18 +102,18 @@ export function ProjectsView() {
   const projectContent = (
     <>
       {!activeProject || !activeHealth ? (
-        <div className="flex flex-col items-center gap-3 py-20 text-center text-sm" style={{ color: 'var(--ink-muted)' }}>
+        <EmptyState icon={FolderKanban} center className="py-20">
           还没有项目。一个长期目标（一篇论文、一次交付、一门课）就是一条项目轨道。
           <button
             type="button"
             onClick={() => setShowCreateProject(true)}
-            className="px-btn-primary flex h-9 items-center gap-1.5 rounded-[var(--radius-btn)] px-4 text-xs font-semibold"
+            className="px-btn-primary mx-auto mt-3 flex h-9 items-center gap-1.5 rounded-[var(--radius-btn)] px-4 text-xs font-semibold"
             style={{ background: 'var(--accent)' }}
           >
             <Plus size={14} />
             新建第一个项目
           </button>
-        </div>
+        </EmptyState>
       ) : (
         <>
           <ProjectHeader
