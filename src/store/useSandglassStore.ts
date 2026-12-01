@@ -1420,9 +1420,8 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
       ...normalized,
       selectedProjectId: normalized.projects[0]?.id ?? null,
     });
-    await get().persist();
-    await get().flushPersist();
-    return { ok: true };
+    const saveError = await saveNow();
+    return saveError ? { ok: false, error: saveError } : { ok: true };
   },
 
   resetDemoData: async () => {
@@ -1447,10 +1446,9 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
       settings: { ...get().settings, statusBar: { ...get().settings.statusBar, pinnedDdlProjectId: null } },
       selectedProjectId: seed.projects[0]?.id ?? null,
     });
-    await get().persist();
-    await get().flushPersist();
-    get().showToast('已重置为多项目演示数据');
-    return true;
+    const saveError = await saveNow();
+    get().showToast(saveError ? `已换成演示数据，但${saveError}` : '已重置为多项目演示数据');
+    return !saveError;
   },
 
   completeOnboarding: async ({ startFresh }) => {
@@ -1464,8 +1462,8 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
         ? { projects: [], tasks: [], focusSessions: [], dailyReviews: [], notes: [], selectedProjectId: null }
         : {}),
     }));
-    await get().persist();
-    await get().flushPersist();
+    const saveError = await saveNow();
+    if (saveError) get().showToast(saveError);
     get().syncTrayAndBadge();
   },
 
@@ -1492,10 +1490,9 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
       notes: [],
       selectedProjectId: null,
     });
-    await get().persist();
-    await get().flushPersist();
-    get().showToast('已清空本地数据');
-    return true;
+    const saveError = await saveNow();
+    get().showToast(saveError ? `已清空，但${saveError}` : '已清空本地数据');
+    return !saveError;
   },
 
   syncTrayAndBadge: () => {
@@ -1541,6 +1538,18 @@ async function backupBeforeOverwrite(reason: SafetyReason, snapshot: SandglassSn
     return null;
   } catch (err) {
     return `没能先备份当前数据（${err instanceof Error ? err.message : String(err)}），当前数据没有改动`;
+  }
+}
+
+/** 覆盖性操作的最后一步立即保存（R3）：失败时返回说明，调用方不再提示成功 */
+async function saveNow(): Promise<string | null> {
+  const { persist, flushPersist } = useSandglassStore.getState();
+  try {
+    await persist();
+    await flushPersist(true);
+    return null;
+  } catch (err) {
+    return `${err instanceof Error ? err.message : String(err)}，改动还在当前窗口，没有存进数据库`;
   }
 }
 
