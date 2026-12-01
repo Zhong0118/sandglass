@@ -28,6 +28,8 @@ describe('菜单栏操作可以重复套用', () => {
 
   it('每种操作套两次和套一次结果相同', () => {
     const { data, open, recurring, project, todo } = fixture();
+    const startedAt = at - 25 * 60_000;
+    const sessionId = `fs-${startedAt}`;
     const ops: WindowOp[] = [
       { id: 'op-1', at, kind: 'task.done', taskId: open.id, done: true },
       { id: 'op-2', at, kind: 'task.done', taskId: recurring.id, done: true },
@@ -36,8 +38,8 @@ describe('菜单栏操作可以重复套用', () => {
       { id: 'op-5', at, kind: 'win.log', taskId: 'win-1', sessionId: 'fs-1', title: '修好打印机', projectId: project.id, minutes: 15, today: '2026-12-01' },
       { id: 'op-6', at, kind: 'sound', mode: 'rain' },
       {
-        id: 'op-7', at, kind: 'focus.record', sessionId: 'fs-2',
-        focus: { taskId: open.id, mode: 'pomodoro', startedAt: at - 25 * 60_000, endedAt: at, elapsedSeconds: 25 * 60, distractions: 1, distractionReasons: ['消息'], auto: true },
+        id: 'op-7', at, kind: 'focus.record', sessionId,
+        focus: { id: sessionId, taskId: open.id, mode: 'pomodoro', startedAt, endedAt: at, elapsedSeconds: 25 * 60, distractions: 1, distractionReasons: ['消息'], auto: true },
       },
     ];
     for (const op of ops) {
@@ -53,7 +55,7 @@ describe('菜单栏操作可以重复套用', () => {
     expect(result.tasks.find((t) => t.id === 'todo-2')).toMatchObject({ title: '回邮件', personalTodoLane: 'today', projectId: null });
     expect(result.tasks.find((t) => t.id === todo.id)).toMatchObject({ projectId: project.id, personalTodoLane: null, scheduledDate: '2026-12-01' });
     expect(result.tasks.find((t) => t.id === 'win-1')).toMatchObject({ done: true, isQuickWin: true, actualMinutes: 15, milestoneId: project.milestones.find((m) => !m.done)!.id });
-    expect(result.focusSessions.filter((f) => f.id === 'fs-1' || f.id === 'fs-2')).toHaveLength(2);
+    expect(result.focusSessions.filter((f) => f.id === 'fs-1' || f.id === sessionId)).toHaveLength(2);
     expect(result.tasks.find((t) => t.id === open.id)).toMatchObject({ done: true, actualMinutes: open.actualMinutes + 25 });
     expect(result.settings).toMatchObject({ soundMode: 'rain', preferredSound: 'rain' });
   });

@@ -3,10 +3,11 @@
 //! - 计时按墙钟推算（accumulated_ms + now - resumed_at），不依赖任何 WebView 定时器，
 //!   主窗口被隐藏 / 节流时状态栏时间依然准确。
 //! - 主窗口与 Popover 只发命令、听 `sandglass:timer` 事件，不再各自维护计时状态。
-//! - 一轮结束（手动、到点、被新一轮顶替）产出 `CompletedFocus`，通过“取走”语义只交给一个窗口记录，
-//!   避免两个窗口重复写专注记录。
+//! - 一轮结束时先写待确认文件，再交给窗口记账；启动时可按轮次 id 补记。
 
 use serde::{Deserialize, Serialize};
+use std::{fs, io};
+use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -75,6 +76,10 @@ impl TimerSnapshot {
         self.running || self.started_at.is_some() || self.elapsed_ms(now) > 0
     }
 
+    fn is_due(&self, now: u64) -> bool {
+        self.running && self.mode == FocusMode::Pomodoro && self.elapsed_ms(now) >= self.target_seconds * 1000
+    }
+
     fn reset_round(&mut self) {
         self.running = false;
         self.accumulated_ms = 0;
@@ -93,10 +98,12 @@ impl TimerSnapshot {
         if self.mode == FocusMode::Pomodoro {
             elapsed_ms = elapsed_ms.min(self.target_seconds * 1000);
         }
+        let started_at = self.started_at.unwrap_or(now.saturating_sub(elapsed_ms));
         let completed = CompletedFocus {
+            id: format!("fs-{started_at}"),
             task_id: self.task_id.clone(),
             mode: self.mode,
-            started_at: self.started_at.unwrap_or(now.saturating_sub(elapsed_ms)),
+            started_at,
             ended_at: now,
             elapsed_seconds: elapsed_ms / 1000,
             distractions: self.distractions,
@@ -108,9 +115,10 @@ impl TimerSnapshot {
     }
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct CompletedFocus {
+    pub id: String,
     pub task_id: Option<String>,
     pub mode: FocusMode,
     pub started_at: u64,
@@ -142,11 +150,20 @@ pub struct TrayContext {
 pub struct TimerStore {
     state: Mutex<TimerSnapshot>,
     pending: Mutex<Option<CompletedFocus>>,
+    journal_lock: Mutex<()>,
     tray: Mutex<TrayContext>,
     last_title: Mutex<Option<String>>,
 }
 
 impl TimerStore {
+    // 多个窗口可能同时追加、确认，整个读改写共用一把锁。
+    fn with_journal<T>(&self, app: &AppHandle, f: impl FnOnce(&Path) -> io::Result<T>) -> Result<T, String> {
+        let dir = app.path().app_data_dir().map_err(|e| format!("无法定位应用数据目录：{e}"))?;
+        let _guard = self.journal_lock.lock().unwrap_or_else(|p| p.into_inner());
+        fs::create_dir_all(&dir).and_then(|_| f(&dir.join("focus-unconfirmed.json")))
+            .map_err(|e| format!("读写待确认的专注记录失败：{e}"))
+    }
+
     fn update_running(&self, running: Option<bool>) -> Result<(TimerSnapshot, bool), String> {
         let mut state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let now = now_ms();
@@ -169,6 +186,45 @@ impl TimerStore {
         state.revision += 1;
         Ok((state.clone(), true))
     }
+}
+
+fn read_unconfirmed(path: &Path) -> io::Result<Vec<CompletedFocus>> {
+    match fs::read(path) {
+        Ok(bytes) => match serde_json::from_slice(&bytes) {
+            Ok(rounds) => Ok(rounds),
+            // 文件坏了不能挡住结束计时：挪到一边留着排查，从空列表重新记
+            Err(_) => fs::rename(path, path.with_extension("corrupt.json")).map(|_| Vec::new()),
+        },
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e),
+    }
+}
+
+fn write_unconfirmed(path: &Path, rounds: &[CompletedFocus]) -> io::Result<()> {
+    let tmp = path.with_extension("tmp");
+    let file = fs::File::create(&tmp)?;
+    serde_json::to_writer(&file, rounds)?;
+    file.sync_all()?;
+    fs::rename(tmp, path)
+}
+
+fn append_unconfirmed(path: &Path, round: &CompletedFocus) -> io::Result<()> {
+    let mut rounds = read_unconfirmed(path)?;
+    if !rounds.iter().any(|r| r.id == round.id) {
+        rounds.push(round.clone());
+        write_unconfirmed(path, &rounds)?;
+    }
+    Ok(())
+}
+
+fn confirm_unconfirmed(path: &Path, ids: &[String]) -> io::Result<()> {
+    let mut rounds = read_unconfirmed(path)?;
+    let before = rounds.len();
+    rounds.retain(|r| !ids.contains(&r.id));
+    if rounds.len() != before {
+        write_unconfirmed(path, &rounds)?;
+    }
+    Ok(())
 }
 
 fn format_clock(total_seconds: u64) -> String {
@@ -263,6 +319,31 @@ fn begin_round(state: &mut TimerSnapshot, now: u64, task_id: Option<String>, mod
     state.started_at = Some(now);
 }
 
+/// 到点检查、结束旧轮和开始新轮共用状态锁；先落盘，写入失败时仍可重试原来的一轮。
+fn finish_round(
+    app: &AppHandle,
+    store: &TimerStore,
+    auto: bool,
+    start_next: impl FnOnce(&mut TimerSnapshot, u64),
+) -> Result<StartResult, String> {
+    let mut state = store.state.lock().unwrap_or_else(|p| p.into_inner());
+    let now = now_ms();
+    if auto && !state.is_due(now) {
+        return Ok(StartResult { state: state.clone(), previous: None });
+    }
+    let mut next = state.clone();
+    let previous = next.close_round(now, auto);
+    if let Some(done) = &previous {
+        store.with_journal(app, |path| append_unconfirmed(path, done))?;
+    }
+    start_next(&mut next, now);
+    next.revision += 1;
+    *state = next.clone();
+    drop(state);
+    publish_timer(app, store, &next);
+    Ok(StartResult { state: next, previous })
+}
+
 #[tauri::command]
 pub fn timer_get(store: State<'_, TimerStore>) -> TimerSnapshot {
     snapshot(&store)
@@ -276,13 +357,8 @@ pub fn timer_start(
     task_id: Option<String>,
     mode: FocusMode,
     target_seconds: u64,
-) -> StartResult {
-    let (state, previous) = mutate(&app, &store, |s, now| {
-        let previous = s.close_round(now, false);
-        begin_round(s, now, task_id, mode, target_seconds);
-        previous
-    });
-    StartResult { state, previous }
+) -> Result<StartResult, String> {
+    finish_round(&app, &store, false, |s, now| begin_round(s, now, task_id, mode, target_seconds))
 }
 
 #[tauri::command]
@@ -319,8 +395,8 @@ pub fn timer_configure(
 }
 
 #[tauri::command]
-pub fn timer_finish(app: AppHandle, store: State<'_, TimerStore>) -> Option<CompletedFocus> {
-    mutate(&app, &store, |s, now| s.close_round(now, false)).1
+pub fn timer_finish(app: AppHandle, store: State<'_, TimerStore>) -> Result<Option<CompletedFocus>, String> {
+    Ok(finish_round(&app, &store, false, |_, _| {})?.previous)
 }
 
 #[tauri::command]
@@ -344,6 +420,16 @@ pub fn timer_take_completion(store: State<'_, TimerStore>) -> Option<CompletedFo
 }
 
 #[tauri::command]
+pub fn timer_unconfirmed(app: AppHandle, store: State<'_, TimerStore>) -> Result<Vec<CompletedFocus>, String> {
+    store.with_journal(&app, read_unconfirmed)
+}
+
+#[tauri::command]
+pub fn timer_confirm(app: AppHandle, store: State<'_, TimerStore>, ids: Vec<String>) -> Result<(), String> {
+    store.with_journal(&app, |path| confirm_unconfirmed(path, &ids))
+}
+
+#[tauri::command]
 pub fn set_tray_context(app: AppHandle, store: State<'_, TimerStore>, context: TrayContext) {
     if let Ok(mut ctx) = store.tray.lock() {
         *ctx = context;
@@ -353,32 +439,32 @@ pub fn set_tray_context(app: AppHandle, store: State<'_, TimerStore>, context: T
 
 /// 后台秒表：检查倒计时到点 + 刷新状态栏文字。
 pub fn spawn_ticker(app: AppHandle) {
-    std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_millis(500));
-        let store = app.state::<TimerStore>();
-        let now = now_ms();
-        let due = {
-            let s = snapshot(&store);
-            s.running && s.mode == FocusMode::Pomodoro && s.elapsed_ms(now) >= s.target_seconds * 1000
-        };
-        if due {
-            let (_, completed) = mutate(&app, &store, |s, now| s.close_round(now, true));
-            if let Some(completed) = completed {
-                if let Ok(mut pending) = store.pending.lock() {
-                    *pending = Some(completed.clone());
+    std::thread::spawn(move || {
+        let mut last_alarm = None;
+        loop {
+            std::thread::sleep(Duration::from_millis(500));
+            let store = app.state::<TimerStore>();
+            let state = snapshot(&store);
+            if state.is_due(now_ms()) {
+                // 闹钟按时响一次，即使待确认文件暂时写不进、下次滴答还要重试。
+                if last_alarm != state.started_at {
+                    last_alarm = state.started_at;
+                    if app.state::<crate::reminders::ReminderStore>().notifications_enabled() {
+                        let _ = app.notification().builder()
+                            .title("流沙 · 本轮专注完成")
+                            .body(format!("{} 分钟，起来活动一下", state.target_seconds / 60))
+                            .show();
+                    }
                 }
-                let _ = app.emit(TIMER_COMPLETE_EVENT, &completed);
-                if app.state::<crate::reminders::ReminderStore>().notifications_enabled() {
-                    let _ = app
-                        .notification()
-                        .builder()
-                        .title("流沙 · 本轮专注完成")
-                        .body(format!("{} 分钟已记入项目投入。", completed.elapsed_seconds / 60))
-                        .show();
+                if let Ok(StartResult { previous: Some(completed), .. }) = finish_round(&app, &store, true, |_, _| {}) {
+                    if let Ok(mut pending) = store.pending.lock() {
+                        *pending = Some(completed.clone());
+                    }
+                    let _ = app.emit(TIMER_COMPLETE_EVENT, &completed);
                 }
             }
+            refresh_tray(&app, &store);
         }
-        refresh_tray(&app, &store);
     });
 }
 
@@ -390,6 +476,41 @@ mod tests {
         let mut s = TimerSnapshot::default();
         begin_round(&mut s, start, Some("t1".into()), FocusMode::Pomodoro, target);
         s
+    }
+
+    #[test]
+    fn round_id_comes_from_its_start_time() {
+        let mut round = running_at(1_000, 60);
+        let manual = round.clone().close_round(61_000, false).unwrap();
+        let auto = round.close_round(62_000, true).unwrap();
+        for done in [manual, auto] {
+            assert_eq!(serde_json::to_value(done).unwrap()["id"], "fs-1000");
+        }
+    }
+
+    #[test]
+    fn unconfirmed_file_retains_only_unacknowledged_rounds() {
+        let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let dir = std::env::temp_dir().join(format!("sandglass-focus-{}-{unique}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("focus-unconfirmed.json");
+        let first = running_at(1_000, 60).close_round(61_000, false).unwrap();
+        let second = running_at(70_000, 60).close_round(75_000, false).unwrap();
+
+        append_unconfirmed(&path, &first).unwrap();
+        append_unconfirmed(&path, &second).unwrap();
+        assert_eq!(read_unconfirmed(&path).unwrap(), vec![first.clone(), second.clone()]);
+        confirm_unconfirmed(&path, &["fs-1000".into()]).unwrap();
+        assert_eq!(read_unconfirmed(&path).unwrap(), vec![second]);
+        confirm_unconfirmed(&path, &["fs-70000".into()]).unwrap();
+        assert!(read_unconfirmed(&path).unwrap().is_empty());
+
+        // 文件损坏时挪到一边，照常追加
+        std::fs::write(&path, b"{not json").unwrap();
+        append_unconfirmed(&path, &first).unwrap();
+        assert_eq!(read_unconfirmed(&path).unwrap(), vec![first]);
+        assert!(dir.join("focus-unconfirmed.corrupt.json").exists());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

@@ -61,6 +61,8 @@ interface TimerBackend {
   reset(): Promise<TimerSnapshot>;
   logDistraction(reason: string): Promise<TimerSnapshot>;
   takeCompletion(): Promise<CompletedFocus | null>;
+  unconfirmed(): Promise<CompletedFocus[]>;
+  confirm(ids: string[]): Promise<void>;
   setTrayContext(ctx: TrayContext): Promise<void>;
   onChange(cb: (t: TimerSnapshot) => void): Promise<() => void>;
   onComplete(cb: () => void): Promise<() => void>;
@@ -77,6 +79,8 @@ const tauriBackend: TimerBackend = {
   reset: () => invoke<TimerSnapshot>('timer_reset'),
   logDistraction: (reason) => invoke<TimerSnapshot>('timer_log_distraction', { reason }),
   takeCompletion: () => invoke<CompletedFocus | null>('timer_take_completion'),
+  unconfirmed: () => invoke<CompletedFocus[]>('timer_unconfirmed'),
+  confirm: (ids) => invoke('timer_confirm', { ids }),
   setTrayContext: (context) => invoke('set_tray_context', { context }),
   async onChange(cb) {
     const { listen } = await import('@tauri-apps/api/event');
@@ -116,10 +120,12 @@ function createMemoryBackend(): TimerBackend {
     if (!timerIsActive(state, now)) return null;
     let elapsedMs = timerElapsedMs(state, now);
     if (state.mode === 'pomodoro') elapsedMs = Math.min(elapsedMs, state.targetSeconds * 1000);
+    const startedAt = state.startedAt ?? now - elapsedMs;
     return {
+      id: `fs-${startedAt}`,
       taskId: state.taskId,
       mode: state.mode,
-      startedAt: state.startedAt ?? now - elapsedMs,
+      startedAt,
       endedAt: now,
       elapsedSeconds: Math.floor(elapsedMs / 1000),
       distractions: state.distractions,
@@ -192,6 +198,8 @@ function createMemoryBackend(): TimerBackend {
       return out;
     },
     async setTrayContext() {},
+    unconfirmed: async () => [],
+    async confirm() {},
     async onChange(cb) {
       changeListeners.add(cb);
       return () => changeListeners.delete(cb);

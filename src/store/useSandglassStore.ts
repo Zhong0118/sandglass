@@ -282,6 +282,8 @@ let savesInFlight = 0;
 let saveChain: Promise<void> = Promise.resolve();
 /** 已套用进内存、等这次保存一起从队列删除的操作 id */
 const pendingAcks = new Set<string>();
+/** 已套用进内存、等快照保存后再向计时器确认的轮次 */
+const pendingFocusConfirms = new Set<string>();
 let drainChain: Promise<void> = Promise.resolve();
 
 /** 菜单栏窗口不写快照，写操作排进队列，由主窗口补写（F9） */
@@ -375,7 +377,10 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
             : defaultProjId,
       }));
       get().syncTrayAndBadge();
-      if (!popover) void get().drainOutbox();
+      if (!popover) {
+        await get().drainOutbox();
+        await recoverFocus(snap.focusSessions);
+      }
     } catch (err) {
       if (saveRevision !== revisionAtStart || hydrateGeneration !== generation) return;
       set({ phase: 'error', error: err instanceof Error ? err.message : String(err) });
@@ -405,10 +410,13 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     savesInFlight += 1;
     saveChain = saveChain.catch(() => {}).then(async () => {
       const acks = [...pendingAcks];
+      const snapshot = extractSnapshot(get());
+      const focusIds = [...pendingFocusConfirms].filter((id) => snapshot.focusSessions.some((s) => s.id === id));
       try {
-        await sandglassRepository.save(extractSnapshot(get()), acks);
+        await sandglassRepository.save(snapshot, acks);
         acks.forEach((id) => pendingAcks.delete(id));
         void desktopBridge.emitStateSync(currentWindowLabel());
+        await confirmFocus(focusIds);
       } catch (err) {
         saveDirty = true;
         const failure = new Error(`保存失败：${err instanceof Error ? err.message : String(err)}`);
@@ -437,7 +445,10 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
       const { projects, tasks, focusSessions, settings } = get();
       const next = replayWindowOps({ projects, tasks, focusSessions, settings }, ops);
       set({ tasks: next.tasks, focusSessions: next.focusSessions, settings: next.settings });
-      ops.forEach((op) => pendingAcks.add(op.id));
+      ops.forEach((op) => {
+        pendingAcks.add(op.id);
+        if (op.kind === 'focus.record') pendingFocusConfirms.add(op.sessionId);
+      });
       void get().persist();
       // 保存失败已经提示过；操作留在队列，下次保存时一起删除
       await get().flushPersist(true).catch(() => {});
@@ -458,7 +469,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     const offComplete = await svc.onComplete(async () => {
       // 只有第一个取走的窗口会拿到记录，避免主窗口与 Popover 重复写入
       const done = await svc.takeCompletion();
-      if (done) recordFocus(done, '本轮专注完成');
+      if (done) await recordFocus(done, '本轮专注完成');
     });
     return () => {
       offChange();
@@ -1174,10 +1185,15 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
   startFocus: async (taskId, mode, customMinutes) => {
     const { settings, timer } = get();
     const minutes = customMinutes ?? settings.pomodoroMinutes;
-    const res = await timerService().start(taskId, mode ?? timer.mode, minutes * 60);
+    // 上一轮先要记进待确认文件；记不进去时计时不变，提示后可以再试
+    const res = await timerService().start(taskId, mode ?? timer.mode, minutes * 60).catch((err: unknown) => {
+      get().showToast(`开始专注失败：${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    });
+    if (!res) return;
     set({ timer: res.state });
     get().syncTrayAndBadge();
-    if (res.previous) recordFocus(res.previous, '已保存上一轮');
+    if (res.previous) await recordFocus(res.previous, '已保存上一轮');
   },
 
   toggleFocusRunning: async () => {
@@ -1234,10 +1250,16 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
   },
 
   finishFocusSession: async (markTaskDone = false) => {
-    const done = await timerService().finish();
+    let done: CompletedFocus | null;
+    try {
+      done = await timerService().finish();
+    } catch (err) {
+      get().showToast(`结束这一轮失败：${err instanceof Error ? err.message : String(err)}，计时还在继续，可以再试一次`);
+      return;
+    }
     const taskId = done?.taskId;
     set({ timer: await timerService().get() });
-    const recorded = done ? recordFocus(done, '已记录本轮专注', !markTaskDone) : false;
+    const recorded = done ? await recordFocus(done, markTaskDone ? undefined : '已记录本轮专注') : false;
     if (markTaskDone && taskId) {
       const target = get().tasks.find((t) => t.id === taskId);
       if (target && !target.done) {
@@ -1526,6 +1548,7 @@ async function commitOp(body: WindowOpBody): Promise<{ newlyDone: boolean } | nu
     saveRevision += 1;
   }
   const { tasks, focusSessions, settings, newlyDone } = applyWindowOp(store.getState(), op);
+  if (!popover && op.kind === 'focus.record') pendingFocusConfirms.add(op.sessionId);
   store.setState({ tasks, focusSessions, settings });
   if (popover) void desktopBridge.emitStateSync('popover');
   else await store.getState().persist();
@@ -1565,17 +1588,51 @@ export function onWindowSync(source: WindowLabel | null): void {
  * 把一轮结束的专注写入记录。不足 1 分钟不计入（避免 0 秒结束写出虚假的 1 分钟）。
  * 返回是否计入（菜单栏追加失败时另有提示）。
  */
-function recordFocus(done: CompletedFocus, verb: string, announce = true): boolean {
+async function recordFocus(done: CompletedFocus, verb?: string): Promise<boolean> {
   const store = useSandglassStore;
   if (done.elapsedSeconds < 60) {
-    if (announce) store.getState().showToast('本轮不足 1 分钟，未计入统计');
+    if (verb) store.getState().showToast('本轮不足 1 分钟，未计入统计');
+    await confirmFocus([done.id]);
     return false;
   }
+  // 桌面端已有待确认文件，首次加载结束后再补记，避免用空状态覆盖尚未读完的快照。
+  if (store.getState().phase !== 'ready' && !isPopoverWriter() && desktopBridge.isDesktop()) return false;
+  const committed = await commitOp({ kind: 'focus.record', sessionId: done.id, focus: done });
+  if (!committed) return false;
   const minutes = Math.round(done.elapsedSeconds / 60);
-  void commitOp({ kind: 'focus.record', sessionId: uid('fs'), focus: done }).then((committed) => {
-    if (!committed) return;
-    store.setState((s) => ({ sandBurstTick: s.sandBurstTick + 1 }));
-    if (announce) store.getState().showToast(`${verb} ${minutes} 分钟`);
-  });
+  store.setState((s) => ({ sandBurstTick: s.sandBurstTick + 1 }));
+  if (verb) store.getState().showToast(`${verb} ${minutes} 分钟`);
+  if (isPopoverWriter()) await confirmFocus([done.id]);
   return true;
+}
+
+async function confirmFocus(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  try {
+    await timerService().confirm(ids);
+    ids.forEach((id) => pendingFocusConfirms.delete(id));
+  } catch (err) {
+    useSandglassStore.getState().showToast(`确认专注记录失败：${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+async function recoverFocus(saved: FocusSession[]): Promise<void> {
+  const store = useSandglassStore;
+  let rounds: CompletedFocus[];
+  try {
+    rounds = await timerService().unconfirmed();
+  } catch (err) {
+    store.getState().showToast(`读取待确认的专注记录失败：${err instanceof Error ? err.message : String(err)}`);
+    return;
+  }
+  if (rounds.length === 0) return;
+  // 只有读到的快照能证明已落盘；读取待确认文件期间，内存里也可能刚刚结束一轮。
+  const savedIds = new Set(saved.map((s) => s.id));
+  await confirmFocus(rounds.filter((r) => savedIds.has(r.id)).map((r) => r.id));
+  let restored = 0;
+  for (const round of rounds) {
+    if (savedIds.has(round.id) || store.getState().focusSessions.some((s) => s.id === round.id)) continue;
+    if (await recordFocus(round)) restored += 1;
+  }
+  if (restored) store.getState().showToast(`补上了 ${restored} 轮上次没存进去的专注`);
 }

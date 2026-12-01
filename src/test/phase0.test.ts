@@ -122,6 +122,7 @@ describe('timer service (browser memory backend)', () => {
     const res = await svc.start('t2', 'stopwatch', 25 * 60);
     expect(res.previous?.taskId).toBe('t1');
     expect(res.previous?.elapsedSeconds).toBe(1800);
+    expect(res.previous?.id).toBe(`fs-${new Date(2026, 10, 27, 9, 0, 0).getTime()}`);
     expect(res.state.taskId).toBe('t2');
     await svc.reset();
   });

@@ -247,6 +247,7 @@ export interface TimerSnapshot {
 
 /** 一轮已结束（手动结束 / 倒计时到点 / 被新一轮顶替）的专注，由取走它的窗口负责写入记录 */
 export interface CompletedFocus {
+  id: string;
   taskId: string | null;
   mode: FocusMode;
   startedAt: number;

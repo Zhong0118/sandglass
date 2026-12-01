@@ -50,6 +50,8 @@ pub fn run() {
             timer::timer_reset,
             timer::timer_log_distraction,
             timer::timer_take_completion,
+            timer::timer_unconfirmed,
+            timer::timer_confirm,
             timer::set_tray_context,
             reminders::reminders_set
         ])
