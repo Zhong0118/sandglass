@@ -18,6 +18,7 @@ import {
   TASK_BOARD_LABEL,
   type RecurrenceRule,
   type Subtask,
+  type Task,
   type TaskBoardStatus,
   type TaskPriority,
 } from '../domain/types';
@@ -73,6 +74,7 @@ export function TaskDialog() {
     : null;
 
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const initialTaskRef = useRef<Task | null>(null);
 
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
@@ -98,6 +100,9 @@ export function TaskDialog() {
     setActivePopover(null);
     setNewSubText('');
 
+    const { tasks, projects } = useSandglassStore.getState();
+    const editingTask = tasks.find((t) => t.id === taskDialog.taskId) ?? null;
+    initialTaskRef.current = editingTask && { ...editingTask, title: editingTask.title.trim() };
     if (editingTask) {
       setTitle(editingTask.title);
       setNotes(editingTask.notes);
@@ -140,8 +145,7 @@ export function TaskDialog() {
     const timer = window.setTimeout(() => titleInputRef.current?.focus(), 40);
     return () => window.clearTimeout(timer);
   }, [
-    editingTask,
-    projects,
+    taskDialog.taskId,
     taskDialog.defaultDeliverableId,
     taskDialog.defaultMilestoneId,
     taskDialog.defaultProjectId,
@@ -160,6 +164,14 @@ export function TaskDialog() {
       : null;
 
   const handleSave = async () => {
+    const { taskId } = taskDialog;
+    const initialTask = initialTaskRef.current;
+    if (taskId && (!initialTask || !useSandglassStore.getState().tasks.some((t) => t.id === taskId))) {
+      showToast('这条任务已经被删除了');
+      closeTaskDialog();
+      return;
+    }
+
     const trimmed = title.trim();
     if (!trimmed) {
       titleInputRef.current?.focus();
@@ -174,43 +186,36 @@ export function TaskDialog() {
       return;
     }
 
-    if (editingTask) {
-      await updateTask(editingTask.id, {
-        title: trimmed,
-        notes,
-        projectId,
-        milestoneId: selectedProject ? milestoneId : null,
-        deliverableId: selectedProject ? deliverableId : null,
-        boardStatus,
-        priority,
-        dueDate: dueDate || null,
-        scheduledDate: cleanScheduledDate,
-        scheduledStart: cleanStart,
-        scheduledEnd: cleanEnd,
-        estimatedMinutes,
-        recurrence,
-        isFocus,
-        subtasks,
-      });
+    const fields = {
+      title: trimmed,
+      notes,
+      projectId,
+      milestoneId: selectedProject ? milestoneId : null,
+      deliverableId: selectedProject ? deliverableId : null,
+      boardStatus,
+      priority,
+      dueDate: dueDate || null,
+      scheduledDate: cleanScheduledDate,
+      scheduledStart: cleanStart,
+      scheduledEnd: cleanEnd,
+      estimatedMinutes,
+      recurrence,
+      isFocus,
+      subtasks,
+    };
+    if (taskId && initialTask) {
+      // 只提交相对打开时有变化的字段，保留其他窗口期间写入的更新。
+      const patch: Partial<Task> = { ...fields };
+      for (const key of Object.keys(fields) as Array<keyof typeof fields>) {
+        const unchanged = key === 'subtasks'
+          ? JSON.stringify(subtasks) === JSON.stringify(initialTask.subtasks)
+          : fields[key] === initialTask[key];
+        if (unchanged) delete patch[key];
+      }
+      if (Object.keys(patch).length) await updateTask(taskId, patch);
       showToast('已更新任务');
     } else {
-      await addTask({
-        title: trimmed,
-        notes,
-        projectId,
-        milestoneId: selectedProject ? milestoneId : null,
-        deliverableId: selectedProject ? deliverableId : null,
-        boardStatus,
-        priority,
-        dueDate: dueDate || null,
-        scheduledDate: cleanScheduledDate,
-        scheduledStart: cleanStart,
-        scheduledEnd: cleanEnd,
-        estimatedMinutes,
-        recurrence,
-        isFocus,
-        subtasks,
-      });
+      await addTask(fields);
       showToast('已创建任务');
     }
     closeTaskDialog();
@@ -245,14 +250,14 @@ export function TaskDialog() {
       open={taskDialog.open}
       onClose={closeTaskDialog}
       size="lg"
-      ariaLabel={editingTask ? '编辑任务' : '新建任务'}
+      ariaLabel={taskDialog.taskId ? '编辑任务' : '新建任务'}
     >
       <div onKeyDown={handleKeyDown} className="flex max-h-[86vh] flex-col">
         {/* Header Bar */}
         <div className="flex items-center justify-between px-6 pb-2 pt-5">
           <div className="flex items-center gap-2">
             <span className="font-mono-num text-xs font-medium" style={{ color: 'var(--ink-muted)' }}>
-              {editingTask ? '编辑任务' : '新建任务'}
+              {taskDialog.taskId ? '编辑任务' : '新建任务'}
             </span>
             {editingTask && editingTask.deferCount >= 3 && (
               <span
@@ -862,7 +867,7 @@ export function TaskDialog() {
               className="px-btn-primary rounded-[var(--radius-btn)] px-4 py-1.5 text-xs font-semibold"
               style={{ background: 'var(--accent)' }}
             >
-              {editingTask ? '保存修改' : '创建任务'}
+              {taskDialog.taskId ? '保存修改' : '创建任务'}
             </button>
           </div>
         </div>
