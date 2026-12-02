@@ -176,6 +176,28 @@ describe('F9 主窗口唯一写入', () => {
     expect(task.done).toBe(true);
   });
 
+  it('菜单栏重开后接着勾下一期；主窗口补写两次完成和第三期', async () => {
+    const task = { ...seed.tasks[0], recurrence: 'daily' as const, done: false, spawnedNext: false };
+    db.snapshot = JSON.stringify({ ...seed, tasks: [task] });
+    const pop = await openWindow('popover');
+    await pop.store.getState().toggleTaskDone(task.id);
+    const next = pop.store.getState().tasks.find((t) => !t.done)!;
+    expect(await fakeRepository.readOps()).toMatchObject([{ kind: 'task.done', taskId: task.id, nextTaskId: next.id }]);
+
+    closeWindow(pop);
+    const reopened = await openWindow('popover');
+    expect(reopened.store.getState().tasks.find((t) => !t.done)?.id).toBe(next.id);
+    await reopened.store.getState().toggleTaskDone(next.id);
+    const expected = reopened.store.getState().tasks;
+    expect(expected).toHaveLength(3);
+    expect(expected.filter((t) => t.done)).toHaveLength(2);
+    const main = await openWindow('main');
+    await settle();
+    expect(main.store.getState().tasks).toEqual(expected);
+    expect(savedSnapshot().tasks).toEqual(expected);
+    expect(db.outbox).toHaveLength(0);
+  });
+
   it('主窗口不在时菜单栏照常操作：不写快照，重新读取仍看得到；主窗口启动后补写，每条只算一次', async () => {
     const initial = db.snapshot;
     const [doneTarget, focusA, focusB] = seed.tasks.filter((t) => !t.done && t.projectId && t.recurrence === 'none');

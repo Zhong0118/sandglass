@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   X,
   Folder,
@@ -30,6 +31,7 @@ import { phaseCode, phaseName } from '../domain/phase';
 import { RelatedNotes } from './RelatedNotes';
 import { notesLinkedTo } from '../domain/noteRefs';
 import { defaultProjectForNewTask } from '../domain/projectStatus';
+import { isImeKey } from '../utils/ime';
 
 const BOARD_STATUSES: TaskBoardStatus[] = ['todo', 'doing', 'review', 'done'];
 const PRIORITIES: Array<{ key: TaskPriority; label: string; dot: string }> = [
@@ -223,6 +225,7 @@ export function TaskDialog() {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (isImeKey(e.nativeEvent)) return;
     // 下拉菜单开着时 Esc 只收起菜单，不关掉整个弹窗（否则草稿会丢）
     if (e.key === 'Escape' && activePopover) {
       e.stopPropagation();
@@ -253,7 +256,18 @@ export function TaskDialog() {
       size="lg"
       ariaLabel={taskDialog.taskId ? '编辑任务' : '新建任务'}
     >
-      <div onKeyDown={handleKeyDown} className="flex max-h-[86vh] flex-col">
+      <div
+        onKeyDownCapture={(e) => {
+          if (isImeKey(e.nativeEvent) || e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return;
+          const field = e.target;
+          if (field instanceof HTMLInputElement && field.inputMode === 'numeric') {
+            // 先提交时间框的失焦规范化，冒泡阶段的保存才能读到本次输入。
+            flushSync(() => field.blur());
+          }
+        }}
+        onKeyDown={handleKeyDown}
+        className="flex max-h-[86vh] flex-col"
+      >
         {/* Header Bar */}
         <div className="flex items-center justify-between px-6 pb-2 pt-5">
           <div className="flex items-center gap-2">
@@ -784,6 +798,7 @@ export function TaskDialog() {
                   value={newSubText}
                   onChange={(e) => setNewSubText(e.target.value)}
                   onKeyDown={(e) => {
+                    if (isImeKey(e.nativeEvent)) return;
                     if (e.key === 'Enter') {
                       e.preventDefault();
                       handleAddSubtask();

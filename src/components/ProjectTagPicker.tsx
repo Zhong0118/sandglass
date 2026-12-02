@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Plus, Settings2 } from 'lucide-react';
 import { useSandglassStore } from '../store/useSandglassStore';
+import { isImeKey } from '../utils/ime';
 
 const chip = (on: boolean) => ({
   background: on ? 'var(--accent-soft)' : 'var(--badge-bg)',
@@ -38,6 +39,7 @@ export function ProjectTagChips({ value, onChange }: { value: string; onChange: 
           onChange={(e) => setDraft(e.target.value)}
           onBlur={() => void commit()}
           onKeyDown={(e) => {
+            if (isImeKey(e.nativeEvent)) return;
             if (e.key === 'Enter') {
               e.preventDefault();
               void commit();
@@ -79,7 +81,10 @@ export function ProjectTagMenu({ projectId, tag }: { projectId: string; tag: str
     const onDown = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (isImeKey(e)) return;
+      if (e.key === 'Escape') setOpen(false);
+    };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     return () => {

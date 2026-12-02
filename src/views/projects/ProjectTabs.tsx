@@ -7,6 +7,7 @@ import type { ProjectHealthItem } from '../../domain/telemetry';
 import type { ProjectStatus } from '../../domain/types';
 import { PROJECT_STATUS_TONE } from '../../components/statusOptions';
 import { isoDateOfTs } from '../../utils/date';
+import { isImeKey } from '../../utils/ime';
 
 const STATUS_SHORT: Record<ProjectStatus, string> = { planned: '规划中', active: '推进中', blocked: '阻塞', done: '已归档' };
 type SwitcherFilter = ProjectStatus | 'all';
@@ -174,6 +175,7 @@ export function ProjectSwitcherMenu({
     <div
       className="relative flex min-w-0"
       onKeyDown={(e) => {
+        if (isImeKey(e.nativeEvent)) return;
         if (e.key === 'Escape') close();
       }}
     >
@@ -212,6 +214,7 @@ export function ProjectSwitcherMenu({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => {
+                    if (isImeKey(e.nativeEvent)) return;
                     const first = visibleOpen[0] ?? visibleArchived[0];
                     if (e.key === 'Enter' && first) pick(first.project.id);
                   }}

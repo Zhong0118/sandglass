@@ -3,6 +3,11 @@ import { useEffect, useState } from 'react';
 /** 页面自己的视角、筛选（甘特的范围、笔记的选中项等）：换页再回来还在；只在内存里，重启后恢复默认 */
 const memory = new Map<string, unknown>();
 
+/** 换页前调整目标页记住的视角，其余视角沿用原值。 */
+export function replaceSessionState<T>(key: string, previous: T, next: T) {
+  if (memory.get(key) === previous) memory.set(key, next);
+}
+
 export function useSessionState<T>(key: string, initial: T | (() => T)) {
   const [value, setValue] = useState<T>(() =>
     memory.has(key) ? (memory.get(key) as T) : initial instanceof Function ? initial() : initial,

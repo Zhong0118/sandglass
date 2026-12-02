@@ -36,7 +36,7 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
         }
         body = { kind: 'todo.assign', taskId: task.id, projectId: project.id, milestoneId: action.milestoneId, today: todayIso() };
       } else {
-        body = { kind: 'task.done', taskId: task.id, done: true };
+        body = { kind: 'task.done', taskId: task.id, done: true, nextTaskId: uid('task') };
       }
       if (!(await commitOp(body))) throw new Error('没记上，请重试');
     },
@@ -62,7 +62,7 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
       const target = get().tasks.find((t) => t.id === id);
       if (!target) return;
       // 记目标状态而不是「切换」：菜单栏数据旧时，不会把已完成的任务改回未完成
-      const committed = await commitOp({ kind: 'task.done', taskId: id, done: !target.done });
+      const committed = await commitOp({ kind: 'task.done', taskId: id, done: !target.done, nextTaskId: uid('task') });
       if (!committed?.newlyDone) return;
       set((s) => ({ sandBurstTick: s.sandBurstTick + 1, celebrateTick: s.celebrateTick + 1 }));
       get().showToast(target.personalTodoLane ? '临时待办已完成' : '已完成，已记录到项目与今日统计');

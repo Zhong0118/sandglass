@@ -44,8 +44,8 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   hyperfocusOpen: boolean;
   cmdkOpen: boolean;
   selectedProjectId: string | null;
-  /** 跨页面打开项目时要选中的阶段或交付物 */
-  pendingProjectTarget: { kind: 'milestone' | 'deliverable'; id: string } | null;
+  /** 跨页面打开项目时要选中的阶段、交付物或资料与设置 */
+  pendingProjectTarget: { kind: 'milestone' | 'deliverable'; id: string } | { kind: 'context' } | null;
   /** 从 ⌘K 打开某篇笔记 */
   pendingNoteId: string | null;
   /** 跨页跳转记下的「从哪来」，页头显示「← 回到 …」；只在内存里，侧栏切页时清空 */
@@ -85,6 +85,7 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   setCmdkOpen: (open: boolean) => void;
   setSelectedProjectId: (id: string | null) => void;
   openProject: (projectId: string, milestoneId?: string | null) => void;
+  openProjectContext: (projectId: string) => void;
   openDeliverable: (projectId: string, deliverableId: string) => void;
   consumeProjectTarget: () => void;
   openNote: (noteId: string) => void;

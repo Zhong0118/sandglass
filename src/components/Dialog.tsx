@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { isImeKey } from '../utils/ime';
 
 interface DialogProps {
   open: boolean;
@@ -24,6 +25,7 @@ export function Dialog({ open, onClose, size = 'md', ariaLabel, children }: Dial
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (isImeKey(e)) return;
       if (e.key === 'Escape') {
         e.stopPropagation();
         onClose();

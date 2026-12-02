@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
 import { MAX_PHASE_DAYS, templateDays, type ProjectTemplate } from '../domain/projectTemplates';
 import { uid, useSandglassStore } from '../store/useSandglassStore';
+import { isImeKey } from '../utils/ime';
 
 const fieldStyle = { background: 'var(--bg-field, var(--badge-bg))', border: '1px solid var(--hairline)', color: 'var(--ink-primary)' };
 
@@ -37,6 +38,7 @@ function CommitInput({
         if (v && v !== value) onCommit(v);
       }}
       onKeyDown={(e) => {
+        if (isImeKey(e.nativeEvent)) return;
         if (e.key === 'Enter') e.currentTarget.blur();
         if (e.key === 'Escape') {
           e.currentTarget.value = value;

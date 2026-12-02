@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertTriangle } from 'lucide-react';
 import { useSandglassStore } from '../store/useSandglassStore';
+import { isImeKey } from '../utils/ime';
 
 /**
  * 全局二次确认。由 store.requestConfirm() 驱动，叠在任务弹窗等其他浮层之上；
@@ -16,11 +17,12 @@ export function ConfirmDialog() {
     if (!confirm) return;
     cancelRef.current?.focus();
     const onKeyDown = (e: KeyboardEvent) => {
+      if (isImeKey(e)) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopImmediatePropagation();
         resolveConfirm(false);
-      } else if (e.key === 'Enter' && !e.isComposing) {
+      } else if (e.key === 'Enter') {
         e.preventDefault();
         e.stopImmediatePropagation();
         resolveConfirm(true);

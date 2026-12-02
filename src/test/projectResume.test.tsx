@@ -72,6 +72,18 @@ describe('项目头的停手现场', () => {
     expect(screen.queryByRole('button', { name: /^接着做/ })).toBeNull();
   });
 
+  it('选词时的 Esc 和回车（229）保留停手草稿，普通回车才保存', () => {
+    render(<ProjectsView />);
+    fireEvent.click(screen.getByTitle(project.resumeNote));
+    fireEvent.change(editor(), { target: { value: '继续核对样本' } });
+    fireEvent.keyDown(editor(), { key: 'Escape', keyCode: 229 });
+    expect(editor()).toHaveValue('继续核对样本');
+    fireEvent.keyDown(editor(), { key: 'Enter', keyCode: 229 });
+    expect(saved().resumeNote).toBe(project.resumeNote);
+    fireEvent.keyDown(editor(), { key: 'Enter' });
+    expect(saved().resumeNote).toBe('继续核对样本');
+  });
+
   it('文字 trim 后没变就退出，不重新绑定任务', () => {
     const update = vi.fn(initial.updateProject);
     useSandglassStore.setState({ updateProject: update });

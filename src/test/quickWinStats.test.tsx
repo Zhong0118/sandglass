@@ -96,8 +96,19 @@ describe('R4 统计口径', () => {
     expect(computeDeepFlowDistribution(sessions)).toMatchObject({ deepCount: 1, standardCount: 0, longestSessionMinutes: 60 });
   });
 
+  it('同一计划外产出只迁移创建时的补记，保留一小时后的真实计时', () => {
+    const createdAt = now.getTime();
+    const win = { ...seed.tasks[0], isQuickWin: true, createdAt };
+    const result = normalizeSnapshot({
+      tasks: [win],
+      focusSessions: [0, 59_999, 60_000, 3_600_000].map((offset) =>
+        session({ id: String(offset), taskId: win.id, endedAt: createdAt + offset })),
+    });
+    expect(result.focusSessions.map((s) => s.source)).toEqual(['manual', 'manual', undefined, undefined]);
+  });
+
   it('老数据里挂在计划外产出上的专注记录，读取时标成补记', () => {
-    const win = { ...seed.tasks[0], id: 'win-1', isQuickWin: true, done: true };
+    const win = { ...seed.tasks[0], id: 'win-1', isQuickWin: true, done: true, createdAt: now.getTime() };
     const out = normalizeSnapshot({
       ...seed,
       tasks: [win, seed.tasks[1]],

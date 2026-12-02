@@ -71,6 +71,7 @@ export function PrimaryButton({ m, large }: { m: HomeModel; large?: boolean }) {
 export function FocusContext({ m, calm = false }: { m: HomeModel; calm?: boolean }) {
   const { focusProject: project, deliveryLine: line } = m;
   const openProject = useSandglassStore((s) => s.openProject);
+  const openProjectContext = useSandglassStore((s) => s.openProjectContext);
   const openDeliverable = useSandglassStore((s) => s.openDeliverable);
   if (!project || (!line && !project.resumeNote)) return null;
 
@@ -105,7 +106,7 @@ export function FocusContext({ m, calm = false }: { m: HomeModel; calm?: boolean
             {project.resumeNote}
           </button>
           {project.localPaths.length + project.links.length > 0 && (
-            <div className="ml-1.5 shrink-0"><ResourceMenu project={project} onBind={() => openProject(project.id)} /></div>
+            <div className="ml-1.5 shrink-0"><ResourceMenu project={project} onBind={() => openProjectContext(project.id)} /></div>
           )}
         </div>
       )}

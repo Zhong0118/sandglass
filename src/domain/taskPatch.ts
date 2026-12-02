@@ -85,6 +85,7 @@ export function applyTaskPatch(
   id: string,
   patch: Partial<Task>,
   now = Date.now(),
+  nextTaskId?: string,
 ): { tasks: Task[]; newlyDone: boolean } {
   const target = tasks.find((t) => t.id === id);
   if (!target) return { tasks, newlyDone: false };
@@ -101,14 +102,15 @@ export function applyTaskPatch(
 
   const spawned: Task[] = [];
   if (newlyDone && merged.recurrence !== 'none' && !target.spawnedNext) {
-    const nextDue = nextRecurrenceDate(merged.dueDate ?? todayIso(), merged.recurrence);
+    const today = todayIso(new Date(now));
+    const nextDue = nextRecurrenceDate(merged.dueDate ?? today, merged.recurrence, today);
     if (nextDue) {
       // 排期日和截止日一样往后推，但不晚于下一期截止日；没有排期的保持没有
-      const rolled = merged.scheduledDate ? nextRecurrenceDate(merged.scheduledDate, merged.recurrence) : null;
+      const rolled = merged.scheduledDate ? nextRecurrenceDate(merged.scheduledDate, merged.recurrence, today) : null;
       merged.spawnedNext = true;
       spawned.push({
         ...merged,
-        id: uid('task'),
+        id: nextTaskId ?? uid('task'),
         boardStatus: 'todo',
         done: false,
         isFocus: false,

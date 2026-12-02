@@ -2,7 +2,7 @@ import { daysFromToday, isoDateOfTs } from '../utils/date';
 import { projectHeaderStatus } from './pageStatus';
 import { phaseOverdueDays } from './phase';
 import { archivedProjectIds, inArchivedProject, onHomeTracks } from './projectStatus';
-import { phaseTaskCounts, type ProjectHealthItem } from './telemetry';
+import type { ProjectHealthItem } from './telemetry';
 import type { Deliverable, Project, Task } from './types';
 
 export type AttentionKind = 'phase_overdue' | 'deliverable_overdue' | 'blocked' | 'deliverable_due' | 'review' | 'stale';
@@ -42,11 +42,11 @@ export function computeAttention(health: ProjectHealthItem[], tasks: Task[], tod
     project.milestones.forEach((ms, index) => {
       const days = phaseOverdueDays(ms, today);
       if (!days) return;
-      const { total, done } = phaseTaskCounts(projectTasks, ms.id);
+      const pending = projectTasks.filter((t) => t.milestoneId === ms.id && !t.done).length;
       reasons.push({
         kind: 'phase_overdue', milestoneId: ms.id, urgency: days, tone: 'danger',
         head: `第 ${index + 1} 阶段超期 ${days} 天`,
-        tail: total > done ? `，还有 ${total - done} 项没做完` : '，任务都做完了，可以收尾',
+        tail: pending ? `，还有 ${pending} 项没做完` : '，任务都做完了，可以收尾',
       });
     });
 

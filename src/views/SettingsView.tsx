@@ -25,6 +25,7 @@ import { useUpdateStatusText } from '../hooks/useUpdateCheck';
 import { APP_VERSION } from '../platform/updateService';
 import { HeroScene } from '../components/hero/HeroScene';
 import { useAppearance } from '../hooks/useAppearance';
+import { isImeKey } from '../utils/ime';
 
 /* ---------------- 小部件：分组、行、分段选择 ---------------- */
 /** 页面外壳：宽时左侧一列页内目录，窄时目录收成顶部一行（按容器宽度判断） */
@@ -206,6 +207,7 @@ function DeliverableLookaheadField() {
           else if (value !== days) void updateSettings({ deliverableLookaheadDays: value });
         }}
         onKeyDown={(e) => {
+          if (isImeKey(e.nativeEvent)) return;
           if (e.key === 'Enter') e.currentTarget.blur();
         }}
         className="font-mono-num h-8 w-16 rounded-[var(--radius-md)] bg-[var(--bg-window)] px-2 text-center"

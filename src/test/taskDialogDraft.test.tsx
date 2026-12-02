@@ -63,6 +63,36 @@ describe('任务弹窗草稿', () => {
     });
   });
 
+  it.each([
+    { field: '开始时间', raw: '1030', expected: '10:30', metaKey: true },
+    { field: '结束时间', raw: '1245', expected: '12:45', metaKey: false },
+    { field: '开始时间', raw: '2500', expected: '09:00', metaKey: true },
+  ])('在$field直接用保存快捷键提交 $raw，实际保存 $expected', async ({ field, raw, expected, metaKey }) => {
+    useSandglassStore.setState({ tasks: [{ ...task, scheduledDate: '2026-11-28', scheduledStart: '09:00', scheduledEnd: '12:00' }] });
+    useSandglassStore.getState().openTaskDialog({ taskId: task.id });
+    render(<TaskDialog />);
+    fireEvent.click(screen.getByRole('button', { name: /09:00/ }));
+    const input = screen.getByRole('textbox', { name: field });
+    input.focus();
+    fireEvent.change(input, { target: { value: raw } });
+    await act(async () => { fireEvent.keyDown(input, { key: 'Enter', metaKey, ctrlKey: !metaKey }); });
+    expect(useSandglassStore.getState().taskDialog.open).toBe(false);
+    const saved = useSandglassStore.getState().tasks[0];
+    expect(field === '开始时间' ? saved.scheduledStart : saved.scheduledEnd).toBe(expected);
+  });
+
+  it('输入法 Esc 和快捷回车保留弹窗标题草稿，普通 Esc 仍能关闭', () => {
+    const title = typeDraft(task.id);
+    fireEvent.keyDown(title, { key: 'Escape', isComposing: true });
+    expect(useSandglassStore.getState().taskDialog.open).toBe(true);
+    fireEvent.keyDown(title, { key: 'Enter', metaKey: true, keyCode: 229 });
+    expect(useSandglassStore.getState().taskDialog.open).toBe(true);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(title).toHaveValue('草稿标题');
+    fireEvent.keyDown(title, { key: 'Escape' });
+    expect(useSandglassStore.getState().taskDialog.open).toBe(false);
+  });
+
   it('预约时段用 24 小时制输入：930 存成 09:30，不合法的退回原值', async () => {
     useSandglassStore.setState({ tasks: [{ ...task, scheduledDate: null, scheduledStart: null, scheduledEnd: null }] });
     useSandglassStore.getState().openTaskDialog({ taskId: task.id });

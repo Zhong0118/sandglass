@@ -19,13 +19,19 @@ const attention = (projects: Project[], tasks: Task[] = [], days = 3) =>
   computeAttention(computeProjectHealth(projects, tasks, [], now), tasks, today, days);
 
 describe('需要注意', () => {
-  it('每个超期阶段各一条，按项目内编号并统计非重复的未完成任务', () => {
+  it('每个超期阶段各一条，按项目内编号并统计所有未完成任务', () => {
     const p = project({ milestones: [phase('closed', '2026-11-20', true), phase('a', '2026-11-29'), phase('b', '2026-12-01')] });
     const reasons = attention([p], [task({ milestoneId: 'a' }), task({ milestoneId: 'a', recurrence: 'daily' })])[0].reasons;
     expect(reasons).toEqual([
-      { kind: 'phase_overdue', milestoneId: 'a', head: '第 2 阶段超期 3 天', tail: '，还有 1 项没做完', tone: 'danger', urgency: 3 },
+      { kind: 'phase_overdue', milestoneId: 'a', head: '第 2 阶段超期 3 天', tail: '，还有 2 项没做完', tone: 'danger', urgency: 3 },
       { kind: 'phase_overdue', milestoneId: 'b', head: '第 3 阶段超期 1 天', tail: '，任务都做完了，可以收尾', tone: 'danger', urgency: 1 },
     ]);
+  });
+
+  it('超期阶段只剩一条未完成的每日任务时仍提示还有一项', () => {
+    const p = project({ milestones: [phase('stage', '2026-12-01')] });
+    const tasks = [task({ milestoneId: 'stage', recurrence: 'daily' }), task({ milestoneId: 'stage', done: true })];
+    expect(attention([p], tasks)[0].reasons[0].tail).toBe('，还有 1 项没做完');
   });
 
   it('过期交付只统计关联的未完成任务', () => {

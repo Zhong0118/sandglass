@@ -140,6 +140,20 @@ describe('首页与项目工作台导航', () => {
       expect(await screen.findByTitle('核对实验表第三行')).toBeInTheDocument();
     });
 
+    it('项目停在任务板时，从首页绑定资料直接打开该项目的资料与设置', async () => {
+      setFocus('核对实验表');
+      useSandglassStore.setState({ view: 'projects', selectedProjectId: second.id });
+      render(<App />);
+      expect(await screen.findByRole('tab', { name: /任务板/, selected: true })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /^首页/ }));
+      await waitFor(() => expect(screen.queryByRole('tab', { name: /任务板/ })).not.toBeInTheDocument());
+      fireEvent.click(await screen.findByRole('button', { name: /资料 1/ }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /绑定路径/ }));
+      expect(await screen.findByRole('tab', { name: /资料与设置/, selected: true })).toBeInTheDocument();
+      expect(screen.getByPlaceholderText('名称（如代码仓）')).toBeInTheDocument();
+      expect(useSandglassStore.getState().selectedProjectId).toBe(second.id);
+    });
+
     it('未写停手现场时隐藏整行，仍可点关联交付打开指定卡', async () => {
       setFocus('');
       render(<App />);
@@ -149,6 +163,43 @@ describe('首页与项目工作台导航', () => {
       fireEvent.click(line);
       expect(await screen.findByLabelText('验收状态：待核对的终稿')).toHaveFocus();
     });
+  });
+
+  it('项目搜索选词时的回车和 Esc 不切换、不关闭，普通回车打开匹配项目', async () => {
+    useSandglassStore.setState({ view: 'projects' });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: /切换项目/ }));
+    const input = screen.getByRole('textbox', { name: '搜索项目' });
+    fireEvent.change(input, { target: { value: second.title } });
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 });
+    expect(useSandglassStore.getState().selectedProjectId).toBe(first.id);
+    fireEvent.keyDown(input, { key: 'Escape', keyCode: 229 });
+    expect(screen.getByRole('region', { name: '全部项目' })).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(useSandglassStore.getState().selectedProjectId).toBe(second.id);
+  });
+
+  it.each(['甘特时间轴 →', '还有 1 个项目需要注意'])('记住周排期后，从首页「%s」仍打开甘特', async (entry) => {
+    const projects = Array.from({ length: 6 }, (_, i) => ({ ...normal, id: String(i), title: '项目' + i, status: 'blocked' as const }));
+    useSandglassStore.setState({ view: 'calendar', projects });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: '本周排期' }));
+    fireEvent.click(screen.getByRole('button', { name: /^首页/ }));
+    fireEvent.click(await screen.findByRole('button', { name: entry }));
+    expect(await screen.findByText(/ · 6 个项目需要注意$/)).toBeInTheDocument();
+    expect(screen.getByText('项目5')).toBeInTheDocument();
+  });
+
+  it.each(['预览', '编辑', '分屏'])('上次为%s时，从项目去编辑会打开正文，仅将预览改为分屏', async (mode) => {
+    useSandglassStore.setState({ view: 'notes' });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: mode }));
+    fireEvent.click(screen.getByRole('button', { name: /^项目工作台/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /笔记/ }));
+    fireEvent.click(screen.getByRole('button', { name: '去编辑' }));
+    const editor = await screen.findByPlaceholderText(/支持完整 GFM/);
+    expect(editor).toHaveValue(projectNote.content);
+    expect(editor.parentElement?.querySelector('.sg-prose') !== null).toBe(mode !== '编辑');
   });
 
   it('用当前状态下拉切换，并能按状态筛选全部项目', async () => {

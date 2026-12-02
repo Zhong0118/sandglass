@@ -23,6 +23,7 @@ import { useSessionState } from '../hooks/useSessionState';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { formatTimeHHMM, isoDateOfTs } from '../utils/date';
 import { EmptyState } from '../components/EmptyState';
+import { isImeKey } from '../utils/ime';
 
 const TEMPLATES: Array<{ key: NoteTemplate; icon: React.ReactNode }> = [
   { key: 'quick', icon: <FileText size={13} /> },
@@ -61,6 +62,7 @@ function NoteTitle({ value, onChange }: { value: string; onChange: (title: strin
       value={value}
       onChange={(e) => onChange(e.target.value.replace(/\n/g, ' '))}
       onKeyDown={(e) => {
+        if (isImeKey(e.nativeEvent)) return;
         if (e.key === 'Enter') e.preventDefault();
       }}
       aria-label="笔记标题"

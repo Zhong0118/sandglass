@@ -5,7 +5,7 @@ import rehypeSanitize from 'rehype-sanitize';
 import { BookOpen, FileText, FlaskConical, NotebookPen, PenLine, Users } from 'lucide-react';
 import { EmptyState } from '../../components/EmptyState';
 import { NOTE_TEMPLATE_LABEL, type NoteItem, type NoteTemplate } from '../../domain/types';
-import { useSessionState } from '../../hooks/useSessionState';
+import { replaceSessionState, useSessionState } from '../../hooks/useSessionState';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { formatTimeHHMM, isoDateOfTs } from '../../utils/date';
 
@@ -72,7 +72,10 @@ export function ProjectNotesPanel({ projectId, notes }: { projectId: string; not
           </div>
           <button
             type="button"
-            onClick={() => openNote(active.id)}
+            onClick={() => {
+              replaceSessionState('notes.editorMode', 'preview', 'split');
+              openNote(active.id);
+            }}
             className="px-btn flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--radius-md)] px-3 text-xs font-medium"
             style={{ background: 'var(--bg-surface)' }}
           >

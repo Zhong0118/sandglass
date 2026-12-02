@@ -26,6 +26,23 @@ describe('菜单栏操作可以重复套用', () => {
   beforeEach(() => vi.useFakeTimers({ now }));
   afterEach(() => vi.useRealTimers());
 
+  it.each([true, false])('两个窗口隔天重放连续两次完成，下一期 id 与日期一致（带 nextTaskId=%s）', (withId) => {
+    const { data, open } = fixture();
+    const base = { ...data, tasks: [{ ...open, done: false, spawnedNext: false, recurrence: 'daily' as const, dueDate: null, scheduledDate: '2026-12-01' }] };
+    const first: WindowOp = { id: 'op-first', at, kind: 'task.done', taskId: open.id, done: true, ...(withId ? { nextTaskId: 'task-next' } : {}) };
+    const popover = replayWindowOps(base, [first]);
+    const next = popover.tasks.find((t) => !t.done)!;
+    if (withId) expect(next.id).toBe('task-next');
+    const second: WindowOp = { id: 'op-second', at: at + 1000, kind: 'task.done', taskId: next.id, done: true };
+    const local = replayWindowOps(popover, [second]);
+    vi.setSystemTime(new Date(2026, 11, 4, 10));
+    const main = replayWindowOps(base, [first, second]);
+    expect(main.tasks).toEqual(local.tasks);
+    expect(main.tasks.filter((t) => t.done).map((t) => t.id).sort()).toEqual([open.id, next.id].sort());
+    expect(main.tasks.find((t) => t.id === next.id)).toMatchObject({ dueDate: '2026-12-02', scheduledDate: '2026-12-02' });
+    expect(main.tasks.find((t) => !t.done)?.dueDate).toBe('2026-12-03');
+  });
+
   it('每种操作套两次和套一次结果相同', () => {
     const { data, open, recurring, project, todo } = fixture();
     const startedAt = at - 25 * 60_000;

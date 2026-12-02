@@ -3,6 +3,7 @@ import { ArrowRight, Pencil, RotateCcw } from 'lucide-react';
 import { pickResumeTaskId, resumeTaskOf } from '../../domain/resume';
 import type { Project } from '../../domain/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
+import { isImeKey } from '../../utils/ime';
 
 const row = 'flex min-h-9 min-w-0 gap-2 rounded-[var(--radius-md)] px-3 py-1.5 text-[12.5px]';
 
@@ -62,11 +63,12 @@ export function ResumeRow({ project }: { project: Project }) {
           onChange={(e) => setDraft(e.target.value.replace(/\n/g, ' '))}
           onBlur={(e) => finishEdit(e.currentTarget.value)}
           onKeyDown={(e) => {
+            if (isImeKey(e.nativeEvent)) return;
             if (e.key === 'Escape') {
               e.preventDefault();
               e.stopPropagation();
               finishEdit(null);
-            } else if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+            } else if (e.key === 'Enter') {
               e.preventDefault();
               finishEdit(e.currentTarget.value);
             }

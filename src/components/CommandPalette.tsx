@@ -26,6 +26,7 @@ import { useAppearance } from '../hooks/useAppearance';
 import { MotifIcon } from './MotifIcon';
 import { useGuideStore } from '../hooks/useGuide';
 import { collapseToOrb } from '../platform/orbActions';
+import { isImeKey } from '../utils/ime';
 
 interface PaletteAction {
   id: string;
@@ -64,6 +65,7 @@ export function CommandPalette() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (isImeKey(e)) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCmdkOpen(!cmdkOpen);
@@ -325,6 +327,7 @@ export function CommandPalette() {
                   setActive(0);
                 }}
                 onKeyDown={(e) => {
+                  if (isImeKey(e.nativeEvent)) return;
                   if (e.key === 'ArrowDown') {
                     e.preventDefault();
                     setActive((i) => (filtered.length ? (Math.min(i, filtered.length - 1) + 1) % filtered.length : 0));

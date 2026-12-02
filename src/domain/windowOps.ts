@@ -10,7 +10,7 @@ import type { AppSettings, CompletedFocus, FocusSession, Project, SoundMode, Tas
 import { applyTaskPatch, buildTask } from './taskPatch';
 
 export type WindowOpBody =
-  | { kind: 'task.done'; taskId: string; done: boolean }
+  | { kind: 'task.done'; taskId: string; done: boolean; nextTaskId?: string }
   | { kind: 'todo.add'; taskId: string; title: string }
   | { kind: 'todo.assign'; taskId: string; projectId: string; milestoneId: string | null; today: string }
   | { kind: 'win.log'; taskId: string; sessionId: string; title: string; projectId: string | null; minutes: number | null; today: string }
@@ -36,7 +36,7 @@ export function applyWindowOp(data: WindowOpData, op: WindowOp): Changed {
     case 'task.done': {
       const task = tasks.find((t) => t.id === op.taskId);
       if (!task || task.done === op.done) return same;
-      const r = applyTaskPatch(tasks, op.taskId, { done: op.done }, op.at);
+      const r = applyTaskPatch(tasks, op.taskId, { done: op.done }, op.at, op.nextTaskId ?? `task-${op.id}`);
       return { ...same, tasks: r.tasks, newlyDone: r.newlyDone };
     }
     case 'todo.add': {

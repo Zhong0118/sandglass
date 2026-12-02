@@ -86,10 +86,10 @@ export function ProjectsView() {
   const remember = (projectId: string, next: { tab: StudioTab; phase: string }) =>
     setProjectViews({ ...projectViews, [projectId]: next });
 
-  // 从别的页带着阶段或交付物跳过来：在首次绘制前选好视角和筛选，并记成这个项目的视角
+  // 从别的页带着目标跳过来：在首次绘制前选好视角和筛选，并记成这个项目的视角
   useLayoutEffect(() => {
     if (!pendingTarget || !activeProject) return;
-    remember(activeProject.id, {
+    remember(activeProject.id, pendingTarget.kind === 'context' ? { tab: 'context', phase: milestoneFilter } : {
       tab: pendingTarget.kind === 'deliverable' ? 'milestones' : 'board',
       phase: pendingTarget.kind === 'milestone' ? pendingTarget.id : 'all',
     });

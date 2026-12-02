@@ -128,14 +128,17 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
   const projects = Array.isArray(snapshot.projects) ? snapshot.projects.map(normalizeProject) : [];
   const tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks.map(normalizeTask) : [];
   // 以前补记计划外产出时按默认 20 / 15 分钟记的专注不是实测，标成补记（R4）
-  const quickWinIds = new Set(tasks.filter((t) => t.isQuickWin).map((t) => t.id));
+  const quickWinCreatedAt = new Map(tasks.filter((t) => t.isQuickWin).map((t) => [t.id, t.createdAt]));
   return {
     projects,
     tasks: dropStaleTodos(tasks),
     focusSessions: Array.isArray(snapshot.focusSessions)
       ? snapshot.focusSessions.map((raw) => {
           const s = normalizeSession(raw);
-          return s.taskId && quickWinIds.has(s.taskId) && !s.source ? { ...s, source: 'manual' as const } : s;
+          const createdAt = s.taskId ? quickWinCreatedAt.get(s.taskId) : undefined;
+          return !s.source && createdAt !== undefined && Math.abs(s.endedAt - createdAt) < 60_000
+            ? { ...s, source: 'manual' as const }
+            : s;
         })
       : [],
     dailyReviews: Array.isArray(snapshot.dailyReviews) ? snapshot.dailyReviews : [],

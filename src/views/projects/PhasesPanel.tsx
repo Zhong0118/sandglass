@@ -15,6 +15,7 @@ import { copyPhaseReport, openLocalPath } from './shared';
 import { Select } from '../../components/Select';
 import { DELIVERABLE_OPTIONS } from '../../components/statusOptions';
 import { EmptyState } from '../../components/EmptyState';
+import { isImeKey } from '../../utils/ime';
 
 /** 「阶段与交付」：每个阶段的起止、交付物、阶段结论与相关笔记；新增 / 编辑阶段和交付物的弹窗 */
 export function PhasesPanel({ project, projectTasks, focusedDeliverableId }: { project: Project; projectTasks: Task[]; focusedDeliverableId: string | null }) {
@@ -201,7 +202,10 @@ export function PhasesPanel({ project, projectTasks, focusedDeliverableId }: { p
                     autoFocus
                     value={templateDraft.name}
                     onChange={(e) => setTemplateDraft({ projectId: project.id, name: e.target.value })}
-                    onKeyDown={(e) => e.key === 'Escape' && setTemplateDraft(null)}
+                    onKeyDown={(e) => {
+                      if (isImeKey(e.nativeEvent)) return;
+                      if (e.key === 'Escape') setTemplateDraft(null);
+                    }}
                     placeholder="模板名称"
                     aria-label="模板名称"
                     className="w-36 bg-transparent outline-none"

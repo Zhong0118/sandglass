@@ -1,6 +1,7 @@
 import { Fragment, useMemo } from 'react';
 import { motion, type Variants } from 'framer-motion';
 import { ArrowRight, CircleCheck, FolderKanban } from 'lucide-react';
+import { replaceSessionState } from '../../hooks/useSessionState';
 import { EmptyState } from '../../components/EmptyState';
 import { computeAttention, type AttentionItem } from '../../domain/attention';
 import { onHomeTracks } from '../../domain/projectStatus';
@@ -84,6 +85,10 @@ export function AttentionColumn({ health, tasks, todayStats, lookaheadDays, vari
   const jumpTo = useSandglassStore((s) => s.jumpTo);
   const openProject = useSandglassStore((s) => s.openProject);
   const items = useMemo(() => computeAttention(health, tasks, todayStats.todayDate, lookaheadDays), [health, tasks, todayStats.todayDate, lookaheadDays]);
+  const openGantt = () => {
+    replaceSessionState('calendar.viewMode', 'week', 'gantt');
+    jumpTo('calendar');
+  };
   const active = health.filter((h) => onHomeTracks(h.project.status));
   const normalCount = active.length - items.length;
   const pinned = active.filter((h) => h.project.pinned);
@@ -106,14 +111,14 @@ export function AttentionColumn({ health, tasks, todayStats, lookaheadDays, vari
           需要注意
           {items.length > 0 && <span className="font-mono-num text-[14px]" style={{ color: 'var(--ink-muted)' }}>{items.length}</span>}
         </h2>
-        <button type="button" className="sg-link" onClick={() => jumpTo('calendar')}>甘特时间轴 →</button>
+        <button type="button" className="sg-link" onClick={openGantt}>甘特时间轴 →</button>
       </motion.div>
       <motion.div variants={variants}>
         {items.length > 0 ? (
           <div className="overflow-hidden rounded-[var(--radius-lg)]" style={{ background: 'var(--bg-surface)', border: borderTop }}>
             {items.slice(0, 5).map((item, i) => <AttentionRow key={item.health.project.id} item={item} tasks={tasks} first={i === 0} />)}
             {items.length > 5 && (
-              <button type="button" className="flex w-full items-center gap-1.5 px-4 py-2.5 text-[12.5px]" style={{ borderTop, color: 'var(--accent-ink)' }} onClick={() => jumpTo('calendar')}>
+              <button type="button" className="flex w-full items-center gap-1.5 px-4 py-2.5 text-[12.5px]" style={{ borderTop, color: 'var(--accent-ink)' }} onClick={openGantt}>
                 还有 {items.length - 5} 个项目需要注意 <ArrowRight size={12} />
               </button>
             )}

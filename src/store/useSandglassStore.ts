@@ -123,6 +123,13 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
         view: 'projects',
         backStack: pushBack(s, 'projects'),
       })),
+    openProjectContext: (projectId) =>
+      set((s) => ({
+        selectedProjectId: projectId,
+        pendingProjectTarget: { kind: 'context' },
+        view: 'projects',
+        backStack: pushBack(s, 'projects'),
+      })),
     openDeliverable: (projectId, deliverableId) =>
       set((s) => ({
         selectedProjectId: projectId,
