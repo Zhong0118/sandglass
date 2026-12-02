@@ -5,8 +5,6 @@ import {
   Sun,
   Moon,
   Maximize2,
-  Plus,
-  ArrowUp,
   CircleHelp,
   PanelLeftClose,
   PanelLeftOpen,
@@ -28,6 +26,7 @@ import { useOrbBroadcast } from './hooks/useOrbBroadcast';
 import { collapseToOrb } from './platform/orbActions';
 import { NAV_LABEL, visibleNav } from './domain/nav';
 import { PixelMeter } from './components/PixelMeter';
+import { PageHeaderSlotsContext } from './components/pageHeaderSlotsContext';
 import { CompletionConfetti } from './components/CompletionConfetti';
 import { HyperfocusOverlay } from './components/HyperfocusOverlay';
 import { CommandPalette } from './components/CommandPalette';
@@ -115,12 +114,15 @@ export default function App() {
     setView,
     setHyperfocusOpen,
     setCmdkOpen,
-    openTaskDialog,
     updateSettings,
-    setHomeMode,
+    notes,
   } = useSandglassStore();
 
   const [popoverPreviewOpen, setPopoverPreviewOpen] = useState(false);
+  // 页头插槽：各页把位置和状态、本页主操作渲染进顶栏
+  const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
+  const [actionSlot, setActionSlot] = useState<HTMLElement | null>(null);
+  const headerSlots = useMemo(() => ({ status: statusSlot, action: actionSlot }), [actionSlot, statusSlot]);
   const [navWidth, setNavWidth] = useLocalPref('sandglass.nav.width', NAV_SIDEBAR_DEFAULT, isNavWidth);
   const [navCollapsed, setNavCollapsed] = useLocalPref('sandglass.nav.collapsed', false, isBool);
   // 拖动途中的预览；松手才写偏好
@@ -401,16 +403,14 @@ export default function App() {
     badge: navBadge[key],
   }));
 
+  // 页头左边：标题 + 位置和状态。不写功能介绍；需要页面里状态的（项目、时间轴、复盘）由各页经 PageStatus 填
   const pageMeta: Record<NavView, [string, string]> = {
     today: ['今天', formatFriendlyDate(today)],
-    projects: [
-      '项目工作台',
-      '阶段任务看板 · 交付物验收 · 本地路径与外部链接现场',
-    ],
-    calendar: ['甘特时间轴', '计划阶段横条 × 真实投入点阵 · 点击阶段条直接写总结'],
-    telemetry: ['复盘与档案', '专注分布、阶段性总结档案与汇报导出'],
-    notes: ['笔记', 'Markdown 双栏记录与实验/文献摘录'],
-    settings: ['设置', 'macOS 状态栏、主题与本地备份'],
+    projects: ['项目工作台', ''],
+    calendar: ['甘特时间轴', ''],
+    telemetry: ['复盘与档案', ''],
+    notes: ['笔记', `${notes.length} 篇`],
+    settings: ['设置', ''],
   };
 
   const navRail = navPreview ? navPreview.collapsed : navCollapsed;
@@ -684,10 +684,13 @@ export default function App() {
               >
                 {navCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
               </button>
-              <h1 className="text-lg font-bold tracking-tight">{pageMeta[view][0]}</h1>
-              <span className="font-mono-num hidden truncate text-xs sm:inline" style={{ color: 'var(--ink-muted)' }}>
-                {pageMeta[view][1]}
-              </span>
+              <h1 className="shrink-0 text-lg font-bold tracking-tight">{pageMeta[view][0]}</h1>
+              {pageMeta[view][1] && (
+                <span className="font-mono-num hidden truncate text-xs sm:inline" style={{ color: 'var(--ink-muted)' }}>
+                  {pageMeta[view][1]}
+                </span>
+              )}
+              <span ref={setStatusSlot} className="hidden min-w-0 overflow-hidden whitespace-nowrap text-xs sm:flex" style={{ color: 'var(--ink-muted)' }} />
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
@@ -711,45 +714,30 @@ export default function App() {
                 {resolveTheme(settings.themeMode) === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
               </button>
 
-              {view === 'today' && (
-                <button
-                  onClick={() => setHomeMode('calm')}
-                  className="px-btn flex h-8 items-center gap-1 rounded-[var(--radius-md)] px-3 text-xs font-medium"
-                  style={{ background: 'var(--bg-surface)', color: 'var(--ink-secondary)' }}
-                  title="回到意境态（顶部继续上滚 / ↑）"
-                >
-                  {motif.calmLabel}
-                  <ArrowUp size={13} />
-                </button>
-              )}
-
-              {view !== 'today' && (
-                <button
-                  onClick={() => setHyperfocusOpen(true)}
-                  className="px-btn flex h-8 items-center gap-1.5 rounded-[var(--radius-md)] px-3 text-xs font-medium"
-                  style={{ background: 'var(--bg-surface)' }}
-                >
-                  <Maximize2 size={13} />
-                  全屏专注
-                </button>
-              )}
-
+              {/* 窄窗口只留图标，给左边的位置和状态让地方 */}
               <button
-                onClick={() => openTaskDialog()}
-                className="px-btn flex h-8 items-center gap-1 rounded-[var(--radius-md)] px-3 text-xs font-semibold"
-                style={{
-                  background: 'var(--bg-surface)',
-                  color: 'var(--ink-primary)',
-                }}
+                onClick={() => setHyperfocusOpen(true)}
+                title="全屏专注"
+                aria-label="全屏专注"
+                className="px-btn flex h-8 items-center gap-1.5 rounded-[var(--radius-md)] px-2.5 text-xs font-medium lg:px-3"
+                style={{ background: 'var(--bg-surface)' }}
               >
-                <Plus size={14} />
-                新建任务
+                <Maximize2 size={13} />
+                <span className="hidden lg:inline">全屏专注</span>
               </button>
+
+              {/* 本页唯一的主操作（PageAction），没有就连分隔线一起不显示 */}
+              <div
+                ref={setActionSlot}
+                className="ml-1 flex items-center gap-2 border-l pl-3 empty:hidden"
+                style={{ borderColor: 'var(--hairline-strong)' }}
+              />
             </div>
           </header>
           )}
 
           {/* Active View Canvas */}
+          <PageHeaderSlotsContext.Provider value={headerSlots}>
           <main className={immersive ? 'min-h-0 flex-1 overflow-hidden' : 'min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-1'}>
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
@@ -771,6 +759,7 @@ export default function App() {
               </motion.div>
             </AnimatePresence>
           </main>
+          </PageHeaderSlotsContext.Provider>
         </div>
       </div>
 

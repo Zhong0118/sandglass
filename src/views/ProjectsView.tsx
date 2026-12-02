@@ -17,6 +17,9 @@ import { PROJECT_SIDEBAR, PROJECT_SIDEBAR_DEFAULT } from './projects/projectList
 import { ProjectSwitcherMenu, ProjectTab, ProjectTabScroller } from './projects/ProjectTabs';
 import { TaskBoard } from './projects/TaskBoard';
 import { EmptyState } from '../components/EmptyState';
+import { PageAction, PageActionButton, PageStatus } from '../components/PageHeaderSlots';
+import { projectHeaderStatus } from '../domain/pageStatus';
+import { todayIso } from '../utils/date';
 
 const isLayout = (v: unknown): v is ProjectListLayout => v === 'tabs' || v === 'sidebar';
 const isWidth = isWidthIn(PROJECT_SIDEBAR);
@@ -37,6 +40,7 @@ export function ProjectsView() {
   const selectedProjectId = useSandglassStore((s) => s.selectedProjectId);
   const setSelectedProjectId = useSandglassStore((s) => s.setSelectedProjectId);
   const moveProject = useSandglassStore((s) => s.moveProject);
+  const openTaskDialog = useSandglassStore((s) => s.openTaskDialog);
 
   const pendingTarget = useSandglassStore((s) => s.pendingProjectTarget);
   const consumeProjectTarget = useSandglassStore((s) => s.consumeProjectTarget);
@@ -157,8 +161,40 @@ export function ProjectsView() {
     </>
   );
 
+  const headerStatus = activeProject ? projectHeaderStatus(activeProject, todayIso()) : '';
+
   return (
     <motion.div className={sidebarMode ? 'flex items-start gap-5' : 'flex flex-col gap-4'}>
+      {activeProject && (
+        <PageStatus>
+          {/* 窄窗口只写阶段（名称就在下面的标题里），宽了再带上名称 */}
+          <span className="hidden truncate xl:inline">{activeProject.title}</span>
+          {headerStatus && (
+            <span className="shrink-0">
+              <span className="hidden xl:inline">&nbsp;·&nbsp;</span>
+              {headerStatus}
+            </span>
+          )}
+        </PageStatus>
+      )}
+      <PageAction>
+        <PageActionButton
+          icon={Plus}
+          label="新建任务"
+          onClick={() =>
+            openTaskDialog(
+              activeProject
+                ? {
+                    defaultProjectId: activeProject.id,
+                    // 筛了阶段就建在这个阶段，否则建在当前阶段
+                    defaultMilestoneId:
+                      milestoneFilter !== 'all' ? milestoneFilter : activeProject.milestones.find((m) => !m.done)?.id ?? null,
+                  }
+                : undefined,
+            )
+          }
+        />
+      </PageAction>
       {sidebarMode ? (
         <>
           <ProjectSidebar

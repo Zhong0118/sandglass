@@ -3,6 +3,7 @@ import { AnimatePresence, LayoutGroup, motion, type Variants } from 'framer-moti
 import {
   AlertCircle,
   ArrowDown,
+  ArrowUp,
   Check,
   ChevronDown,
   ChevronUp,
@@ -57,6 +58,7 @@ import { QuickWinMinutes } from '../components/QuickWinMinutes';
 import { Select } from '../components/Select';
 import { DELIVERABLE_OPTIONS } from '../components/statusOptions';
 import { EmptyState } from '../components/EmptyState';
+import { PageAction, PageActionButton } from '../components/PageHeaderSlots';
 
 
 
@@ -438,6 +440,7 @@ function FocusBand({ m }: { m: HomeModel }) {
   const toggleSound = useSandglassStore((s) => s.toggleSound);
   const logDistraction = useSandglassStore((s) => s.logDistraction);
   const setHyperfocusOpen = useSandglassStore((s) => s.setHyperfocusOpen);
+  const setHomeMode = useSandglassStore((s) => s.setHomeMode);
   const { onDone } = usePrimaryActions(m);
   const resume = useOpenResume(focusProject);
   const timerActive = clock.active;
@@ -467,6 +470,7 @@ function FocusBand({ m }: { m: HomeModel }) {
             </span>
           </button>
 
+          <div className="flex shrink-0 items-center gap-1">
           <div className="relative flex shrink-0 rounded-[var(--radius-md)] p-0.5 text-[11.5px]" style={{ background: 'var(--badge-bg)' }}>
             {(['pomodoro', 'stopwatch'] as FocusMode[]).map((mode) => {
               const on = clock.timer.mode === mode;
@@ -492,6 +496,17 @@ function FocusBand({ m }: { m: HomeModel }) {
                 </button>
               );
             })}
+          </div>
+          <button
+            type="button"
+            onClick={() => setHomeMode('calm')}
+            title={`${copy.calmLabel}（顶部继续上滚 / ↑）`}
+            aria-label={copy.calmLabel}
+            className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)]"
+            style={{ color: 'var(--ink-muted)' }}
+          >
+            <ArrowUp size={14} />
+          </button>
           </div>
         </motion.div>
 
@@ -1411,6 +1426,7 @@ export function TodayView() {
   const m = useHomeModel();
   const homeMode = m.settings.homeMode;
   const setHomeMode = useSandglassStore((s) => s.setHomeMode);
+  const openTaskDialog = useSandglassStore((s) => s.openTaskDialog);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const switchTo = (mode: 'calm' | 'detail') => {
@@ -1480,6 +1496,9 @@ export function TodayView() {
 
   return (
     <div ref={rootRef} className={homeMode === 'calm' ? 'h-full' : undefined}>
+      <PageAction>
+        <PageActionButton icon={Plus} label="新建任务" onClick={() => openTaskDialog()} />
+      </PageAction>
       <LayoutGroup id="home">
         {homeMode === 'calm' ? <CalmHome m={m} onExpand={() => switchTo('detail')} /> : <DetailHome m={m} />}
       </LayoutGroup>

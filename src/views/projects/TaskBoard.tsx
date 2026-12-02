@@ -235,8 +235,8 @@ export function TaskBoard({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
-        {/* 阶段多、名字长时在一行里横向滚动，不把「新建任务」挤到下一行 */}
+      <div className="flex items-center gap-3">
+        {/* 阶段多、名字长时在一行里横向滚动；「新建任务」在页头 */}
         <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
             type="button"
@@ -273,23 +273,6 @@ export function TaskBoard({
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={() =>
-            openTaskDialog({
-              defaultProjectId: project.id,
-              defaultMilestoneId:
-                milestoneFilter !== 'all'
-                  ? milestoneFilter
-                  : project.milestones.find((m) => !m.done)?.id ?? null,
-            })
-          }
-          className="px-btn-primary flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--radius-btn)] px-3 text-xs font-semibold"
-          style={{ background: 'var(--accent)' }}
-        >
-          <Plus size={13} />
-          新建任务
-        </button>
       </div>
 
       <DndContext sensors={sensors} onDragEnd={handleDragEnd}>

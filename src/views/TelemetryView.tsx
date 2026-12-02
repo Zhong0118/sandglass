@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
-import { Download, Copy, Flame, AlertTriangle, CheckCircle2, Clock } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Download, Copy, Flame, AlertTriangle, CheckCircle2, ChevronDown, Clock, type LucideIcon } from 'lucide-react';
 import { MOTIFS } from '../domain/motifs';
 import {
   computeDailyTrend,
@@ -16,7 +16,8 @@ import {
 import { desktopBridge } from '../platform/desktop';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { buildMarkdownDailyReport, buildProjectPhaseReportMarkdown, renderDailyArtifactPng } from '../utils/artifactExport';
-import { formatHoursShort, formatTimeHHMM, isoDateOfTs, todayIso } from '../utils/date';
+import { formatFriendlyDate, formatHoursShort, formatTimeHHMM, isoDateOfTs, todayIso } from '../utils/date';
+import { PageAction, PageActionButton, PageStatus } from '../components/PageHeaderSlots';
 import { PixelMeter } from '../components/PixelMeter';
 import { WeeklyReportPanel } from '../components/WeeklyReportPanel';
 import { ChartTooltip, TipRow } from '../components/ChartTooltip';
@@ -33,6 +34,59 @@ const dayTitle = (iso: string) => {
   return `${m}月${d}日 ${WEEKDAY[new Date(y, m - 1, d).getDay()]}`;
 };
 type HeatCell = { date: string; focusMinutes: number; manualMinutes: number; completedTasks: number; level: number };
+
+/** 页头「导出」：本页唯一的主操作，点开选导出什么 */
+function ExportMenu({ items }: { items: { icon: LucideIcon; label: string; run: () => void }[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div
+      className="relative"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') setOpen(false);
+      }}
+    >
+      <PageActionButton
+        icon={Download}
+        label="导出"
+        expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        trailing={<ChevronDown size={12} className={`transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />}
+      />
+      <AnimatePresence>
+        {open && (
+          <>
+            <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
+            <motion.div
+              role="menu"
+              aria-label="导出"
+              initial={{ opacity: 0, y: -4, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -3, scale: 0.98, transition: { duration: 0.1 } }}
+              transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+              className="sg-menu absolute right-0 top-9 z-40 w-[230px] origin-top-right p-1"
+            >
+              {items.map(({ icon: Icon, label, run }) => (
+                <button
+                  key={label}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpen(false);
+                    run();
+                  }}
+                  className="sg-menu-item flex w-full items-center gap-2 text-left"
+                >
+                  <Icon size={13} />
+                  {label}
+                </button>
+              ))}
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
 
 export function TelemetryView() {
   const {
@@ -148,6 +202,15 @@ export function TelemetryView() {
     <motion.div
       className="flex flex-col gap-5"
     >
+      <PageStatus>{formatFriendlyDate(today)}</PageStatus>
+      <PageAction>
+        <ExportMenu
+          items={[
+            { icon: Download, label: `导出${motif.artifactTitle}卡（PNG）`, run: () => void handleExportPng() },
+            { icon: Copy, label: '复制今日日报（Markdown）', run: () => void handleCopyMarkdown() },
+          ]}
+        />
+      </PageAction>
       {/* ==================== 4 KPI TELEMETRY CARDS ==================== */}
       <div
         className="grid grid-cols-2 gap-y-4 py-1 xl:grid-cols-4"
@@ -899,27 +962,6 @@ export function TelemetryView() {
               「{review?.winNote?.trim() || '可在下方晚间复盘中记录今天的关键进展。'}」
             </div>
 
-            <div className="flex gap-2">
-              <motion.button
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.96 }}
-                onClick={() => void handleExportPng()}
-                className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-btn)] text-xs font-semibold hover:brightness-110"
-                style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}
-              >
-                <Download size={14} />
-                导出 PNG 小结卡
-              </motion.button>
-              <motion.button
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.96 }}
-                onClick={() => void handleCopyMarkdown()}
-                className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-btn)] bg-[color-mix(in_srgb,var(--ink-on-dark)_12%,transparent)] text-xs font-semibold text-[var(--ink-on-dark)] hover:bg-[color-mix(in_srgb,var(--ink-on-dark)_20%,transparent)]"
-              >
-                <Copy size={14} />
-                复制 Markdown 日报
-              </motion.button>
-            </div>
           </aside>
 
           {/* 1-Minute Evening Reflection Form */}

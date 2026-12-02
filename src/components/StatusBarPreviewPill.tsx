@@ -1,4 +1,6 @@
 import { useMemo } from 'react';
+import { CircleHelp } from 'lucide-react';
+import { MOTIFS } from '../domain/motifs';
 import { buildElasticStatusBarText } from '../domain/telemetry';
 import { useTimerClock } from '../hooks/useTimerClock';
 import { useTodayStats } from '../hooks/useTodayStats';
@@ -28,10 +30,18 @@ export function StatusBarPreviewPill({
     [settings, timer, todayStats, projects, tasks, elapsedSeconds],
   );
 
+  // 顶栏缩写看不懂时悬停看说明（F0：看不懂的数字旁边放小问号）
+  const help = [
+    '和 macOS 菜单栏上显示的一样，点一下预览菜单栏面板',
+    `${MOTIFS[settings.motif].statusVerb} x/y：今天完成了几项 / 今天要做几项`,
+    '项目名 + 天数：最近截止（或置顶）的项目还剩几天，「超」表示已超期',
+    '显示哪些，在「设置 › macOS 状态栏」里挑',
+  ].join('\n');
+
   return (
     <button
       onClick={onClick}
-      title="预览 macOS 状态栏下拉面板"
+      title={help}
       className="px-btn font-mono-num hidden h-8 items-center gap-2 rounded-[var(--radius-md)] px-2.5 text-xs font-medium md:inline-flex"
       style={{
         background: active ? 'var(--accent)' : 'var(--bg-surface)',
@@ -40,6 +50,7 @@ export function StatusBarPreviewPill({
     >
       <MotifIcon motif={settings.motif} size={13} />
       <span className="max-w-[290px] truncate">{text || fallback}</span>
+      <CircleHelp size={12} aria-hidden="true" style={{ opacity: 0.55 }} />
     </button>
   );
 }

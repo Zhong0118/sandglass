@@ -33,6 +33,8 @@ import { Select } from '../components/Select';
 import { DELIVERABLE_OPTIONS } from '../components/statusOptions';
 import { liveTasks } from '../domain/projectStatus';
 import { EmptyState } from '../components/EmptyState';
+import { PageAction, PageActionButton, PageStatus } from '../components/PageHeaderSlots';
+import { dateRangeLabel } from '../domain/pageStatus';
 
 const WEEK_DAY_LIMIT = 6;
 
@@ -202,6 +204,14 @@ export function CalendarView() {
     <motion.div
       className="flex flex-col gap-4"
     >
+      <PageStatus>
+        {viewMode === 'gantt'
+          ? `${dateRangeLabel(ganttDates[0], ganttDates[ganttDates.length - 1])} · ${healthList.length} 个项目`
+          : `本周 ${dateRangeLabel(weekDates[0], weekDates[weekDates.length - 1])}`}
+      </PageStatus>
+      <PageAction>
+        <PageActionButton icon={Plus} label="新建任务" onClick={() => openTaskDialog()} />
+      </PageAction>
       {/* ==================== TOP TOOLBAR ==================== */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
@@ -230,9 +240,6 @@ export function CalendarView() {
               >
                 <ChevronRight size={15} />
               </button>
-              <span className="font-mono-num ml-1 text-xs font-semibold" style={{ color: 'var(--ink-secondary)' }}>
-                {ganttDates[0]} ~ {ganttDates[ganttDates.length - 1]}
-              </span>
               {healthList.length > 1 && (
                 <button
                   type="button"
