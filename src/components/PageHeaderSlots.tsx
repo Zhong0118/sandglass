@@ -2,6 +2,12 @@ import { useContext, type ComponentType, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { PageHeaderSlotsContext } from './pageHeaderSlotsContext';
 
+/** 页头标题：本页自己给标题时（例如项目页「项目 › 名称」）替换默认的页面名 */
+export function PageTitle({ children }: { children: ReactNode }) {
+  const { title } = useContext(PageHeaderSlotsContext);
+  return title ? createPortal(children, title) : null;
+}
+
 /** 页头左边：位置和状态，例如「第 2 阶段，还剩 6 天」 */
 export function PageStatus({ children }: { children: ReactNode }) {
   const { status } = useContext(PageHeaderSlotsContext);

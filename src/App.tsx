@@ -120,9 +120,13 @@ export default function App() {
 
   const [popoverPreviewOpen, setPopoverPreviewOpen] = useState(false);
   // 页头插槽：各页把位置和状态、本页主操作渲染进顶栏
+  const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
   const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
   const [actionSlot, setActionSlot] = useState<HTMLElement | null>(null);
-  const headerSlots = useMemo(() => ({ status: statusSlot, action: actionSlot }), [actionSlot, statusSlot]);
+  const headerSlots = useMemo(
+    () => ({ title: titleSlot, status: statusSlot, action: actionSlot }),
+    [actionSlot, statusSlot, titleSlot],
+  );
   const [navWidth, setNavWidth] = useLocalPref('sandglass.nav.width', NAV_SIDEBAR_DEFAULT, isNavWidth);
   const [navCollapsed, setNavCollapsed] = useLocalPref('sandglass.nav.collapsed', false, isBool);
   // 拖动途中的预览；松手才写偏好
@@ -684,7 +688,9 @@ export default function App() {
               >
                 {navCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
               </button>
-              <h1 className="shrink-0 text-lg font-bold tracking-tight">{pageMeta[view][0]}</h1>
+              {/* 页面自己给了标题（PageTitle）就不显示默认的页面名 */}
+              <div ref={setTitleSlot} className="peer flex min-w-0 items-baseline gap-3 empty:hidden" />
+              <h1 className="shrink-0 text-lg font-bold tracking-tight peer-[:not(:empty)]:hidden">{pageMeta[view][0]}</h1>
               {pageMeta[view][1] && (
                 <span className="font-mono-num hidden truncate text-xs sm:inline" style={{ color: 'var(--ink-muted)' }}>
                   {pageMeta[view][1]}

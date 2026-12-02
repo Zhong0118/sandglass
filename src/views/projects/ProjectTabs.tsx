@@ -1,102 +1,17 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, ChevronLeft, ChevronRight, GripVertical } from 'lucide-react';
+import { ChevronDown, GripVertical, Plus, Search } from 'lucide-react';
 import type { ProjectHealthItem } from '../../domain/telemetry';
 import type { ProjectStatus } from '../../domain/types';
 import { PROJECT_STATUS_TONE } from '../../components/statusOptions';
 import { isoDateOfTs } from '../../utils/date';
 
-/**
- * 项目标签栏的滚动外壳：项目多了以后横向滚动。
- * - 竖向滚轮转成横向滚动（触控板横滑照常）
- * - 两端有渐隐和箭头，提示还有没露出来的标签
- * - 切换项目后把选中的标签滚进视野
- */
-export function ProjectTabScroller({ selectedId, children }: { selectedId: string | null; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ left: false, right: false });
-
-  const measure = useCallback(() => {
-    const el = ref.current;
-    if (!el) return;
-    const left = el.scrollLeft > 1;
-    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-    setEdges((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
-  }, []);
-
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    for (const child of Array.from(el.children)) ro.observe(child);
-    el.addEventListener('scroll', measure, { passive: true });
-    const onWheel = (e: WheelEvent) => {
-      if (el.scrollWidth <= el.clientWidth) return;
-      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-      e.preventDefault();
-      el.scrollLeft += e.deltaY;
-    };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => {
-      ro.disconnect();
-      el.removeEventListener('scroll', measure);
-      el.removeEventListener('wheel', onWheel);
-    };
-  }, [measure, children]);
-
-  useEffect(() => {
-    if (!selectedId) return;
-    const tab = ref.current?.querySelector<HTMLElement>(`[data-ptab="${CSS.escape(selectedId)}"]`);
-    tab?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
-  }, [selectedId]);
-
-  const nudge = (dir: -1 | 1) => {
-    const el = ref.current;
-    if (el) el.scrollBy({ left: dir * el.clientWidth * 0.7, behavior: 'smooth' });
-  };
-
-  const fade = (side: 'left' | 'right') =>
-    `linear-gradient(to ${side === 'left' ? 'right' : 'left'}, var(--bg-window) 45%, transparent)`;
-
-  return (
-    <div className="relative -mb-px min-w-0 flex-1">
-      <div ref={ref} className="flex min-w-0 gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {children}
-      </div>
-      {edges.left && (
-        <button
-          type="button"
-          aria-label="向左滚动项目"
-          onClick={() => nudge(-1)}
-          className="absolute inset-y-0 left-0 flex w-9 items-center justify-start pb-1.5 hover:text-[var(--ink-primary)]"
-          style={{ background: fade('left'), color: 'var(--ink-muted)' }}
-        >
-          <ChevronLeft size={15} />
-        </button>
-      )}
-      {edges.right && (
-        <button
-          type="button"
-          aria-label="向右滚动项目"
-          onClick={() => nudge(1)}
-          className="absolute inset-y-0 right-0 flex w-9 items-center justify-end pb-1.5 hover:text-[var(--ink-primary)]"
-          style={{ background: fade('right'), color: 'var(--ink-muted)' }}
-        >
-          <ChevronRight size={15} />
-        </button>
-      )}
-    </div>
-  );
-}
-
 const STATUS_SHORT: Record<ProjectStatus, string> = { planned: '规划中', active: '推进中', blocked: '阻塞', done: '已归档' };
 type SwitcherFilter = ProjectStatus | 'all';
 
-/** 项目列表里的一行（「全部」菜单和竖排侧栏共用）：点击切换；未归档的可以上下拖动调整顺序（全应用共用这一顺序） */
+/** 项目列表里的一行（页头切换菜单和竖排侧栏共用）：点击切换；未归档的可以上下拖动调整顺序（全应用共用这一顺序） */
 export function SwitcherRow({
   h,
   selected,
@@ -172,7 +87,7 @@ function projectMeta(h: ProjectHealthItem): ReactNode {
   );
 }
 
-/** 可上下拖动排序的未归档项目列表（「全部」菜单和竖排侧栏共用） */
+/** 可上下拖动排序的未归档项目列表（页头切换菜单和竖排侧栏共用） */
 export function SortableProjectRows({
   items,
   selectedId,
@@ -209,28 +124,39 @@ export function SortableProjectRows({
   );
 }
 
-/** 「全部项目」菜单：按状态筛选、一眼看全、直接跳过去、上下拖动排序；已归档的也在这里 */
+/**
+ * 页头的项目切换：点项目名打开。可以搜索、按状态筛选、上下拖动排序；未归档在前，已归档在后；最下面新建项目
+ */
 export function ProjectSwitcherMenu({
+  current,
   open,
   archived,
-  selectedId,
   onSelect,
   onMove,
+  onCreate,
 }: {
+  current: ProjectHealthItem;
   open: ProjectHealthItem[];
   archived: ProjectHealthItem[];
-  selectedId: string | null;
   onSelect: (id: string) => void;
   onMove: (activeId: string, overId: string) => void;
+  onCreate: () => void;
 }) {
   const [show, setShow] = useState(false);
   const [statusFilter, setStatusFilter] = useState<SwitcherFilter>('all');
-  const visibleOpen = statusFilter === 'all' ? open : open.filter(({ project }) => project.status === statusFilter);
-  const visibleArchived = statusFilter === 'all' || statusFilter === 'done' ? archived : [];
-  const selectedArchived = archived.some((h) => h.project.id === selectedId);
+  const [query, setQuery] = useState('');
+  const q = query.trim().toLowerCase();
+  const matches = (h: ProjectHealthItem) => !q || h.project.title.toLowerCase().includes(q);
+  const visibleOpen = (statusFilter === 'all' ? open : open.filter(({ project }) => project.status === statusFilter)).filter(matches);
+  const visibleArchived = statusFilter === 'all' || statusFilter === 'done' ? archived.filter(matches) : [];
+  const selectedId = current.project.id;
+  const close = () => {
+    setShow(false);
+    setQuery('');
+  };
   const pick = (id: string) => {
     onSelect(id);
-    setShow(false);
+    close();
   };
 
   const counts: Record<SwitcherFilter, number> = {
@@ -245,36 +171,55 @@ export function ProjectSwitcherMenu({
   );
 
   return (
-    <div className="relative">
+    <div
+      className="relative flex min-w-0"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') close();
+      }}
+    >
       <button
         type="button"
-        onClick={() => setShow((v) => !v)}
+        onClick={() => (show ? close() : setShow(true))}
         aria-expanded={show}
-        title="查看全部项目，包括已归档的"
-        className="flex h-7 items-center gap-1 rounded-[var(--radius-btn)] px-2.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
-        style={{
-          color: selectedArchived || show ? 'var(--ink-primary)' : 'var(--ink-muted)',
-          background: selectedArchived || show ? 'var(--badge-bg)' : undefined,
-        }}
+        aria-label={`切换项目，当前：${current.project.title}`}
+        title={`${current.project.title}\n点击切换项目`}
+        className="-mx-1.5 flex min-w-0 items-center gap-2 rounded-[var(--radius-sm)] px-1.5 py-0.5 transition-colors hover:bg-[var(--bg-hover)]"
       >
-        全部 {open.length + archived.length}
-        <ChevronDown size={13} className={`transition-transform duration-150 ${show ? 'rotate-180' : ''}`} />
+        <span className="h-2.5 w-2.5 shrink-0 rounded-[var(--radius-dot)]" style={{ background: current.project.color }} />
+        <span className="sg-display min-w-0 truncate text-lg leading-tight">{current.project.title}</span>
+        <ChevronDown
+          size={15}
+          className={`shrink-0 transition-transform duration-150 ${show ? 'rotate-180' : ''}`}
+          style={{ color: 'var(--ink-muted)' }}
+        />
       </button>
       <AnimatePresence>
         {show && (
           <>
-            <div className="fixed inset-0 z-30" onClick={() => setShow(false)} />
+            <div className="fixed inset-0 z-30" onClick={close} />
             <motion.section
               aria-label="全部项目"
               initial={{ opacity: 0, y: -4, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -3, scale: 0.98, transition: { duration: 0.1 } }}
               transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-              className="sg-menu absolute right-0 top-9 z-40 flex max-h-[64vh] w-[340px] origin-top-right flex-col"
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') setShow(false);
-              }}
+              className="sg-menu absolute left-0 top-full z-40 mt-2 flex max-h-[64vh] w-[340px] origin-top-left flex-col"
             >
+              <div className="flex items-center gap-1.5 px-2.5 pt-2.5">
+                <Search size={13} aria-hidden="true" className="shrink-0" style={{ color: 'var(--ink-muted)' }} />
+                <input
+                  autoFocus
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    const first = visibleOpen[0] ?? visibleArchived[0];
+                    if (e.key === 'Enter' && first) pick(first.project.id);
+                  }}
+                  placeholder="搜索项目"
+                  aria-label="搜索项目"
+                  className="min-w-0 flex-1 rounded-[var(--radius-md)] px-2 py-1.5 text-xs outline-none"
+                />
+              </div>
               <div role="radiogroup" aria-label="按项目状态筛选" className="flex flex-wrap gap-1 p-2 pb-1.5">
                 {filters.map((f) => {
                   const on = statusFilter === f;
@@ -303,7 +248,7 @@ export function ProjectSwitcherMenu({
               </div>
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-1.5" style={{ borderTop: '1px solid var(--hairline)' }}>
                 {visibleOpen.length === 0 && visibleArchived.length === 0 && (
-                  <p className="px-2 py-3 text-xs text-[var(--ink-muted)]">没有符合此状态的项目</p>
+                  <p className="px-2 py-3 text-xs text-[var(--ink-muted)]">{q ? '没有名称里带这个词的项目' : '没有符合此状态的项目'}</p>
                 )}
                 {visibleOpen.length > 0 && (
                   <div className="sg-menu-group flex items-center justify-between pt-2">
@@ -331,68 +276,23 @@ export function ProjectSwitcherMenu({
                   />
                 ))}
               </div>
+              <div className="p-1.5" style={{ borderTop: '1px solid var(--hairline)' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    close();
+                    onCreate();
+                  }}
+                  className="sg-menu-item flex w-full items-center gap-2 text-left"
+                >
+                  <Plus size={13} />
+                  新建项目
+                </button>
+              </div>
             </motion.section>
           </>
         )}
       </AnimatePresence>
     </div>
-  );
-}
-
-/** 项目标签：可点击切换，也可横向拖拽调整项目顺序（全应用共用这一顺序） */
-export function ProjectTab({
-  item,
-  selected,
-  onSelect,
-}: {
-  item: ProjectHealthItem;
-  selected: boolean;
-  onSelect: () => void;
-}) {
-  // 可排序标签：拖动时其余标签实时让位，松手后落到新位置
-  const sort = useSortable({ id: `ptab:${item.project.id}` });
-  const x = sort.transform?.x ?? 0;
-  return (
-    <button
-      ref={sort.setNodeRef}
-      type="button"
-      data-ptab={item.project.id}
-      onClick={onSelect}
-      {...sort.attributes}
-      {...sort.listeners}
-      title="点击切换；按住拖动可调整项目顺序"
-      className="relative flex shrink-0 items-center gap-2 px-3 pb-2.5 pt-1 text-[13px] transition-colors hover:text-[var(--ink-primary)]"
-      style={{
-        color: selected ? 'var(--ink-primary)' : 'var(--ink-muted)',
-        fontWeight: selected ? 600 : 500,
-        opacity: sort.isDragging ? 0.9 : item.project.status === 'done' && !selected ? 0.6 : 1,
-        // 只沿水平方向移动
-        transform: x ? `translate3d(${x}px, 0, 0)` : undefined,
-        transition: sort.transition,
-        zIndex: sort.isDragging ? 20 : undefined,
-        cursor: sort.isDragging ? 'grabbing' : undefined,
-        background: sort.isDragging ? 'var(--bg-surface)' : undefined,
-        boxShadow: sort.isDragging ? 'var(--shadow-float)' : undefined,
-        borderRadius: 'var(--radius-sm)',
-      }}
-    >
-      <span className="h-2 w-2 rounded-[var(--radius-dot)]" style={{ background: item.project.color }} />
-      <span className="max-w-[170px] truncate">{item.project.title}</span>
-      <span
-        className="font-mono-num text-[11px]"
-        style={{ color: item.project.status === 'blocked' ? 'var(--danger)' : 'var(--ink-muted)' }}
-        title={`${item.progress.label}${item.project.status === 'blocked' ? ` · 阻塞：${item.project.blockedReason}` : ''}`}
-      >
-        {item.project.status === 'blocked' ? '阻塞' : item.project.status === 'planned' ? '规划' : `${item.progressPercent}%`}
-      </span>
-      {selected && !sort.isDragging && (
-        <motion.span
-          layoutId="project-tab-underline"
-          transition={{ duration: 0.2 }}
-          className="absolute inset-x-2 -bottom-px h-[2px] rounded-[var(--radius-bar)]"
-          style={{ background: item.project.color }}
-        />
-      )}
-    </button>
   );
 }

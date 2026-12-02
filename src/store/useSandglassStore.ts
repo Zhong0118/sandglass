@@ -286,6 +286,13 @@ const pendingAcks = new Set<string>();
 const pendingFocusConfirms = new Set<string>();
 let drainChain: Promise<void> = Promise.resolve();
 
+/** 菜单栏补写与整库覆盖共用顺序；一次失败不会阻塞后续操作。 */
+function withOutbox<T>(run: () => Promise<T>): Promise<T> {
+  const result = drainChain.then(run);
+  drainChain = result.then(() => {}, () => {});
+  return result;
+}
+
 /** 菜单栏窗口不写快照，写操作排进队列，由主窗口补写（F9） */
 const isPopoverWriter = () => currentWindowLabel() === 'popover';
 
@@ -434,28 +441,9 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
 
   drainOutbox: () => {
     if (isPopoverWriter()) return Promise.resolve();
-    drainChain = drainChain.then(async () => {
-      if (get().phase !== 'ready') return;
-      let ops: WindowOp[];
-      try {
-        ops = await sandglassRepository.readOps();
-      } catch (err) {
-        get().showToast(`读取菜单栏的操作失败：${err instanceof Error ? err.message : String(err)}`);
-        return;
-      }
-      if (ops.length === 0) return;
-      const { projects, tasks, focusSessions, settings } = get();
-      const next = replayWindowOps({ projects, tasks, focusSessions, settings }, ops);
-      set({ tasks: next.tasks, focusSessions: next.focusSessions, settings: next.settings });
-      ops.forEach((op) => {
-        pendingAcks.add(op.id);
-        if (op.kind === 'focus.record') pendingFocusConfirms.add(op.sessionId);
-      });
-      void get().persist();
-      // 保存失败已经提示过；操作留在队列，下次保存时一起删除
-      await get().flushPersist(true).catch(() => {});
+    return withOutbox(drainPendingOps).catch((err) => {
+      get().showToast(err instanceof Error ? err.message : String(err));
     });
-    return drainChain;
   },
 
   initTimer: async () => {
@@ -886,7 +874,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
       const ok = await get().requestConfirm({
         title: `把「${proj.title}」标为已完成？`,
         message:
-          `完成日期记为今天。它会离开首页的项目轨道和项目标签栏，收进「已归档」，统计与周报里的历史记录都保留。` +
+          `完成日期记为今天。它会离开首页的项目轨道，收进项目列表的「已归档」，统计与周报里的历史记录都保留。` +
           (open > 0 ? `还有 ${open} 个没勾掉的任务，会原样留在归档项目里。` : '') +
           '之后随时可以在「已归档」里重新启用。' +
           (patch.title ? `项目名称会一并改为「${patch.title}」。` : '') +
@@ -1426,22 +1414,19 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
       return { ok: false, error: '缺少 projects 或 tasks 字段' };
     }
     // 覆盖前先给当前数据存一份，恢复错了还能找回；存不下就不导入
-    const backupError = await backupBeforeOverwrite('import', get());
-    if (backupError) return { ok: false, error: backupError };
-    const normalized = normalizeSnapshot({
-      projects: raw.projects,
-      tasks: raw.tasks,
-      focusSessions: Array.isArray(raw.focusSessions) ? raw.focusSessions : [],
-      dailyReviews: Array.isArray(raw.dailyReviews) ? raw.dailyReviews : [],
-      notes: Array.isArray(raw.notes) ? raw.notes : [],
-      settings: { ...(raw.settings ?? {}), onboarded: true, agentApiEnabled: get().settings.agentApiEnabled },
+    const { backupError, saveError } = await overwriteWithBackup('import', () => {
+      const normalized = normalizeSnapshot({
+        projects: raw.projects,
+        tasks: raw.tasks,
+        focusSessions: Array.isArray(raw.focusSessions) ? raw.focusSessions : [],
+        dailyReviews: Array.isArray(raw.dailyReviews) ? raw.dailyReviews : [],
+        notes: Array.isArray(raw.notes) ? raw.notes : [],
+        settings: { ...(raw.settings ?? {}), onboarded: true, agentApiEnabled: get().settings.agentApiEnabled },
+      });
+      set({ ...normalized, selectedProjectId: normalized.projects[0]?.id ?? null });
     });
-    set({
-      ...normalized,
-      selectedProjectId: normalized.projects[0]?.id ?? null,
-    });
-    const saveError = await saveNow();
-    return saveError ? { ok: false, error: saveError } : { ok: true };
+    const error = backupError ?? saveError;
+    return error ? { ok: false, error } : { ok: true };
   },
 
   resetDemoData: async () => {
@@ -1454,19 +1439,19 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
       danger: true,
     });
     if (!ok) return false;
-    const backupError = await backupBeforeOverwrite('reset', get());
+    const { backupError, saveError } = await overwriteWithBackup('reset', () => {
+      const seed = createSeedSnapshot();
+      // 只替换数据，保留用户自己的主题、状态栏与专注设置
+      set({
+        ...seed,
+        settings: { ...get().settings, statusBar: { ...get().settings.statusBar, pinnedDdlProjectId: null } },
+        selectedProjectId: seed.projects[0]?.id ?? null,
+      });
+    });
     if (backupError) {
       get().showToast(`没有换成演示数据：${backupError}`);
       return false;
     }
-    const seed = createSeedSnapshot();
-    // 只替换数据，保留用户自己的主题、状态栏与专注设置
-    set({
-      ...seed,
-      settings: { ...get().settings, statusBar: { ...get().settings.statusBar, pinnedDdlProjectId: null } },
-      selectedProjectId: seed.projects[0]?.id ?? null,
-    });
-    const saveError = await saveNow();
     get().showToast(saveError ? `已换成演示数据，但${saveError}` : '已重置为多项目演示数据');
     return !saveError;
   },
@@ -1497,20 +1482,20 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
       danger: true,
     });
     if (!ok) return false;
-    const backupError = await backupBeforeOverwrite('clear', get());
+    const { backupError, saveError } = await overwriteWithBackup('clear', () => {
+      set({
+        projects: [],
+        tasks: [],
+        focusSessions: [],
+        dailyReviews: [],
+        notes: [],
+        selectedProjectId: null,
+      });
+    });
     if (backupError) {
       get().showToast(`没有清空：${backupError}`);
       return false;
     }
-    set({
-      projects: [],
-      tasks: [],
-      focusSessions: [],
-      dailyReviews: [],
-      notes: [],
-      selectedProjectId: null,
-    });
-    const saveError = await saveNow();
     get().showToast(saveError ? `已清空，但${saveError}` : '已清空本地数据');
     return !saveError;
   },
@@ -1552,14 +1537,50 @@ async function commitOp(body: WindowOpBody): Promise<{ newlyDone: boolean } | nu
   return { newlyDone };
 }
 
-/** 覆盖前先备份当前数据（R6）：写不成就返回原因，调用方取消操作、不动数据 */
-async function backupBeforeOverwrite(reason: SafetyReason, snapshot: SandglassSnapshot): Promise<string | null> {
+async function drainPendingOps(): Promise<void> {
+  const store = useSandglassStore;
+  if (store.getState().phase !== 'ready') return;
+  let ops: WindowOp[];
   try {
-    await backupService.safety(reason, snapshot);
-    return null;
+    ops = await sandglassRepository.readOps();
   } catch (err) {
-    return `没能先备份当前数据（${err instanceof Error ? err.message : String(err)}），当前数据没有改动`;
+    throw new Error(`读取菜单栏的操作失败：${err instanceof Error ? err.message : String(err)}`);
   }
+  if (ops.length === 0) return;
+  // 上次保存失败时，内存已含这些操作；只重试保存，避免撤销后续修改。
+  const fresh = ops.filter((op) => !pendingAcks.has(op.id));
+  if (fresh.length) {
+    const { projects, tasks, focusSessions, settings } = store.getState();
+    const next = replayWindowOps({ projects, tasks, focusSessions, settings }, fresh);
+    store.setState({ tasks: next.tasks, focusSessions: next.focusSessions, settings: next.settings });
+    for (const op of fresh) {
+      pendingAcks.add(op.id);
+      if (op.kind === 'focus.record') pendingFocusConfirms.add(op.sessionId);
+    }
+  }
+  await store.getState().persist();
+  await store.getState().flushPersist(true);
+}
+
+/** 读队列划定备份边界。之后新增的操作，在覆盖完成后才补写到新快照。 */
+function overwriteWithBackup(reason: SafetyReason, replace: () => void) {
+  return withOutbox(async () => {
+    try {
+      await drainPendingOps();
+      const snapshot = extractSnapshot(useSandglassStore.getState());
+      await backupService.safety(reason, snapshot);
+      // 主窗口的编辑不走菜单栏队列。备份写盘期间有编辑时，保留它并取消覆盖。
+      const current = useSandglassStore.getState();
+      const fields = Object.keys(snapshot) as (keyof SandglassSnapshot)[];
+      if (fields.some((key) => current[key] !== snapshot[key])) {
+        return { backupError: '备份期间数据有更新，已保留最新改动，请重试。' };
+      }
+    } catch (err) {
+      return { backupError: `没能先备份当前数据（${err instanceof Error ? err.message : String(err)}），已取消覆盖` };
+    }
+    replace();
+    return { saveError: await saveNow() };
+  });
 }
 
 /** 覆盖性操作的最后一步立即保存（R3）：失败时返回说明，调用方不再提示成功 */

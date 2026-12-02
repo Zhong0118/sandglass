@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { FolderOpen, Link2, Trash2, X } from 'lucide-react';
+import { ProjectTagMenu } from '../../components/ProjectTagPicker';
 import { LINK_KIND_LABEL, type Project, type ProjectLink } from '../../domain/types';
 import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { COLOR_PRESETS, openLocalPath } from './shared';
 
-/** 「项目设置与资料」：名称、颜色、日期、服务对象、停手现场与说明；本地路径与外部链接；删除项目 */
+/** 「资料与设置」：名称、颜色、分类、日期、服务对象、停手现场与说明；本地路径与外部链接；删除项目 */
 export function ProjectSettingsPanel({ project }: { project: Project }) {
   const {
     updateProject,
@@ -79,6 +80,14 @@ export function ProjectSettingsPanel({ project }: { project: Project }) {
               className="w-full rounded-[var(--radius-md)] px-3 py-2 text-sm font-semibold outline-none"
               style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
             />
+          </div>
+          <div>
+            <span className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
+              分类（首页按它筛选）
+            </span>
+            <div className="flex">
+              <ProjectTagMenu projectId={project.id} tag={project.tag} />
+            </div>
           </div>
           <div>
             <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>

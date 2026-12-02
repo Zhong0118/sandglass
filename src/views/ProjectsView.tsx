@@ -1,8 +1,6 @@
 import { useLayoutEffect, useMemo, useState } from 'react';
-import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
-import { horizontalListSortingStrategy, SortableContext } from '@dnd-kit/sortable';
 import { motion } from 'framer-motion';
-import { PanelLeft, Plus, FolderKanban } from 'lucide-react';
+import { Plus, FolderKanban } from 'lucide-react';
 import { RelatedNotes } from '../components/RelatedNotes';
 import { computeProjectHealth } from '../domain/telemetry';
 import { useLocalPref } from '../hooks/useLocalPref';
@@ -10,14 +8,14 @@ import { useSandglassStore } from '../store/useSandglassStore';
 import { isWidthIn } from '../utils/resizable';
 import { CreateProjectDialog } from './projects/CreateProjectDialog';
 import { PhasesPanel } from './projects/PhasesPanel';
-import { ProjectHeader, type StudioTab } from './projects/ProjectHeader';
+import { ProjectHeader, ProjectToolbar, type StudioTab } from './projects/ProjectHeader';
 import { ProjectSettingsPanel } from './projects/ProjectSettingsPanel';
 import { ProjectSidebar, type ProjectListLayout } from './projects/ProjectSidebar';
 import { PROJECT_SIDEBAR, PROJECT_SIDEBAR_DEFAULT } from './projects/projectListPrefs';
-import { ProjectSwitcherMenu, ProjectTab, ProjectTabScroller } from './projects/ProjectTabs';
+import { ProjectSwitcherMenu } from './projects/ProjectTabs';
 import { TaskBoard } from './projects/TaskBoard';
 import { EmptyState } from '../components/EmptyState';
-import { PageAction, PageActionButton, PageStatus } from '../components/PageHeaderSlots';
+import { PageAction, PageActionButton, PageTitle } from '../components/PageHeaderSlots';
 import { projectHeaderStatus } from '../domain/pageStatus';
 import { todayIso } from '../utils/date';
 
@@ -26,10 +24,9 @@ const isWidth = isWidthIn(PROJECT_SIDEBAR);
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 
 /**
- * 项目工作台：项目列表有两种排法——
- * - 横排：顶部标签（可拖动排序、可横向滚动、「全部」菜单含已归档）
- * - 竖排：左侧项目侧栏（上下拖动排序、可拖宽、可收起成窄条）
- * 旁边是当前项目的项目头、任务板、阶段与交付、笔记及项目资料。各部分在 ./projects/ 里。
+ * 项目工作台：页头「项目 › 名称」点名称下拉切换项目（可搜索、含已归档、新建项目）。
+ * 喜欢一直看着列表的可以改竖排：左侧项目侧栏（上下拖动排序、可拖宽、可收起成窄条）。
+ * 下面是一行项目头、一行工具栏（视角 + 阶段筛选），再下面是任务板、阶段与交付、笔记、资料与设置。各部分在 ./projects/ 里。
  */
 export function ProjectsView() {
   const projects = useSandglassStore((s) => s.projects);
@@ -60,15 +57,13 @@ export function ProjectsView() {
     consumeProjectTarget();
   }, [consumeProjectTarget, pendingTarget]);
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
-
   const healthList = useMemo(
     () => computeProjectHealth(projects, tasks, focusSessions),
     [focusSessions, projects, tasks],
   );
 
   const sidebarMode = layout === 'sidebar' && healthList.length > 0;
-  // 已完成的项目收进「已归档」，不占标签栏
+  // 已完成的项目收进「已归档」，排在切换菜单和侧栏的最后
   const openHealth = useMemo(() => healthList.filter((h) => h.project.status !== 'done'), [healthList]);
   const archivedHealth = useMemo(
     () =>
@@ -90,11 +85,9 @@ export function ProjectsView() {
     [activeProject, notes],
   );
 
-  const handleProjectDragEnd = (event: DragEndEvent) => {
-    const a = String(event.active.id);
-    const o = String(event.over?.id ?? '');
-    if (!a.startsWith('ptab:') || !o.startsWith('ptab:')) return;
-    void moveProject(a.slice(5), o.slice(5));
+  const changeStudioTab = (tab: StudioTab) => {
+    setStudioTab(tab);
+    setFocusedDeliverableId(null);
   };
 
   const selectProject = (id: string) => {
@@ -120,25 +113,20 @@ export function ProjectsView() {
         </EmptyState>
       ) : (
         <>
-          <ProjectHeader
-            health={activeHealth}
+          <ProjectHeader health={activeHealth} onOpenContext={() => changeStudioTab('context')} />
+          <ProjectToolbar
+            project={activeProject}
+            studioTab={studioTab}
+            setStudioTab={changeStudioTab}
             taskCount={projectTasks.length}
             noteCount={projectNotes.length}
-            studioTab={studioTab}
-            setStudioTab={(tab) => {
-              setStudioTab(tab);
-              setFocusedDeliverableId(null);
-            }}
+            milestoneFilter={milestoneFilter}
+            setMilestoneFilter={setMilestoneFilter}
+            onSidebarLayout={sidebarMode ? undefined : () => setLayout('sidebar')}
           />
 
           {studioTab === 'board' && (
-            <TaskBoard
-              key={activeProject.id}
-              project={activeProject}
-              projectTasks={projectTasks}
-              milestoneFilter={milestoneFilter}
-              setMilestoneFilter={setMilestoneFilter}
-            />
+            <TaskBoard key={activeProject.id} project={activeProject} projectTasks={projectTasks} milestoneFilter={milestoneFilter} />
           )}
           {/* 按项目重置弹窗与表单的草稿 */}
           {studioTab === 'milestones' && (
@@ -165,17 +153,28 @@ export function ProjectsView() {
 
   return (
     <motion.div className={sidebarMode ? 'flex items-start gap-5' : 'flex flex-col gap-4'}>
-      {activeProject && (
-        <PageStatus>
-          {/* 窄窗口只写阶段（名称就在下面的标题里），宽了再带上名称 */}
-          <span className="hidden truncate xl:inline">{activeProject.title}</span>
+      {activeHealth && (
+        <PageTitle>
+          {/* 「项目 › 名称」，点名称切换项目；窄窗口名称先截断，阶段状态留着 */}
+          <h1 className="flex min-w-0 items-baseline gap-2">
+            <span className="hidden shrink-0 text-sm lg:inline" style={{ color: 'var(--ink-muted)' }}>
+              项目 ›
+            </span>
+            <ProjectSwitcherMenu
+              current={activeHealth}
+              open={openHealth}
+              archived={archivedHealth}
+              onSelect={selectProject}
+              onMove={(a, o) => void moveProject(a, o)}
+              onCreate={() => setShowCreateProject(true)}
+            />
+          </h1>
           {headerStatus && (
-            <span className="shrink-0">
-              <span className="hidden xl:inline">&nbsp;·&nbsp;</span>
+            <span className="hidden shrink-0 text-xs sm:inline" style={{ color: 'var(--ink-muted)' }}>
               {headerStatus}
             </span>
           )}
-        </PageStatus>
+        </PageTitle>
       )}
       <PageAction>
         <PageActionButton
@@ -213,60 +212,7 @@ export function ProjectsView() {
           <div className="flex min-w-0 flex-1 flex-col gap-4">{projectContent}</div>
         </>
       ) : (
-        <>
-          {/* ==================== 项目切换：L0 下划线标签 ==================== */}
-          <div className="flex items-end justify-between gap-3" style={{ borderBottom: '1px solid var(--hairline)' }}>
-            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleProjectDragEnd}>
-              <SortableContext items={openHealth.map((h) => `ptab:${h.project.id}`)} strategy={horizontalListSortingStrategy}>
-                <ProjectTabScroller selectedId={activeProject?.id ?? null}>
-                  {openHealth.map((h) => (
-                    <ProjectTab
-                      key={h.project.id}
-                      item={h}
-                      selected={activeProject?.id === h.project.id}
-                      onSelect={() => selectProject(h.project.id)}
-                    />
-                  ))}
-                </ProjectTabScroller>
-              </SortableContext>
-            </DndContext>
-
-            <div className="mb-2 flex shrink-0 items-center gap-1">
-              {healthList.length > 0 && (
-                <ProjectSwitcherMenu
-                  open={openHealth}
-                  archived={archivedHealth}
-                  selectedId={activeProject?.id ?? null}
-                  onSelect={selectProject}
-                  onMove={(a, o) => void moveProject(a, o)}
-                />
-              )}
-              {healthList.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setLayout('sidebar')}
-                  title="改为竖排侧栏"
-                  aria-label="改为竖排侧栏"
-                  className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-btn)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)]"
-                  style={{ color: 'var(--ink-muted)' }}
-                >
-                  <PanelLeft size={15} />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setShowCreateProject(true)}
-                className="flex h-7 items-center gap-1 rounded-[var(--radius-btn)] px-2.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
-                style={{ color: 'var(--ink-secondary)' }}
-              >
-                <Plus size={13} />
-                新建项目
-              </button>
-            </div>
-          </div>
-
-          {projectContent}
-        </>
+        projectContent
       )}
 
       <CreateProjectDialog

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
-import { Check, Flag, GripVertical, Play, Plus } from 'lucide-react';
+import { GripVertical, Play, Plus } from 'lucide-react';
 import { DeliverableChip, MilestoneChip, PriorityMark } from '../../components/EntityChip';
 import { phaseCode, phaseName } from '../../domain/phase';
 import { TASK_BOARD_LABEL, type Project, type Task, type TaskBoardStatus } from '../../domain/types';
@@ -193,17 +193,15 @@ function TaskBoardColumn({
   );
 }
 
-/** 阶段任务板：按阶段筛选，四列之间拖动换状态 */
+/** 任务板：四列之间拖动换状态；阶段筛选在上面的工具栏 */
 export function TaskBoard({
   project,
   projectTasks,
   milestoneFilter,
-  setMilestoneFilter,
 }: {
   project: Project;
   projectTasks: Task[];
   milestoneFilter: string;
-  setMilestoneFilter: (id: string) => void;
 }) {
   const openTaskDialog = useSandglassStore((s) => s.openTaskDialog);
   const startFocus = useSandglassStore((s) => s.startFocus);
@@ -218,12 +216,14 @@ export function TaskBoard({
 
   const milestoneMap = useMemo(() => {
     const map = new Map<string, string>();
+    // 筛了阶段时卡片上不再重复写阶段名
+    if (milestoneFilter !== 'all') return map;
     project.milestones.forEach((m, idx) => {
       const name = phaseName(m.title);
       map.set(m.id, `${phaseCode(idx)} · ${name.length > 8 ? `${name.slice(0, 8)}…` : name}`);
     });
     return map;
-  }, [project]);
+  }, [milestoneFilter, project]);
 
   const deliverableMap = useMemo(() => new Map(project.deliverables.map((d) => [d.id, d.title])), [project]);
 
@@ -235,46 +235,6 @@ export function TaskBoard({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-3">
-        {/* 阶段多、名字长时在一行里横向滚动；「新建任务」在页头 */}
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <button
-            type="button"
-            onClick={() => setMilestoneFilter('all')}
-            className="shrink-0 rounded-[var(--radius-sm)] px-2.5 py-1 text-xs font-medium"
-            style={{
-              background: milestoneFilter === 'all' ? 'var(--accent-soft)' : 'transparent',
-              color: milestoneFilter === 'all' ? 'var(--accent-ink)' : 'var(--ink-secondary)',
-            }}
-          >
-            全部阶段
-          </button>
-          {project.milestones.map((ms, idx) => (
-            <button
-              key={ms.id}
-              type="button"
-              onClick={() => setMilestoneFilter(ms.id)}
-              title={phaseName(ms.title)}
-              className="flex shrink-0 items-center gap-1 rounded-[var(--radius-sm)] px-2.5 py-1 text-xs font-medium"
-              style={{
-                background: milestoneFilter === ms.id ? `color-mix(in srgb, ${project.color} 14%, transparent)` : 'transparent',
-                boxShadow: milestoneFilter === ms.id ? `inset 0 0 0 1px color-mix(in srgb, ${project.color} 50%, transparent)` : undefined,
-                color: milestoneFilter === ms.id ? 'var(--ink-primary)' : ms.done ? 'var(--ink-muted)' : 'var(--ink-secondary)',
-              }}
-            >
-              {ms.done ? (
-                <Check size={11} strokeWidth={3} style={{ color: project.color }} />
-              ) : (
-                <Flag size={10} strokeWidth={2.4} style={{ color: project.color }} />
-              )}
-              <span className="font-bold">{phaseCode(idx)}</span>
-              <span className="max-w-[12em] truncate">{phaseName(ms.title)}</span>
-            </button>
-          ))}
-        </div>
-
-      </div>
-
       <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
         <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-4">
           {BOARD_COLS.map((status) => (

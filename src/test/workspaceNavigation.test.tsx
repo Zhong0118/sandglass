@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import { createSeedSnapshot } from '../data/seed';
@@ -93,17 +93,25 @@ describe('首页与项目工作台导航', () => {
     fireEvent.click(screen.getByRole('option', { name: /规划中/ }));
     expect(state).toHaveTextContent('规划中');
     expect(useSandglassStore.getState().projects[0].status).toBe('planned');
-    fireEvent.click(screen.getByRole('button', { name: '全部 2' }));
+    fireEvent.click(screen.getByRole('button', { name: /切换项目/ }));
     fireEvent.click(screen.getByRole('radio', { name: /规划中/ }));
     const results = screen.getByRole('region', { name: '全部项目' });
     expect(within(results).getByRole('button', { name: /项目甲/ })).toBeInTheDocument();
     expect(within(results).queryByRole('button', { name: /项目乙/ })).not.toBeInTheDocument();
+    // 搜索和状态筛选叠加；回车打开第一个
+    fireEvent.click(within(results).getByRole('radio', { name: /全部/ }));
+    const search = within(results).getByRole('textbox', { name: '搜索项目' });
+    fireEvent.change(search, { target: { value: '乙' } });
+    expect(within(results).queryByRole('button', { name: /项目甲/ })).not.toBeInTheDocument();
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(useSandglassStore.getState().selectedProjectId).toBe(second.id);
+    await waitFor(() => expect(screen.queryByRole('region', { name: '全部项目' })).not.toBeInTheDocument());
   });
 
   it('从项目笔记列表直接打开所选笔记', async () => {
     useSandglassStore.setState({ view: 'projects' });
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: /项目笔记/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /笔记/ }));
     expect(screen.queryByText('别的项目的笔记')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /对应项目的实验笔记/ }));
     expect(await screen.findByDisplayValue('对应项目的实验笔记')).toBeInTheDocument();
