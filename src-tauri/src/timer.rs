@@ -7,6 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::{fs, io};
+use std::io::Write;
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -94,17 +95,18 @@ impl TimerSnapshot {
         if !self.is_active(now) {
             return None;
         }
-        let mut elapsed_ms = self.elapsed_ms(now);
-        if self.mode == FocusMode::Pomodoro {
-            elapsed_ms = elapsed_ms.min(self.target_seconds * 1000);
-        }
+        let raw_elapsed = self.elapsed_ms(now);
+        let elapsed_ms = match self.mode {
+            FocusMode::Pomodoro => raw_elapsed.min(self.target_seconds.saturating_mul(1000)),
+            FocusMode::Stopwatch => raw_elapsed,
+        };
         let started_at = self.started_at.unwrap_or(now.saturating_sub(elapsed_ms));
         let completed = CompletedFocus {
             id: format!("fs-{started_at}"),
             task_id: self.task_id.clone(),
             mode: self.mode,
             started_at,
-            ended_at: now,
+            ended_at: now.saturating_sub(raw_elapsed - elapsed_ms),
             elapsed_seconds: elapsed_ms / 1000,
             distractions: self.distractions,
             distraction_reasons: self.distraction_reasons.clone(),
@@ -269,31 +271,42 @@ fn snapshot(store: &TimerStore) -> TimerSnapshot {
     store.state.lock().map(|s| s.clone()).unwrap_or_default()
 }
 
-fn refresh_tray(app: &AppHandle, store: &TimerStore) {
-    let now = now_ms();
-    let title = {
-        let state = store.state.lock().map(|s| s.clone()).unwrap_or_default();
-        let ctx = store.tray.lock().map(|c| c.clone()).unwrap_or_default();
-        compose_tray_title(&state, &ctx, now)
-    };
-    let mut last = match store.last_title.lock() {
-        Ok(guard) => guard,
-        Err(_) => return,
-    };
-    if last.as_deref() == Some(title.as_str()) {
-        return;
-    }
-    if let Some(tray) = app.tray_by_id("main-tray") {
-        let formatted = if title.is_empty() { None } else { Some(format!(" {title}")) };
-        if tray.set_title(formatted.as_deref()).is_ok() {
-            *last = Some(title);
+fn round_at_exit(mut state: TimerSnapshot, now: u64) -> Option<CompletedFocus> {
+    state.close_round(now, false).filter(|round| round.elapsed_seconds >= 60)
+}
+
+pub fn settle_at_exit(app: &AppHandle) {
+    let Some(store) = app.try_state::<TimerStore>() else { return };
+    let state = std::mem::take(&mut *store.state.lock().unwrap_or_else(|p| p.into_inner()));
+    if let Some(round) = round_at_exit(state, now_ms()) {
+        if let Err(err) = store.with_journal(app, |path| append_unconfirmed(path, &round)) {
+            let _ = writeln!(io::stderr(), "退出时保存专注记录失败：{err}");
         }
     }
 }
 
-fn publish_timer(app: &AppHandle, store: &TimerStore, state: &TimerSnapshot) {
+fn refresh_tray(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let store = handle.state::<TimerStore>();
+        let state = snapshot(&store);
+        let ctx = store.tray.lock().map(|c| c.clone()).unwrap_or_default();
+        let title = compose_tray_title(&state, &ctx, now_ms());
+        if store.last_title.lock().unwrap_or_else(|p| p.into_inner()).as_ref() == Some(&title) {
+            return;
+        }
+        if let Some(tray) = handle.tray_by_id("main-tray") {
+            let formatted = if title.is_empty() { None } else { Some(format!(" {title}")) };
+            if tray.set_title(formatted.as_deref()).is_ok() {
+                *store.last_title.lock().unwrap_or_else(|p| p.into_inner()) = Some(title);
+            }
+        }
+    });
+}
+
+fn publish_timer(app: &AppHandle, state: &TimerSnapshot) {
     let _ = app.emit(TIMER_EVENT, state);
-    refresh_tray(app, store);
+    refresh_tray(app);
 }
 
 /// 修改状态并广播；闭包返回值原样透传。
@@ -305,7 +318,7 @@ fn mutate<R>(app: &AppHandle, store: &TimerStore, f: impl FnOnce(&mut TimerSnaps
         guard.revision += 1;
         (guard.clone(), out)
     };
-    publish_timer(app, store, &state);
+    publish_timer(app, &state);
     (state, out)
 }
 
@@ -340,7 +353,7 @@ fn finish_round(
     next.revision += 1;
     *state = next.clone();
     drop(state);
-    publish_timer(app, store, &next);
+    publish_timer(app, &next);
     Ok(StartResult { state: next, previous })
 }
 
@@ -369,7 +382,7 @@ pub fn timer_toggle(
 ) -> Result<TimerSnapshot, String> {
     let (state, changed) = store.update_running(running)?;
     if changed {
-        publish_timer(&app, &store, &state);
+        publish_timer(&app, &state);
     }
     Ok(state)
 }
@@ -434,7 +447,7 @@ pub fn set_tray_context(app: AppHandle, store: State<'_, TimerStore>, context: T
     if let Ok(mut ctx) = store.tray.lock() {
         *ctx = context;
     }
-    refresh_tray(&app, &store);
+    refresh_tray(&app);
 }
 
 /// 后台秒表：检查倒计时到点 + 刷新状态栏文字。
@@ -463,7 +476,7 @@ pub fn spawn_ticker(app: AppHandle) {
                     let _ = app.emit(TIMER_COMPLETE_EVENT, &completed);
                 }
             }
-            refresh_tray(&app, &store);
+            refresh_tray(&app);
         }
     });
 }
@@ -489,14 +502,65 @@ mod tests {
     }
 
     #[test]
-    fn unconfirmed_file_retains_only_unacknowledged_rounds() {
+    fn sleeping_pomodoro_ends_when_its_target_was_reached() {
+        let start = 1_000;
+        let mut timer = running_at(start, 25 * 60);
+        let done = timer.close_round(start + 10 * 3_600_000, true).unwrap();
+        assert_eq!(done.elapsed_seconds, 1500);
+        assert_eq!(done.ended_at, start + 25 * 60_000);
+    }
+
+    #[test]
+    fn exit_settles_a_paused_round_once() {
+        let mut timer = TimerSnapshot {
+            mode: FocusMode::Stopwatch,
+            started_at: Some(1_000),
+            accumulated_ms: 40 * 60_000,
+            ..TimerSnapshot::default()
+        };
+        let now = 3_601_000;
+        let dir = journal_test_dir("exit");
+        let path = dir.join("focus-unconfirmed.json");
+        for _ in 0..2 {
+            if let Some(done) = round_at_exit(std::mem::take(&mut timer), now) {
+                append_unconfirmed(&path, &done).unwrap();
+            }
+        }
+        let saved = read_unconfirmed(&path).unwrap();
+        assert_eq!(saved.len(), 1);
+        let done = &saved[0];
+        assert_eq!(done.id, "fs-1000");
+        assert_eq!(done.elapsed_seconds, 40 * 60);
+        assert_eq!(done.ended_at, now);
+        assert!(!done.auto);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn exit_skips_a_thirty_second_round() {
+        assert!(round_at_exit(running_at(1_000, 1500), 31_000).is_none());
+    }
+
+    #[test]
+    fn exit_skips_an_idle_timer() {
+        assert!(round_at_exit(TimerSnapshot::default(), 3_601_000).is_none());
+    }
+
+    fn journal_test_dir(label: &str) -> std::path::PathBuf {
         let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-        let dir = std::env::temp_dir().join(format!("sandglass-focus-{}-{unique}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("sandglass-focus-{label}-{}-{unique}", std::process::id()));
         std::fs::create_dir(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn unconfirmed_file_retains_only_unacknowledged_rounds() {
+        let dir = journal_test_dir("confirm");
         let path = dir.join("focus-unconfirmed.json");
         let first = running_at(1_000, 60).close_round(61_000, false).unwrap();
         let second = running_at(70_000, 60).close_round(75_000, false).unwrap();
 
+        append_unconfirmed(&path, &first).unwrap();
         append_unconfirmed(&path, &first).unwrap();
         append_unconfirmed(&path, &second).unwrap();
         assert_eq!(read_unconfirmed(&path).unwrap(), vec![first.clone(), second.clone()]);

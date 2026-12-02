@@ -349,6 +349,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
 
   hydrate: async () => {
     if (get().phase === 'ready' && hasPendingSave()) return;
+    const firstLoad = get().phase !== 'ready';
     const revisionAtStart = saveRevision;
     const generation = ++hydrateGeneration;
     const popover = isPopoverWriter();
@@ -380,6 +381,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
       if (!popover) {
         await get().drainOutbox();
         await recoverFocus(snap.focusSessions);
+        if (firstLoad) await restorePomodoroTarget();
       }
     } catch (err) {
       if (saveRevision !== revisionAtStart || hydrateGeneration !== generation) return;
@@ -1608,6 +1610,20 @@ async function confirmFocus(ids: string[]): Promise<void> {
     ids.forEach((id) => pendingFocusConfirms.delete(id));
   } catch (err) {
     useSandglassStore.getState().showToast(`确认专注记录失败：${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+async function restorePomodoroTarget(): Promise<void> {
+  const store = useSandglassStore;
+  const svc = timerService();
+  try {
+    const timer = await svc.get();
+    const targetSeconds = store.getState().settings.pomodoroMinutes * 60;
+    if (timerIsActive(timer) || timer.mode !== 'pomodoro' || timer.targetSeconds === targetSeconds) return;
+    const next = await svc.configure(timer.taskId, 'pomodoro', targetSeconds);
+    store.setState((s) => next.revision >= s.timer.revision ? { timer: next } : s);
+  } catch (err) {
+    console.warn('启动时同步番茄钟时长失败', err);
   }
 }
 

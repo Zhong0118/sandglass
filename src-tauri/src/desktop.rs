@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    App, AppHandle, Emitter, Manager, PhysicalPosition, Rect, RunEvent, State, WindowEvent, Wry,
+    App, AppHandle, Emitter, Manager, Rect, RunEvent, State, WindowEvent, Wry,
 };
 use tauri_plugin_shell::ShellExt;
 
@@ -52,28 +52,46 @@ fn show_popover(app: &AppHandle, rect: Rect) {
         return;
     };
 
-    let scale = popover.scale_factor().unwrap_or(2.0);
+    // macOS 的 tray rect 是图标所在屏幕的物理像素，monitor_from_point 接受桌面逻辑坐标。
+    #[cfg(target_os = "macos")]
+    let point_scale = app.tray_by_id("main-tray").and_then(|tray| {
+        tray.with_inner_tray_icon(|icon| {
+            let button = icon.ns_status_item()?.button(objc2::MainThreadMarker::new()?)?;
+            Some(button.window()?.backingScaleFactor())
+        }).ok().flatten()
+    });
+    #[cfg(not(target_os = "macos"))]
+    let point_scale = Some(1.0);
+    let monitor = point_scale.and_then(|s| {
+        let pos = rect.position.to_logical::<f64>(s);
+        let size = rect.size.to_logical::<f64>(s);
+        app.monitor_from_point(pos.x + size.width / 2.0, pos.y + size.height / 2.0).ok().flatten()
+    }).or_else(|| popover.current_monitor().ok().flatten());
+    let scale = monitor.as_ref().map(|m| m.scale_factor())
+        .unwrap_or_else(|| popover.scale_factor().unwrap_or(2.0));
     let tray_pos = rect.position.to_physical::<f64>(scale);
     let tray_size = rect.size.to_physical::<f64>(scale);
-    let pop_size = popover
-        .outer_size()
-        .map(|s| (s.width as f64, s.height as f64))
-        .unwrap_or((384.0 * scale, 520.0 * scale));
+    let width = 384.0 * scale;
 
-    let mut x = tray_pos.x + (tray_size.width / 2.0) - (pop_size.0 / 2.0);
+    let mut x = tray_pos.x + (tray_size.width / 2.0) - (width / 2.0);
     let y = tray_pos.y + tray_size.height + (6.0 * scale);
 
-    if let Ok(Some(monitor)) = popover.current_monitor() {
+    if let Some(monitor) = monitor {
         let m_pos = monitor.position();
         let m_size = monitor.size();
         let min_x = m_pos.x as f64 + (10.0 * scale);
-        let max_x = (m_pos.x as f64 + m_size.width as f64) - pop_size.0 - (10.0 * scale);
+        let max_x = (m_pos.x as f64 + m_size.width as f64) - width - (10.0 * scale);
         if max_x >= min_x {
             x = x.clamp(min_x, max_x);
         }
     }
 
-    let _ = popover.set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
+    // AppKit 会按面板移动前的屏幕换算物理位置，跨屏时直接传目标逻辑坐标。
+    #[cfg(target_os = "macos")]
+    let position = tauri::LogicalPosition::new(x / scale, y / scale);
+    #[cfg(not(target_os = "macos"))]
+    let position = tauri::PhysicalPosition::new(x.round() as i32, y.round() as i32);
+    let _ = popover.set_position(position);
     let _ = popover.show();
     let _ = popover.set_focus();
     let _ = app.emit("sandglass:popover-opened", ());
@@ -86,6 +104,7 @@ const fn should_restore_on_reopen(has_visible_windows: bool, main_visible: bool)
 
 pub fn handle_run_event(app: &AppHandle, event: RunEvent) {
     if let RunEvent::Exit = event {
+        crate::timer::settle_at_exit(app);
         crate::agent::cleanup(app);
         return;
     }
@@ -194,12 +213,7 @@ pub fn setup_tray(app: &mut App) -> tauri::Result<()> {
                 show_main_window(app);
                 let _ = app.emit("sandglass:navigate", "telemetry");
             }
-            "quit" => {
-                app.state::<DesktopState>()
-                    .is_quitting
-                    .store(true, Ordering::Relaxed);
-                app.exit(0);
-            }
+            "quit" => quit_app(app),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -300,20 +314,22 @@ pub fn open_local_path_cmd(path: String) -> Result<(), String> {
     }
 }
 
+fn quit_app(app: &AppHandle) {
+    app.state::<DesktopState>().is_quitting.store(true, Ordering::Relaxed);
+    app.exit(0);
+}
+
 pub fn handle_window_event(window: &tauri::Window, event: &WindowEvent) {
     match event {
         WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
-            if window
-                .state::<DesktopState>()
-                .close_to_tray
-                .load(Ordering::Relaxed)
-                && !window
-                    .state::<DesktopState>()
-                    .is_quitting
-                    .load(Ordering::Relaxed)
-            {
+            let state = window.state::<DesktopState>();
+            if !state.is_quitting.load(Ordering::Relaxed) {
                 api.prevent_close();
-                let _ = window.hide();
+                if state.close_to_tray.load(Ordering::Relaxed) {
+                    let _ = window.hide();
+                } else {
+                    quit_app(window.app_handle());
+                }
             }
         }
         WindowEvent::Focused(false) if window.label() == "popover" => {

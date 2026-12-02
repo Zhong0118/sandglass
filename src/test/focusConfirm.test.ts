@@ -85,6 +85,41 @@ it('启动时立即确认快照已有的轮次', async () => {
   expect(store().toast).toBeNull();
 });
 
+it('主窗口首次加载时把自定时长同步给空闲番茄钟', async () => {
+  unconfirmed.mockResolvedValue([]);
+  stored.settings = { ...seed.settings, pomodoroMinutes: 45 };
+  const svc = timer.timerService();
+  const idle = { ...timer.IDLE_TIMER, taskId: 't1' };
+  vi.spyOn(svc, 'get').mockResolvedValue(idle);
+  const configure = vi.spyOn(svc, 'configure').mockResolvedValue({ ...idle, targetSeconds: 2700, revision: 1 });
+  useSandglassStore.setState({ phase: 'loading' });
+  const off = await store().initTimer();
+  try {
+    await store().hydrate();
+    await store().hydrate();
+    expect(configure).toHaveBeenCalledTimes(1);
+    expect(configure).toHaveBeenCalledWith('t1', 'pomodoro', 2700);
+    expect(store().timer.targetSeconds).toBe(2700);
+  } finally {
+    off();
+  }
+});
+
+it.each([
+  { ...timer.IDLE_TIMER, running: true, startedAt: 1000, resumedAt: 1000 },
+  { ...timer.IDLE_TIMER, startedAt: 1000 },
+  { ...timer.IDLE_TIMER, mode: 'stopwatch' as const },
+  { ...timer.IDLE_TIMER, targetSeconds: 2700 },
+])('启动同步跳过进行中的轮次、秒表和已匹配的时长 %#', async (snapshot) => {
+  stored.settings = { ...seed.settings, pomodoroMinutes: 45 };
+  const svc = timer.timerService();
+  vi.spyOn(svc, 'get').mockResolvedValue(snapshot);
+  const configure = vi.spyOn(svc, 'configure');
+  useSandglassStore.setState({ phase: 'loading' });
+  await store().hydrate();
+  expect(configure).not.toHaveBeenCalled();
+});
+
 it('快照加载期间结束的专注随启动恢复，保留原有项目', async () => {
   vi.spyOn(desktopBridge, 'isDesktop').mockReturnValue(true);
   useSandglassStore.setState({ phase: 'loading', projects: [] });
@@ -118,10 +153,12 @@ it('不足一分钟直接确认，不写入快照', async () => {
 
 it('菜单栏跳过启动恢复，只在操作入队成功后确认', async () => {
   window.history.replaceState(null, '', '/?window=popover');
+  const configure = vi.spyOn(timer.timerService(), 'configure');
   const append = vi.spyOn(sandglassRepository, 'appendOp').mockRejectedValueOnce(new Error('database is locked'));
   useSandglassStore.setState({ phase: 'loading' });
   await store().hydrate();
   expect(unconfirmed).not.toHaveBeenCalled();
+  expect(configure).not.toHaveBeenCalled();
   await store().finishFocusSession();
   expect(confirm).not.toHaveBeenCalled();
 

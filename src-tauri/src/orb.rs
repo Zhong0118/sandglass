@@ -3,7 +3,7 @@
 
 use serde::Deserialize;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager};
 #[cfg(not(target_os = "macos"))]
 use tauri::Emitter;
@@ -27,13 +27,29 @@ const FALLBACK_ANCHOR: AnchorRect = AnchorRect { x: 84.0, y: 10.0, width: 132.0,
 pub struct OrbState {
     /// 上次收起时是否做动画（跟着「界面动效」设置），展开时沿用
     animate: AtomicBool,
+    animating: Arc<AtomicBool>,
     /// 这次收起时小条放在哪（AppKit 坐标左下角）；展开或关掉时对比，变了就是被拖过
     placed: Mutex<Option<(f64, f64)>>,
     /// 小条被拖到的位置；拖过之后再收起都回到这里，没拖过就在「流沙」标记处
     dragged: Mutex<Option<(f64, f64)>>,
 }
 
+struct OrbTransition(Arc<AtomicBool>);
+
+impl Drop for OrbTransition {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
 impl OrbState {
+    fn begin_transition(&self) -> Option<OrbTransition> {
+        if self.animating.swap(true, Ordering::AcqRel) {
+            return None;
+        }
+        Some(OrbTransition(Arc::clone(&self.animating)))
+    }
+
     /// 小条现在的位置和放下时不一样，就记成用户拖到的位置
     fn note_position(&self, now: (f64, f64)) {
         let placed = self.placed.lock().ok().and_then(|g| *g);
@@ -61,6 +77,7 @@ fn centered_origin(anchor: (f64, f64, f64, f64), size: (f64, f64)) -> (f64, f64)
 
 #[tauri::command]
 pub fn orb_collapse_cmd(app: AppHandle, anchor: Option<AnchorRect>, animate: bool) {
+    let Some(transition) = app.state::<OrbState>().begin_transition() else { return };
     if app.get_webview_window("orb").is_none() {
         return;
     }
@@ -69,7 +86,7 @@ pub fn orb_collapse_cmd(app: AppHandle, anchor: Option<AnchorRect>, animate: boo
     }
     app.state::<OrbState>().animate.store(animate, Ordering::Relaxed);
     #[cfg(target_os = "macos")]
-    macos::collapse(&app, anchor.unwrap_or(FALLBACK_ANCHOR), animate);
+    macos::collapse(&app, anchor.unwrap_or(FALLBACK_ANCHOR), animate, transition);
     #[cfg(not(target_os = "macos"))]
     {
         let _ = anchor;
@@ -79,6 +96,7 @@ pub fn orb_collapse_cmd(app: AppHandle, anchor: Option<AnchorRect>, animate: boo
         if let Some(orb) = app.get_webview_window("orb") {
             let _ = orb.show();
         }
+        drop(transition);
     }
 }
 
@@ -94,6 +112,7 @@ pub fn orb_hide_cmd(app: AppHandle) {
 
 /// 小条可见时展开工作台：从小条所在处长回原位。返回 false 表示小条没开，调用方照常显示主窗口
 pub fn expand_from_orb(app: &AppHandle) -> bool {
+    let Some(transition) = app.state::<OrbState>().begin_transition() else { return true };
     let visible = app
         .get_webview_window("orb")
         .and_then(|w| w.is_visible().ok())
@@ -102,7 +121,7 @@ pub fn expand_from_orb(app: &AppHandle) -> bool {
         return false;
     }
     #[cfg(target_os = "macos")]
-    macos::expand(app, app.state::<OrbState>().animate.load(Ordering::Relaxed));
+    macos::expand(app, app.state::<OrbState>().animate.load(Ordering::Relaxed), transition);
     #[cfg(not(target_os = "macos"))]
     {
         if let Some(orb) = app.get_webview_window("orb") {
@@ -113,13 +132,14 @@ pub fn expand_from_orb(app: &AppHandle) -> bool {
             let _ = main.set_focus();
         }
         let _ = app.emit_to("main", MAIN_SHOWN_EVENT, ());
+        drop(transition);
     }
     true
 }
 
 #[cfg(target_os = "macos")]
 mod macos {
-    use super::{anchor_on_screen, centered_origin, AnchorRect, OrbState, MAIN_SHOWN_EVENT};
+    use super::{anchor_on_screen, centered_origin, AnchorRect, OrbState, OrbTransition, MAIN_SHOWN_EVENT};
     use objc2::MainThreadMarker;
     use objc2_app_kit::{NSAnimatablePropertyContainer, NSAnimationContext, NSScreen, NSWindow};
     use objc2_foundation::{NSPoint, NSRect, NSSize};
@@ -159,12 +179,15 @@ mod macos {
     }
 
     /// 动画结束后回到主线程收尾
-    fn after_animation(app: &AppHandle, f: impl FnOnce(&AppHandle) + Send + 'static) {
+    fn after_animation(app: &AppHandle, transition: OrbTransition, f: impl FnOnce(&AppHandle) + Send + 'static) {
         let app = app.clone();
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis((DURATION * 1000.0) as u64 + 30));
             let handle = app.clone();
-            let _ = app.run_on_main_thread(move || f(&handle));
+            let _ = app.run_on_main_thread(move || {
+                f(&handle);
+                drop(transition);
+            });
         });
     }
 
@@ -204,7 +227,7 @@ mod macos {
         }
     }
 
-    pub fn collapse(app: &AppHandle, anchor: AnchorRect, animated: bool) {
+    pub(super) fn collapse(app: &AppHandle, anchor: AnchorRect, animated: bool, transition: OrbTransition) {
         let app2 = app.clone();
         let _ = app.run_on_main_thread(move || {
             let (Some(main), Some(orb)) = (app2.get_webview_window("main"), app2.get_webview_window("orb")) else {
@@ -233,7 +256,7 @@ mod macos {
             }
             let saved_min = without_min_size(m);
             animate(m, rect(target), 0.0);
-            after_animation(&app2, move |app| {
+            after_animation(&app2, transition, move |app| {
                 let (Some(main), Some(orb)) = (app.get_webview_window("main"), app.get_webview_window("orb")) else {
                     return;
                 };
@@ -250,7 +273,7 @@ mod macos {
         });
     }
 
-    pub fn expand(app: &AppHandle, animated: bool) {
+    pub(super) fn expand(app: &AppHandle, animated: bool, transition: OrbTransition) {
         let app2 = app.clone();
         let _ = app.run_on_main_thread(move || {
             let (Some(main), Some(orb)) = (app2.get_webview_window("main"), app2.get_webview_window("orb")) else {
@@ -280,7 +303,7 @@ mod macos {
             let _ = main.show();
             let _ = main.set_focus();
             animate(m, frame, 1.0);
-            after_animation(&app2, move |app| {
+            after_animation(&app2, transition, move |app| {
                 if let Some(main) = app.get_webview_window("main") {
                     if let Some(m) = ns(&main) {
                         m.setFrame_display(frame, true);
@@ -298,6 +321,15 @@ mod macos {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ignores_reentry_until_the_transition_is_finished() {
+        let state = OrbState::default();
+        let transition = state.begin_transition().unwrap();
+        assert!(state.begin_transition().is_none());
+        drop(transition);
+        assert!(state.begin_transition().is_some());
+    }
 
     #[test]
     fn anchor_maps_from_window_top_left_to_screen_bottom_left() {
