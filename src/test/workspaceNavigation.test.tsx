@@ -108,12 +108,49 @@ describe('首页与项目工作台导航', () => {
     await waitFor(() => expect(screen.queryByRole('region', { name: '全部项目' })).not.toBeInTheDocument());
   });
 
+  it('项目笔记先只读预览，去编辑后能回到项目，视角和选中的笔记都还在', async () => {
+    useSandglassStore.setState({ view: 'projects', notes: [otherNote, projectNote, { ...projectNote, id: 'older', title: '更早的笔记', updatedAt: 1 }] });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('tab', { name: /笔记/ }));
+    fireEvent.click(screen.getByRole('button', { name: /更早的笔记/ }));
+    expect(screen.getByRole('article', { name: '预览：更早的笔记' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '去编辑' }));
+    expect(await screen.findByDisplayValue('更早的笔记')).toBeInTheDocument();
+
+    const back = screen.getByRole('button', { name: /回到/ });
+    expect(back).toHaveAttribute('title', `回到${first.title}`);
+    fireEvent.click(back);
+    expect(await screen.findByRole('tab', { name: /笔记/, selected: true })).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: '预览：更早的笔记' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /回到/ })).not.toBeInTheDocument();
+  });
+
+  it('每个项目记住自己的视角；侧栏换页不显示回到', async () => {
+    useSandglassStore.setState({ view: 'projects' });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('tab', { name: /阶段与交付/ }));
+    const switchTo = (title: string) => {
+      fireEvent.click(screen.getByRole('button', { name: /切换项目/ }));
+      const menu = screen.getByRole('region', { name: '全部项目' });
+      fireEvent.click(within(menu).getAllByRole('button').find((el) => el.textContent?.includes(title))!);
+    };
+    switchTo(second.title);
+    expect(screen.getByRole('tab', { name: /任务板/ })).toHaveAttribute('aria-selected', 'true');
+    switchTo(first.title);
+    expect(screen.getByRole('tab', { name: /阶段与交付/ })).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: /^甘特时间轴/ }));
+    expect(await screen.findByRole('heading', { name: '甘特时间轴' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /回到/ })).not.toBeInTheDocument();
+  });
+
   it('从项目笔记列表直接打开所选笔记', async () => {
     useSandglassStore.setState({ view: 'projects' });
     render(<App />);
     fireEvent.click(await screen.findByRole('tab', { name: /笔记/ }));
     expect(screen.queryByText('别的项目的笔记')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /对应项目的实验笔记/ }));
+    fireEvent.click(screen.getByRole('button', { name: '去编辑' }));
     expect(await screen.findByDisplayValue('对应项目的实验笔记')).toBeInTheDocument();
   });
 });

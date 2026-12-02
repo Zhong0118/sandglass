@@ -1,6 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
+  ArrowLeft,
   Search,
   Sun,
   Moon,
@@ -96,6 +97,26 @@ function resolveTheme(mode: 'system' | 'light' | 'dark'): 'light' | 'dark' {
   return 'light';
 }
 
+/** 「← 回到」之后：新页面挂上再滚回原来的位置；图表等后挂上的内容会撑高页面，所以多试几帧 */
+function ScrollRestore() {
+  useLayoutEffect(() => {
+    const { pendingScroll, consumeScroll } = useSandglassStore.getState();
+    if (pendingScroll === null) return;
+    consumeScroll();
+    const main = document.querySelector('main');
+    let frames = 0;
+    let raf = 0;
+    const apply = () => {
+      if (!main) return;
+      main.scrollTop = pendingScroll;
+      if (Math.abs(main.scrollTop - pendingScroll) > 2 && frames++ < 30) raf = requestAnimationFrame(apply);
+    };
+    apply();
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return null;
+}
+
 export default function App() {
   const {
     phase,
@@ -116,7 +137,10 @@ export default function App() {
     setCmdkOpen,
     updateSettings,
     notes,
+    backStack,
+    goBack,
   } = useSandglassStore();
+  const backEntry = backStack[backStack.length - 1] ?? null;
 
   const [popoverPreviewOpen, setPopoverPreviewOpen] = useState(false);
   // 页头插槽：各页把位置和状态、本页主操作渲染进顶栏
@@ -688,6 +712,20 @@ export default function App() {
               >
                 {navCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
               </button>
+              {/* 从别的页跳过来的：点了回到原页，视角、筛选和滚动位置都还原 */}
+              {backEntry && (
+                <button
+                  type="button"
+                  onClick={goBack}
+                  title={`回到${backEntry.label}`}
+                  className="flex h-7 shrink-0 items-center gap-1 self-center rounded-[var(--radius-md)] px-2 text-xs font-medium transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)]"
+                  style={{ color: 'var(--ink-secondary)', border: '1px solid var(--hairline-strong)' }}
+                >
+                  <ArrowLeft size={13} className="shrink-0" />
+                  回到
+                  <span className="hidden max-w-[10rem] truncate lg:inline">{backEntry.label}</span>
+                </button>
+              )}
               {/* 页面自己给了标题（PageTitle）就不显示默认的页面名 */}
               <div ref={setTitleSlot} className="peer flex min-w-0 items-baseline gap-3 empty:hidden" />
               <h1 className="shrink-0 text-lg font-bold tracking-tight peer-[:not(:empty)]:hidden">{pageMeta[view][0]}</h1>
@@ -761,6 +799,7 @@ export default function App() {
                   {view === 'calendar' && <CalendarView />}
                   {view === 'notes' && <NotesView />}
                   {view === 'settings' && <SettingsView />}
+                  <ScrollRestore />
                 </Suspense>
               </motion.div>
             </AnimatePresence>

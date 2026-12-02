@@ -3,6 +3,7 @@ import { normalizeSnapshot, sandglassRepository } from '../data/repository';
 import { createSeedSnapshot, DEFAULT_SETTINGS } from '../data/seed';
 import { buildStatusBarContext, computeTodayStats, countsForProgress } from '../domain/telemetry';
 import { cleanTagInput, phasesFromTemplate, templateFromProject } from '../domain/projectTemplates';
+import { NAV_LABEL } from '../domain/nav';
 import { phaseName, sortPhases } from '../domain/phase';
 import { MAX_PINNED, pickFocusTask, todayTodoCount } from '../domain/projectStatus';
 import { closePhase, deadlineAfterSlip, deferCountAfter, planPhaseSlip, rescheduleTaskList } from '../domain/reschedule';
@@ -71,6 +72,10 @@ interface SandglassStore {
   pendingProjectTarget: { kind: 'milestone' | 'deliverable'; id: string } | null;
   /** 从 ⌘K 打开某篇笔记 */
   pendingNoteId: string | null;
+  /** 跨页跳转记下的「从哪来」，页头显示「← 回到 …」；只在内存里，侧栏切页时清空 */
+  backStack: BackEntry[];
+  /** 回到原页后要恢复的滚动位置，新页面挂上后由 App 套用 */
+  pendingScroll: number | null;
   /** 逾期整理弹窗 */
   triageOpen: boolean;
   /** 阶段超期处理弹窗 */
@@ -103,7 +108,12 @@ interface SandglassStore {
   initTimer: () => Promise<() => void>;
   requestConfirm: (opts: ConfirmOptions) => Promise<boolean>;
   resolveConfirm: (ok: boolean) => void;
+  /** 侧栏、⌘K 的「页面」：换一页，清掉返回栈 */
   setView: (view: NavView) => void;
+  /** 页面里的链接跳到别的页：先记下当前位置，目标页能「← 回到」 */
+  jumpTo: (view: NavView) => void;
+  goBack: () => void;
+  consumeScroll: () => void;
   setHyperfocusOpen: (open: boolean) => void;
   setCmdkOpen: (open: boolean) => void;
   setSelectedProjectId: (id: string | null) => void;
@@ -269,6 +279,30 @@ export interface ConfirmOptions {
   danger?: boolean;
 }
 
+export interface BackEntry {
+  view: NavView;
+  /** 「← 回到」后面写的名字：页面名，项目页写项目名 */
+  label: string;
+  /** 回到项目页时选中的项目 */
+  projectId: string | null;
+  scrollTop: number;
+}
+
+const BACK_STACK_LIMIT = 10;
+
+/** 跳到另一页前记下当前位置；同一页里跳（例如项目页打开另一个项目）不记 */
+function pushBack(s: Pick<SandglassStore, 'view' | 'backStack' | 'selectedProjectId' | 'projects'>, to: NavView): BackEntry[] {
+  if (s.view === to) return s.backStack;
+  const project = s.view === 'projects' ? s.projects.find((p) => p.id === s.selectedProjectId) ?? null : null;
+  const entry: BackEntry = {
+    view: s.view,
+    label: project?.title ?? NAV_LABEL[s.view],
+    projectId: project?.id ?? null,
+    scrollTop: typeof document === 'undefined' ? 0 : document.querySelector('main')?.scrollTop ?? 0,
+  };
+  return [...s.backStack, entry].slice(-BACK_STACK_LIMIT);
+}
+
 let toastTimer: number | undefined;
 let confirmResolver: ((ok: boolean) => void) | null = null;
 
@@ -337,6 +371,8 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
   selectedProjectId: null,
   pendingProjectTarget: null,
   pendingNoteId: null,
+  backStack: [],
+  pendingScroll: null,
   triageOpen: false,
   phaseSlip: null,
   taskDialog: {
@@ -481,16 +517,41 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
     set({ confirmDialog: null });
   },
 
-  setView: (view) => set({ view, pendingProjectTarget: null, pendingNoteId: null }),
+  setView: (view) => set({ view, pendingProjectTarget: null, pendingNoteId: null, backStack: [], pendingScroll: null }),
+  jumpTo: (view) => set((s) => ({ view, pendingProjectTarget: null, pendingNoteId: null, backStack: pushBack(s, view) })),
+  goBack: () => {
+    const { backStack, selectedProjectId } = get();
+    const entry = backStack[backStack.length - 1];
+    if (!entry) return;
+    set({
+      view: entry.view,
+      selectedProjectId: entry.projectId ?? selectedProjectId,
+      pendingProjectTarget: null,
+      pendingNoteId: null,
+      backStack: backStack.slice(0, -1),
+      pendingScroll: entry.scrollTop,
+    });
+  },
+  consumeScroll: () => set({ pendingScroll: null }),
   setHyperfocusOpen: (open) => set({ hyperfocusOpen: open }),
   setCmdkOpen: (open) => set({ cmdkOpen: open }),
   setSelectedProjectId: (id) => set({ selectedProjectId: id }),
   openProject: (projectId, milestoneId = null) =>
-    set({ selectedProjectId: projectId, pendingProjectTarget: milestoneId ? { kind: 'milestone', id: milestoneId } : null, view: 'projects' }),
+    set((s) => ({
+      selectedProjectId: projectId,
+      pendingProjectTarget: milestoneId ? { kind: 'milestone', id: milestoneId } : null,
+      view: 'projects',
+      backStack: pushBack(s, 'projects'),
+    })),
   openDeliverable: (projectId, deliverableId) =>
-    set({ selectedProjectId: projectId, pendingProjectTarget: { kind: 'deliverable', id: deliverableId }, view: 'projects' }),
+    set((s) => ({
+      selectedProjectId: projectId,
+      pendingProjectTarget: { kind: 'deliverable', id: deliverableId },
+      view: 'projects',
+      backStack: pushBack(s, 'projects'),
+    })),
   consumeProjectTarget: () => set({ pendingProjectTarget: null }),
-  openNote: (noteId) => set({ pendingNoteId: noteId, view: 'notes' }),
+  openNote: (noteId) => set((s) => ({ pendingNoteId: noteId, view: 'notes', backStack: pushBack(s, 'notes') })),
   consumePendingNote: () => set({ pendingNoteId: null }),
   setHomeMode: (mode) => {
     if (get().settings.homeMode === mode) return;

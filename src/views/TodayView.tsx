@@ -38,6 +38,7 @@ import {
   type Task,
 } from '../domain/types';
 import { desktopBridge } from '../platform/desktop';
+import { useSessionState } from '../hooks/useSessionState';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { daysFromToday, formatHoursShort, formatTimeHHMM, formatTimerMMSS, shiftIso, todayIso } from '../utils/date';
 import { HeroScene } from '../components/hero/HeroScene';
@@ -645,10 +646,11 @@ function FocusBand({ m }: { m: HomeModel }) {
 /* ---------------- 项目轨道：一张展开卡 + 其余折叠行 ---------------- */
 function TracksColumn({ m }: { m: HomeModel }) {
   const { motion: tm, health, focusProject } = m;
-  const setView = useSandglassStore((s) => s.setView);
-  const [tagFilter, setTagFilter] = useState('全部');
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [showRest, setShowRest] = useState(false);
+  const jumpTo = useSandglassStore((s) => s.jumpTo);
+  // 分类筛选和展开的项目卡换页再回来还在（S3）
+  const [tagFilter, setTagFilter] = useSessionState('today.tagFilter', '全部');
+  const [expandedId, setExpandedId] = useSessionState<string | null>('today.expanded', null);
+  const [showRest, setShowRest] = useSessionState('today.showRest', false);
 
   const active = useMemo(
     () =>
@@ -696,7 +698,7 @@ function TracksColumn({ m }: { m: HomeModel }) {
               </button>
             ))}
         </div>
-        <button type="button" onClick={() => setView('calendar')} className="sg-link">
+        <button type="button" onClick={() => jumpTo('calendar')} className="sg-link">
           甘特时间轴 →
         </button>
       </motion.div>
@@ -1186,7 +1188,7 @@ function SideColumn({ m }: { m: HomeModel }) {
   const openDeliverable = useSandglassStore((s) => s.openDeliverable);
   const updateDeliverable = useSandglassStore((s) => s.updateDeliverable);
   const logQuickWin = useSandglassStore((s) => s.logQuickWin);
-  const setView = useSandglassStore((s) => s.setView);
+  const jumpTo = useSandglassStore((s) => s.jumpTo);
   const showToast = useSandglassStore((s) => s.showToast);
   const [quickWin, setQuickWin] = useState('');
   const [quickWinMinutes, setQuickWinMinutes] = useState('');
@@ -1404,7 +1406,7 @@ function SideColumn({ m }: { m: HomeModel }) {
 
       <div className="mt-5 flex items-center justify-between text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
         <motion.span variants={tm.item} className="flex gap-3">
-          <button type="button" onClick={() => setView('telemetry')} className="sg-link">
+          <button type="button" onClick={() => jumpTo('telemetry')} className="sg-link">
             复盘与档案 →
           </button>
         </motion.span>

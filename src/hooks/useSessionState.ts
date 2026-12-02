@@ -1,0 +1,19 @@
+import { useEffect, useState } from 'react';
+
+/** 页面自己的视角、筛选（甘特的范围、笔记的选中项等）：换页再回来还在；只在内存里，重启后恢复默认 */
+const memory = new Map<string, unknown>();
+
+export function useSessionState<T>(key: string, initial: T | (() => T)) {
+  const [value, setValue] = useState<T>(() =>
+    memory.has(key) ? (memory.get(key) as T) : initial instanceof Function ? initial() : initial,
+  );
+  useEffect(() => {
+    memory.set(key, value);
+  }, [key, value]);
+  return [value, setValue] as const;
+}
+
+/** 测试之间清掉，免得上一个测试的页面状态带进来 */
+export function clearSessionState() {
+  memory.clear();
+}

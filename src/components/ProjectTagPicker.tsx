@@ -70,7 +70,7 @@ export function ProjectTagChips({ value, onChange }: { value: string; onChange: 
 /** 项目页头部的分类标签：点开就地换分类 */
 export function ProjectTagMenu({ projectId, tag }: { projectId: string; tag: string }) {
   const updateProject = useSandglassStore((s) => s.updateProject);
-  const setView = useSandglassStore((s) => s.setView);
+  const jumpTo = useSandglassStore((s) => s.jumpTo);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -114,7 +114,7 @@ export function ProjectTagMenu({ projectId, tag }: { projectId: string; tag: str
           />
           <button
             type="button"
-            onClick={() => setView('settings')}
+            onClick={() => jumpTo('settings')}
             className="mt-3 inline-flex items-center gap-1 text-[11px] hover:text-[var(--accent-ink)]"
             style={{ color: 'var(--ink-muted)' }}
           >

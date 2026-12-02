@@ -18,6 +18,7 @@ import {
 import { computeProjectDailyPulse, computeProjectHealth, phaseTaskCounts } from '../domain/telemetry';
 import type { Milestone } from '../domain/types';
 import { desktopBridge } from '../platform/desktop';
+import { useSessionState } from '../hooks/useSessionState';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { buildProjectPhaseReportMarkdown } from '../utils/artifactExport';
 import {
@@ -71,15 +72,16 @@ export function CalendarView() {
     openPhaseSlip,
   } = useSandglassStore();
 
-  const [viewMode, setViewMode] = useState<'gantt' | 'week'>('gantt');
-  const [spanDays, setSpanDays] = useState<28 | 42 | 56>(28);
-  const [windowStart, setWindowStart] = useState(() => shiftIso(todayIso(), -10));
-  const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>({});
-  const [showDone, setShowDone] = useState(false);
-  const [inspectedStage, setInspectedStage] = useState<{
+  // 视角、范围、展开和打开的阶段面板换页再回来还在（S3）
+  const [viewMode, setViewMode] = useSessionState<'gantt' | 'week'>('calendar.viewMode', 'gantt');
+  const [spanDays, setSpanDays] = useSessionState<28 | 42 | 56>('calendar.spanDays', 28);
+  const [windowStart, setWindowStart] = useSessionState('calendar.windowStart', () => shiftIso(todayIso(), -10));
+  const [expandedProjects, setExpandedProjects] = useSessionState<Record<string, boolean>>('calendar.expanded', {});
+  const [showDone, setShowDone] = useSessionState('calendar.showDone', false);
+  const [inspectedStage, setInspectedStage] = useSessionState<{
     projectId: string;
     milestoneId: string;
-  } | null>(null);
+  } | null>('calendar.inspected', null);
 
   const today = todayIso();
   const allHealth = useMemo(
@@ -102,7 +104,7 @@ export function CalendarView() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [inspectedStage]);
+  }, [inspectedStage, setInspectedStage]);
 
   const ganttDates = useMemo(
     () => Array.from({ length: spanDays }, (_, i) => shiftIso(windowStart, i)),

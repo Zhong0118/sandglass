@@ -205,7 +205,7 @@ export function TaskBoard({
 }) {
   const openTaskDialog = useSandglassStore((s) => s.openTaskDialog);
   const startFocus = useSandglassStore((s) => s.startFocus);
-  const setView = useSandglassStore((s) => s.setView);
+  const jumpTo = useSandglassStore((s) => s.jumpTo);
   const moveTaskBoardStatus = useSandglassStore((s) => s.moveTaskBoardStatus);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
@@ -252,7 +252,7 @@ export function TaskBoard({
               onEdit={(id) => openTaskDialog({ taskId: id })}
               onFocus={(id) => {
                 startFocus(id, 'pomodoro');
-                setView('today');
+                jumpTo('today');
               }}
               onAdd={() =>
                 openTaskDialog({

@@ -19,6 +19,7 @@ import { Select } from '../components/Select';
 import { ResizeHandle } from '../components/ResizeHandle';
 import { useLocalPref } from '../hooks/useLocalPref';
 import { clampWidth, isWidthIn, type SidebarSize } from '../utils/resizable';
+import { useSessionState } from '../hooks/useSessionState';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { formatTimeHHMM, isoDateOfTs } from '../utils/date';
 import { EmptyState } from '../components/EmptyState';
@@ -76,11 +77,12 @@ export function NotesView() {
   const listW = listPreview ?? listWidth;
   const { notes, projects, addNote, updateNote, deleteNote } = useSandglassStore();
   const pendingNoteId = useSandglassStore((st) => st.pendingNoteId);
-  const [filter, setFilter] = useState<'all' | NoteTemplate>('all');
-  const [selectedId, setSelectedId] = useState<string | null>(pendingNoteId ?? notes[0]?.id ?? null);
-  const [editorMode, setEditorMode] = useState<'split' | 'edit' | 'preview'>('split');
+  // 选中的笔记、筛选、搜索词、编辑模式换页再回来还在（S3）
+  const [filter, setFilter] = useSessionState<'all' | NoteTemplate>('notes.filter', 'all');
+  const [selectedId, setSelectedId] = useSessionState<string | null>('notes.selected', () => pendingNoteId ?? notes[0]?.id ?? null);
+  const [editorMode, setEditorMode] = useSessionState<'split' | 'edit' | 'preview'>('notes.editorMode', 'split');
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useSessionState('notes.query', '');
   const [sortBy, setSortBy] = useState<NoteSort>(() => {
     if (isStressPreview()) return 'updated';
     const saved = typeof window !== 'undefined' ? window.localStorage.getItem(NOTE_SORT_KEY) : null;
@@ -102,7 +104,7 @@ export function NotesView() {
     setFilter('all');
     setQuery('');
     consumePendingNote();
-  }, [consumePendingNote, pendingNoteId]);
+  }, [consumePendingNote, pendingNoteId, setFilter, setQuery, setSelectedId]);
 
   const projectById = useMemo(() => new Map(projects.map((p, i) => [p.id, { ...p, order: i }])), [projects]);
   const filtered = useMemo(() => {

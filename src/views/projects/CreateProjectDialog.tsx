@@ -8,7 +8,7 @@ import { shiftIso, todayIso } from '../../utils/date';
 import { COLOR_PRESETS } from './shared';
 
 /** 新建项目：名称、服务对象、说明、阶段模板（预览排出的阶段与总天数）、分类、起止日期、轨道色 */
-export function CreateProjectDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated?: () => void }) {
+export function CreateProjectDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const addProject = useSandglassStore((s) => s.addProject);
   const projectTags = useSandglassStore((s) => s.settings.projectTags);
   const projectTemplates = useSandglassStore((s) => s.settings.projectTemplates);
@@ -40,7 +40,6 @@ export function CreateProjectDialog({ open, onClose, onCreated }: { open: boolea
     setNewStakeholder('');
     setNewDesc('');
     onClose();
-    onCreated?.();
   };
 
   return (

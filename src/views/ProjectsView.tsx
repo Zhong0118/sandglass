@@ -1,7 +1,6 @@
 import { useLayoutEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Plus, FolderKanban } from 'lucide-react';
-import { RelatedNotes } from '../components/RelatedNotes';
 import { computeProjectHealth } from '../domain/telemetry';
 import { useLocalPref } from '../hooks/useLocalPref';
 import { useSandglassStore } from '../store/useSandglassStore';
@@ -9,6 +8,7 @@ import { isWidthIn } from '../utils/resizable';
 import { CreateProjectDialog } from './projects/CreateProjectDialog';
 import { PhasesPanel } from './projects/PhasesPanel';
 import { ProjectHeader, ProjectToolbar, type StudioTab } from './projects/ProjectHeader';
+import { ProjectNotesPanel } from './projects/ProjectNotesPanel';
 import { ProjectSettingsPanel } from './projects/ProjectSettingsPanel';
 import { ProjectSidebar, type ProjectListLayout } from './projects/ProjectSidebar';
 import { PROJECT_SIDEBAR, PROJECT_SIDEBAR_DEFAULT } from './projects/projectListPrefs';
@@ -22,6 +22,10 @@ import { todayIso } from '../utils/date';
 const isLayout = (v: unknown): v is ProjectListLayout => v === 'tabs' || v === 'sidebar';
 const isWidth = isWidthIn(PROJECT_SIDEBAR);
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+/** 每个项目记住自己的视角和阶段筛选（S3）；存在本机界面偏好里，读的时候再核对 */
+type ProjectViewMemo = { tab?: unknown; phase?: unknown };
+const isProjectViews = (v: unknown): v is Record<string, ProjectViewMemo> => !!v && typeof v === 'object' && !Array.isArray(v);
+const STUDIO_TABS: StudioTab[] = ['board', 'milestones', 'notes', 'context'];
 
 /**
  * 项目工作台：页头「项目 › 名称」点名称下拉切换项目（可搜索、含已归档、新建项目）。
@@ -33,7 +37,6 @@ export function ProjectsView() {
   const tasks = useSandglassStore((s) => s.tasks);
   const focusSessions = useSandglassStore((s) => s.focusSessions);
   const notes = useSandglassStore((s) => s.notes);
-  const openNote = useSandglassStore((s) => s.openNote);
   const selectedProjectId = useSandglassStore((s) => s.selectedProjectId);
   const setSelectedProjectId = useSandglassStore((s) => s.setSelectedProjectId);
   const moveProject = useSandglassStore((s) => s.moveProject);
@@ -41,22 +44,12 @@ export function ProjectsView() {
 
   const pendingTarget = useSandglassStore((s) => s.pendingProjectTarget);
   const consumeProjectTarget = useSandglassStore((s) => s.consumeProjectTarget);
-  const [studioTab, setStudioTab] = useState<StudioTab>(pendingTarget?.kind === 'deliverable' ? 'milestones' : 'board');
-  const [milestoneFilter, setMilestoneFilter] = useState(pendingTarget?.kind === 'milestone' ? pendingTarget.id : 'all');
+  const [projectViews, setProjectViews] = useLocalPref<Record<string, ProjectViewMemo>>('sandglass.projects.views', {}, isProjectViews);
   const [focusedDeliverableId, setFocusedDeliverableId] = useState(pendingTarget?.kind === 'deliverable' ? pendingTarget.id : null);
   const [showCreateProject, setShowCreateProject] = useState(false);
   const [layout, setLayout] = useLocalPref<ProjectListLayout>('sandglass.projects.layout', 'tabs', isLayout);
   const [sidebarWidth, setSidebarWidth] = useLocalPref('sandglass.projects.sidebarWidth', PROJECT_SIDEBAR_DEFAULT, isWidth);
   const [sidebarCollapsed, setSidebarCollapsed] = useLocalPref('sandglass.projects.sidebarCollapsed', false, isBool);
-  // 在首次绘制前选对标签页，也处理工作台已打开时收到的导航。
-  useLayoutEffect(() => {
-    if (!pendingTarget) return;
-    setStudioTab(pendingTarget.kind === 'deliverable' ? 'milestones' : 'board');
-    setMilestoneFilter(pendingTarget.kind === 'milestone' ? pendingTarget.id : 'all');
-    setFocusedDeliverableId(pendingTarget.kind === 'deliverable' ? pendingTarget.id : null);
-    consumeProjectTarget();
-  }, [consumeProjectTarget, pendingTarget]);
-
   const healthList = useMemo(
     () => computeProjectHealth(projects, tasks, focusSessions),
     [focusSessions, projects, tasks],
@@ -85,14 +78,36 @@ export function ProjectsView() {
     [activeProject, notes],
   );
 
+  // 当前项目记住的视角和阶段筛选；阶段删掉了就回到全部
+  const memo = activeProject ? projectViews[activeProject.id] : undefined;
+  const studioTab: StudioTab = STUDIO_TABS.includes(memo?.tab as StudioTab) ? (memo!.tab as StudioTab) : 'board';
+  const milestoneFilter =
+    typeof memo?.phase === 'string' && activeProject?.milestones.some((m) => m.id === memo.phase) ? memo.phase : 'all';
+  const remember = (projectId: string, next: { tab: StudioTab; phase: string }) =>
+    setProjectViews({ ...projectViews, [projectId]: next });
+
+  // 从别的页带着阶段或交付物跳过来：在首次绘制前选好视角和筛选，并记成这个项目的视角
+  useLayoutEffect(() => {
+    if (!pendingTarget || !activeProject) return;
+    remember(activeProject.id, {
+      tab: pendingTarget.kind === 'deliverable' ? 'milestones' : 'board',
+      phase: pendingTarget.kind === 'milestone' ? pendingTarget.id : 'all',
+    });
+    setFocusedDeliverableId(pendingTarget.kind === 'deliverable' ? pendingTarget.id : null);
+    consumeProjectTarget();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在收到新的跳转目标时处理一次
+  }, [consumeProjectTarget, pendingTarget]);
+
   const changeStudioTab = (tab: StudioTab) => {
-    setStudioTab(tab);
+    if (activeProject) remember(activeProject.id, { tab, phase: milestoneFilter });
     setFocusedDeliverableId(null);
+  };
+  const setMilestoneFilter = (phase: string) => {
+    if (activeProject) remember(activeProject.id, { tab: studioTab, phase });
   };
 
   const selectProject = (id: string) => {
     setSelectedProjectId(id);
-    setMilestoneFilter('all');
     setFocusedDeliverableId(null);
   };
 
@@ -132,17 +147,7 @@ export function ProjectsView() {
           {studioTab === 'milestones' && (
             <PhasesPanel key={activeProject.id} project={activeProject} projectTasks={projectTasks} focusedDeliverableId={focusedDeliverableId} />
           )}
-          {studioTab === 'notes' && (
-            <div className="max-w-2xl">
-              <RelatedNotes
-                notes={projectNotes}
-                onOpen={openNote}
-                limit={projectNotes.length}
-                emptyText="这个项目还没有笔记"
-                showHeading={false}
-              />
-            </div>
-          )}
+          {studioTab === 'notes' && <ProjectNotesPanel key={activeProject.id} projectId={activeProject.id} notes={projectNotes} />}
           {studioTab === 'context' && <ProjectSettingsPanel key={activeProject.id} project={activeProject} />}
         </>
       )}
@@ -215,11 +220,7 @@ export function ProjectsView() {
         projectContent
       )}
 
-      <CreateProjectDialog
-        open={showCreateProject}
-        onClose={() => setShowCreateProject(false)}
-        onCreated={() => setMilestoneFilter('all')}
-      />
+      <CreateProjectDialog open={showCreateProject} onClose={() => setShowCreateProject(false)} />
     </motion.div>
   );
 }
