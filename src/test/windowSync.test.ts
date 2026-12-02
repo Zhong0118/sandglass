@@ -111,6 +111,36 @@ afterEach(() => {
 });
 
 describe('F9 主窗口唯一写入', () => {
+  it.each(['clear', 'reset', 'import'] as const)('%s：开始前排队的待办进备份，备份期间新增的待办留在覆盖后的数据库', async (reason) => {
+    const main = await openWindow('main');
+    const { backupService } = await import('../platform/backupService');
+    let finishBackup!: () => void;
+    const writing = new Promise<void>((resolve) => { finishBackup = resolve; });
+    const backup = vi.spyOn(backupService, 'safety').mockReturnValue(writing);
+    const pop = await openWindow('popover');
+    const m = main.store.getState();
+
+    await pop.store.getState().applyPersonalTodoAction({ kind: 'add', title: '备份之前' });
+    const replacing = reason === 'import' ? m.importSnapshot({ projects: [], tasks: [] })
+      : reason === 'clear' ? m.clearAllData() : m.resetDemoData();
+    if (reason !== 'import') m.resolveConfirm(true);
+    // 数据库读取只让出微任务，窗口同步事件要等下一次定时器。
+    await vi.advanceTimersByTimeAsync(0);
+    expect(backup).toHaveBeenCalledOnce();
+    const snapshot = backup.mock.calls[0][1];
+    await pop.store.getState().applyPersonalTodoAction({ kind: 'add', title: '备份期间' });
+    await settle();
+    finishBackup();
+    expect(await replacing).toEqual(reason === 'import' ? { ok: true } : true);
+    await settle();
+
+    expect(named(snapshot.tasks, '备份之前')).toHaveLength(1);
+    expect(named(snapshot.tasks, '备份期间')).toHaveLength(0);
+    expect(named(savedSnapshot().tasks, '备份之前')).toHaveLength(0);
+    expect(named(savedSnapshot().tasks, '备份期间')).toHaveLength(1);
+    expect(db.outbox).toHaveLength(0);
+  });
+
   it('主窗口的新任务还在防抖中时，菜单栏记一条待办；重新打开后两条都在', async () => {
     const main = await openWindow('main');
     const pop = await openWindow('popover');
@@ -223,5 +253,24 @@ describe('F9 主窗口唯一写入', () => {
       expect(named(s.tasks, '第一条')).toHaveLength(1);
       expect(named(s.tasks, '第二条')).toHaveLength(1);
     }
+  });
+
+  it('备份前重试保存菜单栏操作时，保留主窗口之后对同一任务的修改', async () => {
+    const main = await openWindow('main');
+    const { backupService } = await import('../platform/backupService');
+    const backup = vi.spyOn(backupService, 'safety').mockResolvedValue();
+    const pop = await openWindow('popover');
+    const task = seed.tasks.find((t) => !t.done && t.recurrence === 'none')!;
+
+    db.failSaves = true;
+    await pop.store.getState().toggleTaskDone(task.id);
+    await settle();
+    expect(main.store.getState().tasks.find((t) => t.id === task.id)?.done).toBe(true);
+    await main.store.getState().toggleTaskDone(task.id);
+    db.failSaves = false;
+
+    expect(await main.store.getState().importSnapshot({ projects: [], tasks: [] })).toEqual({ ok: true });
+    expect(backup.mock.calls[0][1].tasks.find((t) => t.id === task.id)?.done).toBe(false);
+    expect(db.outbox).toHaveLength(0);
   });
 });

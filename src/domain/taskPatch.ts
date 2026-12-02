@@ -101,7 +101,7 @@ export function applyTaskPatch(
 
   const spawned: Task[] = [];
   if (newlyDone && merged.recurrence !== 'none' && !target.spawnedNext) {
-    const nextDue = nextRecurrenceDate(target.dueDate ?? todayIso(), merged.recurrence);
+    const nextDue = nextRecurrenceDate(merged.dueDate ?? todayIso(), merged.recurrence);
     if (nextDue) {
       // 排期日和截止日一样往后推，但不晚于下一期截止日；没有排期的保持没有
       const rolled = merged.scheduledDate ? nextRecurrenceDate(merged.scheduledDate, merged.recurrence) : null;

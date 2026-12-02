@@ -83,6 +83,14 @@ describe('R2 重复任务只生成一次下一期', () => {
 });
 
 describe('R2 下一期的排期', () => {
+  it.each([
+    ['2027-01-15', '2027-01-22'],
+    [null, '2026-12-09'],
+  ])('同一次保存改截止日为 %s 并完成，用修改后的日期生成下一期', (dueDate, expected) => {
+    const { tasks } = applyTaskPatch([weekly({ dueDate: '2027-01-10' })], 't1', { dueDate, boardStatus: 'done' }, at);
+    expect(nextOf(tasks)[0].dueDate).toBe(expected);
+  });
+
   it('排期日跟着往后推一周，时段不变；没有排期的仍没有排期', () => {
     const next = nextOf(complete([weekly({ scheduledDate: '2026-12-02', scheduledStart: '14:00', scheduledEnd: '15:30' })]))[0];
     expect(next).toMatchObject({ dueDate: '2026-12-11', scheduledDate: '2026-12-09', scheduledStart: '14:00', scheduledEnd: '15:30' });

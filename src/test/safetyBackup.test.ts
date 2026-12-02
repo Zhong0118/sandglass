@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSeedSnapshot } from '../data/seed';
 import { sandglassRepository } from '../data/repository';
+import { backupService } from '../platform/backupService';
 import { useSandglassStore } from '../store/useSandglassStore';
 
 const invokeMock = vi.hoisted(() => vi.fn());
@@ -41,6 +42,7 @@ beforeEach(() => {
     return undefined;
   });
   vi.spyOn(sandglassRepository, 'save').mockResolvedValue();
+  vi.spyOn(sandglassRepository, 'readOps').mockResolvedValue([]);
   useSandglassStore.setState({ ...seed, phase: 'ready' });
 });
 
@@ -51,6 +53,27 @@ afterEach(() => {
 });
 
 describe('R6 覆盖前的安全备份', () => {
+  it('菜单栏队列读取失败时保留原数据，恢复后可以重试', async () => {
+    vi.mocked(sandglassRepository.readOps).mockRejectedValueOnce(new Error('队列暂不可读'));
+    const before = store().tasks;
+    expect(await confirming(() => store().clearAllData())).toBe(false);
+    expect(store().toast).toContain('队列暂不可读');
+    expect(store().tasks).toBe(before);
+    expect(sandglassRepository.save).not.toHaveBeenCalled();
+    expect(await confirming(() => store().clearAllData())).toBe(true);
+  });
+
+  it('备份写盘时主窗口改了笔记：取消本次覆盖，保留新内容', async () => {
+    const note = store().notes[0];
+    vi.spyOn(backupService, 'safety').mockImplementationOnce(async () => {
+      await store().updateNote(note.id, { title: '备份期间的新标题' });
+    });
+    expect(await confirming(() => store().clearAllData())).toBe(false);
+    expect(store().toast).toContain('备份期间数据有更新');
+    expect(store().notes.find((n) => n.id === note.id)?.title).toBe('备份期间的新标题');
+    await store().flushPersist(true);
+  });
+
   it('导入时备份写不成：不导入，说明原因，当前数据和数据库都不动', async () => {
     failBackup = true;
     const before = store().projects;
