@@ -6,6 +6,7 @@ import type { DeliverableStatus, NoteRef, NoteTemplate, Project, ProjectStatus, 
 import { isArchived, MAX_PINNED } from './projectStatus';
 import { sortPhases } from './phase';
 import { deadlineAfterSlip, planPhaseSlip } from './reschedule';
+import { pickResumeTaskId } from './resume';
 import { AgentInputError, date, findPhase, findProject, findTask, int, str } from './agentApi';
 import { todayIso } from '../utils/date';
 
@@ -170,7 +171,10 @@ export function parseUpdateProject(s: SandglassSnapshot, a: Args) {
   if (given(a, 'title')) patch.title = str(a.title, 'title', { required: true, max: 120 })!;
   if (given(a, 'description')) patch.description = cleared(a.description) ? '' : str(a.description, 'description', { max: 2000 })!;
   if (given(a, 'stakeholder')) patch.stakeholder = cleared(a.stakeholder) ? '' : str(a.stakeholder, 'stakeholder', { max: 120 })!;
-  if (given(a, 'resume_note')) patch.resumeNote = cleared(a.resume_note) ? '' : str(a.resume_note, 'resume_note', { max: 500 })!;
+  if (given(a, 'resume_note')) {
+    patch.resumeNote = str(a.resume_note, 'resume_note', { max: 500 }) ?? '';
+    patch.resumeTaskId = patch.resumeNote ? pickResumeTaskId(p.id, s.tasks, s.focusSessions, null) : null;
+  }
   if (given(a, 'deadline')) {
     patch.deadline = cleared(a.deadline) ? null : date(a.deadline, 'deadline')!;
     if (patch.deadline && patch.deadline < p.startDate) throw new AgentInputError(`deadline 不能早于项目开始日 ${p.startDate}`);

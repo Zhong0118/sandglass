@@ -61,6 +61,7 @@ export interface Project {
   startDate: string; // YYYY-MM-DD
   deadline: string | null;
   resumeNote: string; // 上次停手位置或切入上下文
+  resumeTaskId: string | null; // 「接着做」打开的任务，写停手现场时带上
   /** 「阻塞」时必填的一句原因，首页和周报里会显示 */
   blockedReason: string;
   /** 标为「已完成」的时间；回到其他状态时清空 */

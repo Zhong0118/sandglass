@@ -1,0 +1,274 @@
+import type { StoreApi } from 'zustand';
+import type { NewTaskInput } from '../domain/taskPatch';
+import type {
+  AppSettings,
+  DailyReview,
+  Deliverable,
+  DeliverableStatus,
+  FocusMode,
+  FocusSession,
+  LocalResource,
+  Milestone,
+  NavView,
+  NoteItem,
+  NoteRef,
+  NoteTemplate,
+  PersonalTodoAction,
+  Project,
+  ProjectLink,
+  ProjectStatus,
+  SoundMode,
+  StatusBarConfig,
+  Task,
+  TaskBoardStatus,
+  TimerSnapshot,
+} from '../domain/types';
+import type { AgentAccess } from '../platform/desktop';
+
+export interface SandglassStore extends TaskActions, ProjectActions, FocusActions, PersistenceActions {
+  phase: 'loading' | 'ready' | 'error';
+  error: string | null;
+
+  projects: Project[];
+  tasks: Task[];
+  focusSessions: FocusSession[];
+  dailyReviews: DailyReview[];
+  notes: NoteItem[];
+  settings: AppSettings;
+  agentAccess: AgentAccess | null;
+  agentAccessBusy: boolean;
+  agentBridgeReady: boolean;
+
+  // UI & navigation
+  view: NavView;
+  hyperfocusOpen: boolean;
+  cmdkOpen: boolean;
+  selectedProjectId: string | null;
+  /** 跨页面打开项目时要选中的阶段或交付物 */
+  pendingProjectTarget: { kind: 'milestone' | 'deliverable'; id: string } | null;
+  /** 从 ⌘K 打开某篇笔记 */
+  pendingNoteId: string | null;
+  /** 跨页跳转记下的「从哪来」，页头显示「← 回到 …」；只在内存里，侧栏切页时清空 */
+  backStack: BackEntry[];
+  /** 回到原页后要恢复的滚动位置，新页面挂上后由 App 套用 */
+  pendingScroll: number | null;
+  /** 逾期整理弹窗 */
+  triageOpen: boolean;
+  /** 阶段超期处理弹窗 */
+  phaseSlip: { projectId: string; milestoneId: string } | null;
+  taskDialog: {
+    open: boolean;
+    taskId: string | null;
+    defaultProjectId: string | null;
+    defaultMilestoneId: string | null;
+    defaultDeliverableId: string | null;
+    defaultScheduledDate: string | null;
+  };
+  toast: string | null;
+  sandBurstTick: number;
+  /** 只在「点击完成一件事」时 +1：驱动完成彩带（专注到点自动结束不算） */
+  celebrateTick: number;
+  confirmDialog: ConfirmOptions | null;
+
+  // 计时器镜像（唯一事实源在 Rust / timerService）
+  timer: TimerSnapshot;
+
+  requestConfirm: (opts: ConfirmOptions) => Promise<boolean>;
+  resolveConfirm: (ok: boolean) => void;
+  /** 侧栏、⌘K 的「页面」：换一页，清掉返回栈 */
+  setView: (view: NavView) => void;
+  /** 页面里的链接跳到别的页：先记下当前位置，目标页能「← 回到」 */
+  jumpTo: (view: NavView) => void;
+  goBack: () => void;
+  consumeScroll: () => void;
+  setHyperfocusOpen: (open: boolean) => void;
+  setCmdkOpen: (open: boolean) => void;
+  setSelectedProjectId: (id: string | null) => void;
+  openProject: (projectId: string, milestoneId?: string | null) => void;
+  openDeliverable: (projectId: string, deliverableId: string) => void;
+  consumeProjectTarget: () => void;
+  openNote: (noteId: string) => void;
+  consumePendingNote: () => void;
+  setHomeMode: (mode: 'calm' | 'detail') => void;
+  /** 最近一次切换首页形态的时间（不保存）：只有切换时才播放模块入场，进页面 / 启动时直接显示 */
+  homeModeSwitchedAt: number;
+  openTaskDialog: (opts?: {
+    taskId?: string | null;
+    defaultProjectId?: string | null;
+    defaultMilestoneId?: string | null;
+    defaultDeliverableId?: string | null;
+    defaultScheduledDate?: string | null;
+  }) => void;
+  closeTaskDialog: () => void;
+  showToast: (msg: string) => void;
+
+  // Daily Review
+  upsertDailyReview: (date: string, patch: Partial<Omit<DailyReview, 'date' | 'updatedAt'>>) => Promise<void>;
+
+  // Notes
+  addNote: (template: NoteTemplate, init?: { projectId?: string | null; refs?: NoteRef[]; title?: string; content?: string }) => Promise<NoteItem>;
+  updateNote: (id: string, patch: Partial<NoteItem>) => Promise<void>;
+  deleteNote: (id: string) => Promise<boolean>;
+
+  // Settings & Data
+  updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
+  configureAgentAccess: (enabled: boolean, restore?: boolean) => Promise<void>;
+  updateStatusBar: (patch: Partial<StatusBarConfig>) => Promise<void>;
+  setSoundMode: (mode: SoundMode) => Promise<void>;
+  /** 白噪音开关：打开时恢复用户上次选的音色 */
+  toggleSound: () => Promise<void>;
+  syncTrayAndBadge: () => void;
+}
+
+export interface ConfirmOptions {
+  title: string;
+  message?: string;
+  confirmLabel?: string;
+  danger?: boolean;
+}
+
+export interface BackEntry {
+  view: NavView;
+  /** 「← 回到」后面写的名字：页面名，项目页写项目名 */
+  label: string;
+  /** 回到项目页时选中的项目 */
+  projectId: string | null;
+  scrollTop: number;
+}
+
+
+export interface TaskActions {
+  addTask: (input: NewTaskInput) => Promise<Task>;
+  applyPersonalTodoAction: (action: PersonalTodoAction) => Promise<void>;
+  /** 补记计划外产出：时长可以不填，不填只记成果，不记专注（R4） */
+  logQuickWin: (title: string, projectId?: string | null, minutes?: number | null) => Promise<void>;
+  toggleTaskDone: (id: string) => Promise<void>;
+  moveTaskBoardStatus: (id: string, boardStatus: TaskBoardStatus) => Promise<void>;
+  toggleTaskFocus: (id: string) => Promise<void>;
+  deferTask: (id: string, days?: number) => Promise<void>;
+  updateTask: (id: string, patch: Partial<Task>) => Promise<void>;
+  deleteTask: (id: string) => Promise<boolean>;
+  addSubtask: (taskId: string, title: string) => Promise<void>;
+  toggleSubtask: (taskId: string, subtaskId: string) => Promise<void>;
+  breakdownTaskQuick: (taskId: string) => Promise<void>;
+  setTriageOpen: (open: boolean) => void;
+  /** 逾期整理：把一批任务的截止日改到 dueDate（null = 去掉截止日） */
+  rescheduleTasks: (ids: string[], dueDate: string | null) => Promise<void>;
+}
+
+export interface ProjectActions {
+  addProject: (input: {
+    title: string;
+    description?: string;
+    stakeholder?: string;
+    tag?: string;
+    color?: string;
+    startDate?: string;
+    deadline?: string | null;
+    resumeNote?: string;
+    status?: ProjectStatus;
+    /** 设置里的阶段模板 id；null / 找不到 = 不预设阶段 */
+    templateId?: string | null;
+  }) => Promise<Project>;
+  /** 新增分类；返回清洗后的名字（已存在也返回它），空输入返回 null */
+  addProjectTag: (tag: string) => Promise<string | null>;
+  /** 重命名分类：设置里的列表与用到它的项目一起改 */
+  renameProjectTag: (from: string, to: string) => Promise<boolean>;
+  /** 删除分类：用到它的项目变成未分类 */
+  deleteProjectTag: (tag: string) => Promise<boolean>;
+  /** 把项目现有的阶段结构存成新模板 */
+  saveProjectAsTemplate: (projectId: string, name: string) => Promise<void>;
+  updateProject: (id: string, patch: Partial<Project>) => Promise<void>;
+  /** 主推开关：最多 MAX_PINNED 个，超出时提示并返回 false */
+  togglePinProject: (id: string) => Promise<boolean>;
+  openPhaseSlip: (projectId: string, milestoneId: string) => void;
+  closePhaseSlip: () => void;
+  /** 阶段延期；cascade 时后续未完成阶段一起顺延；extendDeadline 时项目截止日顺延到最后一个阶段 */
+  reschedulePhase: (
+    projectId: string,
+    milestoneId: string,
+    newEnd: string,
+    opts: { cascade: boolean; extendDeadline: boolean },
+  ) => Promise<void>;
+  /** 阶段收尾：标为完成，剩余任务移到 moveTo（null = 留在本阶段） */
+  finishPhase: (projectId: string, milestoneId: string, moveTo: string | null) => Promise<void>;
+  savePhasePlan: (projectId: string, milestones: Milestone[], deadline: string | null, wrapUp?: { milestoneId: string; moveTo: string | null }) => Promise<number>;
+  /** 切换项目状态：阻塞要带原因；已完成先确认，记下完成时间并移到「已归档」 */
+  setProjectStatus: (id: string, status: ProjectStatus, reason?: string, patch?: Partial<Project>) => Promise<boolean>;
+  /** 拖拽排序：把 activeId 移到 overId 的位置（项目标签、甘特图、首页轨道共用这一顺序） */
+  moveProject: (activeId: string, overId: string) => Promise<void>;
+  deleteProject: (id: string) => Promise<boolean>;
+  addMilestone: (
+    projectId: string,
+    title: string,
+    date: string,
+    startDate?: string,
+    summary?: string,
+  ) => Promise<void>;
+  updateMilestone: (
+    projectId: string,
+    milestoneId: string,
+    patch: Partial<Omit<Milestone, 'id'>>,
+  ) => Promise<void>;
+  toggleMilestone: (projectId: string, milestoneId: string) => Promise<void>;
+  deleteMilestone: (projectId: string, milestoneId: string) => Promise<boolean>;
+
+  addDeliverable: (
+    projectId: string,
+    input: {
+      title: string;
+      milestoneId?: string | null;
+      status?: DeliverableStatus;
+      targetDate?: string | null;
+      outcomeNote?: string;
+      linkUrl?: string;
+      localPath?: string;
+    },
+  ) => Promise<void>;
+  updateDeliverable: (
+    projectId: string,
+    deliverableId: string,
+    patch: Partial<Omit<Deliverable, 'id'>>,
+  ) => Promise<void>;
+  cycleDeliverableStatus: (projectId: string, deliverableId: string) => Promise<void>;
+  deleteDeliverable: (projectId: string, deliverableId: string) => Promise<boolean>;
+
+  addProjectLink: (projectId: string, link: Omit<ProjectLink, 'id'>) => Promise<void>;
+  removeProjectLink: (projectId: string, linkId: string) => Promise<void>;
+  addLocalResource: (projectId: string, res: Omit<LocalResource, 'id'>) => Promise<void>;
+  removeLocalResource: (projectId: string, resId: string) => Promise<void>;
+}
+
+export interface FocusActions {
+  initTimer: () => Promise<() => void>;
+  /** 开始新一轮；若上一轮已开始，会先保存它（绝不静默丢弃） */
+  startFocus: (taskId: string | null, mode?: FocusMode, customMinutes?: number) => Promise<void>;
+  toggleFocusRunning: () => Promise<void>;
+  setFocusRunning: (running: boolean) => Promise<void>;
+  /** 仅在空闲时切换模式，不会自动开始计时 */
+  setTimerMode: (mode: FocusMode) => Promise<void>;
+  setPomodoroMinutes: (minutes: number) => Promise<void>;
+  /** 设为专注目标：空闲时只切换目标；进行中会保存当前一轮并为新目标开始计时 */
+  setFocusTarget: (taskId: string) => Promise<void>;
+  logDistraction: (reason: string) => Promise<void>;
+  finishFocusSession: (markTaskDone?: boolean) => Promise<void>;
+  resetFocusTimer: () => Promise<void>;
+}
+
+export interface PersistenceActions {
+  hydrate: () => Promise<void>;
+  /** 防抖保存（立即返回）；失败时弹出提示 */
+  persist: () => Promise<void>;
+  /** 立即落盘（导入、重置、窗口隐藏前） */
+  flushPersist: (rejectOnError?: boolean) => Promise<void>;
+  /** 主窗口：把菜单栏排在队列里的操作套用到内存并立即保存（F9） */
+  drainOutbox: () => Promise<void>;
+  importSnapshot: (data: unknown) => Promise<{ ok: boolean; error?: string }>;
+  resetDemoData: () => Promise<boolean>;
+  /** 首次启动引导结束：保存主题选择，可选择清空示例数据从空白开始 */
+  completeOnboarding: (opts: { startFresh: boolean }) => Promise<void>;
+  clearAllData: () => Promise<boolean>;
+}
+
+export type SetStore = StoreApi<SandglassStore>['setState'];
+export type GetStore = StoreApi<SandglassStore>['getState'];

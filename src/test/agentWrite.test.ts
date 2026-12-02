@@ -269,6 +269,21 @@ describe('写：项目、阶段、交付物', () => {
     expect(st().projects.find((p) => p.id === id)!.status).toBe('active');
   });
 
+  it('update_project 写停手现场关联最近一轮的可用任务，清空同时解除关联', async () => {
+    const project = st().projects[0];
+    const task = { ...st().tasks[0], projectId: project.id, done: false };
+    const older = { ...task, id: 'older-resume-task' };
+    const session = { ...st().focusSessions[0], projectId: project.id };
+    useSandglassStore.setState({
+      tasks: [older, task], timer: { ...st().timer, taskId: older.id },
+      focusSessions: [{ ...session, taskId: older.id, endedAt: 1 }, { ...session, taskId: task.id, endedAt: 2 }],
+    });
+    await call('update_project', { project_id: project.id, resume_note: '明天从这里继续' });
+    expect(st().projects[0]).toMatchObject({ resumeNote: '明天从这里继续', resumeTaskId: task.id });
+    await call('update_project', { project_id: project.id, resume_note: '' });
+    expect(st().projects[0]).toMatchObject({ resumeNote: '', resumeTaskId: null });
+  });
+
   it('update_phase：延期默认顺延后续阶段；收尾把任务移到下一阶段', async () => {
     const p = st().projects.find((x) => x.milestones.filter((m) => !m.done).length >= 2)!;
     const [cur, next] = p.milestones.filter((m) => !m.done);

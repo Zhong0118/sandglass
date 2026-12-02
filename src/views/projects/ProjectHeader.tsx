@@ -13,6 +13,7 @@ import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { formatHoursShort, isoDateOfTs } from '../../utils/date';
 import { copyPhaseReport, openLocalPath } from './shared';
+import { ResumeRow } from './ResumeRow';
 
 export type StudioTab = 'board' | 'milestones' | 'notes' | 'context';
 
@@ -194,6 +195,7 @@ export function ProjectHeader({ health, onOpenContext }: { health: ProjectHealth
             <span className="truncate">阻塞：{project.blockedReason || '（未写原因）'}</span>
           </button>
         )}
+        <ResumeRow key={project.id} project={project} />
         {project.status === 'done' && (
           <div
             className="flex w-fit flex-wrap items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1 text-xs"

@@ -6,7 +6,7 @@ import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { COLOR_PRESETS, openLocalPath } from './shared';
 
-/** 「资料与设置」：名称、颜色、分类、日期、服务对象、停手现场与说明；本地路径与外部链接；删除项目 */
+/** 「资料与设置」：名称、颜色、分类、日期、服务对象、说明；本地路径与外部链接；删除项目 */
 export function ProjectSettingsPanel({ project }: { project: Project }) {
   const {
     updateProject,
@@ -132,21 +132,6 @@ export function ProjectSettingsPanel({ project }: { project: Project }) {
                 style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
               />
             </div>
-          </div>
-          <div>
-            <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
-              上次停手位置 / 切入现场备忘
-            </label>
-            <textarea
-              value={project.resumeNote}
-              onChange={(e) =>
-                void updateProject(project.id, { resumeNote: e.target.value })
-              }
-              rows={2}
-              placeholder="写下上次停在哪里，下次切回本项目一秒进入状态…"
-              className="w-full rounded-[var(--radius-md)] px-3 py-2 text-xs leading-relaxed outline-none"
-              style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
-            />
           </div>
           <div>
             <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>

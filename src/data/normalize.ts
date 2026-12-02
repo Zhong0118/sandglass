@@ -35,6 +35,7 @@ function normalizeProject(p: Partial<Project>): Project {
     startDate: p.startDate || earliestStart,
     deadline: p.deadline ?? null,
     resumeNote: p.resumeNote ?? '',
+    resumeTaskId: typeof p.resumeTaskId === 'string' ? p.resumeTaskId : null,
     blockedReason: p.blockedReason ?? '',
     completedAt: p.completedAt ?? (p.status === 'done' ? (p.updatedAt ?? null) : null),
     pinned: p.status === 'done' ? false : Boolean(p.pinned),

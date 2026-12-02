@@ -1,0 +1,480 @@
+import { countsForProgress } from '../domain/telemetry';
+import { cleanTagInput, phasesFromTemplate, templateFromProject } from '../domain/projectTemplates';
+import { phaseName, sortPhases } from '../domain/phase';
+import { MAX_PINNED } from '../domain/projectStatus';
+import { closePhase, deadlineAfterSlip, planPhaseSlip } from '../domain/reschedule';
+import { uid } from '../domain/taskPatch';
+import type { Deliverable, DeliverableStatus, LocalResource, Project, ProjectLink } from '../domain/types';
+import { shiftIso, todayIso } from '../utils/date';
+import type { ProjectActions, GetStore, SetStore } from './types';
+
+const DELIVERABLE_CYCLE: DeliverableStatus[] = [
+  'not_started',
+  'in_progress',
+  'review',
+  'delivered',
+  'rework',
+];
+
+export function createProjectActions(set: SetStore, get: GetStore): ProjectActions {
+  return {
+    addProject: async (input) => {
+      const now = Date.now();
+      const today = todayIso();
+      const startDate = input.startDate || today;
+      const template = input.templateId ? get().settings.projectTemplates.find((t) => t.id === input.templateId) : undefined;
+      const msDefs = template ? phasesFromTemplate(template, startDate) : [];
+      const proj: Project = {
+        id: uid('proj'),
+        title: input.title.trim(),
+        description: input.description?.trim() ?? '',
+        stakeholder: input.stakeholder?.trim() ?? '',
+        tag: cleanTagInput(input.tag),
+        color: input.color ?? 'var(--proj-1)',
+        status: input.status ?? 'active',
+        startDate,
+        deadline: input.deadline ?? null,
+        resumeNote: input.resumeNote?.trim() ?? '',
+        resumeTaskId: null,
+        blockedReason: '',
+        completedAt: null,
+        pinned: false,
+        links: [],
+        localPaths: [],
+        deliverables: [],
+        milestones: msDefs.map((m) => ({
+          id: uid('ms'),
+          title: m.title,
+          startDate: m.startDate,
+          date: m.date,
+          done: false,
+          summary: '',
+        })),
+        createdAt: now,
+        updatedAt: now,
+      };
+      set((s) => ({ projects: [proj, ...s.projects], selectedProjectId: proj.id }));
+      await get().persist();
+      get().showToast(`已创建项目「${proj.title}」`);
+      return proj;
+    },
+
+    addProjectTag: async (tag) => {
+      const next = cleanTagInput(tag);
+      if (!next) return null;
+      if (get().settings.projectTags.includes(next)) return next;
+      set((s) => ({ settings: { ...s.settings, projectTags: [...s.settings.projectTags, next] } }));
+      await get().persist();
+      return next;
+    },
+
+    renameProjectTag: async (from, to) => {
+      const next = cleanTagInput(to);
+      if (!next || next === from) return false;
+      const { settings } = get();
+      if (settings.projectTags.includes(next)) {
+        get().showToast(`已有分类「${next}」`);
+        return false;
+      }
+      set((s) => ({
+        settings: { ...s.settings, projectTags: s.settings.projectTags.map((t) => (t === from ? next : t)) },
+        projects: s.projects.map((p) => (p.tag === from ? { ...p, tag: next, updatedAt: Date.now() } : p)),
+      }));
+      await get().persist();
+      return true;
+    },
+
+    deleteProjectTag: async (tag) => {
+      const used = get().projects.filter((p) => p.tag === tag).length;
+      if (used > 0) {
+        const ok = await get().requestConfirm({
+          title: `删除分类「${tag}」？`,
+          message: `有 ${used} 个项目在用它，删除后这些项目会变成「未分类」。`,
+          confirmLabel: '删除',
+          danger: true,
+        });
+        if (!ok) return false;
+      }
+      set((s) => ({
+        settings: { ...s.settings, projectTags: s.settings.projectTags.filter((t) => t !== tag) },
+        projects: s.projects.map((p) => (p.tag === tag ? { ...p, tag: '', updatedAt: Date.now() } : p)),
+      }));
+      await get().persist();
+      return true;
+    },
+
+    saveProjectAsTemplate: async (projectId, name) => {
+      const project = get().projects.find((p) => p.id === projectId);
+      if (!project) return;
+      if (project.milestones.length === 0) {
+        get().showToast('这个项目还没有阶段，先加几个阶段再存成模板');
+        return;
+      }
+      const tpl = templateFromProject(project, name, uid('tpl'));
+      set((s) => ({ settings: { ...s.settings, projectTemplates: [...s.settings.projectTemplates, tpl] } }));
+      await get().persist();
+      get().showToast(`已存为模板「${tpl.name}」，新建项目时可以选用`);
+    },
+
+    updateProject: async (id, patch) => {
+      set((s) => ({
+        projects: s.projects.map((p) => (p.id === id ? { ...p, ...patch, updatedAt: Date.now() } : p)),
+      }));
+      await get().persist();
+    },
+
+    togglePinProject: async (id) => {
+      const proj = get().projects.find((p) => p.id === id);
+      if (!proj) return false;
+      if (!proj.pinned) {
+        if (proj.status === 'done') return false;
+        const pinned = get().projects.filter((p) => p.pinned);
+        if (pinned.length >= MAX_PINNED) {
+          get().showToast(`主推最多 ${MAX_PINNED} 个，先取消一个（${pinned.map((p) => p.title).join('、')}）`);
+          return false;
+        }
+      }
+      set((s) => ({ projects: s.projects.map((p) => (p.id === id ? { ...p, pinned: !p.pinned, updatedAt: Date.now() } : p)) }));
+      await get().persist();
+      return true;
+    },
+
+    openPhaseSlip: (projectId, milestoneId) => set({ phaseSlip: { projectId, milestoneId } }),
+    closePhaseSlip: () => set({ phaseSlip: null }),
+
+    reschedulePhase: async (projectId, milestoneId, newEnd, { cascade, extendDeadline }) => {
+      const proj = get().projects.find((p) => p.id === projectId);
+      if (!proj) return;
+      const plan = planPhaseSlip(proj, milestoneId, newEnd, cascade);
+      await get().savePhasePlan(projectId, plan.milestones, deadlineAfterSlip(proj.deadline, plan.lastEnd, extendDeadline));
+      get().showToast(
+        plan.shifted.length > 0
+          ? `已延到 ${newEnd.slice(5)}，后面 ${plan.shifted.length} 个阶段一起顺延 ${plan.delta} 天`
+          : `阶段截止日改到 ${newEnd.slice(5)}`,
+      );
+    },
+
+    finishPhase: async (projectId, milestoneId, moveTo) => {
+      const proj = get().projects.find((p) => p.id === projectId);
+      if (!proj) return;
+      const moved = await get().savePhasePlan(projectId, proj.milestones, proj.deadline, { milestoneId, moveTo });
+      const target = proj.milestones.find((m) => m.id === moveTo);
+      get().showToast(moved > 0 && target ? `阶段已收尾，${moved} 个任务移到了「${phaseName(target.title)}」` : '阶段已标为完成');
+    },
+
+    savePhasePlan: async (projectId, milestones, deadline, wrapUp) => {
+      const current = get().projects.find((p) => p.id === projectId);
+      if (!current) return 0;
+      const project = { ...current, milestones, deadline, updatedAt: Date.now() };
+      const result = wrapUp ? closePhase(project, get().tasks, wrapUp.milestoneId, wrapUp.moveTo) : null;
+      set((s) => ({
+        projects: s.projects.map((p) => p.id === projectId ? result?.project ?? project : p),
+        tasks: result?.tasks ?? s.tasks,
+      }));
+      await get().persist();
+      return result?.moved ?? 0;
+    },
+
+    setProjectStatus: async (id, status, reason, patch = {}) => {
+      const proj = get().projects.find((p) => p.id === id);
+      if (!proj) return false;
+      if (status === 'blocked' && !reason?.trim()) return false;
+      if (status === 'done' && proj.status !== 'done') {
+        const open = get().tasks.filter((t) => t.projectId === id && !t.done && countsForProgress(t)).length;
+        const ok = await get().requestConfirm({
+          title: `把「${proj.title}」标为已完成？`,
+          message:
+            `完成日期记为今天。它会离开首页的项目轨道，收进项目列表的「已归档」，统计与周报里的历史记录都保留。` +
+            (open > 0 ? `还有 ${open} 个没勾掉的任务，会原样留在归档项目里。` : '') +
+            '之后随时可以在「已归档」里重新启用。' +
+            (patch.title ? `项目名称会一并改为「${patch.title}」。` : '') +
+            (Object.keys(patch).some((key) => key !== 'title' && key !== 'pinned') ? '本次请求的其他项目字段也会一并保存。' : ''),
+          confirmLabel: '标为已完成',
+        });
+        if (!ok) return false;
+      }
+      const now = Date.now();
+      set((s) => ({
+        projects: s.projects.map((p) =>
+          p.id === id
+            ? {
+                ...p,
+                ...patch,
+                status,
+                blockedReason: status === 'blocked' ? reason!.trim() : '',
+                pinned: status === 'done' ? false : patch.pinned ?? p.pinned,
+                completedAt: status === 'done' ? (p.status === 'done' ? p.completedAt : now) : null,
+                updatedAt: now,
+              }
+            : p,
+        ),
+      }));
+      await get().persist();
+      if (status === 'done' && proj.status !== 'done') get().showToast(`「${proj.title}」已完成，收进了「已归档」`);
+      if (proj.status === 'done' && status !== 'done') get().showToast(`已重新启用「${proj.title}」`);
+      return true;
+    },
+
+    moveProject: async (activeId, overId) => {
+      const list = [...get().projects];
+      const from = list.findIndex((p) => p.id === activeId);
+      const to = list.findIndex((p) => p.id === overId);
+      if (from < 0 || to < 0 || from === to) return;
+      const [moved] = list.splice(from, 1);
+      list.splice(to, 0, moved);
+      set({ projects: list });
+      await get().persist();
+    },
+
+    deleteProject: async (id) => {
+      const proj = get().projects.find((p) => p.id === id);
+      if (!proj) return false;
+      const ok = await get().requestConfirm({
+        title: `删除项目「${proj.title}」？`,
+        message: '阶段、交付物、本地路径与链接会一并删除；关联任务保留为「无项目」状态。此操作无法撤销。',
+        confirmLabel: '删除项目',
+        danger: true,
+      });
+      if (!ok) return false;
+      set((s) => {
+        const remaining = s.projects.filter((p) => p.id !== id);
+        const statusBar = s.settings.statusBar;
+        return {
+          projects: remaining,
+          tasks: s.tasks.map((t) =>
+            t.projectId === id ? { ...t, projectId: null, milestoneId: null, deliverableId: null } : t,
+          ),
+          // 笔记保留，但不再挂在已删除的项目上；关联的阶段 / 任务 / 交付物都属于这个项目，一并清掉
+          notes: s.notes.map((n) => (n.projectId === id ? { ...n, projectId: null, refs: [] } : n)),
+          settings:
+            statusBar.pinnedDdlProjectId === id
+              ? { ...s.settings, statusBar: { ...statusBar, pinnedDdlProjectId: null } }
+              : s.settings,
+          selectedProjectId: s.selectedProjectId === id ? (remaining[0]?.id ?? null) : s.selectedProjectId,
+        };
+      });
+      await get().persist();
+      return true;
+    },
+
+    addMilestone: async (projectId, title, date, startDate, summary = '') => {
+      const trimmed = title.trim();
+      if (!trimmed) return;
+      const msStart = startDate || shiftIso(date, -7);
+      set((s) => ({
+        projects: s.projects.map((p) =>
+          p.id === projectId
+            ? {
+                ...p,
+                milestones: sortPhases([
+                  ...p.milestones,
+                  { id: uid('ms'), title: trimmed, startDate: msStart, date, done: false, summary },
+                ]),
+                updatedAt: Date.now(),
+              }
+            : p,
+        ),
+      }));
+      await get().persist();
+    },
+
+    updateMilestone: async (projectId, milestoneId, patch) => {
+      set((s) => ({
+        projects: s.projects.map((p) =>
+          p.id === projectId
+            ? {
+                ...p,
+                milestones: sortPhases(p.milestones.map((m) => (m.id === milestoneId ? { ...m, ...patch } : m))),
+                updatedAt: Date.now(),
+              }
+            : p,
+        ),
+      }));
+      await get().persist();
+    },
+
+    toggleMilestone: async (projectId, milestoneId) => {
+      set((s) => ({
+        projects: s.projects.map((p) =>
+          p.id === projectId
+            ? {
+                ...p,
+                milestones: p.milestones.map((m) =>
+                  m.id === milestoneId ? { ...m, done: !m.done } : m,
+                ),
+                updatedAt: Date.now(),
+              }
+            : p,
+        ),
+      }));
+      await get().persist();
+    },
+
+    deleteMilestone: async (projectId, milestoneId) => {
+      const ms = get().projects.find((p) => p.id === projectId)?.milestones.find((m) => m.id === milestoneId);
+      if (!ms) return false;
+      const ok = await get().requestConfirm({
+        title: `删除阶段「${ms.title}」？`,
+        message: '阶段总结会一并删除；该阶段下的任务与交付物保留，但不再归属任何阶段。',
+        confirmLabel: '删除阶段',
+        danger: true,
+      });
+      if (!ok) return false;
+      set((s) => ({
+        projects: s.projects.map((p) =>
+          p.id === projectId
+            ? {
+                ...p,
+                milestones: p.milestones.filter((m) => m.id !== milestoneId),
+                deliverables: p.deliverables.map((d) =>
+                  d.milestoneId === milestoneId ? { ...d, milestoneId: null } : d,
+                ),
+                updatedAt: Date.now(),
+              }
+            : p,
+        ),
+        tasks: s.tasks.map((t) => (t.milestoneId === milestoneId ? { ...t, milestoneId: null } : t)),
+      }));
+      await get().persist();
+      return true;
+    },
+
+    addDeliverable: async (projectId, input) => {
+      const trimmed = input.title.trim();
+      if (!trimmed) return;
+      const now = Date.now();
+      const item: Deliverable = {
+        id: uid('del'),
+        milestoneId: input.milestoneId ?? null,
+        title: trimmed,
+        status: input.status ?? 'not_started',
+        targetDate: input.targetDate ?? null,
+        outcomeNote: input.outcomeNote?.trim() ?? '',
+        linkUrl: input.linkUrl?.trim() ?? '',
+        localPath: input.localPath?.trim() ?? '',
+        updatedAt: now,
+      };
+      set((s) => ({
+        projects: s.projects.map((p) =>
+          p.id === projectId
+            ? { ...p, deliverables: [...p.deliverables, item], updatedAt: now }
+            : p,
+        ),
+      }));
+      await get().persist();
+      get().showToast(`已添加交付物「${trimmed}」`);
+    },
+
+    updateDeliverable: async (projectId, deliverableId, patch) => {
+      const now = Date.now();
+      set((s) => ({
+        projects: s.projects.map((p) =>
+          p.id === projectId
+            ? {
+                ...p,
+                deliverables: p.deliverables.map((d) =>
+                  d.id === deliverableId ? { ...d, ...patch, updatedAt: now } : d,
+                ),
+                updatedAt: now,
+              }
+            : p,
+        ),
+      }));
+      await get().persist();
+    },
+
+    cycleDeliverableStatus: async (projectId, deliverableId) => {
+      const proj = get().projects.find((p) => p.id === projectId);
+      const del = proj?.deliverables.find((d) => d.id === deliverableId);
+      if (!del) return;
+      const nextIdx = (DELIVERABLE_CYCLE.indexOf(del.status) + 1) % DELIVERABLE_CYCLE.length;
+      await get().updateDeliverable(projectId, deliverableId, { status: DELIVERABLE_CYCLE[nextIdx] });
+    },
+
+    deleteDeliverable: async (projectId, deliverableId) => {
+      const del = get().projects.find((p) => p.id === projectId)?.deliverables.find((d) => d.id === deliverableId);
+      if (!del) return false;
+      const ok = await get().requestConfirm({
+        title: `删除交付物「${del.title}」？`,
+        message: '验收状态与成果说明会一并删除；关联任务保留。',
+        confirmLabel: '删除',
+        danger: true,
+      });
+      if (!ok) return false;
+      set((s) => ({
+        projects: s.projects.map((p) =>
+          p.id === projectId
+            ? {
+                ...p,
+                deliverables: p.deliverables.filter((d) => d.id !== deliverableId),
+                updatedAt: Date.now(),
+              }
+            : p,
+        ),
+        tasks: s.tasks.map((t) =>
+          t.deliverableId === deliverableId ? { ...t, deliverableId: null } : t,
+        ),
+      }));
+      await get().persist();
+      return true;
+    },
+
+    addProjectLink: async (projectId, link) => {
+      if (!link.url.trim()) return;
+      const item: ProjectLink = {
+        id: uid('lnk'),
+        label: link.label.trim() || link.url.trim(),
+        url: link.url.trim(),
+        kind: link.kind,
+      };
+      set((s) => ({
+        projects: s.projects.map((p) =>
+          p.id === projectId ? { ...p, links: [...p.links, item], updatedAt: Date.now() } : p,
+        ),
+      }));
+      await get().persist();
+      get().showToast('已添加外部链接');
+    },
+
+    removeProjectLink: async (projectId, linkId) => {
+      set((s) => ({
+        projects: s.projects.map((p) =>
+          p.id === projectId
+            ? { ...p, links: p.links.filter((l) => l.id !== linkId), updatedAt: Date.now() }
+            : p,
+        ),
+      }));
+      await get().persist();
+    },
+
+    addLocalResource: async (projectId, res) => {
+      if (!res.path.trim()) return;
+      const item: LocalResource = {
+        id: uid('lp'),
+        label: res.label.trim() || res.path.split('/').pop() || '本地目录',
+        path: res.path.trim(),
+        kind: res.kind,
+      };
+      set((s) => ({
+        projects: s.projects.map((p) =>
+          p.id === projectId
+            ? { ...p, localPaths: [...p.localPaths, item], updatedAt: Date.now() }
+            : p,
+        ),
+      }));
+      await get().persist();
+      get().showToast('已绑定本地路径');
+    },
+
+    removeLocalResource: async (projectId, resId) => {
+      set((s) => ({
+        projects: s.projects.map((p) =>
+          p.id === projectId
+            ? { ...p, localPaths: p.localPaths.filter((l) => l.id !== resId), updatedAt: Date.now() }
+            : p,
+        ),
+      }));
+      await get().persist();
+    },
+  };
+}
