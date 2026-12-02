@@ -48,7 +48,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     name: 'get_today',
     write: false,
     description:
-      '今天要做的任务（含逾期天数、顺延次数、子步骤进度与项目状态）、超期阶段、今天已完成的任务、当前计时与复盘。列表按 limit / offset 分页，paging 含总数和下一页偏移。',
+      '今天要做的任务（含逾期天数、顺延次数、子步骤进度、项目状态，今日主推标 todayPick）、临时待办、超期阶段、今天已完成的任务、今日专注分钟（含正在计时的这一轮）、当前计时与复盘。列表按 limit / offset 分页，paging 含总数和下一页偏移。',
     inputSchema: obj(PAGE),
   },
   {
@@ -298,7 +298,7 @@ export const AGENT_WRITE_METHODS = AGENT_TOOLS.filter((t) => t.write).map((t) =>
 
 /** MCP initialize 时给助手的使用规则 */
 export const AGENT_INSTRUCTIONS = [
-  '流沙（Sandglass）是用户本机的多项目推进工作台。结构：项目 › 阶段（有起止日期）› 任务（可带子步骤）；交付物挂在阶段上；「今天要做」= 逾期 + 今天截止 + 排在今天的未完成任务。',
+  '流沙（Sandglass）是用户本机的多项目推进工作台。结构：项目 › 阶段（有起止日期）› 任务（可带子步骤）；交付物挂在阶段上；「今天要做」= 今日主推 + 逾期 + 今天截止 + 排在今天的未完成任务。',
   '规则：',
   '1. 先读后写。用 get_today / list_projects / get_project 拿到 id 再写，不要猜 id；读到的逾期天数、超期天数、顺延次数直接用，不用自己推算。',
   '2. 改动前先把方案列给用户确认（尤其是批量改日期、阶段延期或收尾、改项目状态）；用户明确说「直接做」时可以省略。只动用户提到或同意的对象。',

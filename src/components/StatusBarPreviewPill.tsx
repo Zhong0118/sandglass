@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
-import { buildElasticStatusBarText, computeTodayStats } from '../domain/telemetry';
+import { buildElasticStatusBarText } from '../domain/telemetry';
 import { useTimerClock } from '../hooks/useTimerClock';
+import { useTodayStats } from '../hooks/useTodayStats';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { MotifIcon } from './MotifIcon';
 
@@ -16,14 +17,10 @@ export function StatusBarPreviewPill({
 }) {
   const tasks = useSandglassStore((s) => s.tasks);
   const projects = useSandglassStore((s) => s.projects);
-  const focusSessions = useSandglassStore((s) => s.focusSessions);
   const settings = useSandglassStore((s) => s.settings);
   const { timer, elapsedSeconds } = useTimerClock();
 
-  const todayStats = useMemo(
-    () => computeTodayStats(tasks, projects, focusSessions, settings.dailyGoalHours),
-    [focusSessions, projects, settings.dailyGoalHours, tasks],
-  );
+  const todayStats = useTodayStats();
   // elapsedSeconds 让文字按秒刷新
   const text = useMemo(
     () => buildElasticStatusBarText(settings, timer, todayStats, projects, tasks),

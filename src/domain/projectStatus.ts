@@ -28,9 +28,9 @@ export function liveTasks<T extends Pick<Task, 'projectId' | 'personalTodoLane'>
   return tasks.filter((t) => !t.personalTodoLane && !inArchivedProject(t, archived));
 }
 
-/** 「今天要做」：逾期、今天截止、排在今天（首页列表与本地 Agent 共用） */
-export const isTodayTodo = (t: Pick<Task, 'done' | 'dueDate' | 'scheduledDate' | 'personalTodoLane'>, today: string) =>
-  !t.personalTodoLane && !t.done && ((!!t.dueDate && t.dueDate <= today) || t.scheduledDate === today);
+/** 「今天要做」：今日主推、逾期、今天截止、排在今天（首页列表、角标、完成率分母和本地 Agent 共用） */
+export const isTodayTodo = (t: Pick<Task, 'done' | 'dueDate' | 'scheduledDate' | 'personalTodoLane' | 'isFocus'>, today: string) =>
+  !t.personalTodoLane && !t.done && (t.isFocus || (!!t.dueDate && t.dueDate <= today) || t.scheduledDate === today);
 
 /**
  * 临时待办：随手记下、还没归入项目的事（菜单栏面板「记待办」、首页「今天要做」里都能记）。

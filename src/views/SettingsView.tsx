@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import { motion } from 'framer-motion';
 import { Bell, Check, Download, FolderOpen, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { MOTIF_LIST, type MotifCopy } from '../domain/motifs';
-import { buildElasticStatusBarText, computeTodayStats } from '../domain/telemetry';
+import { buildElasticStatusBarText } from '../domain/telemetry';
+import { useTodayStats } from '../hooks/useTodayStats';
 import { isDeliverableLookaheadDays, MAX_DELIVERABLE_LOOKAHEAD_DAYS, SOUND_LABEL, SOUND_OPTIONS, type MotionMode, type SoundMode, type ThemeMode } from '../domain/types';
 import { soundEngine } from '../utils/soundEngine';
 import { desktopBridge } from '../platform/desktop';
@@ -311,10 +312,7 @@ export function SettingsView() {
 
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const todayStats = useMemo(
-    () => computeTodayStats(tasks, projects, focusSessions, settings.dailyGoalHours),
-    [focusSessions, projects, settings.dailyGoalHours, tasks],
-  );
+  const todayStats = useTodayStats();
 
   const statusPreview = useMemo(
     () => buildElasticStatusBarText(settings, timer, todayStats, projects, tasks),

@@ -6,8 +6,8 @@
  * 助手不用自己推算，也不容易算错。写操作的参数校验在 agentWrite.ts。
  */
 import { PROJECT_STATUS_LABEL, type NoteItem, type Project, type SandglassSnapshot, type Task, type TimerSnapshot } from './types';
-import { computeProjectHealth, phaseTaskCounts } from './telemetry';
-import { isOverdue, isTodayTodo, liveTasks } from './projectStatus';
+import { computeProjectHealth, phaseTaskCounts, runningFocusMinutes } from './telemetry';
+import { isOverdue, isTodayTodo, liveTasks, personalTodos } from './projectStatus';
 import { phaseCode, phaseName, phaseOverdueDays } from './phase';
 import { resolveNoteRef } from './noteRefs';
 import { daysFromToday, isoDateOfTs, shiftIso, todayIso } from '../utils/date';
@@ -99,6 +99,7 @@ function taskBrief(t: Task, projects: Map<string, Project>, today: string) {
     priority: t.priority,
     dueDate: t.dueDate,
     overdueDays: isOverdue(t, today) ? -daysFromToday(t.dueDate!, today) : undefined,
+    todayPick: t.isFocus || undefined,
     scheduledDate: t.scheduledDate,
     scheduledTime: t.scheduledStart ? `${t.scheduledStart}${t.scheduledEnd ? `-${t.scheduledEnd}` : ''}` : null,
     estimatedMinutes: t.estimatedMinutes || undefined,
@@ -254,9 +255,11 @@ export function getToday(s: SandglassSnapshot, now = new Date(), extras: AgentRe
     .sort((a, b) => (b.overdueDays ?? 0) - (a.overdueDays ?? 0) || (a.scheduledTime ?? '99').localeCompare(b.scheduledTime ?? '99'));
   const todo = page(eligible, options);
   const doneToday = page(s.tasks.filter((t) => !t.personalTodoLane && t.done && t.completedAt && isoDateOfTs(t.completedAt) === today), options);
-  const focusMinutes = s.focusSessions
-    .filter((f) => isoDateOfTs(f.endedAt) === today)
-    .reduce((acc, f) => acc + f.durationMinutes, 0);
+  // 和界面上的「今日专注」同一口径：加上正在计时这一轮已过的整分钟
+  const focusMinutes =
+    s.focusSessions.filter((f) => isoDateOfTs(f.endedAt) === today).reduce((acc, f) => acc + f.durationMinutes, 0) +
+    runningFocusMinutes(extras.timer, now.getTime());
+  const mine = personalTodos(s.tasks, today).pending;
   const review = s.dailyReviews.find((r) => r.date === today) ?? null;
   const lateStages = page(s.projects
     .filter((p) => p.status === 'active' || p.status === 'blocked')
@@ -272,6 +275,7 @@ export function getToday(s: SandglassSnapshot, now = new Date(), extras: AgentRe
     pinnedProjects: s.projects.filter((p) => p.pinned && p.status !== 'done').map((p) => p.title),
     blockedProjects: blocked.items.map((p) => ({ title: p.title, reason: p.blockedReason })),
     todo: todo.items,
+    personalTodos: mine.length ? mine.map((t) => ({ id: t.id, title: t.title })) : undefined,
     overdueCount: eligible.filter((t) => t.overdueDays).length,
     lateStages: lateStages.items,
     doneToday: doneToday.items.map((t) => ({ id: t.id, title: t.title, project: projects.get(t.projectId ?? '')?.title ?? null, unplanned: t.isQuickWin || undefined })),

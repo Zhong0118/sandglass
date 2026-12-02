@@ -2,13 +2,14 @@ import {
   daysFromToday,
   formatHoursShort,
   formatTimerMMSS,
+  getWeekDates,
   isoDateOfTs,
   minutesUntilTime,
   shiftIso,
   todayIso,
 } from '../utils/date';
 import { MOTIFS } from './motifs';
-import { archivedProjectIds, inArchivedProject, isArchived, isOverdue, onHomeTracks } from './projectStatus';
+import { archivedProjectIds, inArchivedProject, isArchived, isOverdue, isTodayTodo, onHomeTracks } from './projectStatus';
 import type { TrayContext } from '../platform/timerService';
 import type {
   AppSettings,
@@ -61,12 +62,21 @@ export interface TodayStats {
   completedToday: Task[];
 }
 
+/** 正在计时这一轮已过的整分钟（暂停中按已过的算，番茄钟不超过目标时长）；各处「今日专注」都加上它 */
+export function runningFocusMinutes(timer: TimerSnapshot | null | undefined, now = Date.now()): number {
+  if (!timer) return 0;
+  const elapsed = elapsedOf(timer, now);
+  return Math.floor((timer.mode === 'pomodoro' ? Math.min(elapsed, timer.targetSeconds) : elapsed) / 60);
+}
+
+/** 今日统计。传入计时器时，「今日专注」、投入分层和评级都算上正在计时的这一轮 */
 export function computeTodayStats(
   tasks: Task[],
   projects: Project[],
   sessions: FocusSession[],
   dailyGoalHours: number,
   now = new Date(),
+  timer: TimerSnapshot | null = null,
 ): TodayStats {
   const today = todayIso(now);
   const projectMap = new Map(projects.map((p) => [p.id, p]));
@@ -76,24 +86,18 @@ export function computeTodayStats(
     .sort((a, b) => (a.completedAt ?? 0) - (b.completedAt ?? 0));
 
   const archived = archivedProjectIds(projects);
-  const activeToday = tasks.filter(
-    (t) =>
-      !t.personalTodoLane &&
-      !t.done &&
-      !inArchivedProject(t, archived) &&
-      (t.isFocus ||
-        (t.dueDate !== null && t.dueDate <= today) ||
-        t.scheduledDate === today),
-  );
+  const activeToday = tasks.filter((t) => isTodayTodo(t, today) && !inArchivedProject(t, archived));
 
   const doneCount = completedToday.length;
   const totalCount = Math.max(doneCount + activeToday.length, doneCount);
   const completionRate = totalCount === 0 ? 0 : Math.round((doneCount / totalCount) * 100);
 
   const todaySessions = sessions.filter((s) => isoDateOfTs(s.endedAt) === today);
-  const focusMinutes = todaySessions.reduce((sum, s) => sum + s.durationMinutes, 0);
+  const liveMinutes = runningFocusMinutes(timer, now.getTime());
+  const liveProjectId = timer?.taskId ? tasks.find((t) => t.id === timer.taskId)?.projectId ?? null : null;
+  const focusMinutes = todaySessions.reduce((sum, s) => sum + s.durationMinutes, 0) + liveMinutes;
 
-  // Project strata distribution for today (using focus sessions + completed quick wins)
+  // 今日投入分层：只看专注记录（含补记）和正在计时的这一轮，不拿预估用时凑
   const bucket = new Map<string, { projectId: string | null; label: string; color: string; minutes: number }>();
   const addMinutes = (projectId: string | null, mins: number) => {
     const key = projectId ?? '__general';
@@ -111,11 +115,7 @@ export function computeTodayStats(
   for (const s of todaySessions) {
     addMinutes(s.projectId, s.durationMinutes);
   }
-  if (bucket.size === 0) {
-    for (const t of completedToday) {
-      addMinutes(t.projectId, Math.max(t.actualMinutes || t.estimatedMinutes || 20, 10));
-    }
-  }
+  if (liveMinutes > 0) addMinutes(liveProjectId, liveMinutes);
 
   const totalStrataMinutes = [...bucket.values()].reduce((acc, x) => acc + x.minutes, 0) || 1;
   const strata: StrataSegment[] = [...bucket.values()]
@@ -158,7 +158,8 @@ export interface WeeklyTelemetry {
   lastWeekMinutes: number;
   weekDeltaMinutes: number;
   completedThisWeek: number;
-  onTimeRate: number;
+  /** 本周完成、有截止日的任务里按时完成的比例；没有这样的任务时为 null */
+  onTimeRate: number | null;
   currentOverdueCount: number;
   distractionsThisWeek: number;
   topDistractionReason: string;
@@ -173,8 +174,10 @@ export function computeWeeklyTelemetry(
 ): WeeklyTelemetry {
   const archived = archivedProjectIds(projects);
   const today = todayIso(now);
-  const weekStart = shiftIso(today, -6);
-  const prevWeekStart = shiftIso(today, -13);
+  // 「本周」= 周一到今天，和周报一致；「较上周」比上周一到上周的同一天
+  const weekStart = getWeekDates(today)[0];
+  const prevWeekStart = shiftIso(weekStart, -7);
+  const prevSameDay = shiftIso(today, -7);
 
   let thisWeekMinutes = 0;
   let manualThisWeekMinutes = 0;
@@ -193,7 +196,7 @@ export function computeWeeklyTelemetry(
       for (const reason of s.distractionReasons) {
         reasonCounts.set(reason, (reasonCounts.get(reason) ?? 0) + 1);
       }
-    } else if (day >= prevWeekStart && day < weekStart) {
+    } else if (day >= prevWeekStart && day <= prevSameDay) {
       lastWeekMinutes += s.durationMinutes;
     }
   }
@@ -204,10 +207,9 @@ export function computeWeeklyTelemetry(
   let currentOverdueCount = 0;
 
   for (const t of tasks) {
-    // 逾期只看还在推进的：临时待办、已归档项目里的任务不算
+    // 逾期只看还在推进的：临时待办、已归档项目里的任务不算；单独显示，不算进按时完成率
     if (!t.personalTodoLane && !inArchivedProject(t, archived) && isOverdue(t, today)) {
       currentOverdueCount += 1;
-      onTimeDenominator += 1;
     }
     if (!t.personalTodoLane && t.done && t.completedAt !== null) {
       const day = isoDateOfTs(t.completedAt);
@@ -231,8 +233,7 @@ export function computeWeeklyTelemetry(
   }
 
   const topReason = [...reasonCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '暂无明显干扰';
-  const onTimeRate =
-    onTimeDenominator === 0 ? 100 : Math.round((onTimeNumerator / onTimeDenominator) * 100);
+  const onTimeRate = onTimeDenominator === 0 ? null : Math.round((onTimeNumerator / onTimeDenominator) * 100);
 
   return {
     thisWeekMinutes,

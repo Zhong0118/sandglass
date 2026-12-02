@@ -18,6 +18,7 @@ import {
   Volume2,
   VolumeX,
   CalendarCheck,
+  Star,
   FolderKanban,
   Package,
 } from 'lucide-react';
@@ -25,7 +26,6 @@ import { MOTIFS } from '../domain/motifs';
 import {
   computeProjectDailyPulse,
   computeProjectHealth,
-  computeTodayStats,
   computeWeeklyTelemetry,
   type ProjectHealthItem,
 } from '../domain/telemetry';
@@ -45,6 +45,7 @@ import { MotifIcon } from '../components/MotifIcon';
 import { PixelClock } from '../components/PixelClock';
 import { PixelMeter } from '../components/PixelMeter';
 import { useTimerClock } from '../hooks/useTimerClock';
+import { useTodayStats } from '../hooks/useTodayStats';
 import { useAppearance } from '../hooks/useAppearance';
 import { useHeroData } from '../hooks/useHeroData';
 import { CLOCK_ROUND, THEME_MOTION } from '../theme/motion';
@@ -70,14 +71,11 @@ function useHomeModel() {
   const sandBurstTick = useSandglassStore((s) => s.sandBurstTick);
 
   const clock = useTimerClock();
-  const { timer, active: timerActive, elapsedSeconds } = clock;
+  const { timer } = clock;
   const appearance = useAppearance();
   const hero = useHeroData(timer);
 
-  const todayStats = useMemo(
-    () => computeTodayStats(tasks, projects, sessions, settings.dailyGoalHours),
-    [projects, sessions, settings.dailyGoalHours, tasks],
-  );
+  const todayStats = useTodayStats();
   const weekly = useMemo(() => computeWeeklyTelemetry(tasks, sessions, projects), [projects, sessions, tasks]);
   const health = useMemo(() => computeProjectHealth(projects, tasks, sessions), [projects, sessions, tasks]);
 
@@ -110,7 +108,6 @@ function useHomeModel() {
     return { ...tm, item: quickItem(tm.item) };
   }, [settings.motif]);
 
-  const liveFocusMinutes = todayStats.focusMinutes + (timerActive ? Math.floor(elapsedSeconds / 60) : 0);
 
   return {
     settings,
@@ -128,7 +125,6 @@ function useHomeModel() {
     focusProject,
     focusMilestone,
     deliverables,
-    liveFocusMinutes,
   };
 }
 
@@ -382,7 +378,7 @@ function CalmHome({ m, onExpand }: { m: HomeModel; onExpand: () => void }) {
       </div>
 
       <div className="relative flex shrink-0 justify-center gap-12 pb-7 pt-4">
-        <CalmStat m={m} id="hours" value={formatHoursShort(m.liveFocusMinutes)} label={copy.statHours} />
+        <CalmStat m={m} id="hours" value={formatHoursShort(m.todayStats.focusMinutes)} label={copy.statHours} />
         <CalmStat m={m} id="deliv" value={String(m.deliverables.length)} label={copy.statDeliverables} />
         <CalmStat m={m} id="streak" value={`${m.weekly.streakDays} 天`} label={copy.statStreak} />
         <motion.button
@@ -594,7 +590,7 @@ function FocusBand({ m }: { m: HomeModel }) {
             className="font-mono-num text-[18px]"
             style={{ color: 'var(--ink-primary)' }}
           >
-            {formatHoursShort(m.liveFocusMinutes)}
+            {formatHoursShort(m.todayStats.focusMinutes)}
           </motion.span>
         </div>
         <motion.div variants={tm.item}>
@@ -1011,7 +1007,7 @@ function TrackRow({ m, item, onExpand }: { m: HomeModel; item: ProjectHealthItem
   );
 }
 
-/* ---------------- 今天要做：逾期 + 今天截止 + 排在今天的任务（「每日待办」就是这张表，不是另一种东西） ---------------- */
+/* ---------------- 今天要做：今日主推 + 逾期 + 今天截止 + 排在今天的任务（「每日待办」就是这张表，不是另一种东西） ---------------- */
 function TodayTodo({ m }: { m: HomeModel }) {
   const tasks = useSandglassStore((s) => s.tasks);
   const projects = useSandglassStore((s) => s.projects);
@@ -1027,11 +1023,12 @@ function TodayTodo({ m }: { m: HomeModel }) {
       .filter((t) => isTodayTodo(t, today) && !inArchivedProject(t, archived))
       .map((t) => {
         const overdue = !!t.dueDate && t.dueDate < today;
-        const rank = overdue ? 0 : t.scheduledDate === today ? 1 : 2;
+        // 主推成组排在最上面，其次逾期、排在今天、今天截止
+        const rank = t.isFocus ? 0 : overdue ? 1 : t.scheduledDate === today ? 2 : 3;
         return { t, overdue, rank, personal: false };
       });
     // 临时待办排在项目任务之后：先推进项目，再顺手清掉零碎
-    const personal = personalTodos(tasks, today).pending.map((t) => ({ t, overdue: false, rank: 3, personal: true }));
+    const personal = personalTodos(tasks, today).pending.map((t) => ({ t, overdue: false, rank: 4, personal: true }));
     rows.sort(
       (a, b) =>
         a.rank - b.rank ||
@@ -1068,14 +1065,14 @@ function TodayTodo({ m }: { m: HomeModel }) {
           </motion.button>
         ) : (
           <motion.span variants={tm.item} className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-            逾期 · 今天截止 · 排在今天 · 临时待办
+            主推 · 逾期 · 今天截止 · 排在今天 · 临时待办
           </motion.span>
         )}
       </div>
       <motion.div variants={tm.item}>
         {list.length === 0 ? (
           <EmptyState icon={CalendarCheck}>
-            今天没有到期或排期的任务。给任务设「截止」或「排期」日期，它就会出现在这里；零碎的事在下面记一句就行。
+            今天没有主推、到期或排期的任务。把任务标为今日主推，或给它设「截止」「排期」日期，它就会出现在这里；零碎的事在下面记一句就行。
           </EmptyState>
         ) : (
           shown.map(({ t, overdue, personal }) => {
@@ -1088,7 +1085,9 @@ function TodayTodo({ m }: { m: HomeModel }) {
                   ? `${t.scheduledStart}${t.scheduledEnd ? `–${t.scheduledEnd}` : ''}`
                   : t.dueDate === today
                     ? '今天截止'
-                    : '今天';
+                    : t.scheduledDate === today
+                      ? '今天'
+                      : null;
             return (
               <div key={t.id} className="sg-row group flex items-center gap-2.5 py-2">
                 <button
@@ -1108,7 +1107,10 @@ function TodayTodo({ m }: { m: HomeModel }) {
                   </span>
                 ) : (
                   <button type="button" onClick={() => openTaskDialog({ taskId: t.id })} className="min-w-0 flex-1 text-left">
-                    <span className="block truncate text-[12.5px] hover:text-[var(--accent-ink)]">{t.title}</span>
+                    <span className="flex min-w-0 items-center gap-1 text-[12.5px] hover:text-[var(--accent-ink)]">
+                      {t.isFocus && <Star size={11} fill="currentColor" className="shrink-0 text-[var(--accent)]" role="img" aria-label="今日主推" />}
+                      <span className="truncate">{t.title}</span>
+                    </span>
                     {proj && (
                       <span className="flex min-w-0 items-center gap-1 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
                         <span className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]" style={{ background: proj.color }} />

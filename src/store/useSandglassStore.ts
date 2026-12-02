@@ -1517,7 +1517,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => ({
 
   syncTrayAndBadge: () => {
     const { settings, timer, tasks, projects, focusSessions } = get();
-    const todayStats = computeTodayStats(tasks, projects, focusSessions, settings.dailyGoalHours);
+    const todayStats = computeTodayStats(tasks, projects, focusSessions, settings.dailyGoalHours, new Date(), timer);
     void timerService()
       .setTrayContext(buildStatusBarContext(settings, timer, todayStats, projects, tasks))
       .catch(() => {});

@@ -5,7 +5,6 @@ import { listen } from '@tauri-apps/api/event';
 import { AssignToProject } from './AssignToProject';
 import { QuickWinMinutes } from './QuickWinMinutes';
 import { personalTodos } from '../domain/projectStatus';
-import { computeTodayStats } from '../domain/telemetry';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { desktopBridge } from '../platform/desktop';
 import { formatHoursShort, formatTimerMMSS, todayIso } from '../utils/date';
@@ -13,6 +12,7 @@ import { HeroScene } from './hero/HeroScene';
 import { useAppearance } from '../hooks/useAppearance';
 import { useHeroData } from '../hooks/useHeroData';
 import { useTimerClock } from '../hooks/useTimerClock';
+import { useTodayStats } from '../hooks/useTodayStats';
 import { liveTasks } from '../domain/projectStatus';
 import { EmptyState } from './EmptyState';
 
@@ -23,7 +23,6 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
   const {
     tasks,
     projects,
-    focusSessions,
     settings,
     sandBurstTick,
     toggleTaskDone,
@@ -62,10 +61,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
   }, []);
 
   const appearance = useAppearance();
-  const todayStats = useMemo(
-    () => computeTodayStats(tasks, projects, focusSessions, settings.dailyGoalHours),
-    [focusSessions, projects, settings.dailyGoalHours, tasks],
-  );
+  const todayStats = useTodayStats();
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
 
   const today = todayIso();

@@ -13,7 +13,8 @@ import {
 } from 'lucide-react';
 import { MOTIFS } from './domain/motifs';
 import { THEME_MOTION } from './theme/motion';
-import { computeTodayStats, computeWeeklyTelemetry } from './domain/telemetry';
+import { computeWeeklyTelemetry } from './domain/telemetry';
+import { useTodayStats } from './hooks/useTodayStats';
 import type { NavView } from './domain/types';
 import { currentWindowLabel, desktopBridge } from './platform/desktop';
 import { onWindowSync, useSandglassStore } from './store/useSandglassStore';
@@ -298,11 +299,7 @@ export default function App() {
   // 每日自动备份（保留 7 天）
   useAutoBackup(!isPopoverWindow && phase === 'ready', today);
   useUpdateCheck(!isPopoverWindow && phase === 'ready' && settings.onboarded);
-  const todayStats = useMemo(
-    () => computeTodayStats(tasks, projects, focusSessions, settings.dailyGoalHours),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- today 变化时需要重新计算
-    [focusSessions, projects, settings.dailyGoalHours, tasks, today],
-  );
+  const todayStats = useTodayStats();
   // 悬浮小条显示的今天专注时长和主题由主窗口广播
   useOrbBroadcast(!isPopoverWindow && phase === 'ready', {
     focusMinutes: todayStats.focusMinutes,
@@ -314,9 +311,10 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- today 变化时需要重新计算
     [focusSessions, projects, tasks, today],
   );
+  // 计时中「今日专注」每分钟涨一次，状态栏跟着刷新
   useEffect(() => {
     if (phase === 'ready') useSandglassStore.getState().syncTrayAndBadge();
-  }, [phase, today]);
+  }, [phase, today, todayStats.focusMinutes]);
 
   useEffect(() => {
     if (phase === 'loading' || isMainRevealed()) return;

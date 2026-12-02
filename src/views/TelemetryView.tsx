@@ -9,7 +9,6 @@ import {
   computePolarClock,
   computeProcrastinationTraps,
   computeProjectHealth,
-  computeTodayStats,
   computeWeeklyTelemetry,
   isManualSession,
   splitSessionByHour,
@@ -22,6 +21,7 @@ import { PixelMeter } from '../components/PixelMeter';
 import { WeeklyReportPanel } from '../components/WeeklyReportPanel';
 import { ChartTooltip, TipRow } from '../components/ChartTooltip';
 import { useChartTip } from '../hooks/useChartTip';
+import { useTodayStats } from '../hooks/useTodayStats';
 import { phaseCode, phaseName } from '../domain/phase';
 import { liveTasks } from '../domain/projectStatus';
 import { DELIVERABLE_STATUS_LABEL } from '../domain/types';
@@ -98,10 +98,7 @@ export function TelemetryView() {
   const safeArchivePage = Math.min(archivePage, archivePages - 1);
   const archiveSlice = phaseArchive.slice(safeArchivePage * ARCHIVE_PAGE_SIZE, (safeArchivePage + 1) * ARCHIVE_PAGE_SIZE);
 
-  const todayStats = useMemo(
-    () => computeTodayStats(tasks, projects, focusSessions, settings.dailyGoalHours),
-    [focusSessions, projects, settings.dailyGoalHours, tasks],
-  );
+  const todayStats = useTodayStats();
   const weekly = useMemo(() => computeWeeklyTelemetry(tasks, focusSessions, projects), [focusSessions, projects, tasks]);
   const polar = useMemo(() => computePolarClock(focusSessions), [focusSessions]);
   /** 24 小时分布的悬停明细：每个整点的专注轮数与各项目分钟（和分布图同口径：只看实测，跨小时的一轮拆开） */
@@ -160,14 +157,14 @@ export function TelemetryView() {
           {
             label: '本周累计专注时长',
             val: formatHoursShort(weekly.thisWeekMinutes),
-            sub: `${weekly.weekDeltaMinutes >= 0 ? '↑ 较上周 +' : '↓ 较上周 -'}${formatHoursShort(Math.abs(weekly.weekDeltaMinutes))}${
+            sub: `${weekly.weekDeltaMinutes >= 0 ? '↑ 较上周同期 +' : '↓ 较上周同期 -'}${formatHoursShort(Math.abs(weekly.weekDeltaMinutes))}${
               weekly.manualThisWeekMinutes > 0 ? ` · 含补记 ${formatHoursShort(weekly.manualThisWeekMinutes)}` : ''
             }`,
             tone: 'var(--accent-ink)',
           },
           {
             label: '任务按时完成率',
-            val: `${weekly.onTimeRate}%`,
+            val: weekly.onTimeRate === null ? '—' : `${weekly.onTimeRate}%`,
             sub:
               weekly.currentOverdueCount > 0
                 ? `本周完成 ${weekly.completedThisWeek} 项 · 当前逾期 ${weekly.currentOverdueCount} 项`
