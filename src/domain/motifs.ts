@@ -13,7 +13,6 @@ export interface MotifCopy {
   kicker: string;
   /** 首页三项摘要的标签 */
   statHours: string;
-  statDeliverables: string;
   statStreak: string;
   /** 状态栏「完成 x/y」里的动词 */
   statusVerb: string;
@@ -48,7 +47,6 @@ export const MOTIFS: Record<MotifKey, MotifCopy> = {
     subtitle: '暖砂纸感 · 落沙沉降 · 宋体标题',
     kicker: '沉 下 来 ， 一 粒 一 粒 落 定',
     statHours: '今日沉淀',
-    statDeliverables: '临近交付',
     statStreak: '连续落沙',
     statusVerb: '落定',
     progressVerb: '今日落定',
@@ -76,7 +74,6 @@ export const MOTIFS: Record<MotifKey, MotifCopy> = {
     subtitle: '海玻璃青 · 呼吸水波 · 圆体',
     kicker: '让注意力随潮水回流',
     statHours: '今日水位',
-    statDeliverables: '涨潮交付',
     statStreak: '连续潮汐',
     statusVerb: '回流',
     progressVerb: '今日回流',
@@ -104,7 +101,6 @@ export const MOTIFS: Record<MotifKey, MotifCopy> = {
     subtitle: '夜空靛 · 卫星即项目 · 等宽刻度',
     kicker: 'CALIBRATE · 回到当前相位',
     statHours: '今日航程',
-    statDeliverables: '近地交付',
     statStreak: '连续周天',
     statusVerb: '入轨',
     progressVerb: '今日入轨',

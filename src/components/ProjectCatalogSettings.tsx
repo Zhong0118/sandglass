@@ -198,7 +198,7 @@ export function ProjectCatalogSettings() {
           分类
         </div>
         <div className="mb-2.5 text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
-          首页按它筛选项目。点名字直接改名，用到它的项目一起改；数字是在用的项目数。
+          用来给项目分组，甘特图和 ⌘K 里会显示。点名字直接改名，用到它的项目一起改；数字是在用的项目数。
         </div>
         <TagManager />
       </div>

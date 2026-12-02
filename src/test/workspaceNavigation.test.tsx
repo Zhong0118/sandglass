@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import { createSeedSnapshot } from '../data/seed';
-import type { Deliverable } from '../domain/types';
+import type { Deliverable, Project } from '../domain/types';
 import { useSandglassStore } from '../store/useSandglassStore';
 
 vi.mock('../components/hero/HeroScene', () => ({ HeroScene: () => null }));
@@ -10,16 +10,18 @@ vi.mock('../components/hero/HeroScene', () => ({ HeroScene: () => null }));
 const now = new Date(2026, 10, 28, 10);
 const initialStore = useSandglassStore.getState();
 const snapshot = createSeedSnapshot(now);
-const first = { ...snapshot.projects[0], deliverables: [] };
-const second = {
-  ...snapshot.projects[1],
+const first: Project = { ...snapshot.projects[0], status: 'active', updatedAt: +now, deliverables: [] };
+const normal = { ...first, milestones: [] };
+const delivery = (id: string, title: string, targetDate: string): Deliverable => ({
+  id, title, targetDate, status: 'in_progress', milestoneId: null, outcomeNote: '', linkUrl: '', localPath: '', updatedAt: +now,
+});
+const second: Project = {
+  ...snapshot.projects[1], status: 'active', updatedAt: +now, milestones: [],
   deliverables: [
-    ...Array.from({ length: 5 }, (_, i) => ({ id: `due-${i}`, title: `交付 ${i + 1}`, targetDate: '2026-11-29', status: 'in_progress' })),
-    { id: 'open-me', title: '定位到第六项', targetDate: '2026-12-12', status: 'review' },
-    { id: 'later', title: '超出十四天的交付', targetDate: '2026-12-13', status: 'in_progress' },
-    { id: 'undated', title: '无日期交付', targetDate: null, status: 'not_started' },
-    { id: 'done', title: '早已交付', targetDate: '2026-11-25', status: 'delivered' },
-  ].map((item) => ({ ...item, milestoneId: null, outcomeNote: '', linkUrl: '', localPath: '', updatedAt: now.getTime() } as Deliverable)),
+    delivery('later', '下月的交付', '2026-12-12'),
+    delivery('upcoming', '阶段草稿', '2026-12-01'),
+    delivery('open-me', '待核对的终稿', '2026-11-26'),
+  ],
 };
 const projectNote = { ...snapshot.notes[0], id: 'project-note', title: '对应项目的实验笔记', projectId: first.id };
 const otherNote = { ...projectNote, id: 'other-note', title: '别的项目的笔记', projectId: second.id };
@@ -55,30 +57,98 @@ describe('首页与项目工作台导航', () => {
     expect(screen.getByText('11 月 28 日 周六')).toBeInTheDocument();
   });
 
-  it('在首页查看完整的临近交付清单，并跳到精确交付物', async () => {
+  it('在需要注意打开精确交付卡，并从页头回到首页', async () => {
+    useSandglassStore.setState({ projects: [normal, second] });
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: /查看全部 6 项/ }));
-    const dialog = screen.getByRole('dialog', { name: '临近交付' });
-    expect(within(dialog).queryByText('超出十四天的交付')).not.toBeInTheDocument();
-    expect(within(dialog).queryByText('无日期交付')).not.toBeInTheDocument();
-    expect(within(dialog).queryByText('早已交付')).not.toBeInTheDocument();
-
-    fireEvent.click(within(dialog).getByRole('button', { name: /定位到第六项/ }));
-    const target = await screen.findByLabelText('验收状态：定位到第六项');
+    expect(await screen.findByText('交付「待核对的终稿」已过 2 天')).toBeInTheDocument();
+    expect(screen.getByText('另有 1 处')).toHaveAttribute('title', '交付「阶段草稿」3 天后到期');
+    fireEvent.click(screen.getByRole('button', { name: '看交付物' }));
+    expect(await screen.findByLabelText('验收状态：待核对的终稿')).toHaveFocus();
     expect(useSandglassStore.getState().selectedProjectId).toBe(second.id);
-    expect(target).toHaveFocus();
+    fireEvent.click(screen.getByTitle('回到首页'));
+    expect(await screen.findByRole('heading', { name: /需要注意/ })).toBeInTheDocument();
   });
 
-  it('调整提前天数后，首页和完整清单采用同一范围', async () => {
-    useSandglassStore.setState({ view: 'settings' });
+  it('默认提前三天，改为零后首页只保留今天到期的提醒', async () => {
+    const projects = [
+      { ...normal, deliverables: [delivery('today', '今天要交', '2026-11-28')] },
+      { ...second, deliverables: [delivery('third', '第三天要交', '2026-12-01')] },
+    ];
+    useSandglassStore.setState({ projects });
     render(<App />);
-    const field = await screen.findByRole('spinbutton', { name: '首页提前显示天数' });
-    expect(field).toHaveValue(14);
-    fireEvent.change(field, { target: { value: '15' } });
+    expect(await screen.findByText('交付「第三天要交」3 天后到期')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^设置/ }));
+    const field = await screen.findByRole('spinbutton', { name: '交付提前提醒' });
+    expect(field).toHaveValue(3);
+    fireEvent.change(field, { target: { value: '0' } });
     fireEvent.blur(field);
     fireEvent.click(screen.getByRole('button', { name: /^首页/ }));
-    fireEvent.click(await screen.findByRole('button', { name: /查看全部 7 项/ }));
-    expect(within(screen.getByRole('dialog', { name: '临近交付' })).getByText('超出十四天的交付')).toBeInTheDocument();
+    expect(await screen.findByText('交付「今天要交」今天到期')).toBeInTheDocument();
+    expect(screen.queryByText('交付「第三天要交」3 天后到期')).not.toBeInTheDocument();
+  });
+
+  it('暂停停滞项目后改为规划中，从需要注意消失', async () => {
+    useSandglassStore.setState({ projects: [{ ...normal, updatedAt: +now - 6 * 86400000 }], focusSessions: [] });
+    render(<App />);
+    expect(await screen.findByText('6 天没动')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    expect(useSandglassStore.getState().projects[0].status).toBe('planned');
+    expect(await screen.findByText(`「${normal.title}」已改为规划中`)).toBeInTheDocument();
+    expect(screen.queryByText('6 天没动')).not.toBeInTheDocument();
+    expect(screen.getByText(/还没有推进中的项目/)).toBeInTheDocument();
+  });
+
+  it('项目均正常时仅汇总在节奏内的项目，保留主推项目入口', async () => {
+    useSandglassStore.setState({ projects: [
+      { ...normal, pinned: true },
+      { ...second, deliverables: [], pinned: false },
+      { ...normal, id: 'later', status: 'planned' },
+    ] });
+    render(<App />);
+    expect(await screen.findByText('2 个项目都在节奏内')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '需要注意' })).toBeInTheDocument();
+    expect(screen.getByTitle(normal.title)).toHaveTextContent(normal.title);
+  });
+
+  it.each([true, false])('甘特页头和项目标签反映有无提醒（需要注意=%s）', async (hasAttention) => {
+    useSandglassStore.setState({ view: 'calendar', projects: [normal, hasAttention ? second : { ...second, deliverables: [] }] });
+    render(<App />);
+    expect(await screen.findByText(hasAttention ? / · 1 个项目需要注意$/ : / · 2 个项目$/)).toBeInTheDocument();
+    // 标签里交付名和「已过 2 天」分两段（放不下时只截交付名），按整段文字找；带 pointer-events-none 才不挡拖动
+    const reason = [...document.querySelectorAll('span.pointer-events-none')].find((el) => el.textContent === '交付「待核对的终稿」已过 2 天');
+    if (hasAttention) expect(reason).toBeDefined();
+    else expect(reason).toBeUndefined();
+  });
+
+  describe.each(['detail', 'calm'] as const)('%s 焦点带', (homeMode) => {
+    function setFocus(resumeNote: string) {
+      const project = { ...second, resumeNote, links: second.links.slice(0, 1), localPaths: [] };
+      const task = { ...snapshot.tasks[0], projectId: project.id, deliverableId: 'open-me', done: false, isFocus: true };
+      useSandglassStore.setState({ projects: [normal, project], tasks: [task], settings: { ...useSandglassStore.getState().settings, homeMode } });
+    }
+
+    it('上次停在显示原文和资料入口，点原文进入项目后能回到首页', async () => {
+      setFocus('核对实验表第三行');
+      render(<App />);
+      expect(await screen.findByText('上次停在：')).toBeInTheDocument();
+      expect(screen.getByText('今日主推').parentElement).toHaveTextContent('0/1');
+      expect(screen.getByRole('button', { name: /资料 1/ })).toBeInTheDocument();
+      fireEvent.click(screen.getByTitle('核对实验表第三行'));
+      expect(await screen.findByRole('combobox', { name: '项目状态' })).toBeInTheDocument();
+      expect(useSandglassStore.getState().selectedProjectId).toBe(second.id);
+      fireEvent.click(screen.getByTitle('回到首页'));
+      expect(await screen.findByTitle('核对实验表第三行')).toBeInTheDocument();
+    });
+
+    it('未写停手现场时隐藏整行，仍可点关联交付打开指定卡', async () => {
+      setFocus('');
+      render(<App />);
+      const line = await screen.findByRole('button', { name: /交付「待核对的终稿」/ });
+      expect(screen.queryByText('上次停在：')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /资料 1/ })).not.toBeInTheDocument();
+      fireEvent.click(line);
+      expect(await screen.findByLabelText('验收状态：待核对的终稿')).toHaveFocus();
+    });
   });
 
   it('用当前状态下拉切换，并能按状态筛选全部项目', async () => {

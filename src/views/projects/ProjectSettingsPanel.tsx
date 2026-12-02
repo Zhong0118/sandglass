@@ -83,7 +83,7 @@ export function ProjectSettingsPanel({ project }: { project: Project }) {
           </div>
           <div>
             <span className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
-              分类（首页按它筛选）
+              分类
             </span>
             <div className="flex">
               <ProjectTagMenu projectId={project.id} tag={project.tag} />

@@ -36,7 +36,7 @@ const hostOf = (url: string) => {
 };
 
 /** 「资料 N」：本地路径和外部链接收进一个下拉，点一项直接打开 */
-function ResourceMenu({ project, onBind }: { project: Project; onBind: () => void }) {
+export function ResourceMenu({ project, onBind }: { project: Project; onBind: () => void }) {
   const [open, setOpen] = useState(false);
   const count = project.localPaths.length + project.links.length;
   const run = (fn: () => void) => {

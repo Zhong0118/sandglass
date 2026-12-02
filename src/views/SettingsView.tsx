@@ -192,7 +192,7 @@ function DeliverableLookaheadField() {
   useEffect(() => setDraft(String(days)), [days]);
   return (
     <label className="flex items-center gap-1.5 text-xs">
-      <span className="sr-only">首页提前显示天数</span>
+      <span className="sr-only">交付提前提醒</span>
       <input
         type="number"
         min={0}
@@ -447,7 +447,7 @@ export function SettingsView() {
 
       {/* ==================== 提醒 ==================== */}
       <Section title="提醒" hint="用 macOS 系统通知；窗口收进状态栏后照样准点。">
-        <Row label="首页提前显示天数" hint="仅影响首页的临近交付清单。填 0 时只显示今天到期和已逾期的交付物。">
+        <Row label="交付提前提醒" hint="交付物到期前几天进首页「需要注意」。填 0 时只算今天到期和已过期的。">
           <DeliverableLookaheadField />
         </Row>
         <Row label="系统通知" hint="总开关：也管专注一轮结束时的通知">

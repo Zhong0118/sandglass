@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  CircleAlert,
   ChevronLeft,
   ChevronRight,
   ChevronDown,
@@ -35,6 +36,7 @@ import { DELIVERABLE_OPTIONS } from '../components/statusOptions';
 import { liveTasks } from '../domain/projectStatus';
 import { EmptyState } from '../components/EmptyState';
 import { PageAction, PageActionButton, PageStatus } from '../components/PageHeaderSlots';
+import { computeAttention } from '../domain/attention';
 import { dateRangeLabel } from '../domain/pageStatus';
 
 const WEEK_DAY_LIMIT = 6;
@@ -62,6 +64,7 @@ export function CalendarView() {
     projects,
     tasks,
     focusSessions,
+    settings: { deliverableLookaheadDays },
     notes,
     openTaskDialog,
     toggleTaskDone,
@@ -88,8 +91,13 @@ export function CalendarView() {
     () => computeProjectHealth(projects, tasks, focusSessions),
     [focusSessions, projects, tasks],
   );
+  const attention = useMemo(
+    () => new Map(computeAttention(allHealth, tasks, today, deliverableLookaheadDays).map(({ health, reasons }) => [health.project.id, reasons[0]])),
+    [allHealth, tasks, today, deliverableLookaheadDays],
+  );
   const doneCount = allHealth.filter((h) => h.project.status === 'done').length;
   const healthList = showDone ? allHealth : allHealth.filter((h) => h.project.status !== 'done');
+  const ganttProjectStatus = attention.size ? `${attention.size} 个项目需要注意` : `${healthList.length} 个项目`;
   // 项目多了默认只看项目总条，阶段按需展开；手动展开 / 折叠过的以手动为准
   const collapseByDefault = healthList.length > 4;
   const isProjectExpanded = (id: string) => expandedProjects[id] ?? !collapseByDefault;
@@ -113,6 +121,10 @@ export function CalendarView() {
 
   const todayOffset = daysFromToday(today, windowStart);
   const todayPercent = ((todayOffset + 0.5) / spanDays) * 100;
+
+  const attentionPosition = todayOffset < 0 || todayOffset >= spanDays
+    ? { left: '4px' }
+    : todayPercent <= 70 ? { left: `calc(${todayPercent}% + 6px)` } : { right: `calc(${100 - todayPercent}% + 6px)` };
 
   const weekDates = useMemo(() => getWeekDates(today), [today]);
   const weekTasks = useMemo(() => liveTasks(tasks, projects), [projects, tasks]);
@@ -208,7 +220,7 @@ export function CalendarView() {
     >
       <PageStatus>
         {viewMode === 'gantt'
-          ? `${dateRangeLabel(ganttDates[0], ganttDates[ganttDates.length - 1])} · ${healthList.length} 个项目`
+          ? `${dateRangeLabel(ganttDates[0], ganttDates[ganttDates.length - 1])} · ${ganttProjectStatus}`
           : `本周 ${dateRangeLabel(weekDates[0], weekDates[weekDates.length - 1])}`}
       </PageStatus>
       <PageAction>
@@ -362,6 +374,9 @@ export function CalendarView() {
               <div className="relative">
                 {healthList.map((item) => {
                   const p = item.project;
+                  const reason = attention.get(p.id);
+                  const toneColor = reason && `var(--${reason.tone})`;
+                  const toneBackground = reason && `var(--${reason.tone}-soft)`;
                   const isExpanded = isProjectExpanded(p.id);
                   const projEnd = p.deadline ?? shiftIso(p.startDate, 21);
                   const projBar = calcBarGeometry(p.startDate, projEnd);
@@ -370,10 +385,9 @@ export function CalendarView() {
                   return (
                     <div
                       key={p.id}
-                      // 每个项目一整组共用项目色：左侧色脊 + 极淡底色，阶段条与投入点阵也用项目色
                       style={{
                         borderBottom: '1px solid var(--hairline-strong)',
-                        boxShadow: `inset 3px 0 0 ${p.color}`,
+                        boxShadow: `inset 3px 0 0 ${toneColor ?? p.color}`,
                       }}
                     >
                       {/* Project Summary Track + Real Effort Micro-Pixel Pulse */}
@@ -381,7 +395,7 @@ export function CalendarView() {
                         className="grid items-center px-4 py-3"
                         style={{
                           gridTemplateColumns: labelCol,
-                          background: `color-mix(in srgb, ${p.color} 7%, transparent)`,
+                          background: toneBackground ?? `color-mix(in srgb, ${p.color} 7%, transparent)`,
                         }}
                       >
                         <div className="min-w-0 pr-3">
@@ -436,6 +450,30 @@ export function CalendarView() {
 
                           {/* Upper Layer: Overall Planned Project Span */}
                           <div className="relative h-5 w-full">
+                            {reason && (
+                              <span
+                                className="pointer-events-none absolute top-0 z-20 inline-flex items-center gap-1 overflow-hidden whitespace-nowrap rounded-[var(--radius-sm)] px-1.5 py-px text-[11px] font-semibold"
+                                style={{
+                                  ...attentionPosition,
+                                  // 标签从今天往右排时，停在项目条末尾的「DDL」之前，不把截止日盖住
+                                  maxWidth:
+                                    'left' in attentionPosition && projBar && p.deadline && todayOffset >= 0 &&
+                                    projBar.leftPct + projBar.widthPct > todayPercent && projBar.leftPct + projBar.widthPct <= 100
+                                      ? `max(7rem, calc(${projBar.leftPct + projBar.widthPct - todayPercent}% - 84px))`
+                                      : undefined,
+                                  background: toneBackground,
+                                  color: toneColor,
+                                  boxShadow: '0 0 0 2px var(--bg-surface)',
+                                }}
+                              >
+                                <CircleAlert size={11} className="shrink-0" />
+                                {/* 放不下时截交付名，「3 天后到期」这类结论留着 */}
+                                <span className="flex min-w-0">
+                                  <span className="min-w-0 truncate">{reason.head.slice(0, reason.head.lastIndexOf('」') + 1)}</span>
+                                  <span className="shrink-0">{reason.head.slice(reason.head.lastIndexOf('」') + 1)}</span>
+                                </span>
+                              </span>
+                            )}
                             {projBar && (
                               <div
                                 className="absolute top-0.5 flex h-4 items-center overflow-hidden rounded-[var(--radius-sm)]"

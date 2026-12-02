@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, LayoutGroup, motion, type Variants } from 'framer-motion';
 import {
   AlertCircle,
@@ -6,12 +6,11 @@ import {
   ArrowUp,
   Check,
   ChevronDown,
-  ChevronUp,
-  FolderOpen,
+  Flag,
+  RotateCcw,
   Maximize2,
   Moon,
   Pause,
-  Pin as PinIcon,
   Play,
   Plus,
   Sparkles,
@@ -20,29 +19,22 @@ import {
   VolumeX,
   CalendarCheck,
   Star,
-  FolderKanban,
   Package,
 } from 'lucide-react';
 import { MOTIFS } from '../domain/motifs';
+import { computeProjectHealth, computeWeeklyTelemetry } from '../domain/telemetry';
+import { focusDeliveryLine, todayPickCount } from '../domain/attention';
+import { AttentionColumn } from './today/AttentionColumn';
+import { ResourceMenu } from './projects/ProjectHeader';
 import {
-  computeProjectDailyPulse,
-  computeProjectHealth,
-  computeWeeklyTelemetry,
-  type ProjectHealthItem,
-} from '../domain/telemetry';
-import {
-  type Deliverable,
   type FocusMode,
   type Milestone,
   type Project,
   type Task,
 } from '../domain/types';
-import { desktopBridge } from '../platform/desktop';
-import { useSessionState } from '../hooks/useSessionState';
 import { useSandglassStore } from '../store/useSandglassStore';
-import { daysFromToday, formatHoursShort, formatTimeHHMM, formatTimerMMSS, shiftIso, todayIso } from '../utils/date';
+import { daysFromToday, formatHoursShort, formatTimeHHMM, formatTimerMMSS, todayIso } from '../utils/date';
 import { HeroScene } from '../components/hero/HeroScene';
-import { Dialog } from '../components/Dialog';
 import { MotifIcon } from '../components/MotifIcon';
 import { PixelClock } from '../components/PixelClock';
 import { PixelMeter } from '../components/PixelMeter';
@@ -51,13 +43,10 @@ import { useTodayStats } from '../hooks/useTodayStats';
 import { useAppearance } from '../hooks/useAppearance';
 import { useHeroData } from '../hooks/useHeroData';
 import { CLOCK_ROUND, THEME_MOTION } from '../theme/motion';
-import { phaseName, phaseOverdueDays } from '../domain/phase';
-import { archivedProjectIds, inArchivedProject, isTodayTodo, onHomeTracks, personalTodos, pickFocusTask } from '../domain/projectStatus';
+import { phaseName } from '../domain/phase';
+import { archivedProjectIds, inArchivedProject, isTodayTodo, personalTodos, pickFocusTask } from '../domain/projectStatus';
 import { AssignToProject } from '../components/AssignToProject';
-import { PinButton } from '../components/PinButton';
 import { QuickWinMinutes } from '../components/QuickWinMinutes';
-import { Select } from '../components/Select';
-import { DELIVERABLE_OPTIONS } from '../components/statusOptions';
 import { EmptyState } from '../components/EmptyState';
 import { PageAction, PageActionButton } from '../components/PageHeaderSlots';
 
@@ -91,20 +80,11 @@ function useHomeModel() {
       ? focusProject.milestones.find((m) => m.id === focusTask.milestoneId) ?? null
       : null;
 
-  const deliverables = useMemo(() => {
-    const today = todayIso();
-    const horizon = shiftIso(today, settings.deliverableLookaheadDays);
-    const list: Array<{ project: Project; deliverable: Deliverable }> = [];
-    for (const p of projects) {
-      if (p.status === 'done') continue;
-      for (const d of p.deliverables) {
-        if (d.status === 'delivered' || !d.targetDate || d.targetDate > horizon) continue;
-        list.push({ project: p, deliverable: d });
-      }
-    }
-    list.sort((a, b) => (a.deliverable.targetDate ?? '9999').localeCompare(b.deliverable.targetDate ?? '9999'));
-    return list;
-  }, [projects, settings.deliverableLookaheadDays]);
+  const pick = useMemo(() => todayPickCount(tasks, projects, todayStats.todayDate), [tasks, projects, todayStats.todayDate]);
+  const deliveryLine = useMemo(
+    () => focusDeliveryLine(focusProject, focusTask, todayStats.todayDate, settings.deliverableLookaheadDays),
+    [focusProject, focusTask, todayStats.todayDate, settings.deliverableLookaheadDays],
+  );
 
   const homeMotion = useMemo(() => {
     const tm = THEME_MOTION[settings.motif];
@@ -127,7 +107,8 @@ function useHomeModel() {
     focusTask,
     focusProject,
     focusMilestone,
-    deliverables,
+    pick,
+    deliveryLine,
   };
 }
 
@@ -236,17 +217,49 @@ function PrimaryButton({ m, large }: { m: HomeModel; large?: boolean }) {
   );
 }
 
-function useOpenResume(project: Project | null) {
-  const showToast = useSandglassStore((s) => s.showToast);
-  const path = project?.localPaths[0] ?? null;
-  return {
-    path,
-    open: async () => {
-      if (!path) return;
-      const res = await desktopBridge.openLocalPath(path.path);
-      showToast(res.message);
-    },
-  };
+function FocusContext({ m, calm = false }: { m: HomeModel; calm?: boolean }) {
+  const { focusProject: project, deliveryLine: line } = m;
+  const openProject = useSandglassStore((s) => s.openProject);
+  const openDeliverable = useSandglassStore((s) => s.openDeliverable);
+  if (!project || (!line && !project.resumeNote)) return null;
+
+  const row = calm ? 'flex min-w-0 max-w-full items-center justify-center gap-1.5' : 'flex min-w-0 items-center gap-1.5';
+  return (
+    <motion.div
+      variants={m.motion.item}
+      className={calm ? 'mt-2 flex max-w-[620px] flex-col items-center gap-1 text-[12px]' : 'mt-3 flex flex-col gap-1.5 text-[12.5px]'}
+      style={{ color: calm ? 'var(--ink-muted)' : 'var(--ink-secondary)' }}
+    >
+      {line?.kind === 'deliverable' && (
+        <button type="button" className={row} onClick={() => openDeliverable(project.id, line.deliverable.id)}>
+          <Package size={13} className="shrink-0" style={{ color: 'var(--accent)' }} />
+          <span className="min-w-0 truncate">交付「{line.deliverable.title}」</span>
+          {line.when && (
+            <span className={line.tone === 'muted' ? 'shrink-0' : 'shrink-0 font-semibold'}
+              style={{ color: line.tone === 'muted' ? 'var(--ink-muted)' : `var(--${line.tone})` }}>
+              {line.when}
+            </span>
+          )}
+          {line.acceptance && <span className="shrink-0" style={{ color: 'var(--ink-muted)' }}>· 阶段验收 {line.acceptance.delivered}/{line.acceptance.total}</span>}
+        </button>
+      )}
+      {line?.kind === 'phase' && (
+        <div className={row}><Flag size={13} className="shrink-0" style={{ color: 'var(--ink-muted)' }} /><span className="truncate">{line.text}</span></div>
+      )}
+      {project.resumeNote && (
+        <div className={row}>
+          <RotateCcw size={13} className="shrink-0" style={{ color: 'var(--ink-muted)' }} />
+          <span className="shrink-0" style={{ color: 'var(--ink-muted)' }}>上次停在：</span>
+          <button type="button" className="min-w-0 truncate text-left hover:text-[var(--accent-ink)]" title={project.resumeNote} onClick={() => openProject(project.id)}>
+            {project.resumeNote}
+          </button>
+          {project.localPaths.length + project.links.length > 0 && (
+            <div className="ml-1.5 shrink-0"><ResourceMenu project={project} onBind={() => openProject(project.id)} /></div>
+          )}
+        </div>
+      )}
+    </motion.div>
+  );
 }
 
 /* ================================================================
@@ -258,7 +271,6 @@ function CalmHome({ m, onExpand }: { m: HomeModel; onExpand: () => void }) {
   const setCmdkOpen = useSandglassStore((s) => s.setCmdkOpen);
   const updateSettings = useSandglassStore((s) => s.updateSettings);
   const { onDone } = usePrimaryActions(m);
-  const resume = useOpenResume(focusProject);
   const entrance = useHomeEntrance();
 
   return (
@@ -340,25 +352,9 @@ function CalmHome({ m, onExpand }: { m: HomeModel; onExpand: () => void }) {
           ) : (
             <span>{focusTask ? '未归属项目的任务' : '新建一个任务，或直接开始一轮自由专注'}</span>
           )}
-          {resume.path && (
-            <>
-              <span aria-hidden>·</span>
-              <span>
-                停手于{' '}
-                <button
-                  type="button"
-                  onClick={() => void resume.open()}
-                  className="border-b border-dashed"
-                  style={{ color: 'var(--accent-ink)', borderColor: 'currentColor' }}
-                  title={resume.path.path}
-                >
-                  {resume.path.label}
-                </button>
-              </span>
-            </>
-          )}
         </motion.div>
 
+        <FocusContext m={m} calm />
         <div className="mt-5">
           <HomeTimer m={m} dotSize={7.2} />
         </div>
@@ -382,7 +378,7 @@ function CalmHome({ m, onExpand }: { m: HomeModel; onExpand: () => void }) {
 
       <div className="relative flex shrink-0 justify-center gap-12 pb-7 pt-4">
         <CalmStat m={m} id="hours" value={formatHoursShort(m.todayStats.focusMinutes)} label={copy.statHours} />
-        <CalmStat m={m} id="deliv" value={String(m.deliverables.length)} label={copy.statDeliverables} />
+        <CalmStat m={m} id="pick" value={m.pick.total ? `${m.pick.done}/${m.pick.total}` : '未设'} label="今日主推" />
         <CalmStat m={m} id="streak" value={`${m.weekly.streakDays} 天`} label={copy.statStreak} />
         <motion.button
           variants={tm.item}
@@ -426,8 +422,8 @@ function DetailHome({ m }: { m: HomeModel }) {
     <motion.div variants={entrance.variants.container} initial={entrance.initial} animate="show" className="flex flex-col gap-8 pb-4">
       <FocusBand m={m} />
       <div className="grid grid-cols-1 items-start gap-8 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,1fr)]">
-        <TracksColumn m={m} />
         <SideColumn m={m} />
+        <AttentionColumn health={m.health} tasks={m.tasks} todayStats={m.todayStats} lookaheadDays={m.settings.deliverableLookaheadDays} variants={m.motion.item} />
       </div>
     </motion.div>
   );
@@ -443,7 +439,6 @@ function FocusBand({ m }: { m: HomeModel }) {
   const setHyperfocusOpen = useSandglassStore((s) => s.setHyperfocusOpen);
   const setHomeMode = useSandglassStore((s) => s.setHomeMode);
   const { onDone } = usePrimaryActions(m);
-  const resume = useOpenResume(focusProject);
   const timerActive = clock.active;
 
   const iconBtn =
@@ -573,25 +568,7 @@ function FocusBand({ m }: { m: HomeModel }) {
           </div>
         </div>
 
-        {(focusProject?.resumeNote || resume.path) && (
-          <motion.p variants={tm.item} className="mt-3 truncate text-xs" style={{ color: 'var(--ink-muted)' }}>
-            停手现场：{focusProject?.resumeNote || '上次的工作目录'}
-            {resume.path && (
-              <>
-                {' · '}
-                <button
-                  type="button"
-                  onClick={() => void resume.open()}
-                  className="sg-link inline-flex items-center gap-1"
-                  title={resume.path.path}
-                >
-                  <FolderOpen size={11} />
-                  {resume.path.label}
-                </button>
-              </>
-            )}
-          </motion.p>
-        )}
+        <FocusContext m={m} />
       </div>
 
       <div className="flex flex-col lg:border-l lg:pl-5" style={{ borderColor: 'var(--hairline)' }}>
@@ -634,393 +611,20 @@ function FocusBand({ m }: { m: HomeModel }) {
               ))
             )}
           </div>
-          <div className="font-mono-num mt-2 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-            {copy.progressVerb} {todayStats.doneCount}/{todayStats.totalCount}
+          <div className="mt-3 flex items-baseline justify-between pt-2.5" style={{ borderTop: '1px dashed var(--hairline-strong)' }}>
+            <span className="inline-flex items-center gap-1 text-xs" style={{ color: 'var(--ink-secondary)' }}>
+              <Star size={12} fill="currentColor" style={{ color: 'var(--accent)' }} />今日主推
+            </span>
+            <motion.span layoutId="home-stat-pick" layout="position" transition={tm.layout}
+              className={m.pick.total ? 'font-mono-num text-[18px]' : 'text-xs'}
+              style={{ color: m.pick.total ? 'var(--ink-primary)' : 'var(--ink-muted)' }}
+              title={m.pick.total ? undefined : '在「今天要做」里给任务标星'}>
+              {m.pick.total ? <>{m.pick.done}<span className="text-[13px]" style={{ color: 'var(--ink-muted)' }}>/{m.pick.total}</span></> : '未设'}
+            </motion.span>
           </div>
         </motion.div>
       </div>
     </section>
-  );
-}
-
-/* ---------------- 项目轨道：一张展开卡 + 其余折叠行 ---------------- */
-function TracksColumn({ m }: { m: HomeModel }) {
-  const { motion: tm, health, focusProject } = m;
-  const jumpTo = useSandglassStore((s) => s.jumpTo);
-  // 分类筛选和展开的项目卡换页再回来还在（S3）
-  const [tagFilter, setTagFilter] = useSessionState('today.tagFilter', '全部');
-  const [expandedId, setExpandedId] = useSessionState<string | null>('today.expanded', null);
-  const [showRest, setShowRest] = useSessionState('today.showRest', false);
-
-  const active = useMemo(
-    () =>
-      health
-        // 规划中的项目还没开工，已完成的已归档：首页只摆推进中和阻塞的
-        .filter((h) => onHomeTracks(h.project.status))
-        // 主推在最前，其次推进中，阻塞的放后面
-        .sort(
-          (a, b) =>
-            Number(b.project.pinned) - Number(a.project.pinned) ||
-            Number(b.project.status === 'active') - Number(a.project.status === 'active'),
-        ),
-    [health],
-  );
-  const tags = useMemo(() => ['全部', ...new Set(active.map((h) => h.project.tag).filter(Boolean))], [active]);
-  const tracks = active.filter((h) => tagFilter === '全部' || h.project.tag === tagFilter);
-  // 项目多了只摆主推的（没设主推就摆前 5 个），其余收成一行
-  const pinnedCount = tracks.filter((h) => h.project.pinned).length;
-  const primaryCount = pinnedCount > 0 ? pinnedCount : Math.min(tracks.length, HOME_TRACK_LIMIT);
-  const folded = tracks.slice(primaryCount);
-  const visible = showRest || folded.length === 0 ? tracks : tracks.slice(0, primaryCount);
-  const openId =
-    expandedId && visible.some((t) => t.project.id === expandedId)
-      ? expandedId
-      : (focusProject && visible.some((t) => t.project.id === focusProject.id) ? focusProject.id : visible[0]?.project.id) ?? null;
-
-  return (
-    <section className="min-w-0">
-      <motion.div variants={tm.item} className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1">
-          <h2 className="sg-section-title mr-2">项目轨道</h2>
-          {tags.length > 2 &&
-            tags.map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setTagFilter(t)}
-                className="rounded-[var(--radius-sm)] px-2 py-0.5 text-[11.5px] font-medium transition-colors"
-                style={{
-                  background: tagFilter === t ? 'var(--accent-soft)' : 'transparent',
-                  color: tagFilter === t ? 'var(--accent-ink)' : 'var(--ink-muted)',
-                }}
-              >
-                {t === '全部' ? t : `#${t}`}
-              </button>
-            ))}
-        </div>
-        <button type="button" onClick={() => jumpTo('calendar')} className="sg-link">
-          甘特时间轴 →
-        </button>
-      </motion.div>
-
-      {tracks.length === 0 ? (
-        <motion.div variants={tm.item}>
-          <EmptyState icon={FolderKanban} className="py-4">
-            还没有推进中的项目。到「项目工作台」新建一个长期项目，或把「规划中」的项目切到「推进中」，它就会出现在这里。
-          </EmptyState>
-        </motion.div>
-      ) : (
-        <motion.div variants={tm.item} className="flex flex-col">
-          {visible.map((item) =>
-            item.project.id === openId ? (
-              <TrackCard key={item.project.id} m={m} item={item} />
-            ) : (
-              <TrackRow key={item.project.id} m={m} item={item} onExpand={() => setExpandedId(item.project.id)} />
-            ),
-          )}
-          {folded.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowRest((v) => !v)}
-              className="sg-row flex w-full items-center gap-2 px-1 py-2.5 text-left text-[12px] hover:bg-[var(--bg-hover)]"
-              style={{ color: 'var(--ink-muted)' }}
-            >
-              {showRest ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-              {showRest ? '收起' : `其余 ${folded.length} 个项目`}
-              {!showRest && (
-                <span className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
-                  {folded.slice(0, 12).map((h) => (
-                    <span key={h.project.id} className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]" style={{ background: h.project.color }} title={h.project.title} />
-                  ))}
-                </span>
-              )}
-              {!showRest && pinnedCount === 0 && (
-                <span className="shrink-0 text-[11px]">在项目卡片上点「主推」，首页只摆最要紧的几个</span>
-              )}
-            </button>
-          )}
-        </motion.div>
-      )}
-    </section>
-  );
-}
-
-const HOME_TRACK_LIMIT = 5;
-
-function DaysChip({ item }: { item: ProjectHealthItem }) {
-  if (item.project.status === 'blocked') {
-    return (
-      <span
-        className="sg-chip min-w-0 max-w-[200px]"
-        style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}
-        title={`阻塞：${item.project.blockedReason}`}
-      >
-        <span className="block min-w-0 truncate">阻塞{item.project.blockedReason ? ` · ${item.project.blockedReason}` : ''}</span>
-      </span>
-    );
-  }
-  if (item.stagnant) {
-    return (
-      <span className="sg-chip font-mono-num" style={{ background: 'var(--warning-soft)', color: 'var(--warning)' }}>
-        停滞 {item.daysSinceActivity} 天
-      </span>
-    );
-  }
-  if (item.daysLeft === null) return null;
-  const urgent = item.daysLeft <= 5;
-  return (
-    <span
-      className="sg-chip font-mono-num"
-      style={urgent ? { background: 'var(--danger-soft)', color: 'var(--danger)' } : undefined}
-    >
-      {item.daysLeft >= 0 ? `剩 ${item.daysLeft} 天` : `超期 ${-item.daysLeft} 天`}
-    </span>
-  );
-}
-
-function TrackCard({ m, item }: { m: HomeModel; item: ProjectHealthItem }) {
-  const p = item.project;
-  const tasks = m.tasks;
-  const openProject = useSandglassStore((s) => s.openProject);
-  const openTaskDialog = useSandglassStore((s) => s.openTaskDialog);
-  const startFocus = useSandglassStore((s) => s.startFocus);
-  const toggleTaskDone = useSandglassStore((s) => s.toggleTaskDone);
-  const openPhaseSlip = useSandglassStore((s) => s.openPhaseSlip);
-  const [showTasks, setShowTasks] = useState(false);
-
-  const today = todayIso();
-  const pulseDates = useMemo(() => Array.from({ length: 14 }, (_, i) => shiftIso(today, i - 13)), [today]);
-  const sessions = useSandglassStore((s) => s.focusSessions);
-  const realPulse = useMemo(
-    () => computeProjectDailyPulse(p.id, tasks, sessions, pulseDates),
-    [p.id, pulseDates, sessions, tasks],
-  );
-
-  const openTasks = tasks.filter((t) => t.projectId === p.id && !t.done);
-  const currentMs = p.milestones.find((ms) => !ms.done) ?? null;
-  const next =
-    (currentMs ? openTasks.find((t) => t.milestoneId === currentMs.id) : null) ?? openTasks[0] ?? null;
-  const delivered = p.deliverables.filter((d) => d.status === 'delivered').length;
-  const timerTaskId = m.clock.timer.taskId;
-
-  return (
-    <motion.div
-      layout
-      transition={m.motion.layout}
-      className="mb-2 rounded-[var(--radius-lg)] px-4 py-3.5"
-      style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline)' }}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <button
-            type="button"
-            onClick={() => openProject(p.id)}
-            className="inline-flex max-w-full items-center gap-2 text-left text-[14.5px] font-semibold hover:text-[var(--accent-ink)]"
-          >
-            <span className="h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: p.color }} />
-            <span className="truncate">{p.title}</span>
-          </button>
-        </div>
-        <div className="flex min-w-0 shrink items-center gap-1.5">
-          {currentMs && phaseOverdueDays(currentMs, today) > 0 && (
-            <button
-              type="button"
-              onClick={() => openPhaseSlip(p.id, currentMs.id)}
-              className="sg-chip shrink-0 font-mono-num hover:opacity-80"
-              style={{ background: 'var(--warning-soft)', color: 'var(--warning)' }}
-              title="当前阶段过了截止日：延期，或者收尾进入下一段"
-            >
-              阶段超期 {phaseOverdueDays(currentMs, today)} 天 · 处理
-            </button>
-          )}
-          <DaysChip item={item} />
-          <PinButton projectId={p.id} pinned={p.pinned} />
-        </div>
-      </div>
-
-      {p.milestones.length > 0 && (
-        <div
-          className="mt-3.5 grid gap-1"
-          style={{ gridTemplateColumns: `repeat(${Math.min(p.milestones.length, 5)}, minmax(0, 1fr))` }}
-        >
-          {p.milestones.slice(0, 5).map((ms) => {
-            const cur = currentMs?.id === ms.id;
-            return (
-              <button
-                key={ms.id}
-                type="button"
-                onClick={() => openProject(p.id, ms.id)}
-                className="group min-w-0 text-left text-[11px]"
-                style={{ color: cur ? 'var(--ink-primary)' : 'var(--ink-muted)', fontWeight: cur ? 600 : 400 }}
-                title={`${ms.title}${ms.done ? '（已完成）' : ''} · 打开该阶段任务`}
-              >
-                <i
-                  className="mb-1.5 block h-1 rounded-[var(--radius-bar)] transition-opacity group-hover:opacity-70"
-                  style={{
-                    background: ms.done ? 'var(--ink-muted)' : cur ? 'var(--accent)' : 'var(--hairline-strong)',
-                  }}
-                />
-                <span className="block truncate">{phaseName(ms.title)}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-        <div className="flex items-center gap-[3px]" title="近 14 天真实投入">
-          {realPulse.map((cell) => (
-            <span
-              key={cell.date}
-              title={`${cell.date} · ${cell.minutes}m`}
-              className="h-[9px] w-[9px] rounded-[var(--radius-dot)]"
-              style={{ background: `var(--heat-${cell.level})` }}
-            />
-          ))}
-        </div>
-        <span className="font-mono-num" title="进度按阶段算：已完成的阶段 + 当前阶段里任务的完成比例；重复任务不计入">
-          {item.progress.label} · {item.progressPercent}%
-        </span>
-        <span className="font-mono-num">
-          累计 {formatHoursShort(item.totalFocusMinutes)} · 交付 {delivered}/{p.deliverables.length}
-        </span>
-      </div>
-
-      <div className="mt-3 flex items-center gap-2 pt-2.5 text-[12.5px]" style={{ borderTop: '1px solid var(--hairline)' }}>
-        {next ? (
-          <>
-            <button
-              type="button"
-              onClick={() => void startFocus(next.id)}
-              className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[var(--radius-sm)]"
-              style={{ background: 'var(--accent-soft)', color: 'var(--accent-ink)' }}
-              aria-label={`专注：${next.title}`}
-              title="以此任务开始专注"
-            >
-              <Play size={10} />
-            </button>
-            <button
-              type="button"
-              onClick={() => openTaskDialog({ taskId: next.id })}
-              className="min-w-0 flex-1 truncate text-left hover:text-[var(--accent-ink)]"
-            >
-              <span style={{ color: 'var(--ink-muted)' }}>下一步：</span>
-              {next.title}
-            </button>
-          </>
-        ) : (
-          <span className="flex-1" style={{ color: 'var(--ink-muted)' }}>
-            当前阶段没有待办
-          </span>
-        )}
-        <button
-          type="button"
-          onClick={() => setShowTasks((v) => !v)}
-          className="font-mono-num flex shrink-0 items-center gap-0.5 rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px] hover:bg-[var(--bg-hover)]"
-          style={{ color: 'var(--ink-muted)' }}
-          aria-expanded={showTasks}
-        >
-          {openTasks.length} 项
-          <ChevronDown size={12} className={`transition-transform ${showTasks ? 'rotate-180' : ''}`} />
-        </button>
-      </div>
-
-      <AnimatePresence initial={false}>
-        {showTasks && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.18 }}
-            className="overflow-hidden"
-          >
-            <div className="mt-1.5 flex flex-col">
-              {openTasks.slice(0, 6).map((t) => {
-                const overdue = t.dueDate !== null && t.dueDate < today;
-                return (
-                  <div
-                    key={t.id}
-                    className="group flex items-center gap-2.5 rounded-[var(--radius-sm)] px-1 py-1.5 hover:bg-[var(--bg-hover)]"
-                    style={{ background: timerTaskId === t.id ? 'var(--accent-soft)' : undefined }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => void toggleTaskDone(t.id)}
-                      aria-label={`完成：${t.title}`}
-                      className="h-3.5 w-3.5 shrink-0 rounded-[var(--radius-sm)] border-[1.5px]"
-                      style={{ borderColor: overdue ? 'var(--danger)' : 'var(--hairline-strong)' }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => openTaskDialog({ taskId: t.id })}
-                      className="min-w-0 flex-1 truncate text-left text-[12.5px] hover:text-[var(--accent-ink)]"
-                    >
-                      {t.title}
-                    </button>
-                    {overdue && (
-                      <span className="sg-chip font-mono-num" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
-                        逾期 {-daysFromToday(t.dueDate!, today)} 天
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => void startFocus(t.id)}
-                      className="flex h-6 shrink-0 items-center gap-1 rounded-[var(--radius-sm)] px-2 text-[11px] opacity-0 transition-opacity hover:bg-[var(--accent-soft)] focus-visible:opacity-100 group-hover:opacity-100"
-                      style={{ color: 'var(--accent-ink)' }}
-                    >
-                      <Play size={10} />
-                      专注
-                    </button>
-                  </div>
-                );
-              })}
-              <button
-                type="button"
-                onClick={() => openTaskDialog({ defaultProjectId: p.id, defaultMilestoneId: currentMs?.id ?? null })}
-                className="sg-link mt-1 inline-flex items-center gap-1 self-start px-1"
-              >
-                <Plus size={12} />
-                在当前阶段新建任务
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.div>
-  );
-}
-
-function TrackRow({ m, item, onExpand }: { m: HomeModel; item: ProjectHealthItem; onExpand: () => void }) {
-  const p = item.project;
-  const currentMs = p.milestones.find((ms) => !ms.done) ?? null;
-  return (
-    <motion.button
-      layout
-      transition={m.motion.layout}
-      type="button"
-      onClick={onExpand}
-      className="sg-row flex w-full items-center gap-2.5 px-1 py-3 text-left text-[12.5px] hover:bg-[var(--bg-hover)]"
-    >
-      <span className="h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: p.color }} />
-      <span className="min-w-0 flex-1 truncate">
-        {p.pinned && <PinIcon size={11} className="mr-1 inline-block -translate-y-px" style={{ color: 'var(--accent)' }} aria-label="主推" />}
-        {p.title}
-        {currentMs && (
-          <span className="text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
-            {' '}
-            · {phaseName(currentMs.title)}
-          </span>
-        )}
-      </span>
-      <span
-        className="hidden h-1 w-14 shrink-0 overflow-hidden rounded-[var(--radius-bar)] sm:block"
-        style={{ background: 'var(--hairline-strong)' }}
-        title={`${item.progress.label} · ${item.progressPercent}%`}
-      >
-        <i className="block h-full" style={{ width: `${item.progressPercent}%`, background: p.color }} />
-      </span>
-      <DaysChip item={item} />
-    </motion.button>
   );
 }
 
@@ -1180,164 +784,18 @@ function TodayTodo({ m }: { m: HomeModel }) {
   );
 }
 
-/* ---------------- 右栏：今天要做 + 临近交付（L2）+ 计划外产出 / 今日完成（L3） ---------------- */
+/* ---------------- 右栏：今天要做、计划外产出与今日完成 ---------------- */
 function SideColumn({ m }: { m: HomeModel }) {
-  const { motion: tm, deliverables, copy, todayStats, focusProject } = m;
-  const { deliverableLookaheadDays } = m.settings;
-  const horizonText = deliverableLookaheadDays === 0 ? '今天到期或已逾期' : `未来 ${deliverableLookaheadDays} 天内到期或已逾期`;
-  const openDeliverable = useSandglassStore((s) => s.openDeliverable);
-  const updateDeliverable = useSandglassStore((s) => s.updateDeliverable);
+  const { motion: tm, copy, todayStats, focusProject } = m;
   const logQuickWin = useSandglassStore((s) => s.logQuickWin);
   const jumpTo = useSandglassStore((s) => s.jumpTo);
-  const showToast = useSandglassStore((s) => s.showToast);
   const [quickWin, setQuickWin] = useState('');
   const [quickWinMinutes, setQuickWinMinutes] = useState('');
   const [showDone, setShowDone] = useState(false);
-  const today = todayIso();
-
-  const [showDeliverables, setShowDeliverables] = useState(false);
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const closeDeliverablesButton = useRef<HTMLButtonElement>(null);
-  const allDeliverablesButton = useRef<HTMLButtonElement>(null);
-  const dialogTitle = useId();
-  const supportsModal = typeof HTMLDialogElement !== 'undefined' && typeof HTMLDialogElement.prototype.showModal === 'function';
-
-  useLayoutEffect(() => {
-    if (!showDeliverables) return;
-    const dialog = dialogRef.current;
-    if (dialog && !dialog.open) dialog.showModal();
-    if (!dialog) closeDeliverablesButton.current?.focus();
-  }, [showDeliverables]);
-
-  const closeDeliverables = () => {
-    if (dialogRef.current?.open) dialogRef.current.close();
-    else allDeliverablesButton.current?.focus();
-    setShowDeliverables(false);
-  };
-
-  const renderDelivery = ({ project, deliverable: d }: (typeof deliverables)[number]) => {
-    const overdue = !!d.targetDate && d.targetDate < today;
-    return (
-      <div key={d.id} className="sg-row flex items-center gap-2.5 py-2.5">
-        <Select
-          ariaLabel={`验收状态：${d.title}`}
-          variant="chip"
-          value={d.status}
-          options={DELIVERABLE_OPTIONS}
-          onChange={(status) => void updateDeliverable(project.id, d.id, { status })}
-          className="shrink-0"
-        />
-        <button
-          type="button"
-          onClick={() => {
-            if (showDeliverables) closeDeliverables();
-            openDeliverable(project.id, d.id);
-          }}
-          className="min-w-0 flex-1 text-left"
-        >
-          <span className="block truncate text-[12.5px] hover:text-[var(--accent-ink)]">{d.title}</span>
-          {/* 副行永远是「项目 › 阶段」，不再用服务对象顶替项目名 */}
-          <span className="flex min-w-0 items-center gap-1 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-            <span className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]" style={{ background: project.color }} />
-            <span className="truncate">
-              {project.title}
-              {(() => {
-                const i = project.milestones.findIndex((m) => m.id === d.milestoneId);
-                return i >= 0 ? ` › 阶段${i + 1}` : '';
-              })()}
-            </span>
-          </span>
-        </button>
-        {d.localPath && (
-          <button
-            type="button"
-            onClick={async () => showToast((await desktopBridge.openLocalPath(d.localPath)).message)}
-            title={`打开本地文件：${d.localPath}`}
-            className="shrink-0 hover:text-[var(--accent-ink)]"
-            style={{ color: 'var(--ink-muted)' }}
-            aria-label="打开本地文件"
-          >
-            <FolderOpen size={12} />
-          </button>
-        )}
-        {d.targetDate && (
-          <span
-            className="font-mono-num shrink-0 text-[11px]"
-            style={{ color: overdue ? 'var(--danger)' : 'var(--ink-muted)' }}
-          >
-            {d.targetDate.slice(5)}
-          </span>
-        )}
-      </div>
-    );
-  };
-
-  const dialogContents = showDeliverables && (
-    <div className="flex min-h-0 flex-col p-5">
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <h2 id={dialogTitle} className="sg-section-title">{copy.statDeliverables}</h2>
-        <button ref={closeDeliverablesButton} type="button" onClick={closeDeliverables} className="sg-link shrink-0">关闭</button>
-      </div>
-      <p className="mb-2 text-xs" style={{ color: 'var(--ink-muted)' }}>
-        {horizonText}的未交付事项
-      </p>
-      <div className="min-h-0 overflow-y-auto overscroll-contain">
-        {deliverables.length ? deliverables.map(renderDelivery) : (
-          <EmptyState icon={Package}>暂无临近交付</EmptyState>
-        )}
-      </div>
-    </div>
-  );
 
   return (
-    <section className="min-w-0">
+    <section className="min-w-0 xl:order-2">
       <TodayTodo m={m} />
-      <div className="mb-1 flex items-baseline justify-between">
-        <h2 className="sg-section-title flex items-baseline gap-1.5">
-          <motion.span variants={tm.item}>{copy.statDeliverables}</motion.span>
-          <motion.span
-            layoutId="home-stat-deliv"
-            layout="position"
-            transition={tm.layout}
-            className="font-mono-num text-[14px]"
-            style={{ color: 'var(--ink-muted)' }}
-          >
-            {deliverables.length}
-          </motion.span>
-        </h2>
-        {deliverables.length > 0 && (
-          <motion.button ref={allDeliverablesButton} variants={tm.item} type="button" onClick={() => setShowDeliverables(true)} className="sg-link">
-            查看全部 {deliverables.length} 项
-          </motion.button>
-        )}
-      </div>
-
-      <motion.div variants={tm.item}>
-        {deliverables.length > 0 ? deliverables.slice(0, 5).map(renderDelivery) : (
-          <EmptyState icon={Package}>暂无{horizonText}的交付物</EmptyState>
-        )}
-      </motion.div>
-      {showDeliverables && (supportsModal ? (
-        <dialog
-          ref={dialogRef}
-          aria-labelledby={dialogTitle}
-          onClose={() => setShowDeliverables(false)}
-          className="fixed inset-0 m-auto max-h-[86vh] w-[calc(100%-2rem)] max-w-[580px] overflow-y-auto overscroll-contain rounded-[var(--radius-xl)] backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-black/30 backdrop:backdrop-blur-[3px]"
-          style={{
-            background: 'var(--bg-surface)',
-            color: 'var(--ink-primary)',
-            border: '1px solid var(--hairline-strong)',
-            boxShadow: 'var(--shadow-float)',
-          }}
-        >
-          {dialogContents}
-        </dialog>
-      ) : (
-        <Dialog open onClose={closeDeliverables} ariaLabel={copy.statDeliverables}>
-          {dialogContents}
-        </Dialog>
-      ))}
-
       <motion.form
         variants={tm.item}
         onSubmit={(e) => {
