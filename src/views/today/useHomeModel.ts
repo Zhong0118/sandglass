@@ -1,0 +1,118 @@
+import { useMemo, useState } from 'react';
+import type { Variants } from 'framer-motion';
+import { MOTIFS } from '../../domain/motifs';
+import { computeProjectHealth, computeWeeklyTelemetry } from '../../domain/telemetry';
+import { focusDeliveryLine, todayPickCount } from '../../domain/attention';
+import type { Milestone, Project, Task } from '../../domain/types';
+import { useSandglassStore } from '../../store/useSandglassStore';
+import { useTimerClock } from '../../hooks/useTimerClock';
+import { useTodayStats } from '../../hooks/useTodayStats';
+import { useAppearance } from '../../hooks/useAppearance';
+import { useHeroData } from '../../hooks/useHeroData';
+import { THEME_MOTION } from '../../theme/motion';
+import { pickFocusTask } from '../../domain/projectStatus';
+
+/* ================================================================
+ * 首页共享数据：意境态和推进态读取同一份，切换时数字不跳
+ * ================================================================ */
+export function useHomeModel() {
+  const tasks = useSandglassStore((s) => s.tasks);
+  const projects = useSandglassStore((s) => s.projects);
+  const sessions = useSandglassStore((s) => s.focusSessions);
+  const settings = useSandglassStore((s) => s.settings);
+  const sandBurstTick = useSandglassStore((s) => s.sandBurstTick);
+
+  const clock = useTimerClock();
+  const { timer } = clock;
+  const appearance = useAppearance();
+  const hero = useHeroData(timer);
+
+  const todayStats = useTodayStats();
+  const weekly = useMemo(() => computeWeeklyTelemetry(tasks, sessions, projects), [projects, sessions, tasks]);
+  const health = useMemo(() => computeProjectHealth(projects, tasks, sessions), [projects, sessions, tasks]);
+
+  const focusTask: Task | null = pickFocusTask(tasks, projects, timer.taskId);
+  const focusProject: Project | null = focusTask?.projectId
+    ? projects.find((p) => p.id === focusTask.projectId) ?? null
+    : null;
+  const focusMilestone: Milestone | null =
+    focusProject && focusTask?.milestoneId
+      ? focusProject.milestones.find((m) => m.id === focusTask.milestoneId) ?? null
+      : null;
+
+  const pick = useMemo(() => todayPickCount(tasks, projects, todayStats.todayDate), [tasks, projects, todayStats.todayDate]);
+  const deliveryLine = useMemo(
+    () => focusDeliveryLine(focusProject, focusTask, todayStats.todayDate, settings.deliverableLookaheadDays),
+    [focusProject, focusTask, todayStats.todayDate, settings.deliverableLookaheadDays],
+  );
+
+  const homeMotion = useMemo(() => {
+    const tm = THEME_MOTION[settings.motif];
+    return { ...tm, item: quickItem(tm.item) };
+  }, [settings.motif]);
+
+
+  return {
+    settings,
+    copy: MOTIFS[settings.motif],
+    motion: homeMotion,
+    appearance,
+    sandBurstTick,
+    clock,
+    hero,
+    todayStats,
+    weekly,
+    health,
+    tasks,
+    focusTask,
+    focusProject,
+    focusMilestone,
+    pick,
+    deliveryLine,
+  };
+}
+
+export type HomeModel = ReturnType<typeof useHomeModel>;
+
+/**
+ * 首页模块入场：只在「意境态 ↔ 推进态」切换时播放，并压缩成一次短暂的形变 + 淡入；
+ * 冷启动和从别的页面回来时直接显示（页面本身已有一次淡入），避免看起来「加载了两遍」。
+ */
+export function useHomeEntrance() {
+  const switchedAt = useSandglassStore((s) => s.homeModeSwitchedAt);
+  const [animate] = useState(() => Date.now() - switchedAt < 900);
+  return {
+    initial: animate ? ('hidden' as const) : false,
+    variants: { container: { hidden: {}, show: { transition: { staggerChildren: 0.012, delayChildren: 0.04 } } } },
+  };
+}
+
+/** 首页模块的入场比主题默认更短：切换形态时模块和共享元素几乎同时到位 */
+function quickItem(item: Variants): Variants {
+  const show = item.show as { transition?: Record<string, unknown> };
+  return { ...item, show: { ...show, transition: { ...show.transition, duration: 0.3 } } };
+}
+
+export function usePrimaryActions(m: HomeModel, immersive = false) {
+  const startFocus = useSandglassStore((s) => s.startFocus);
+  const setHyperfocusOpen = useSandglassStore((s) => s.setHyperfocusOpen);
+  const toggleFocusRunning = useSandglassStore((s) => s.toggleFocusRunning);
+  const finishFocusSession = useSandglassStore((s) => s.finishFocusSession);
+  const toggleTaskDone = useSandglassStore((s) => s.toggleTaskDone);
+  const { timer, active } = m.clock;
+  return {
+    primaryLabel: timer.running ? '暂停' : active ? '继续' : '开始专注',
+    onPrimary: () => {
+      // 意境态是首页的安静落地页；真正开始（或继续）一轮就进入全屏专注，两者不再重复
+      const starting = !timer.running;
+      if (!active) void startFocus(m.focusTask?.id ?? null, timer.mode);
+      else void toggleFocusRunning();
+      if (immersive && starting) setHyperfocusOpen(true);
+    },
+    onDone: () => {
+      if (!m.focusTask) return;
+      if (active && timer.taskId === m.focusTask.id) void finishFocusSession(true);
+      else void toggleTaskDone(m.focusTask.id);
+    },
+  };
+}
