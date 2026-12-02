@@ -1,6 +1,6 @@
 [package]
 name = "sandglass"
-version = "2.7.4"
+version = "2.8.0"
 description = "Sandglass — Local-first macOS execution, telemetry, and daily review workbench"
 authors = ["Sandglass"]
 edition = "2021"
