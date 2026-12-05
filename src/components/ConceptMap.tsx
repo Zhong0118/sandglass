@@ -5,10 +5,10 @@ import { CalendarCheck, Flag, FolderKanban, Hash, PackageCheck, SquareCheck } fr
  * 项目 › 阶段 › 任务 是唯一的层级；交付物挂在阶段上；「今天要做」只是任务的一个视图。
  */
 const ROWS = [
-  { icon: FolderKanban, name: '项目', desc: '一个长期目标：一篇论文、一次客户交付、一门课。所有东西都归属于某个项目。', indent: 0 },
+  { icon: FolderKanban, name: '项目', desc: '一个长期目标，例如一篇论文、一次客户交付或一门课。', indent: 0 },
   { icon: Flag, name: '阶段', desc: '项目里有起止日期的一段，甘特图上的一条横条。', indent: 1 },
-  { icon: SquareCheck, name: '任务', desc: '某个阶段里具体要做的一件事，可拆子步骤、开专注。', indent: 2 },
-  { icon: PackageCheck, name: '交付物', desc: '阶段要交出去的成果（文档、代码包、报告），有验收状态；任务可以「支撑」它。', indent: 1 },
+  { icon: SquareCheck, name: '任务', desc: '一个可独立执行的动作，可直接归在项目下，也可选阶段、拆子步骤。', indent: 2 },
+  { icon: PackageCheck, name: '交付物', desc: '由一个项目负责验收的成果，如文档或报告。可关联阶段，由具体任务支撑。', indent: 1 },
 ] as const;
 
 const ASIDE = [

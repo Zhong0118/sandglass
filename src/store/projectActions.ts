@@ -1,5 +1,5 @@
 import { countsForProgress } from '../domain/telemetry';
-import { cleanTagInput, phasesFromTemplate, templateFromProject } from '../domain/projectTemplates';
+import { cleanTagInput, instantiateTemplate, templateFromProject } from '../domain/projectTemplates';
 import { phaseName, sortPhases } from '../domain/phase';
 import { MAX_PINNED } from '../domain/projectStatus';
 import { closePhase, deadlineAfterSlip, planPhaseSlip } from '../domain/reschedule';
@@ -23,13 +23,12 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
       const today = todayIso();
       const startDate = input.startDate || today;
       const template = input.templateId ? get().settings.projectTemplates.find((t) => t.id === input.templateId) : undefined;
-      const msDefs = template ? phasesFromTemplate(template, startDate) : [];
       const proj: Project = {
         id: uid('proj'),
         title: input.title.trim(),
         description: input.description?.trim() ?? '',
         stakeholder: input.stakeholder?.trim() ?? '',
-        tag: cleanTagInput(input.tag),
+        tag: cleanTagInput(input.tag ?? template?.tag),
         color: input.color ?? 'var(--proj-1)',
         status: input.status ?? 'active',
         startDate,
@@ -42,22 +41,37 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
         pinned: false,
         links: [],
         localPaths: [],
-        deliverables: [],
-        milestones: msDefs.map((m) => ({
-          id: uid('ms'),
-          title: m.title,
-          startDate: m.startDate,
-          date: m.date,
-          done: false,
-          summary: '',
-        })),
+        ...(template ? instantiateTemplate(template, startDate) : { milestones: [], deliverables: [] }),
         createdAt: now,
         updatedAt: now,
       };
-      set((s) => ({ projects: [proj, ...s.projects], selectedProjectId: proj.id }));
+      set((s) => ({
+        projects: [proj, ...s.projects],
+        selectedProjectId: proj.id,
+        settings: proj.tag && !s.settings.projectTags.includes(proj.tag)
+          ? { ...s.settings, projectTags: [...s.settings.projectTags, proj.tag] }
+          : s.settings,
+      }));
       await get().persist();
       get().showToast(`已创建项目「${proj.title}」`);
       return proj;
+    },
+
+    appendProjectTemplate: async (projectId, templateId, startDate, prefix) => {
+      const template = get().settings.projectTemplates.find((t) => t.id === templateId);
+      if (!template?.phases.length || !get().projects.some((p) => p.id === projectId)) return false;
+      const added = instantiateTemplate(template, startDate, prefix);
+      set((s) => ({
+        projects: s.projects.map((p) => p.id === projectId ? {
+          ...p,
+          milestones: sortPhases([...p.milestones, ...added.milestones]),
+          deliverables: [...p.deliverables, ...added.deliverables],
+          updatedAt: Date.now(),
+        } : p),
+      }));
+      await get().persist();
+      get().showToast(`已追加 ${added.milestones.length} 个阶段、${added.deliverables.length} 个交付物`);
+      return true;
     },
 
     addProjectTag: async (tag) => {
@@ -78,7 +92,11 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
         return false;
       }
       set((s) => ({
-        settings: { ...s.settings, projectTags: s.settings.projectTags.map((t) => (t === from ? next : t)) },
+        settings: {
+          ...s.settings,
+          projectTags: s.settings.projectTags.map((t) => (t === from ? next : t)),
+          projectTemplates: s.settings.projectTemplates.map((t) => t.tag === from ? { ...t, tag: next } : t),
+        },
         projects: s.projects.map((p) => (p.tag === from ? { ...p, tag: next, updatedAt: Date.now() } : p)),
       }));
       await get().persist();
@@ -97,7 +115,11 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
         if (!ok) return false;
       }
       set((s) => ({
-        settings: { ...s.settings, projectTags: s.settings.projectTags.filter((t) => t !== tag) },
+        settings: {
+          ...s.settings,
+          projectTags: s.settings.projectTags.filter((t) => t !== tag),
+          projectTemplates: s.settings.projectTemplates.map((t) => t.tag === tag ? { ...t, tag: '' } : t),
+        },
         projects: s.projects.map((p) => (p.tag === tag ? { ...p, tag: '', updatedAt: Date.now() } : p)),
       }));
       await get().persist();

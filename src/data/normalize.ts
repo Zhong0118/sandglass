@@ -4,7 +4,7 @@ import { isDeliverableLookaheadDays } from '../domain/types';
 import { formatIsoDate, parseIsoDate, shiftIso, todayIso } from '../utils/date';
 import { DEFAULT_SETTINGS } from './seed';
 import { normalizeProjectColor } from '../domain/projectColors';
-import { normalizeTags, normalizeTemplates } from '../domain/projectTemplates';
+import { DEFAULT_PROJECT_TAGS, PROJECT_CATALOG_VERSION, normalizeTags, normalizeTemplates } from '../domain/projectTemplates';
 import { sortPhases } from '../domain/phase';
 import { normalizeNav } from '../domain/nav';
 
@@ -32,8 +32,7 @@ function normalizeProject(p: Partial<Project>): Project {
     title: p.title || '未命名项目',
     description: p.description ?? '',
     stakeholder: p.stakeholder ?? '',
-    // 空串 = 用户主动清掉的「未分类」，只有缺字段的旧数据才补「通用」
-    tag: typeof p.tag === 'string' ? p.tag.trim().replace(/^#+/, '') : '通用',
+    tag: typeof p.tag === 'string' ? p.tag.trim().replace(/^#+/, '') : '',
     color: normalizeProjectColor(p.color),
     status: p.status || 'active',
     startDate: p.startDate || earliestStart,
@@ -129,6 +128,7 @@ function dropStaleTodos(tasks: Task[], now = Date.now()): Task[] {
 
 export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
   const rawSettings: Partial<AppSettings> = snapshot.settings ?? {};
+  const migrateCatalog = (rawSettings.projectCatalogVersion ?? 0) < PROJECT_CATALOG_VERSION;
   const preferredSound =
     rawSettings.preferredSound ??
     (rawSettings.soundMode && rawSettings.soundMode !== 'off' ? rawSettings.soundMode : DEFAULT_SETTINGS.preferredSound);
@@ -165,8 +165,11 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
         ...(rawSettings.statusBar ?? {}),
       },
       // 项目上已经在用、但列表里没有的分类补进来，设置页才管得到它们
-      projectTags: normalizeTags(rawSettings.projectTags, projects.map((p) => p.tag)),
-      projectTemplates: normalizeTemplates(rawSettings.projectTemplates),
+      projectCatalogVersion: Math.max(rawSettings.projectCatalogVersion ?? 0, PROJECT_CATALOG_VERSION),
+      projectTags: normalizeTags(rawSettings.projectTags, [
+        ...projects.map((p) => p.tag), ...(migrateCatalog ? DEFAULT_PROJECT_TAGS : []),
+      ]),
+      projectTemplates: normalizeTemplates(rawSettings.projectTemplates, migrateCatalog),
       nav: normalizeNav(rawSettings.nav),
     },
   };

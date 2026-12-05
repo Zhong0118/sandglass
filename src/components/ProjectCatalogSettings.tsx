@@ -209,7 +209,7 @@ export function ProjectCatalogSettings() {
           阶段模板
         </div>
         <div className="mb-2.5 text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
-          新建项目时按顺序排出阶段，首尾相接。也可以在项目「阶段与交付」里把现成的阶段「存为模板」。
+          新建项目或追加阶段时可预览排期。模板里的交付物在各阶段最后一天到期。
         </div>
         <TemplateManager />
       </div>

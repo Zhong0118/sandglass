@@ -5,7 +5,7 @@ import { computeProjectHealth } from '../domain/telemetry';
 import { useLocalPref } from '../hooks/useLocalPref';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { isWidthIn } from '../utils/resizable';
-import { CreateProjectDialog } from './projects/CreateProjectDialog';
+import { ProjectTemplateDialog } from './projects/ProjectTemplateDialog';
 import { PhasesPanel } from './projects/PhasesPanel';
 import { ProjectHeader, ProjectToolbar, type StudioTab } from './projects/ProjectHeader';
 import { ProjectNotesPanel } from './projects/ProjectNotesPanel';
@@ -160,9 +160,9 @@ export function ProjectsView() {
     <motion.div className={sidebarMode ? 'flex items-start gap-5' : 'flex flex-col gap-4'}>
       {activeHealth && (
         <PageTitle>
-          {/* 「项目 › 名称」，点名称切换项目；窄窗口名称先截断，阶段状态留着 */}
+          {/* 窄窗先给项目名和新建入口留位置，阶段进度在下方项目头也能看见 */}
           <h1 className="flex min-w-0 items-baseline gap-2">
-            <span className="hidden shrink-0 text-sm lg:inline" style={{ color: 'var(--ink-muted)' }}>
+            <span className="hidden shrink-0 text-sm xl:inline" style={{ color: 'var(--ink-muted)' }}>
               项目 ›
             </span>
             <ProjectSwitcherMenu
@@ -174,8 +174,14 @@ export function ProjectsView() {
               onCreate={() => setShowCreateProject(true)}
             />
           </h1>
+          {!sidebarMode && (
+            <button type="button" onClick={() => setShowCreateProject(true)}
+              className="px-btn flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-btn)] px-2 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]">
+              <Plus size={13} />新建项目
+            </button>
+          )}
           {headerStatus && (
-            <span className="hidden shrink-0 text-xs sm:inline" style={{ color: 'var(--ink-muted)' }}>
+            <span className="hidden truncate text-xs xl:inline" title={headerStatus} style={{ color: 'var(--ink-muted)' }}>
               {headerStatus}
             </span>
           )}
@@ -220,7 +226,8 @@ export function ProjectsView() {
         projectContent
       )}
 
-      <CreateProjectDialog open={showCreateProject} onClose={() => setShowCreateProject(false)} />
+      {showCreateProject && <ProjectTemplateDialog onClose={() => setShowCreateProject(false)}
+        onCreated={(p) => remember(p.id, { tab: p.milestones.length ? 'milestones' : 'board', phase: 'all' })} />}
     </motion.div>
   );
 }

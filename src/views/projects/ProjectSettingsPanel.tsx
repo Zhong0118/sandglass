@@ -103,7 +103,7 @@ export function ProjectSettingsPanel({ project }: { project: Project }) {
               style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 scheme-light [[data-theme=dark]_&]:scheme-dark">
             <div>
               <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
                 起始日期
@@ -119,10 +119,16 @@ export function ProjectSettingsPanel({ project }: { project: Project }) {
               />
             </div>
             <div>
-              <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
-                目标截止日期
-              </label>
+              <div className="mb-1 flex items-baseline justify-between gap-2">
+                <label htmlFor="project-deadline" className="font-medium text-[var(--ink-muted)]">
+                  项目截止日期 <span aria-hidden="true" className="font-normal">可留空</span>
+                </label>
+                {project.deadline && <button type="button" aria-label="清除截止日" onClick={() => void updateProject(project.id, { deadline: null })}
+                  className="shrink-0 text-xs text-[var(--accent-ink)] hover:underline">清除</button>}
+              </div>
               <input
+                id="project-deadline"
+                aria-label="项目截止日期"
                 type="date"
                 value={project.deadline ?? ''}
                 onChange={(e) =>

@@ -167,7 +167,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     inputSchema: obj(
       {
         title: s('项目名称'),
-        template: s('阶段模板名称或 id，可省略'),
+        template: s('项目模板名称或 id，可省略。按模板分类和起始日生成阶段及交付物，交付日为阶段尾日，不生成任务'),
         start_date: s('开始日 YYYY-MM-DD，默认今天'),
         deadline: s('截止日 YYYY-MM-DD'),
         tag: s('分类，如 科研 / 开发'),

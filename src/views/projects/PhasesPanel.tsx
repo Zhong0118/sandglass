@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, ExternalLink, Flag, FolderOpen, PackageCheck, Pencil, Trash2, X, Milestone, Package } from 'lucide-react';
+import { Check, Copy, ExternalLink, Flag, FolderOpen, Layers, PackageCheck, Pencil, Trash2, X, Milestone, Package } from 'lucide-react';
 import { Dialog } from '../../components/Dialog';
 import { MilestoneChip } from '../../components/EntityChip';
 import { PixelMeter } from '../../components/PixelMeter';
@@ -16,6 +16,9 @@ import { Select } from '../../components/Select';
 import { DELIVERABLE_OPTIONS } from '../../components/statusOptions';
 import { EmptyState } from '../../components/EmptyState';
 import { isImeKey } from '../../utils/ime';
+import { nextPhaseStart } from '../../domain/projectTemplates';
+import { ProjectTemplateDialog } from './ProjectTemplateDialog';
+import { PhaseDeadlineNotice } from './PhaseDeadlineNotice';
 
 /** 「阶段与交付」：每个阶段的起止、交付物、阶段结论与相关笔记；新增 / 编辑阶段和交付物的弹窗 */
 export function PhasesPanel({ project, projectTasks, focusedTarget }: { project: Project; projectTasks: Task[]; focusedTarget: { kind: 'milestone' | 'deliverable'; id: string } | null }) {
@@ -46,6 +49,7 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
 
   // 「存为模板」的命名框
   const [templateDraft, setTemplateDraft] = useState<{ projectId: string; name: string } | null>(null);
+  const [showAppend, setShowAppend] = useState(false);
 
   // 阶段弹窗
   const [showAddMilestone, setShowAddMilestone] = useState(false);
@@ -159,9 +163,9 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs" style={{ color: 'var(--ink-muted)' }}>
-            每个阶段：起止节点 · 要交付什么 · 阶段结论
+            {project.milestones.length} 个阶段 · {project.deliverables.length} 个交付物
           </span>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => {
@@ -184,7 +188,7 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
                 <button
                   type="button"
                   onClick={() => setTemplateDraft({ projectId: project.id, name: project.title })}
-                  title="把这些阶段的名称与天数存成模板，新建项目时可以直接套用"
+                  title="保存各阶段的名称、时长和交付物名称"
                   className="px-btn flex h-8 items-center gap-1.5 rounded-[var(--radius-md)] px-3 text-xs font-semibold"
                   style={{ background: 'var(--bg-surface)', color: 'var(--ink-primary)' }}
                 >
@@ -222,12 +226,15 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
                   </button>
                 </form>
               ))}
+            <button type="button" onClick={() => setShowAppend(true)}
+              className="px-btn flex h-8 items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--bg-surface)] px-3 text-xs font-semibold">
+              <Layers size={13} />从模板追加
+            </button>
             <button
               type="button"
               onClick={() => {
                 // 新阶段默认接在最后一个阶段后面（不早于今天），时长一周
-                const last = project.milestones[project.milestones.length - 1];
-                const start = last && shiftIso(last.date, 1) > todayIso() ? shiftIso(last.date, 1) : todayIso();
+                const start = nextPhaseStart(project.milestones);
                 setEditMsId(null);
                 setMsTitle('');
                 setMsStart(start);
@@ -414,11 +421,12 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
         })()}
         {project.milestones.length === 0 && project.deliverables.length === 0 && (
           <EmptyState icon={Milestone} className="py-4">
-            还没有阶段。点「新增阶段」把项目拆成几段，或者到设置里的「项目分类与模板」准备一套常用阶段。
+            可以新增一个阶段，也可以从模板追加一组阶段和交付物。
           </EmptyState>
         )}
       </div>
 
+      {showAppend && <ProjectTemplateDialog project={project} onClose={() => setShowAppend(false)} />}
       <Dialog
         open={showAddMilestone}
         onClose={() => {
@@ -443,9 +451,7 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
           className="flex flex-col"
         >
           <div className="flex items-center justify-between px-6 pb-2 pt-5">
-            <span className="font-mono-num text-xs font-medium" style={{ color: 'var(--ink-muted)' }}>
-              {editMsId ? 'EDIT PHASE' : 'NEW PHASE'}
-            </span>
+            <h2 className="sg-section-title">{editMsId ? '编辑阶段' : '新增阶段'}</h2>
             <button type="button" onClick={() => setShowAddMilestone(false)} aria-label="关闭弹窗">
               <X size={16} />
             </button>
@@ -460,10 +466,11 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
               className="w-full rounded-[var(--radius-md)] px-3 py-2 text-sm font-semibold outline-none"
               style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
             />
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3 scheme-light [[data-theme=dark]_&]:scheme-dark">
               <div>
-                <label className="mb-1 block" style={{ color: 'var(--ink-muted)' }}>阶段开始</label>
+                <label htmlFor="phase-start" className="mb-1 block" style={{ color: 'var(--ink-muted)' }}>阶段开始</label>
                 <input
+                  id="phase-start"
                   type="date"
                   required
                   value={msStart}
@@ -473,8 +480,9 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
                 />
               </div>
               <div>
-                <label className="mb-1 block" style={{ color: 'var(--ink-muted)' }}>阶段截止</label>
+                <label htmlFor="phase-end" className="mb-1 block" style={{ color: 'var(--ink-muted)' }}>阶段截止</label>
                 <input
+                  id="phase-end"
                   type="date"
                   required
                   value={msEnd}
@@ -484,6 +492,7 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
                 />
               </div>
             </div>
+            {msStart && msEnd && <PhaseDeadlineNotice end={msStart > msEnd ? msStart : msEnd} deadline={project.deadline} />}
           </div>
           <div
             className="flex justify-end gap-2 px-6 py-3.5"

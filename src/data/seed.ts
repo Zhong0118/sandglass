@@ -1,4 +1,4 @@
-import { DEFAULT_PROJECT_TAGS, DEFAULT_PROJECT_TEMPLATES } from '../domain/projectTemplates';
+import { DEFAULT_PROJECT_TAGS, DEFAULT_PROJECT_TEMPLATES, PROJECT_CATALOG_VERSION } from '../domain/projectTemplates';
 import { DEFAULT_NAV } from '../domain/nav';
 import { shiftIso, todayIso } from '../utils/date';
 import type {
@@ -33,8 +33,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoCheckUpdates: true,
   agentApiEnabled: false,
   autoLaunch: false,
+  projectCatalogVersion: PROJECT_CATALOG_VERSION,
   projectTags: [...DEFAULT_PROJECT_TAGS],
-  projectTemplates: DEFAULT_PROJECT_TEMPLATES.map((t) => ({ ...t, phases: t.phases.map((p) => ({ ...p })) })),
+  projectTemplates: structuredClone(DEFAULT_PROJECT_TEMPLATES),
   nav: { order: [...DEFAULT_NAV.order], hidden: [] },
   statusBar: {
     showFocusTimer: true,
@@ -340,7 +341,7 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
       title: '个人实验自动化与知识归档工具链',
       description: '统一管理 GPU 队列调度脚本、论文 BibTeX 同步与每周工作沉淀模板。',
       stakeholder: '个人长期效率沉淀',
-      tag: '工程',
+      tag: '开发',
       color: 'var(--proj-5)',
       status: 'active',
       startDate: shiftIso(today, -20),

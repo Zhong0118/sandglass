@@ -175,6 +175,7 @@ export interface ProjectActions {
     /** 设置里的阶段模板 id；null / 找不到 = 不预设阶段 */
     templateId?: string | null;
   }) => Promise<Project>;
+  appendProjectTemplate: (projectId: string, templateId: string, startDate: string, prefix?: string) => Promise<boolean>;
   /** 新增分类；返回清洗后的名字（已存在也返回它），空输入返回 null */
   addProjectTag: (tag: string) => Promise<string | null>;
   /** 重命名分类：设置里的列表与用到它的项目一起改 */

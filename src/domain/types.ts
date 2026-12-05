@@ -216,6 +216,7 @@ export interface AppSettings {
   statusBar: StatusBarConfig;
   /** 项目分类（首页按它筛选），可在设置里增删改 */
   projectTags: string[];
+  projectCatalogVersion: number;
   /** 新建项目时可选的阶段模板 */
   projectTemplates: ProjectTemplate[];
   /** 侧栏显示哪些页面、什么顺序 */

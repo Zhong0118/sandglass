@@ -202,7 +202,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
         group: '项目',
         archived: p.status === 'done',
         label: p.title,
-        hint: p.stakeholder || (p.tag ? `#${p.tag}` : undefined),
+        hint: p.stakeholder || (p.tag ? `#${p.tag}` : '未分类'),
         icon: <span className="block h-2 w-2 rounded-[var(--radius-dot)]" style={{ background: p.color }} />,
         run: () => {
           openProject(p.id);

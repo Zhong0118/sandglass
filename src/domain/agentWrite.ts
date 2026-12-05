@@ -149,7 +149,11 @@ export function parseCreateProject(s: SandglassSnapshot, a: Args, now = new Date
   const title = str(a.title, 'title', { required: true, max: 120 })!;
   const tplRef = str(a.template, 'template', { max: 120 });
   const templates = s.settings.projectTemplates;
-  const template = tplRef ? templates.find((t) => t.id === tplRef || t.name === tplRef) : undefined;
+  const byId = templates.find((t) => t.id === tplRef);
+  const byName = templates.filter((t) => t.name === tplRef);
+  if (!byId && byName.length > 1)
+    throw new AgentInputError(`有多个模板叫「${tplRef}」，请指定模板 id：${byName.map((t) => t.id).join('、')}`);
+  const template = byId ?? byName[0];
   if (tplRef && !template)
     throw new AgentInputError(`没有这个阶段模板：${tplRef}。可用的有：${templates.map((t) => t.name).join('、') || '（无）'}`);
   const startDate = date(a.start_date, 'start_date') ?? todayIso(now);
@@ -159,7 +163,7 @@ export function parseCreateProject(s: SandglassSnapshot, a: Args, now = new Date
     title,
     description: str(a.description, 'description', { max: 2000 }),
     stakeholder: str(a.stakeholder, 'stakeholder', { max: 120 }),
-    tag: str(a.tag, 'tag', { max: 40 }),
+    tag: a.tag == null ? undefined : str(a.tag, 'tag', { max: 40 }) ?? '',
     startDate,
     deadline,
     status: oneOf<ProjectStatus>(a.status, 'status', ['planned', 'active'] as const) ?? 'active',

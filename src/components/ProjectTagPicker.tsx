@@ -103,7 +103,7 @@ export function ProjectTagMenu({ projectId, tag }: { projectId: string; tag: str
         className="rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-semibold transition-opacity hover:opacity-80"
         style={tag ? { background: 'var(--accent-soft)', color: 'var(--accent-ink)' } : { border: '1px dashed var(--hairline)', color: 'var(--ink-muted)' }}
       >
-        {tag ? `#${tag}` : '+ 分类'}
+        {tag ? `#${tag}` : '未分类'}
       </button>
       {open && (
         <div

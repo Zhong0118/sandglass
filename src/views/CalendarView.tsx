@@ -345,7 +345,7 @@ export function CalendarView() {
                   background: 'var(--bg-elevated)',
                 }}
               >
-                <div className="sg-label" title="每个项目上方是计划横条，下方点阵是每天真实投入">
+                <div className="sg-label" title="项目有截止日时显示计划条，下方点阵记录每天实际投入">
                   项目 · 阶段 — 计划 / 实际投入
                 </div>
                 <div
@@ -378,8 +378,7 @@ export function CalendarView() {
                   const toneColor = reason && `var(--${reason.tone})`;
                   const toneBackground = reason && `var(--${reason.tone}-soft)`;
                   const isExpanded = isProjectExpanded(p.id);
-                  const projEnd = p.deadline ?? shiftIso(p.startDate, 21);
-                  const projBar = calcBarGeometry(p.startDate, projEnd);
+                  const projBar = p.deadline ? calcBarGeometry(p.startDate, p.deadline) : null;
                   const dailyPulse = pulseOf(p.id);
 
                   return (
@@ -424,8 +423,9 @@ export function CalendarView() {
                             </button>
                           </div>
                           <div className="font-mono-num mt-0.5 pl-6 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                            {p.tag ? `#${p.tag} · ` : ''}{p.status === 'blocked' ? '阻塞 · ' : p.status === 'planned' ? '规划中 · ' : ''}{item.progress.label} · {item.progressPercent}% · {formatHoursShort(item.totalFocusMinutes)}
+                            {p.tag ? `#${p.tag}` : '未分类'} · {p.status === 'blocked' ? '阻塞 · ' : p.status === 'planned' ? '规划中 · ' : ''}{item.progress.label} · {item.progressPercent}% · {formatHoursShort(item.totalFocusMinutes)}
                           </div>
+                          {!p.deadline && <div className="pl-6 text-[11px] text-[var(--ink-muted)]">未设项目截止日</div>}
                         </div>
 
                         {/* Right Dual-Layer Timeline Track */}
@@ -476,6 +476,7 @@ export function CalendarView() {
                             )}
                             {projBar && (
                               <div
+                                title={`项目计划 ${p.startDate} ~ ${p.deadline}`}
                                 className="absolute top-0.5 flex h-4 items-center overflow-hidden rounded-[var(--radius-sm)]"
                                 style={{
                                   left: `${projBar.leftPct}%`,

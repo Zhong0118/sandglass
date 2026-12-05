@@ -741,7 +741,7 @@ export default function App() {
               <span ref={setStatusSlot} className="hidden min-w-0 overflow-hidden whitespace-nowrap text-xs sm:flex" style={{ color: 'var(--ink-muted)' }} />
             </div>
 
-            <div className="flex shrink-0 items-center gap-2">
+            <div className={`flex shrink-0 items-center gap-2 ${view === 'projects' ? 'max-w-[50%] [&>:first-child]:min-w-0 [&>:not(:first-child)]:shrink-0' : ''}`}>
               {/* Live Elastic Status Bar Pill（独立组件，计时刷新不牵动整棵树） */}
               <StatusBarPreviewPill
                 active={popoverPreviewOpen}
@@ -771,7 +771,7 @@ export default function App() {
                 style={{ background: 'var(--bg-surface)' }}
               >
                 <Maximize2 size={13} />
-                <span className="hidden lg:inline">全屏专注</span>
+                <span className={view === 'projects' ? 'hidden xl:inline' : 'hidden lg:inline'}>全屏专注</span>
               </button>
 
               {/* 本页唯一的主操作（PageAction），没有就连分隔线一起不显示 */}

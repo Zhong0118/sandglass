@@ -147,7 +147,11 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
       const input = parseCreateProject(snap, args);
       const p = await store().addProject(input);
       say(`新建了项目「${p.title}」`);
-      return { id: p.id, title: p.title, phases: p.milestones.map((m) => ({ id: m.id, title: phaseName(m.title), start: m.startDate, end: m.date })) };
+      return {
+        id: p.id, title: p.title, tag: p.tag,
+        phases: p.milestones.map((m) => ({ id: m.id, title: phaseName(m.title), start: m.startDate, end: m.date })),
+        deliverables: p.deliverables.map((d) => ({ id: d.id, title: d.title, phaseId: d.milestoneId, targetDate: d.targetDate })),
+      };
     }
     case 'update_project': {
       const { project, patch, status, reason, pinned } = parseUpdateProject(snap, args);
