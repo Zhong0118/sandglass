@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   CalendarClock,
+  Flag,
+  Package,
   ArrowDown,
   ArrowUp,
   BarChart3,
@@ -20,6 +22,7 @@ import {
   CircleHelp,
 } from 'lucide-react';
 import { MOTIF_LIST } from '../domain/motifs';
+import { phaseName } from '../domain/phase';
 import type { NavView } from '../domain/types';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { useAppearance } from '../hooks/useAppearance';
@@ -33,8 +36,9 @@ interface PaletteAction {
   group: string;
   label: string;
   hint?: string;
-  /** 额外参与搜索的文本（如笔记正文），不显示 */
-  search?: string;
+  note?: { raw: string; lower: string };
+  archived?: boolean;
+  openDetails?: () => void;
   icon: React.ReactNode;
   run: () => void;
 }
@@ -49,6 +53,7 @@ export function CommandPalette() {
     settings,
     setView,
     openProject,
+    openDeliverable,
     openNote,
     setHyperfocusOpen,
     setHomeMode,
@@ -89,13 +94,14 @@ export function CommandPalette() {
     }
   }, [cmdkOpen]);
 
+  const indexedNotes = useMemo(() => notes.map((note) => ({ note, lower: note.content.toLowerCase() })), [notes]);
   const actions = useMemo<PaletteAction[]>(() => {
     const close = () => setCmdkOpen(false);
     const go = (view: NavView) => () => {
       setView(view);
       close();
     };
-    const projectTitle = new Map(projects.map((p) => [p.id, p.title]));
+    const projectById = new Map(projects.map((p) => [p.id, p]));
     const list: PaletteAction[] = [
       {
         id: 'act-new-task',
@@ -193,6 +199,7 @@ export function CommandPalette() {
       list.push({
         id: `p-${p.id}`,
         group: '项目',
+        archived: p.status === 'done',
         label: p.title,
         hint: p.stakeholder || (p.tag ? `#${p.tag}` : undefined),
         icon: <span className="block h-2 w-2 rounded-[var(--radius-dot)]" style={{ background: p.color }} />,
@@ -201,14 +208,31 @@ export function CommandPalette() {
           close();
         },
       });
+      for (const phase of p.milestones) {
+        list.push({
+          id: `phase-${p.id}-${phase.id}`, group: '阶段', label: phaseName(phase.title), hint: p.title,
+          archived: p.status === 'done', icon: <Flag size={15} />,
+          run: () => { openProject(p.id, phase.id, 'milestones'); close(); },
+        });
+      }
+      for (const d of p.deliverables) {
+        list.push({
+          id: `delivery-${p.id}-${d.id}`, group: '交付物', label: d.title, hint: p.title,
+          archived: p.status === 'done', icon: <Package size={15} />,
+          run: () => { openDeliverable(p.id, d.id); close(); },
+        });
+      }
     }
 
     for (const t of tasks.filter((x) => !x.done && !x.personalTodoLane)) {
+      const project = t.projectId ? projectById.get(t.projectId) : undefined;
       list.push({
         id: `t-${t.id}`,
         group: '专注',
         label: t.title,
-        hint: t.projectId ? projectTitle.get(t.projectId) : undefined,
+        hint: project?.title,
+        archived: project?.status === 'done',
+        openDetails: () => { close(); openTaskDialog({ taskId: t.id }); },
         icon: <Play size={15} />,
         run: () => {
           void startFocus(t.id);
@@ -218,12 +242,13 @@ export function CommandPalette() {
       });
     }
 
-    for (const n of notes) {
+    for (const { note: n, lower } of indexedNotes) {
       list.push({
         id: `n-${n.id}`,
         group: '笔记',
         label: n.title || '未命名笔记',
-        search: n.content.slice(0, 2000),
+        note: { raw: n.content, lower },
+        archived: !!n.projectId && projectById.get(n.projectId)?.status === 'done',
         icon: <FileText size={15} />,
         run: () => {
           openNote(n.id);
@@ -235,7 +260,8 @@ export function CommandPalette() {
     return list;
   }, [
     appearance,
-    notes,
+    indexedNotes,
+    openDeliverable,
     openNote,
     openProject,
     openTaskDialog,
@@ -255,13 +281,13 @@ export function CommandPalette() {
     const q = query.trim().toLowerCase();
     if (!q) {
       // 空查询：常用操作 + 最近未完成任务
-      return [...actions.filter((a) => a.group === '操作'), ...actions.filter((a) => a.group === '专注').slice(0, 5)];
+      return [...actions.filter((a) => a.group === '操作'), ...actions.filter((a) => a.group === '专注' && !a.archived).slice(0, 5)];
     }
     const hit = (a: PaletteAction) =>
       a.label.toLowerCase().includes(q) ||
       a.group.toLowerCase().includes(q) ||
       (a.hint?.toLowerCase().includes(q) ?? false) ||
-      (a.search?.toLowerCase().includes(q) ?? false);
+      (a.note?.lower.includes(q) ?? false);
     // 标题命中排在正文命中之前
     const byTitle = actions.filter((a) => a.label.toLowerCase().includes(q));
     const rest = actions.filter((a) => !a.label.toLowerCase().includes(q) && hit(a));
@@ -279,7 +305,8 @@ export function CommandPalette() {
         setCmdkOpen(false);
       },
     };
-    return [...[...byTitle, ...rest].slice(0, 30), capture];
+    const matches = [...byTitle, ...rest].sort((a, b) => Number(!!a.archived) - Number(!!b.archived));
+    return [...matches.slice(0, 30), capture];
   }, [actions, query, setCmdkOpen]);
 
   const activeIndex = Math.min(active, Math.max(0, filtered.length - 1));
@@ -336,14 +363,16 @@ export function CommandPalette() {
                     setActive((i) => (filtered.length ? (Math.min(i, filtered.length - 1) - 1 + filtered.length) % filtered.length : 0));
                   } else if (e.key === 'Enter') {
                     e.preventDefault();
-                    filtered[activeIndex]?.run();
+                    const item = filtered[activeIndex];
+                    if (item) ((e.metaKey || e.ctrlKey) && item.openDetails ? item.openDetails : item.run)();
                   }
                 }}
                 role="combobox"
                 aria-expanded="true"
                 aria-controls="cmdk-list"
                 aria-activedescendant={filtered[activeIndex] ? `cmdk-${filtered[activeIndex].id}` : undefined}
-                placeholder="搜索项目、任务、笔记或命令…"
+                aria-label="搜索或命令"
+                placeholder="搜索任务、项目、阶段、交付物或笔记…"
                 className="flex-1 bg-transparent text-sm outline-none"
                 style={{ color: 'var(--ink-primary)' }}
               />
@@ -368,6 +397,12 @@ export function CommandPalette() {
                       role="option"
                       aria-selected={on}
                       onClick={item.run}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && item.openDetails && !isImeKey(e.nativeEvent)) {
+                          e.preventDefault();
+                          item.openDetails();
+                        }
+                      }}
                       onMouseMove={() => active !== idx && setActive(idx)}
                       className="flex w-full items-center gap-3 rounded-[var(--radius-md)] px-3 py-2 text-left text-[13px]"
                       style={{ background: on ? 'var(--accent-soft)' : undefined }}
@@ -375,15 +410,14 @@ export function CommandPalette() {
                       <span className="flex w-4 justify-center" style={{ color: on ? 'var(--accent-ink)' : 'var(--ink-muted)' }}>
                         {item.icon}
                       </span>
-                      <span className="min-w-0 flex-1 truncate" style={{ color: 'var(--ink-primary)' }}>
-                        {item.label}
-                        {item.hint && (
-                          <span className="ml-2 text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
-                            {item.hint}
-                          </span>
-                        )}
+                      <span className="min-w-0 flex-1" style={{ color: 'var(--ink-primary)' }}>
+                        <span className="block truncate">{item.label}
+                          {item.hint && <span className="ml-2 text-[11.5px] text-[var(--ink-muted)]">{item.hint}</span>}
+                        </span>
+                        {item.note && <NoteMatch raw={item.note.raw} query={query.trim()} />}
                       </span>
-                      <span className="sg-label shrink-0">{item.group}</span>
+                      {item.archived && <span className="shrink-0 text-[11px] text-[var(--ink-muted)]">已归档</span>}
+                      {item.openDetails ? <span className="flex shrink-0 flex-col text-right text-[10px] text-[var(--ink-muted)]"><span><kbd>↵</kbd> 专注</span><span><kbd>⌘↵</kbd> 详情</span></span> : <span className="sg-label shrink-0">{item.group}</span>}
                     </button>
                   );
                 })
@@ -398,5 +432,22 @@ export function CommandPalette() {
         </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+
+/** 在原文上截取，保留原始大小写和标点。 */
+function NoteMatch({ raw, query }: { raw: string; query: string }) {
+  if (!query) return null;
+  const pattern = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = new RegExp(pattern, 'iu').exec(raw);
+  if (!match) return null;
+  const start = match.index;
+  const end = start + match[0].length;
+  return (
+    <span className="mt-0.5 block line-clamp-2 break-words text-[11.5px] leading-relaxed text-[var(--ink-secondary)]">
+      {start > 22 && '…'}{raw.slice(Math.max(0, start - 22), start)}
+      <mark className="rounded-[var(--radius-sm)] bg-[var(--accent-soft)] font-semibold text-[var(--accent-ink)]">{match[0]}</mark>
+      {raw.slice(end, end + 36)}{end + 36 < raw.length && '…'}
+    </span>
   );
 }

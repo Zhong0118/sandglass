@@ -45,7 +45,7 @@ export function ProjectsView() {
   const pendingTarget = useSandglassStore((s) => s.pendingProjectTarget);
   const consumeProjectTarget = useSandglassStore((s) => s.consumeProjectTarget);
   const [projectViews, setProjectViews] = useLocalPref<Record<string, ProjectViewMemo>>('sandglass.projects.views', {}, isProjectViews);
-  const [focusedDeliverableId, setFocusedDeliverableId] = useState(pendingTarget?.kind === 'deliverable' ? pendingTarget.id : null);
+  const [focusedTarget, setFocusedTarget] = useState(pendingTarget?.kind === 'context' ? null : pendingTarget);
   const [showCreateProject, setShowCreateProject] = useState(false);
   const [layout, setLayout] = useLocalPref<ProjectListLayout>('sandglass.projects.layout', 'tabs', isLayout);
   const [sidebarWidth, setSidebarWidth] = useLocalPref('sandglass.projects.sidebarWidth', PROJECT_SIDEBAR_DEFAULT, isWidth);
@@ -90,17 +90,17 @@ export function ProjectsView() {
   useLayoutEffect(() => {
     if (!pendingTarget || !activeProject) return;
     remember(activeProject.id, pendingTarget.kind === 'context' ? { tab: 'context', phase: milestoneFilter } : {
-      tab: pendingTarget.kind === 'deliverable' ? 'milestones' : 'board',
+      tab: pendingTarget.kind === 'deliverable' ? 'milestones' : pendingTarget.tab ?? 'board',
       phase: pendingTarget.kind === 'milestone' ? pendingTarget.id : 'all',
     });
-    setFocusedDeliverableId(pendingTarget.kind === 'deliverable' ? pendingTarget.id : null);
+    setFocusedTarget(pendingTarget.kind === 'context' ? null : pendingTarget);
     consumeProjectTarget();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在收到新的跳转目标时处理一次
   }, [consumeProjectTarget, pendingTarget]);
 
   const changeStudioTab = (tab: StudioTab) => {
     if (activeProject) remember(activeProject.id, { tab, phase: milestoneFilter });
-    setFocusedDeliverableId(null);
+    setFocusedTarget(null);
   };
   const setMilestoneFilter = (phase: string) => {
     if (activeProject) remember(activeProject.id, { tab: studioTab, phase });
@@ -108,7 +108,7 @@ export function ProjectsView() {
 
   const selectProject = (id: string) => {
     setSelectedProjectId(id);
-    setFocusedDeliverableId(null);
+    setFocusedTarget(null);
   };
 
   const projectContent = (
@@ -145,7 +145,7 @@ export function ProjectsView() {
           )}
           {/* 按项目重置弹窗与表单的草稿 */}
           {studioTab === 'milestones' && (
-            <PhasesPanel key={activeProject.id} project={activeProject} projectTasks={projectTasks} focusedDeliverableId={focusedDeliverableId} />
+            <PhasesPanel key={activeProject.id} project={activeProject} projectTasks={projectTasks} focusedTarget={focusedTarget} />
           )}
           {studioTab === 'notes' && <ProjectNotesPanel key={activeProject.id} projectId={activeProject.id} notes={projectNotes} />}
           {studioTab === 'context' && <ProjectSettingsPanel key={activeProject.id} project={activeProject} />}

@@ -18,7 +18,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { isImeKey } from '../../utils/ime';
 
 /** 「阶段与交付」：每个阶段的起止、交付物、阶段结论与相关笔记；新增 / 编辑阶段和交付物的弹窗 */
-export function PhasesPanel({ project, projectTasks, focusedDeliverableId }: { project: Project; projectTasks: Task[]; focusedDeliverableId: string | null }) {
+export function PhasesPanel({ project, projectTasks, focusedTarget }: { project: Project; projectTasks: Task[]; focusedTarget: { kind: 'milestone' | 'deliverable'; id: string } | null }) {
   const {
     tasks,
     notes: allNotes,
@@ -34,13 +34,15 @@ export function PhasesPanel({ project, projectTasks, focusedDeliverableId }: { p
     deleteDeliverable,
     saveProjectAsTemplate,
   } = useSandglassStore();
+  const focusedDeliverableId = focusedTarget?.kind === 'deliverable' ? focusedTarget.id : null;
+  const phaseHeading = useRef<HTMLHeadingElement>(null);
   const deliverableControl = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (!focusedDeliverableId) return;
-    const control = deliverableControl.current;
+    if (!focusedTarget) return;
+    const control = focusedTarget.kind === 'deliverable' ? deliverableControl.current : phaseHeading.current;
     control?.focus({ preventScroll: true });
     control?.scrollIntoView({ block: 'center' });
-  }, [focusedDeliverableId]);
+  }, [focusedTarget]);
 
   // 「存为模板」的命名框
   const [templateDraft, setTemplateDraft] = useState<{ projectId: string; name: string } | null>(null);
@@ -268,7 +270,7 @@ export function PhasesPanel({ project, projectTasks, focusedDeliverableId }: { p
                     {ms.done && <Check size={11} strokeWidth={3} />}
                   </button>
                   <MilestoneChip label={phaseCode(idx)} color={project.color} />
-                  <h3 className="sg-display text-[15px]">{phaseName(ms.title)}</h3>
+                  <h3 tabIndex={-1} ref={focusedTarget?.kind === 'milestone' && focusedTarget.id === ms.id ? phaseHeading : undefined} className="sg-display text-[15px]">{phaseName(ms.title)}</h3>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 text-xs">

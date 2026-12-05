@@ -116,10 +116,10 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     setHyperfocusOpen: (open) => set({ hyperfocusOpen: open }),
     setCmdkOpen: (open) => set({ cmdkOpen: open }),
     setSelectedProjectId: (id) => set({ selectedProjectId: id }),
-    openProject: (projectId, milestoneId = null) =>
+    openProject: (projectId, milestoneId = null, tab = 'board') =>
       set((s) => ({
         selectedProjectId: projectId,
-        pendingProjectTarget: milestoneId ? { kind: 'milestone', id: milestoneId } : null,
+        pendingProjectTarget: milestoneId ? { kind: 'milestone', id: milestoneId, tab } : null,
         view: 'projects',
         backStack: pushBack(s, 'projects'),
       })),
