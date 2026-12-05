@@ -90,7 +90,8 @@ export function CommandPalette() {
     if (cmdkOpen) {
       setQuery('');
       setActive(0);
-      setTimeout(() => inputRef.current?.focus(), 40);
+      const timer = window.setTimeout(() => inputRef.current?.focus(), 40);
+      return () => window.clearTimeout(timer);
     }
   }, [cmdkOpen]);
 
