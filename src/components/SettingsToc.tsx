@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { motion, useReducedMotionConfig } from 'framer-motion';
 
 type TocItem = { el: HTMLElement; label: string };
@@ -10,6 +10,7 @@ type TocItem = { el: HTMLElement; label: string };
 export function SettingsToc({ contentRef }: { contentRef: RefObject<HTMLElement | null> }) {
   const [items, setItems] = useState<TocItem[]>([]);
   const [active, setActive] = useState(0);
+  const jump = useRef<{ top: number; phase: 'pending' | 'moving' | 'arrived' } | null>(null);
   const reduceMotion = useReducedMotionConfig();
 
   // 目录排在内容前面，布局阶段内容的 ref 还没挂上，所以放到 useEffect 里收集
@@ -22,24 +23,64 @@ export function SettingsToc({ contentRef }: { contentRef: RefObject<HTMLElement 
   }, [contentRef]);
 
   useEffect(() => {
-    if (items.length === 0 || typeof IntersectionObserver === 'undefined') return;
-    const scroller = items[0].el.closest('main');
-    const seen = new Map<Element, boolean>();
-    // 视口 8%–40% 是判定带：最上面一个落在带里的分节算当前；滚到底时最后几节进不了带，直接算最后一节
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) seen.set(e.target, e.isIntersecting);
-        if (scroller && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4) {
-          setActive(items.length - 1);
+    const scroller = items[0]?.el.closest('main');
+    if (!scroller) return;
+
+    const onScroll = () => {
+      const { scrollTop, scrollHeight, clientHeight } = scroller;
+      if (jump.current) {
+        // 页底的两节可能落在同一位置。抵达时保留所选项，离开后再跟随章节。
+        if (Math.abs(scrollTop - jump.current.top) <= 1) {
+          jump.current.phase = 'arrived';
           return;
         }
-        const i = items.findIndex((it) => seen.get(it.el));
-        if (i >= 0) setActive(i);
-      },
-      { rootMargin: '-8% 0px -60% 0px' },
-    );
-    for (const it of items) io.observe(it.el);
-    return () => io.disconnect();
+        if (jump.current.phase !== 'arrived') {
+          jump.current.phase = 'moving';
+          return;
+        }
+        jump.current = null;
+      }
+      if (scrollTop <= 0) {
+        setActive(0);
+        return;
+      }
+      let i = items.length - 1;
+      if (scrollTop + clientHeight < scrollHeight - 4) {
+        const line = scroller.getBoundingClientRect().top + clientHeight * 0.08;
+        while (i > 0 && items[i].el.getBoundingClientRect().top > line) i--;
+      }
+      setActive(i);
+    };
+    const takeOver = () => {
+      if (!jump.current) return;
+      if (jump.current.phase !== 'arrived') scroller.scrollTo({ top: scroller.scrollTop, behavior: 'instant' });
+      jump.current = null;
+      onScroll();
+    };
+    const events = new AbortController();
+    const options = { passive: true, signal: events.signal };
+    scroller.addEventListener('scroll', onScroll, options);
+    scroller.addEventListener('scrollend', () => {
+      // 新点击尚未开始滚动时，忽略上一次滚动的结束事件。
+      if (jump.current?.phase === 'moving') {
+        jump.current = null;
+        onScroll();
+      }
+    }, options);
+    scroller.addEventListener('wheel', (e) => { if (e.deltaY && !e.ctrlKey) takeOver(); }, options);
+    scroller.addEventListener('touchmove', takeOver, options);
+    scroller.addEventListener('keydown', (e) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (e.defaultPrevented || target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      const scrollKey = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.key);
+      if (scrollKey || (e.key === ' ' && !target?.closest('button'))) takeOver();
+    }, options);
+    // 浮层滚动条挂在 body 上，按下时会阻止冒泡。
+    document.addEventListener('pointerdown', (e) => {
+      if (e.target instanceof Element && e.target.matches('.sg-scroll-thumb')) takeOver();
+    }, { ...options, capture: true });
+    onScroll();
+    return () => events.abort();
   }, [items]);
 
   // 只滚主区：scrollIntoView 会连带滚动外层 overflow: hidden 的容器，把顶栏顶出窗口
@@ -48,8 +89,10 @@ export function SettingsToc({ contentRef }: { contentRef: RefObject<HTMLElement 
     const el = items[i].el;
     const scroller = el.closest('main');
     if (!scroller) return;
-    const top = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
-    scroller.scrollTo({ top: Math.max(0, top - 4), behavior: reduceMotion ? 'auto' : 'smooth' });
+    const offset = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 4;
+    const top = Math.max(0, Math.min(offset, scroller.scrollHeight - scroller.clientHeight));
+    jump.current = { top, phase: Math.abs(scroller.scrollTop - top) <= 1 ? 'arrived' : 'pending' };
+    scroller.scrollTo({ top, behavior: reduceMotion ? 'auto' : 'smooth' });
   };
 
   if (items.length === 0) return null;

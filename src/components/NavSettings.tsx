@@ -72,7 +72,11 @@ function SortableNavRow({ view, motif, hidden, onToggle }: { view: NavView; moti
         aria-label={`拖动调整「${NAV_LABEL[view]}」的位置`}
         title="拖动调整顺序"
         className={`${iconBtn} cursor-grab active:cursor-grabbing`}
-        style={{ color: 'var(--ink-muted)' }}
+        style={{
+          color: 'var(--ink-muted)',
+          backgroundColor: sort.isDragging ? 'transparent' : undefined,
+          transition: sort.isDragging ? 'none' : undefined,
+        }}
       >
         <GripVertical size={14} />
       </button>
