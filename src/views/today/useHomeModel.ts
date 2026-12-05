@@ -31,7 +31,7 @@ export function useHomeModel() {
   const weekly = useMemo(() => computeWeeklyTelemetry(tasks, sessions, projects), [projects, sessions, tasks]);
   const health = useMemo(() => computeProjectHealth(projects, tasks, sessions), [projects, sessions, tasks]);
 
-  const focusTask: Task | null = pickFocusTask(tasks, projects, timer.taskId, clock.active);
+  const focusTask: Task | null = pickFocusTask(tasks, projects, timer.taskId, clock.active || timer.targetSelected);
   const focusProject: Project | null = focusTask?.projectId
     ? projects.find((p) => p.id === focusTask.projectId) ?? null
     : null;

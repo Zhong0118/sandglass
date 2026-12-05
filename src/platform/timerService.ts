@@ -21,6 +21,7 @@ export interface StartResult {
 }
 
 export const IDLE_TIMER: TimerSnapshot = {
+  targetSelected: false,
   running: false,
   mode: 'pomodoro',
   taskId: null,
@@ -56,7 +57,8 @@ interface TimerBackend {
   start(taskId: string | null, mode: FocusMode, targetSeconds: number): Promise<StartResult>;
   toggle(): Promise<TimerSnapshot>;
   setRunning(running: boolean): Promise<TimerSnapshot>;
-  configure(taskId: string | null, mode: FocusMode, targetSeconds: number): Promise<TimerSnapshot>;
+  /** undefined 只改模式与时长，传 ID 手选下轮目标，null 解除目标。 */
+  configure(taskId: string | null | undefined, mode: FocusMode, targetSeconds: number): Promise<TimerSnapshot>;
   finish(): Promise<CompletedFocus | null>;
   reset(): Promise<TimerSnapshot>;
   logDistraction(reason: string): Promise<TimerSnapshot>;
@@ -74,7 +76,7 @@ const tauriBackend: TimerBackend = {
   toggle: () => invoke<TimerSnapshot>('timer_toggle'),
   setRunning: (running) => invoke<TimerSnapshot>('timer_toggle', { running }),
   configure: (taskId, mode, targetSeconds) =>
-    invoke<TimerSnapshot>('timer_configure', { taskId, mode, targetSeconds }),
+    invoke<TimerSnapshot>('timer_configure', { taskId: taskId ?? null, setTarget: taskId !== undefined, mode, targetSeconds }),
   finish: () => invoke<CompletedFocus | null>('timer_finish'),
   reset: () => invoke<TimerSnapshot>('timer_reset'),
   logDistraction: (reason) => invoke<TimerSnapshot>('timer_log_distraction', { reason }),
@@ -113,7 +115,7 @@ function createMemoryBackend(): TimerBackend {
     if (!nextRunning) {
       return commit({ ...state, accumulatedMs: timerElapsedMs(state, now), resumedAt: null, running: false });
     }
-    return commit({ ...state, running: true, resumedAt: now, startedAt: state.startedAt ?? now });
+    return commit({ ...state, targetSelected: false, running: true, resumedAt: now, startedAt: state.startedAt ?? now });
   };
 
   const closeRound = (now: number, auto: boolean): CompletedFocus | null => {
@@ -136,8 +138,9 @@ function createMemoryBackend(): TimerBackend {
 
   const idleRound = (): Pick<
     TimerSnapshot,
-    'running' | 'accumulatedMs' | 'resumedAt' | 'startedAt' | 'distractions' | 'distractionReasons'
+    'running' | 'accumulatedMs' | 'resumedAt' | 'startedAt' | 'distractions' | 'distractionReasons' | 'targetSelected'
   > => ({
+    targetSelected: false,
     running: false,
     accumulatedMs: 0,
     resumedAt: null,
@@ -178,7 +181,8 @@ function createMemoryBackend(): TimerBackend {
     setRunning: async (running) => updateRunning(running),
     async configure(taskId, mode, targetSeconds) {
       if (timerIsActive(state)) throw new Error('当前一轮专注进行中，请先结束再修改');
-      return commit({ ...state, taskId, mode, targetSeconds: Math.max(60, targetSeconds) });
+      const target = taskId === undefined ? {} : { taskId, targetSelected: taskId !== null };
+      return commit({ ...state, ...target, mode, targetSeconds: Math.max(60, targetSeconds) });
     },
     async finish() {
       const done = closeRound(Date.now(), false);

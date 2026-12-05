@@ -67,3 +67,26 @@ it.each(['阶段', '交付物'])('回车打开%s所在项目，焦点到达对�
   if (type === '阶段') expect(await screen.findByRole('heading', { name: stage.title })).toHaveFocus();
   else expect(await screen.findByRole('combobox', { name: `交付物验收状态：${output.title}` })).toHaveFocus();
 });
+
+it('搜索已完成的普通任务，中文选词回车保留搜索，⌘↵ 打开详情且任务数量不变', () => {
+  useSandglassStore.setState({ tasks: [{ ...task, done: true, boardStatus: 'done', completedAt: Date.now() }] });
+  render(<CommandPalette />);
+  const input = search(task.title);
+  fireEvent.keyDown(input, { key: 'Enter', isComposing: true, keyCode: 229 });
+  expect(useSandglassStore.getState().cmdkOpen).toBe(true);
+  fireEvent.keyDown(input, { key: 'Enter', metaKey: true });
+  expect(useSandglassStore.getState().taskDialog.taskId).toBe(task.id);
+  expect(useSandglassStore.getState().tasks).toHaveLength(1);
+  expect(startFocus).not.toHaveBeenCalled();
+});
+
+it('没有详情动作时，输入框和列表按钮的 ⌘↵ 都不执行普通命令', () => {
+  render(<CommandPalette />);
+  const input = search('当天不存在的唯一名称');
+  fireEvent.keyDown(input, { key: 'Enter', metaKey: true });
+  expect(useSandglassStore.getState().cmdkOpen).toBe(true);
+  expect(useSandglassStore.getState().tasks).toHaveLength(1);
+  const option = screen.getByRole('option');
+  expect(fireEvent.keyDown(option, { key: 'Enter', ctrlKey: true })).toBe(false);
+  expect(useSandglassStore.getState().tasks).toHaveLength(1);
+});

@@ -43,7 +43,7 @@ interface PaletteAction {
   run: () => void;
 }
 
-export function CommandPalette() {
+export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string) => void }) {
   const {
     cmdkOpen,
     setCmdkOpen,
@@ -225,17 +225,22 @@ export function CommandPalette() {
       }
     }
 
-    for (const t of tasks.filter((x) => !x.done && !x.personalTodoLane)) {
+    for (const t of tasks.filter((x) => !x.personalTodoLane)) {
       const project = t.projectId ? projectById.get(t.projectId) : undefined;
+      const details = () => {
+        close();
+        if (onTaskDetails) onTaskDetails(t.id);
+        else openTaskDialog({ taskId: t.id });
+      };
       list.push({
         id: `t-${t.id}`,
-        group: '专注',
+        group: t.done ? '已完成任务' : '专注',
         label: t.title,
         hint: project?.title,
         archived: project?.status === 'done',
-        openDetails: () => { close(); openTaskDialog({ taskId: t.id }); },
-        icon: <Play size={15} />,
-        run: () => {
+        openDetails: details,
+        icon: t.done ? <ListTodo size={15} /> : <Play size={15} />,
+        run: t.done ? details : () => {
           void startFocus(t.id);
           setView('today');
           close();
@@ -262,6 +267,7 @@ export function CommandPalette() {
   }, [
     appearance,
     indexedNotes,
+    onTaskDetails,
     openDeliverable,
     openNote,
     openProject,
@@ -333,6 +339,13 @@ export function CommandPalette() {
             role="dialog"
             aria-modal="true"
             aria-label="搜索或命令"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && !isImeKey(e.nativeEvent)) {
+                e.preventDefault();
+                e.stopPropagation();
+                setCmdkOpen(false);
+              }
+            }}
             initial={{ opacity: 0, scale: 0.97, y: -8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.98, y: -6 }}
@@ -365,7 +378,8 @@ export function CommandPalette() {
                   } else if (e.key === 'Enter') {
                     e.preventDefault();
                     const item = filtered[activeIndex];
-                    if (item) ((e.metaKey || e.ctrlKey) && item.openDetails ? item.openDetails : item.run)();
+                    if (e.metaKey || e.ctrlKey) item?.openDetails?.();
+                    else item?.run();
                   }
                 }}
                 role="combobox"
@@ -399,9 +413,11 @@ export function CommandPalette() {
                       aria-selected={on}
                       onClick={item.run}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && item.openDetails && !isImeKey(e.nativeEvent)) {
+                        if (e.key !== 'Enter') return;
+                        if (isImeKey(e.nativeEvent)) { e.preventDefault(); return; }
+                        if (e.metaKey || e.ctrlKey) {
                           e.preventDefault();
-                          item.openDetails();
+                          item.openDetails?.();
                         }
                       }}
                       onMouseMove={() => active !== idx && setActive(idx)}
@@ -418,7 +434,7 @@ export function CommandPalette() {
                         {item.note && <NoteMatch raw={item.note.raw} query={query.trim()} />}
                       </span>
                       {item.archived && <span className="shrink-0 text-[11px] text-[var(--ink-muted)]">已归档</span>}
-                      {item.openDetails ? <span className="flex shrink-0 flex-col text-right text-[10px] text-[var(--ink-muted)]"><span><kbd>↵</kbd> 专注</span><span><kbd>⌘↵</kbd> 详情</span></span> : <span className="sg-label shrink-0">{item.group}</span>}
+                      {item.openDetails ? <span className="flex shrink-0 flex-col text-right text-[10px] text-[var(--ink-muted)]">{item.group === '专注' ? <span><kbd>↵</kbd> 专注</span> : <span>已完成</span>}<span><kbd>⌘↵</kbd> 详情</span></span> : <span className="sg-label shrink-0">{item.group}</span>}
                     </button>
                   );
                 })

@@ -34,6 +34,8 @@ pub enum FocusMode {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TimerSnapshot {
+    #[serde(default)]
+    pub target_selected: bool,
     pub running: bool,
     pub mode: FocusMode,
     pub task_id: Option<String>,
@@ -49,6 +51,7 @@ pub struct TimerSnapshot {
 impl Default for TimerSnapshot {
     fn default() -> Self {
         Self {
+            target_selected: false,
             running: false,
             mode: FocusMode::Pomodoro,
             task_id: None,
@@ -82,6 +85,7 @@ impl TimerSnapshot {
     }
 
     fn reset_round(&mut self) {
+        self.target_selected = false;
         self.running = false;
         self.accumulated_ms = 0;
         self.resumed_at = None;
@@ -166,6 +170,22 @@ impl TimerStore {
             .map_err(|e| format!("读写待确认的专注记录失败：{e}"))
     }
 
+    // 外层 None 只修改模式和时长，显式选择或解除目标才更新 task_id。
+    fn configure(&self, target: Option<Option<String>>, mode: FocusMode, seconds: u64) -> Result<TimerSnapshot, String> {
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        if state.is_active(now_ms()) {
+            return Err("当前一轮专注进行中，请先结束再修改".into());
+        }
+        if let Some(task_id) = target {
+            state.target_selected = task_id.is_some();
+            state.task_id = task_id;
+        }
+        state.mode = mode;
+        state.target_seconds = seconds.max(60);
+        state.revision += 1;
+        Ok(state.clone())
+    }
+
     fn update_running(&self, running: Option<bool>) -> Result<(TimerSnapshot, bool), String> {
         let mut state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let now = now_ms();
@@ -178,6 +198,7 @@ impl TimerStore {
             return Ok((state.clone(), false));
         }
         if running {
+            state.target_selected = false;
             state.started_at.get_or_insert(now);
             state.resumed_at = Some(now);
         } else {
@@ -393,18 +414,14 @@ pub fn timer_configure(
     app: AppHandle,
     store: State<'_, TimerStore>,
     task_id: Option<String>,
+    set_target: Option<bool>,
     mode: FocusMode,
     target_seconds: u64,
 ) -> Result<TimerSnapshot, String> {
-    if snapshot(&store).is_active(now_ms()) {
-        return Err("当前一轮专注进行中，请先结束再修改".into());
-    }
-    Ok(mutate(&app, &store, |s, _| {
-        s.task_id = task_id;
-        s.mode = mode;
-        s.target_seconds = target_seconds.max(60);
-    })
-    .0)
+    let target = set_target.unwrap_or(true).then_some(task_id);
+    let state = store.configure(target, mode, target_seconds)?;
+    publish_timer(&app, &state);
+    Ok(state)
 }
 
 #[tauri::command]
@@ -626,6 +643,24 @@ mod tests {
         assert!(store.update_running(Some(false)).is_err());
         assert!(store.update_running(Some(true)).is_err());
         assert_eq!(snapshot(&store), TimerSnapshot::default());
+    }
+
+    #[test]
+    fn manual_idle_target_survives_settings_and_expires_with_its_round() {
+        let store = TimerStore::default();
+        store.configure(Some(Some("paper".into())), FocusMode::Pomodoro, 1500).unwrap();
+        let selected = store.configure(None, FocusMode::Stopwatch, 1800).unwrap();
+        assert!(selected.target_selected);
+        assert_eq!(snapshot(&store).task_id.as_deref(), Some("paper"));
+
+        store.update_running(None).unwrap();
+        assert!(!snapshot(&store).target_selected);
+        assert!(store.configure(Some(Some("dev".into())), FocusMode::Stopwatch, 1800).is_err());
+        let mut timer = snapshot(&store);
+        let done = timer.close_round(timer.started_at.unwrap() + 120_000, false).unwrap();
+        assert_eq!((done.task_id.as_deref(), done.elapsed_seconds), (Some("paper"), 120));
+        assert!(!timer.target_selected);
+        assert_eq!(timer.task_id.as_deref(), Some("paper"));
     }
 
     #[test]

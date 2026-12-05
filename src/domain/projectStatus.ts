@@ -63,13 +63,13 @@ export const isOverdue = (t: Pick<Task, 'done' | 'dueDate'>, today: string) => !
 export const MAX_PINNED = 3;
 
 /**
- * 首页与专注默认对准的任务：正在计时的任务优先；否则今日主推；否则推进中项目（或无项目）里第一个未完成任务。
- * 已归档项目里的任务不会被选中。
+ * 首页和计时共用目标。正在计时或本轮手选的任务可以是在等；上轮遗留的等待任务跳过。
+ * 推荐从未归档项目和无项目任务中选，今日主推优先。
  */
-export function pickFocusTask(tasks: Task[], projects: Project[], timerTaskId: string | null = null, timerActive = false): Task | null {
+export function pickFocusTask(tasks: Task[], projects: Project[], timerTaskId: string | null = null, honorWaitingTarget = false): Task | null {
   if (timerTaskId) {
     const t = tasks.find((x) => x.id === timerTaskId);
-    if (t && !t.personalTodoLane && (timerActive || !t.waitingFor)) return t;
+    if (t && !t.personalTodoLane && (honorWaitingTarget || !t.waitingFor)) return t;
   }
   const status = new Map(projects.map((p) => [p.id, p.status]));
   const live = tasks.filter((t) => !t.personalTodoLane && !t.done && !t.waitingFor && status.get(t.projectId ?? '') !== 'done');

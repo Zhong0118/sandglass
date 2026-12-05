@@ -4,7 +4,7 @@ import { uid } from '../domain/taskPatch';
 import { applyWindowOp, replayWindowOps, type WindowOp, type WindowOpBody } from '../domain/windowOps';
 import type { CompletedFocus, FocusSession, SandglassSnapshot } from '../domain/types';
 import { currentWindowLabel, desktopBridge } from '../platform/desktop';
-import { backupService, type SafetyReason } from '../platform/backupService';
+import { backupService, RESTORE_ACTIVE_TIMER, type SafetyReason } from '../platform/backupService';
 import { timerIsActive, timerService } from '../platform/timerService';
 import type { GetStore, PersistenceActions, SandglassStore, SetStore } from './types';
 
@@ -101,9 +101,28 @@ export function createPersistence(set: SetStore, get: GetStore) {
   function overwriteWithBackup(reason: SafetyReason, replace: () => void) {
     return withOutbox(async () => {
       try {
+        const timer = reason === 'import' ? timerService() : null;
+        const before = timer && await timer.get();
+        if (before && timerIsActive(before)) return { backupError: RESTORE_ACTIVE_TIMER };
         await drainPendingOps();
+        if (timer) {
+          // 刚结束的轮次可能还在防抖保存中，先和原任务一起落盘。
+          await get().flushPersist(true);
+          const recorded = get().focusSessions;
+          await confirmFocus([...pendingFocusConfirms].filter((id) => recorded.some((f) => f.id === id)));
+        }
         const snapshot = extractSnapshot(get());
         await backupService.safety(reason, snapshot);
+        if (timer && before) {
+          const pending = await timer.unconfirmed();
+          // 菜单栏可能刚把专注从原生暂存交给队列，仍须按原任务归属补写。
+          const queuedFocus = (await sandglassRepository.readOps()).some((op) => op.kind === 'focus.record');
+          const latest = await timer.get();
+          if (timerIsActive(latest)) return { backupError: RESTORE_ACTIVE_TIMER };
+          if (latest.revision !== before.revision || pending.length || queuedFocus) {
+            return { backupError: '备份期间专注记录有更新，请稍后重试恢复备份' };
+          }
+        }
         // 主窗口的编辑不走菜单栏队列。备份写盘期间有编辑时，保留它并取消覆盖。
         const current = get();
         const fields = Object.keys(snapshot) as (keyof SandglassSnapshot)[];
@@ -167,7 +186,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
       const timer = await svc.get();
       const targetSeconds = get().settings.pomodoroMinutes * 60;
       if (timerIsActive(timer) || timer.mode !== 'pomodoro' || timer.targetSeconds === targetSeconds) return;
-      const next = await svc.configure(timer.taskId, 'pomodoro', targetSeconds);
+      const next = await svc.configure(undefined, 'pomodoro', targetSeconds);
       set((s) => next.revision >= s.timer.revision ? { timer: next } : s);
     } catch (err) {
       console.warn('启动时同步番茄钟时长失败', err);

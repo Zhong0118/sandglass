@@ -2,8 +2,9 @@
  * R4 统计分清实测和补记：补记成果时长可以不填，不填就不记专注；
  * 填了的标为补记，算进总时长并注明，但不进 24 小时分布和专注深度。
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { timerService } from '../platform/timerService';
 import { PopoverApp } from '../components/PopoverApp';
 import { normalizeSnapshot } from '../data/normalize';
 import { createSeedSnapshot } from '../data/seed';
@@ -118,4 +119,28 @@ describe('R4 统计口径', () => {
     expect(out.find((s) => s.id === 'old-win')!.source).toBe('manual');
     expect(out.find((s) => s.id === 'real')!.source).toBeUndefined();
   });
+});
+
+it('菜单栏手选在等论文任务后面板与计时都绑定论文，结束时只给论文记两分钟', async () => {
+  const paper = { ...seed.projects[0], title: '论文', status: 'active' as const };
+  const dev = { ...seed.projects[1], title: '开发', status: 'active' as const };
+  const a = { ...seed.tasks[0], title: '核对论文', projectId: paper.id, done: false, waitingFor: '导师', isFocus: false };
+  const b = { ...seed.tasks[1], title: '开发回归', projectId: dev.id, done: false, isFocus: true };
+  const idle = await timerService().reset();
+  useSandglassStore.setState({ projects: [paper, dev], tasks: [a, b], timer: idle });
+  render(<PopoverApp />);
+  await waitFor(() => expect(screen.getByText('开发')).toBeVisible());
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: a.title })); });
+  await waitFor(() => expect(screen.getByText('论文')).toBeVisible());
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '开始专注' })); });
+  expect((await timerService().get()).taskId).toBe(a.id);
+  vi.setSystemTime(+now + 120000);
+  await act(async () => { await state().finishFocusSession(); });
+  expect(today().strata.map(s => [s.label, s.minutes])).toEqual([['论文', 2]]);
+  expect(state().focusSessions).toMatchObject([{ taskId: a.id, projectId: paper.id, durationMinutes: 2 }]);
+  await waitFor(() => expect(screen.getByText('开发')).toBeVisible());
+  // 上一轮的 ID 仍然相同，再次手选也必须生效。
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: a.title })); });
+  await waitFor(() => expect(screen.getByText('论文')).toBeVisible());
+  await timerService().reset();
 });

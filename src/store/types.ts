@@ -54,6 +54,8 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   pendingScroll: number | null;
   /** 逾期整理弹窗 */
   triageOpen: boolean;
+  reviewTab: 'day' | 'data' | 'archive';
+  setReviewTab: (tab: SandglassStore['reviewTab']) => void;
   /** 阶段超期处理弹窗 */
   phaseSlip: { projectId: string; milestoneId: string } | null;
   taskDialog: {
@@ -125,6 +127,7 @@ export interface ConfirmOptions {
   title: string;
   message?: string;
   confirmLabel?: string;
+  cancelLabel?: string;
   danger?: boolean;
 }
 

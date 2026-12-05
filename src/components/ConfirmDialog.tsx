@@ -25,7 +25,7 @@ export function ConfirmDialog() {
       } else if (e.key === 'Enter') {
         e.preventDefault();
         e.stopImmediatePropagation();
-        resolveConfirm(true);
+        resolveConfirm(!(confirm.cancelLabel && e.target === cancelRef.current));
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
@@ -70,7 +70,7 @@ export function ConfirmDialog() {
                 </span>
               )}
               <div className="min-w-0">
-                <h2 className="text-[15px] font-semibold leading-snug" style={{ color: 'var(--ink-primary)' }}>
+                <h2 className="break-words text-[15px] font-semibold leading-snug" style={{ color: 'var(--ink-primary)' }}>
                   {confirm.title}
                 </h2>
                 {confirm.message && (
@@ -85,15 +85,17 @@ export function ConfirmDialog() {
                 ref={cancelRef}
                 type="button"
                 onClick={() => resolveConfirm(false)}
-                className="px-btn h-8 rounded-[var(--radius-md)] px-3.5 text-xs font-medium"
+                title={confirm.cancelLabel}
+                className="px-btn h-8 min-w-0 truncate rounded-[var(--radius-md)] px-3.5 text-xs font-medium"
                 style={{ background: 'var(--bg-surface)', color: 'var(--ink-primary)' }}
               >
-                取消
+                {confirm.cancelLabel ?? '取消'}
               </button>
               <button
                 type="button"
                 onClick={() => resolveConfirm(true)}
-                className="px-btn-primary h-8 rounded-[var(--radius-md)] px-3.5 text-xs font-semibold text-[var(--on-accent)]"
+                title={confirm.confirmLabel}
+                className="px-btn-primary h-8 min-w-0 truncate rounded-[var(--radius-md)] px-3.5 text-xs font-semibold text-[var(--on-accent)]"
                 style={{ background: confirm.danger ? 'var(--danger)' : 'var(--accent)' }}
               >
                 {confirm.confirmLabel ?? '确认'}

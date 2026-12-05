@@ -98,8 +98,8 @@ it('主窗口首次加载时把自定时长同步给空闲番茄钟', async () =
     await store().hydrate();
     await store().hydrate();
     expect(configure).toHaveBeenCalledTimes(1);
-    expect(configure).toHaveBeenCalledWith('t1', 'pomodoro', 2700);
-    expect(store().timer.targetSeconds).toBe(2700);
+    expect(configure).toHaveBeenCalledWith(undefined, 'pomodoro', 2700);
+    expect(store().timer).toMatchObject({ targetSeconds: 2700, taskId: 't1', targetSelected: false });
   } finally {
     off();
   }

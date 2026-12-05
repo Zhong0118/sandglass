@@ -85,6 +85,7 @@ describe('Sandglass telemetry & elastic status bar', () => {
   it('builds elastic macOS status bar text according to density and enabled modules', () => {
     const stats = computeTodayStats(seed.tasks, seed.projects, seed.focusSessions, 5, now);
     const timer = {
+      targetSelected: false,
       running: true,
       mode: 'pomodoro' as const,
       taskId: 'task-a1',

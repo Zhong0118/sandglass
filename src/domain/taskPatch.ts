@@ -31,7 +31,7 @@ export interface NewTaskInput {
 export function buildTask(input: NewTaskInput, id: string, now: number): Task {
   const boardStatus: TaskBoardStatus = input.boardStatus ?? (input.isFocus ? 'doing' : 'todo');
   const done = boardStatus === 'done';
-  const waitingFor = done ? null : input.waitingFor?.trim() || null;
+  const waitingFor = input.waitingFor?.trim() || null;
   return {
     id,
     title: input.title.trim(),
@@ -102,7 +102,7 @@ export function applyTaskPatch(
   } else if (patch.done !== undefined) {
     merged.boardStatus = patch.done ? 'done' : target.boardStatus === 'done' ? 'doing' : target.boardStatus;
   }
-  if (merged.done || patch.waitingFor !== undefined) merged.waitingFor = merged.done ? null : patch.waitingFor?.trim() || null;
+  if (patch.waitingFor !== undefined) merged.waitingFor = patch.waitingFor?.trim() || null;
   if (!merged.waitingFor) merged.followUpDate = null;
   merged.completedAt = merged.done ? target.completedAt ?? now : null;
   const newlyDone = merged.done && !target.done;

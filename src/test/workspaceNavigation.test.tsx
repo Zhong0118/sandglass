@@ -1,6 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
+import { desktopBridge } from '../platform/desktop';
+import { sandglassRepository } from '../data/repository';
 import { createSeedSnapshot } from '../data/seed';
 import type { Deliverable, Project } from '../domain/types';
 import { useSandglassStore } from '../store/useSandglassStore';
@@ -274,4 +276,86 @@ describe('首页与项目工作台导航', () => {
     fireEvent.click(screen.getByRole('button', { name: '去编辑' }));
     expect(await screen.findByDisplayValue('对应项目的实验笔记')).toBeInTheDocument();
   });
+});
+
+function chooseTaskDetails(title: string) {
+  fireEvent.keyDown(window, { key: 'k', metaKey: true });
+  const input = screen.getByRole('combobox', { name: '搜索或命令' });
+  fireEvent.change(input, { target: { value: title } });
+  fireEvent.keyDown(input, { key: 'Enter', metaKey: true });
+}
+
+it('⌘K 切换任务时可以继续编辑，校验失败保留输入，保存成功才打开目标', async () => {
+  const a = { ...snapshot.tasks[0], title: '编辑中的原任务', notes: '原说明' };
+  const b = { ...snapshot.tasks[1], title: '唯一目标任务', done: false };
+  useSandglassStore.setState({ tasks: [a, b] });
+  useSandglassStore.getState().openTaskDialog({ taskId: a.id });
+  render(<App />);
+  const notes = await screen.findByPlaceholderText(/补充参数设置/);
+  fireEvent.change(notes, { target: { value: '保留这段草稿' } });
+  fireEvent.keyDown(window, { key: 'k', metaKey: true });
+  fireEvent.keyDown(screen.getByRole('combobox', { name: '搜索或命令' }), { key: 'Escape' });
+  expect(useSandglassStore.getState().taskDialog.taskId).toBe(a.id);
+  chooseTaskDetails(b.title);
+  expect(useSandglassStore.getState().taskDialog.taskId).toBe(a.id);
+  fireEvent.click(await screen.findByRole('button', { name: `继续编辑「${a.title}」` }));
+  expect(notes).toHaveValue('保留这段草稿');
+  const title = screen.getByPlaceholderText(/^具体执行任务名称/);
+  fireEvent.change(title, { target: { value: '' } });
+  chooseTaskDetails(b.title);
+  const save = `保存并打开「${b.title}」`;
+  fireEvent.click(await screen.findByRole('button', { name: save }));
+  await waitFor(() => expect(title).toHaveFocus());
+  expect(notes).toHaveValue('保留这段草稿');
+  expect(useSandglassStore.getState().taskDialog.taskId).toBe(a.id);
+  fireEvent.change(title, { target: { value: '修改后的原任务' } });
+  chooseTaskDetails(b.title);
+  fireEvent.click(await screen.findByRole('button', { name: save }));
+  await waitFor(() => expect(title).toHaveValue(b.title));
+  expect(useSandglassStore.getState().tasks.find(t => t.id === a.id)).toMatchObject({ title: '修改后的原任务', notes: '保留这段草稿' });
+  chooseTaskDetails('修改后的原任务');
+  await waitFor(() => expect(title).toHaveValue('修改后的原任务'));
+});
+
+it.each(['档案', '数据'])('原生查看今日沙层从已挂载的%s页签或其他页面打开当天卡，侧栏记住上次页签', async (previous) => {
+  let navigate!: (route: string) => void;
+  const listen = vi.spyOn(desktopBridge, 'listenNavigate').mockImplementation(async cb => { navigate = cb; return () => {}; });
+  try {
+    useSandglassStore.setState({ view: 'telemetry' });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('tab', { name: previous }));
+    act(() => navigate('telemetry'));
+    await waitFor(() => expect(screen.getByRole('tab', { name: '复盘' })).toHaveAttribute('aria-selected', 'true'));
+    expect(screen.getByRole('complementary', { name: '今日沙层' })).toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: previous }));
+    fireEvent.click(screen.getByRole('button', { name: /^首页/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^复盘$/ }));
+    expect(await screen.findByRole('tab', { name: previous })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('button', { name: /^首页/ }));
+    await screen.findByRole('heading', { name: '今天' });
+    act(() => navigate('telemetry'));
+    expect(await screen.findByRole('complementary', { name: '今日沙层' })).toBeVisible();
+  } finally { listen.mockRestore(); }
+});
+
+it.each([false, true])('切换时落盘失败仍显示当前草稿，重试按最新输入保存（改回旧说明=%s）', async (revertNotes) => {
+  const a = { ...snapshot.tasks[0], title: '待存任务' }, b = { ...snapshot.tasks[1], title: '准备打开的目标' };
+  useSandglassStore.setState({ tasks: [a, b], persist: initialStore.persist });
+  const save = vi.spyOn(sandglassRepository, 'save').mockRejectedValueOnce(new Error('测试写入失败')).mockResolvedValue(undefined);
+  try {
+    useSandglassStore.getState().openTaskDialog({ taskId: a.id });
+    render(<App />);
+    const notes = await screen.findByPlaceholderText(/补充参数设置/);
+    fireEvent.change(notes, { target: { value: '待存草稿' } });
+    chooseTaskDetails(b.title);
+    fireEvent.click(await screen.findByRole('button', { name: `保存并打开「${b.title}」` }));
+    await waitFor(() => expect(useSandglassStore.getState().toast).toContain('测试写入失败'));
+    expect(notes).toHaveValue('待存草稿');
+    expect(useSandglassStore.getState().taskDialog.taskId).toBe(a.id);
+    if (revertNotes) fireEvent.change(notes, { target: { value: a.notes } });
+    chooseTaskDetails(b.title);
+    fireEvent.click(await screen.findByRole('button', { name: `保存并打开「${b.title}」` }));
+    await waitFor(() => expect(useSandglassStore.getState().taskDialog.taskId).toBe(b.id));
+    expect(save.mock.lastCall?.[0].tasks.find(t => t.id === a.id)?.notes).toBe(revertNotes ? a.notes : '待存草稿');
+  } finally { save.mockRestore(); }
 });

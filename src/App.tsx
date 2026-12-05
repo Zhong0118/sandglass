@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
   ArrowLeft,
@@ -118,6 +118,8 @@ function ScrollRestore() {
 }
 
 export default function App() {
+  const taskDetailsRef = useRef<(id: string) => void>(null);
+  const openTaskDetails = useCallback((id: string) => taskDetailsRef.current?.(id), []);
   const {
     phase,
     error,
@@ -279,8 +281,10 @@ export default function App() {
     let unlistenSync = () => {};
     void desktopBridge.listenNavigate((route) => {
       if (route === 'hyperfocus') setHyperfocusOpen(true);
-      else if (route === 'telemetry') setView('telemetry');
-      else if (route === 'today') setView('today');
+      else if (route === 'telemetry') {
+        useSandglassStore.getState().setReviewTab('day');
+        setView('telemetry');
+      } else if (route === 'today') setView('today');
     }).then((fn) => {
       unlistenNav = fn;
     });
@@ -828,7 +832,7 @@ export default function App() {
       </AnimatePresence>
 
       {/* Centered Task Create / Edit Dialog */}
-      <TaskDialog />
+      <TaskDialog detailsRef={taskDetailsRef} />
       <OverdueTriageDialog />
       <PhaseSlipDialog />
 
@@ -847,7 +851,7 @@ export default function App() {
       <ConfirmDialog />
 
       {/* ⌘K Command Palette */}
-      <CommandPalette />
+      <CommandPalette onTaskDetails={openTaskDetails} />
 
       {/* 点击完成一件事：从点击处喷出主题化小彩带（首页主视觉另有自己的反馈） */}
       <CompletionConfetti tick={celebrateTick} motif={settings.motif} motion={settings.motion} />

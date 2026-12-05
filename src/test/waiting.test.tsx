@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { TaskDialog } from '../components/TaskDialog';
 import { createSeedSnapshot } from '../data/seed';
 import { normalizeSnapshot } from '../data/normalize';
-import { getTask } from '../domain/agentApi';
+import { getTask, runAgentRead } from '../domain/agentApi';
 import { parseUpdateTask } from '../domain/agentWrite';
 import { computeAttention, todayPickCount } from '../domain/attention';
 import { isTodayTodo, pickFocusTask } from '../domain/projectStatus';
@@ -90,4 +90,23 @@ it('首页把等待任务放在折叠组，两种日期状态可区分；阻塞�
   const health = computeProjectHealth([p], [], []);
   expect(computeAttention(health, [], today, 3)).toHaveLength(0);
   expect(computeAttention(health, [], '2026-12-09', 3)[0].reasons[0].head).toContain('跟进');
+});
+
+it('误勾完成后重载并移回进行中，找回等待原因和日期；完成期间不提醒', async () => {
+  const task = { ...waiting, followUpDate: '2026-12-07' };
+  useSandglassStore.setState({ ...seed, tasks: [task], projects: [project], persist: async () => {} });
+  await useSandglassStore.getState().toggleTaskDone(task.id);
+  const reload = normalizeSnapshot({ ...seed, tasks: useSandglassStore.getState().tasks });
+  expect(isTodayTodo(reload.tasks[0], today)).toBe(false);
+  useSandglassStore.setState(reload);
+  await useSandglassStore.getState().moveTaskBoardStatus(task.id, 'doing');
+  expect(useSandglassStore.getState().tasks[0]).toMatchObject({ done: false, waitingFor: '导师审稿', followUpDate: '2026-12-07' });
+});
+
+it('首页、get_today 与 get_task 都保留在等任务的真实星标', () => {
+  const snap = { ...seed, projects: [project], tasks: [waiting, ready] };
+  const expected = { id: waiting.id, todayPick: true, waitingFor: '导师审稿' };
+  expect(todayPickCount(snap.tasks, snap.projects, today).total).toBe(1);
+  expect(runAgentRead(snap, 'get_today', {}, now)).toMatchObject({ todo: expect.arrayContaining([expect.objectContaining(expected)]) });
+  expect(runAgentRead(snap, 'get_task', { task_id: waiting.id }, now)).toMatchObject(expected);
 });

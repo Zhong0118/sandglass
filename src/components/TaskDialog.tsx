@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import {
   X,
@@ -30,6 +30,7 @@ import { TimeField } from './TimeField';
 import { phaseCode, phaseName } from '../domain/phase';
 import { RelatedNotes } from './RelatedNotes';
 import { notesLinkedTo } from '../domain/noteRefs';
+import { buildTask } from '../domain/taskPatch';
 import { defaultProjectForNewTask } from '../domain/projectStatus';
 import { isImeKey } from '../utils/ime';
 
@@ -47,7 +48,7 @@ const RECURRENCES: Array<{ key: RecurrenceRule; label: string }> = [
 ];
 const ESTIMATE_PRESETS = [15, 30, 45, 60, 90];
 
-export function TaskDialog() {
+export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => void> }) {
   const {
     taskDialog,
     closeTaskDialog,
@@ -67,9 +68,7 @@ export function TaskDialog() {
   );
   /** 去笔记页之前先保存当前修改；校验没过（弹窗还开着）就留在原地 */
   const saveThen = async (go: () => Promise<void> | void) => {
-    await handleSave();
-    if (useSandglassStore.getState().taskDialog.open) return;
-    await go();
+    if (await handleSave()) await go();
   };
 
   const editingTask = taskDialog.taskId
@@ -78,6 +77,7 @@ export function TaskDialog() {
 
   const titleInputRef = useRef<HTMLInputElement>(null);
   const initialTaskRef = useRef<Task | null>(null);
+  const pendingSaveId = useRef<string | null>(null);
 
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
@@ -104,52 +104,36 @@ export function TaskDialog() {
     if (!taskDialog.open) return;
     setActivePopover(null);
     setNewSubText('');
+    pendingSaveId.current = null;
 
     const { tasks, projects } = useSandglassStore.getState();
     const editingTask = tasks.find((t) => t.id === taskDialog.taskId) ?? null;
-    initialTaskRef.current = editingTask && { ...editingTask, title: editingTask.title.trim() };
-    if (editingTask) {
-      setTitle(editingTask.title);
-      setNotes(editingTask.notes);
-      setProjectId(editingTask.projectId);
-      setMilestoneId(editingTask.milestoneId);
-      setDeliverableId(editingTask.deliverableId);
-      setBoardStatus(editingTask.boardStatus);
-      setPriority(editingTask.priority);
-      setDueDate(editingTask.dueDate ?? '');
-      setScheduledDate(editingTask.scheduledDate ?? '');
-      setScheduledStart(editingTask.scheduledStart ?? '');
-      setScheduledEnd(editingTask.scheduledEnd ?? '');
-      setEstimatedMinutes(editingTask.estimatedMinutes);
-      setRecurrence(editingTask.recurrence);
-      setIsFocus(editingTask.isFocus);
-      setWaitingFor(editingTask.waitingFor ?? '');
-      setFollowUpDate(editingTask.followUpDate ?? '');
-      setSubtasks(editingTask.subtasks);
-    } else {
-      const defProjId = taskDialog.defaultProjectId ?? defaultProjectForNewTask(projects)?.id ?? null;
-      const defProj = defProjId ? projects.find((p) => p.id === defProjId) : null;
-      const defMsId =
-        taskDialog.defaultMilestoneId ?? defProj?.milestones.find((m) => !m.done)?.id ?? null;
-      setTitle('');
-      setNotes('');
-      setProjectId(defProjId);
-      setMilestoneId(defMsId);
-      setDeliverableId(taskDialog.defaultDeliverableId ?? null);
-      setBoardStatus('todo');
-      setPriority('medium');
-      // 和 store.addTask 一致：新建默认不设截止日、不进主推，避免远期任务挤进「今天要做」
-      setDueDate(taskDialog.defaultScheduledDate ?? '');
-      setScheduledDate(taskDialog.defaultScheduledDate ?? '');
-      setScheduledStart(taskDialog.defaultScheduledDate ? '14:00' : '');
-      setScheduledEnd(taskDialog.defaultScheduledDate ? '15:00' : '');
-      setEstimatedMinutes(45);
-      setRecurrence('none');
-      setIsFocus(false);
-      setWaitingFor('');
-      setFollowUpDate('');
-      setSubtasks([]);
-    }
+    const defProject = taskDialog.defaultProjectId ? projects.find((p) => p.id === taskDialog.defaultProjectId) : defaultProjectForNewTask(projects);
+    const date = taskDialog.defaultScheduledDate;
+    const initial = editingTask ?? buildTask({
+      title: '', projectId: taskDialog.defaultProjectId ?? defProject?.id ?? null,
+      milestoneId: taskDialog.defaultMilestoneId ?? defProject?.milestones.find((m) => !m.done)?.id ?? null,
+      deliverableId: taskDialog.defaultDeliverableId, scheduledDate: date, dueDate: date,
+      scheduledStart: date ? '14:00' : null, scheduledEnd: date ? '15:00' : null, estimatedMinutes: 45,
+    }, '', 0);
+    initialTaskRef.current = { ...initial, title: initial.title.trim() };
+    setTitle(initial.title);
+    setNotes(initial.notes);
+    setProjectId(initial.projectId);
+    setMilestoneId(initial.milestoneId);
+    setDeliverableId(initial.deliverableId);
+    setBoardStatus(initial.boardStatus);
+    setPriority(initial.priority);
+    setDueDate(initial.dueDate ?? '');
+    setScheduledDate(initial.scheduledDate ?? '');
+    setScheduledStart(initial.scheduledStart ?? '');
+    setScheduledEnd(initial.scheduledEnd ?? '');
+    setEstimatedMinutes(initial.estimatedMinutes);
+    setRecurrence(initial.recurrence);
+    setIsFocus(initial.isFocus);
+    setWaitingFor(initial.waitingFor ?? '');
+    setFollowUpDate(initial.followUpDate ?? '');
+    setSubtasks(initial.subtasks);
 
     const timer = window.setTimeout(() => titleInputRef.current?.focus(), 40);
     return () => window.clearTimeout(timer);
@@ -172,65 +156,93 @@ export function TaskDialog() {
       ? selectedProject.deliverables.find((d) => d.id === deliverableId) ?? null
       : null;
 
-  const handleSave = async () => {
-    const { taskId } = taskDialog;
-    const initialTask = initialTaskRef.current;
-    if (taskId && (!initialTask || !useSandglassStore.getState().tasks.some((t) => t.id === taskId))) {
+  const draftFields = () => ({
+    title: title.trim(), notes, projectId,
+    milestoneId: selectedProject ? milestoneId : null,
+    deliverableId: selectedProject ? deliverableId : null,
+    boardStatus, priority, dueDate: dueDate || null, scheduledDate: scheduledDate || null,
+    scheduledStart: (scheduledDate && scheduledStart) || null,
+    scheduledEnd: (scheduledDate && scheduledStart && scheduledEnd) || null,
+    estimatedMinutes, recurrence, waitingFor: waitingFor.trim() || null,
+    followUpDate: (waitingFor.trim() && followUpDate) || null, isFocus, subtasks,
+  });
+
+  // 和保存共用同一份差异。后台刷新过的字段只有在本次编辑过时才提交。
+  function changedFields(fields: ReturnType<typeof draftFields>) {
+    const initial = initialTaskRef.current;
+    const patch: Partial<Task> = { ...fields };
+    if (!initial) return patch;
+    for (const key of Object.keys(fields) as Array<keyof typeof fields>) {
+      const unchanged = key === 'subtasks'
+        ? JSON.stringify(fields.subtasks) === JSON.stringify(initial.subtasks)
+        : fields[key] === (initial[key] ?? null);
+      if (unchanged) delete patch[key];
+    }
+    return patch;
+  }
+
+  const handleSave = async (beforeSwitch = false) => {
+    const taskId = taskDialog.taskId ?? pendingSaveId.current;
+    if (taskId && !useSandglassStore.getState().tasks.some((t) => t.id === taskId)) {
       showToast('这条任务已经被删除了');
-      closeTaskDialog();
-      return;
+      if (!beforeSwitch) closeTaskDialog();
+      return false;
     }
-
-    const trimmed = title.trim();
-    if (!trimmed) {
+    const fields = draftFields();
+    if (!fields.title) {
       titleInputRef.current?.focus();
-      return;
+      return false;
     }
-
-    const cleanScheduledDate = scheduledDate || null;
-    const cleanStart = cleanScheduledDate && scheduledStart ? scheduledStart : null;
-    const cleanEnd = cleanStart && scheduledEnd ? scheduledEnd : null;
-    if (cleanStart && cleanEnd && cleanEnd <= cleanStart) {
+    if (fields.scheduledStart && fields.scheduledEnd && fields.scheduledEnd <= fields.scheduledStart) {
       showToast('结束时间需要晚于开始时间');
-      return;
+      return false;
     }
-
-    const fields = {
-      title: trimmed,
-      notes,
-      projectId,
-      milestoneId: selectedProject ? milestoneId : null,
-      deliverableId: selectedProject ? deliverableId : null,
-      boardStatus,
-      priority,
-      dueDate: dueDate || null,
-      scheduledDate: cleanScheduledDate,
-      scheduledStart: cleanStart,
-      scheduledEnd: cleanEnd,
-      estimatedMinutes,
-      recurrence,
-      waitingFor: waitingFor.trim() || null,
-      followUpDate: waitingFor.trim() ? followUpDate || null : null,
-      isFocus,
-      subtasks,
-    };
-    if (taskId && initialTask) {
-      // 只提交相对打开时有变化的字段，保留其他窗口期间写入的更新。
-      const patch: Partial<Task> = { ...fields };
-      for (const key of Object.keys(fields) as Array<keyof typeof fields>) {
-        const unchanged = key === 'subtasks'
-          ? JSON.stringify(subtasks) === JSON.stringify(initialTask.subtasks)
-          : fields[key] === (initialTask[key] ?? null);
-        if (unchanged) delete patch[key];
+    if (beforeSwitch && newSubText.trim()) {
+      fields.subtasks = [...subtasks, { id: uid('sub'), title: newSubText.trim(), done: false }];
+    }
+    try {
+      if (taskId) {
+        const patch = changedFields(fields);
+        if (Object.keys(patch).length) await updateTask(taskId, patch);
+        if (beforeSwitch) pendingSaveId.current = taskId;
+      } else {
+        const created = await addTask(fields);
+        if (beforeSwitch) pendingSaveId.current = created.id;
       }
-      if (Object.keys(patch).length) await updateTask(taskId, patch);
-      showToast('已更新任务');
-    } else {
-      await addTask(fields);
-      showToast('已创建任务');
+      if (pendingSaveId.current) {
+        // 已写入内存。落盘失败后，继续编辑要相对于这次提交计算差异。
+        if (initialTaskRef.current) initialTaskRef.current = { ...initialTaskRef.current, ...fields };
+        await useSandglassStore.getState().flushPersist(true);
+        pendingSaveId.current = null;
+      }
+    } catch (err) {
+      showToast(`保存任务失败：${err instanceof Error ? err.message : String(err)}`);
+      return false;
     }
-    closeTaskDialog();
+    showToast(taskId ? '已更新任务' : '已创建任务');
+    if (!beforeSwitch) closeTaskDialog();
+    return true;
   };
+
+  useImperativeHandle(detailsRef, () => async (id: string) => {
+    const store = useSandglassStore.getState();
+    if (taskDialog.open && taskDialog.taskId === id) return;
+    const target = store.tasks.find((t) => t.id === id);
+    if (!target) return;
+    if (taskDialog.open && (pendingSaveId.current || newSubText.trim() || Object.keys(changedFields(draftFields())).length)) {
+      const current = editingTask ? `「${editingTask.title}」` : '新任务';
+      const save = await store.requestConfirm({
+        title: `${current}有未保存的修改`,
+        confirmLabel: `保存并打开「${target.title}」`, cancelLabel: `继续编辑${current}`,
+      });
+      if (!save) {
+        titleInputRef.current?.focus();
+        return;
+      }
+      if (!(await handleSave(true))) return;
+    }
+    if (useSandglassStore.getState().tasks.some((t) => t.id === id)) store.openTaskDialog({ taskId: id });
+  });
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (isImeKey(e.nativeEvent)) return;

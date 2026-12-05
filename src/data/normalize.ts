@@ -56,7 +56,7 @@ function normalizeProject(p: Partial<Project>): Project {
 function normalizeTask(t: Partial<Task>): Task {
   const done = Boolean(t.done);
   const lane: unknown = t.personalTodoLane;
-  const waitingFor = !done && typeof t.waitingFor === 'string' ? t.waitingFor.trim() || null : null;
+  const waitingFor = typeof t.waitingFor === 'string' ? t.waitingFor.trim() || null : null;
   return {
     id: t.id || `task-${Math.random().toString(36).slice(2, 8)}`,
     title: t.title || '未命名任务',

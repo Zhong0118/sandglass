@@ -62,6 +62,8 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     backStack: [],
     pendingScroll: null,
     triageOpen: false,
+    reviewTab: 'day',
+    setReviewTab: (reviewTab) => set({ reviewTab }),
     phaseSlip: null,
     taskDialog: {
       open: false,

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createSeedSnapshot } from '../data/seed';
 import { useSandglassStore } from '../store/useSandglassStore';
@@ -41,4 +41,18 @@ it('写当日复盘，换页签用项目、状态和交付物搜索档案，再�
   expect(screen.queryByRole('article')).toBeNull();
   fireEvent.click(screen.getByRole('tab', { name: '复盘' }));
   expect(screen.getByLabelText('收获')).toHaveValue('完成了验证');
+});
+
+it('只有交付物时提示入档条件，填写阶段总结后能按交付物名称搜索', () => {
+  const seed = createSeedSnapshot();
+  const p = seed.projects[0], m = { ...p.milestones[0], done: false, summary: '' };
+  const project = { ...p, milestones: [m], deliverables: [{ ...p.deliverables[0], milestoneId: m.id, title: '最终实验数据表' }] };
+  useSandglassStore.setState({ ...seed, projects: [project] });
+  render(<TelemetryView />);
+  fireEvent.click(screen.getByRole('tab', { name: '档案' }));
+  expect(screen.queryByRole('article')).toBeNull();
+  expect(screen.getByText('填写阶段总结或结束阶段后，可在这里查看档案')).toBeVisible();
+  act(() => useSandglassStore.setState({ projects: [{ ...project, milestones: [{ ...m, summary: '阶段初步结论' }] }] }));
+  fireEvent.change(screen.getByRole('searchbox', { name: '搜索档案' }), { target: { value: '最终实验数据表' } });
+  expect(within(screen.getByRole('article')).getByText('阶段初步结论')).toBeVisible();
 });

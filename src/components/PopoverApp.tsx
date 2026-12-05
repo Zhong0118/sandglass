@@ -84,7 +84,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
 
   const { timer, displaySeconds: displaySec, active: timerActive } = useTimerClock();
   const hero = useHeroData(timer);
-  const focusTask = pickFocusTask(tasks, projects, timer.taskId, timerActive);
+  const focusTask = pickFocusTask(tasks, projects, timer.taskId, timerActive || timer.targetSelected);
   const focusProject = focusTask?.projectId ? projectMap.get(focusTask.projectId) ?? null : null;
   const focusLocalPath = focusProject?.localPaths[0] ?? null;
 
@@ -263,7 +263,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
               <div
                 key={t.id}
                 className="group flex w-full items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 py-2 transition-colors hover:bg-[var(--bg-hover)]"
-                style={{ background: timer.taskId === t.id ? 'var(--accent-soft)' : undefined }}
+                style={{ background: focusTask?.id === t.id ? 'var(--accent-soft)' : undefined }}
               >
                 <button
                   type="button"
@@ -285,7 +285,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
                   onClick={() => void setFocusTarget(t.id)}
                   title="设为专注目标"
                   className="flex-1 truncate text-left text-[13px] font-medium"
-                  style={{ color: timer.taskId === t.id ? 'var(--accent-ink)' : 'var(--ink-primary)' }}
+                  style={{ color: focusTask?.id === t.id ? 'var(--accent-ink)' : 'var(--ink-primary)' }}
                 >
                   {t.title}
                 </button>

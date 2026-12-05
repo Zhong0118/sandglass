@@ -1,4 +1,4 @@
-import { useSessionState } from '../hooks/useSessionState';
+import { useSandglassStore } from '../store/useSandglassStore';
 import { ReviewArchive } from './review/ReviewArchive';
 import { ReviewData } from './review/ReviewData';
 import { ReviewDay } from './review/ReviewDay';
@@ -6,7 +6,8 @@ import { ReviewDay } from './review/ReviewDay';
 const tabs = [{ id: 'day', title: '复盘' }, { id: 'data', title: '数据' }, { id: 'archive', title: '档案' }] as const;
 
 export function TelemetryView() {
-  const [tab, setTab] = useSessionState<typeof tabs[number]['id']>('review.tab', 'day');
+  const tab = useSandglassStore((s) => s.reviewTab);
+  const setTab = useSandglassStore((s) => s.setReviewTab);
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div role="tablist" aria-label="复盘视角" className="flex gap-3 border-b border-[var(--hairline)]">

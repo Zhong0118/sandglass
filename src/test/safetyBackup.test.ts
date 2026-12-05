@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSeedSnapshot } from '../data/seed';
 import { sandglassRepository } from '../data/repository';
+import { IDLE_TIMER } from '../platform/timerService';
 import { backupService } from '../platform/backupService';
 import { useSandglassStore } from '../store/useSandglassStore';
 
@@ -33,6 +34,8 @@ beforeEach(() => {
   failBackup = false;
   invokeMock.mockReset();
   invokeMock.mockImplementation(async (cmd: string, args?: { name?: string; contents?: string }) => {
+    if (cmd === 'timer_get') return IDLE_TIMER;
+    if (cmd === 'timer_unconfirmed') return [];
     if (cmd === 'backup_write') {
       if (failBackup) throw DISK_FULL;
       files.set(args!.name!, args!.contents!);

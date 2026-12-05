@@ -43,9 +43,11 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
     },
 
     toggleFocusRunning: async () => {
-      const { timer, tasks } = get();
+      const timer = await timerService().get();
       if (!timerIsActive(timer)) {
-        await get().startFocus(pickFocusTask(tasks, get().projects, timer.taskId)?.id ?? null, timer.mode);
+        const { tasks, projects } = get();
+        const target = pickFocusTask(tasks, projects, timer.taskId, timer.targetSelected);
+        await get().startFocus(target?.id ?? null, timer.mode);
         return;
       }
       set({ timer: await timerService().toggle() });
@@ -65,7 +67,7 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
       // 空闲时立刻同步到计时器，让首页显示的倒计时跟着变
       const { timer } = get();
       if (!timerIsActive(timer) && timer.mode === 'pomodoro') {
-        set({ timer: await timerService().configure(timer.taskId, 'pomodoro', clamped * 60) });
+        set({ timer: await timerService().configure(undefined, 'pomodoro', clamped * 60) });
       }
     },
 
@@ -76,12 +78,12 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
         get().showToast('本轮专注进行中，结束后再切换模式');
         return;
       }
-      set({ timer: await timerService().configure(timer.taskId, mode, settings.pomodoroMinutes * 60) });
+      set({ timer: await timerService().configure(undefined, mode, settings.pomodoroMinutes * 60) });
     },
 
     setFocusTarget: async (taskId) => {
       const { timer, settings } = get();
-      if (timer.taskId === taskId) return;
+      if (timer.taskId === taskId && (timerIsActive(timer) || timer.targetSelected)) return;
       if (timerIsActive(timer)) {
         await get().startFocus(taskId, timer.mode);
         return;

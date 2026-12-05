@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { History, RotateCcw, Archive, Save } from 'lucide-react';
-import { backupService, describeBackup, type BackupEntry } from '../platform/backupService';
+import { backupService, describeBackup, RESTORE_ACTIVE_TIMER, type BackupEntry } from '../platform/backupService';
 import { useSandglassStore } from '../store/useSandglassStore';
+import { timerIsActive } from '../platform/timerService';
 import { EmptyState } from './EmptyState';
 
 const formatSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
@@ -43,6 +44,10 @@ export function AutoBackupList({ buttonClassName }: { buttonClassName: string })
   };
 
   const restore = async (entry: BackupEntry) => {
+    if (timerIsActive(useSandglassStore.getState().timer)) {
+      showToast(RESTORE_ACTIVE_TIMER);
+      return;
+    }
     const { kind, when } = describeBackup(entry.name);
     const ok = await requestConfirm({
       title: `恢复到 ${when} 的数据？`,

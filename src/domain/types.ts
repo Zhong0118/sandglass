@@ -240,6 +240,8 @@ export interface SandglassSnapshot {
  * 已用时长 = accumulatedMs + (running ? now - resumedAt : 0)，按墙钟推算，不依赖前端定时器。
  */
 export interface TimerSnapshot {
+  /** 空闲时手动选的下一轮目标，开始或结束一轮后清除。 */
+  targetSelected: boolean;
   running: boolean;
   mode: FocusMode;
   taskId: string | null;

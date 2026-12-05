@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createSeedSnapshot } from '../data/seed';
 import { useSandglassStore } from '../store/useSandglassStore';
@@ -32,4 +32,23 @@ it('周二收工按每项的入列原因处理，保留时段、承诺和星标�
   await waitFor(() => expect(screen.getByText(/周二交付.*顺延 3 次/)).toBeVisible());
   fireEvent.click(screen.getByRole('button', { name: '写今天的复盘' }));
   expect(useSandglassStore.getState().view).toBe('telemetry');
+});
+
+it('只剩昨天待跟进的任务时收工能打开它，批量挪动只改跟进日，当天的跟进不入列', async () => {
+  vi.setSystemTime(new Date(2026, 11, 8, 17));
+  const seed = createSeedSnapshot();
+  const late = { ...seed.tasks[0], done: false, title: '等实验报告', waitingFor: '实验回复', followUpDate: '2026-12-07', dueDate: '2026-12-06', scheduledDate: '2026-12-04', deferCount: 3 };
+  const today = { ...late, id: 'follow-today', title: '今天仍在等', followUpDate: '2026-12-08' };
+  useSandglassStore.setState({ ...seed, tasks: [late, today], phase: 'ready', persist: async () => {} });
+  render(<EndDayDialog onClose={() => {}} />);
+  await waitFor(() => expect(screen.getByText(late.title)).toBeVisible());
+  expect(screen.getByTitle(late.waitingFor)).toHaveTextContent('待跟进');
+  expect(screen.queryByText(today.title)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: late.title }));
+  expect(useSandglassStore.getState().taskDialog.taskId).toBe(late.id);
+  act(() => useSandglassStore.getState().closeTaskDialog());
+  fireEvent.click(screen.getByRole('button', { name: '全部挪到明天' }));
+  expect(useSandglassStore.getState().tasks[0]).toEqual({ ...late, followUpDate: '2026-12-09', updatedAt: expect.any(Number) });
+  expect(useSandglassStore.getState().tasks[1]).toEqual(today);
+  expect(screen.queryByText(/拆成几个子步骤/)).toBeNull();
 });

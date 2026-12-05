@@ -55,7 +55,7 @@ export function ReviewArchive() {
           <input type="search" aria-label="搜索档案" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索阶段、总结或交付物" className="w-44 min-w-0 bg-transparent py-1.5 text-xs outline-none" />
         </label>
       </div>
-      {rows.length === 0 && <EmptyState icon={Archive}>{query || projectId !== 'all' || status !== '全部' ? '没有符合筛选条件的阶段档案' : '填写阶段总结、添加交付物或结束阶段后，可在这里查看档案'}</EmptyState>}
+      {rows.length === 0 && <EmptyState icon={Archive}>{query || projectId !== 'all' || status !== '全部' ? '没有符合筛选条件的阶段档案' : '填写阶段总结或结束阶段后，可在这里查看档案'}</EmptyState>}
       <div>
         {rows.map(({ project, phase, deliverables }, index) => {
           const month = phase.date.slice(0, 7);

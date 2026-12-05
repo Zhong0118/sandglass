@@ -99,7 +99,7 @@ function taskBrief(t: Task, projects: Map<string, Project>, today: string) {
     priority: t.priority,
     dueDate: t.dueDate,
     overdueDays: isOverdue(t, today) ? -daysFromToday(t.dueDate!, today) : undefined,
-    todayPick: (t.isFocus && !t.waitingFor) || undefined,
+    todayPick: t.isFocus || undefined,
     waitingFor: t.waitingFor || undefined,
     followUpDate: t.waitingFor ? t.followUpDate || undefined : undefined,
     scheduledDate: t.scheduledDate,
