@@ -12,8 +12,9 @@ import { HeroScene } from './hero/HeroScene';
 import { useAppearance } from '../hooks/useAppearance';
 import { useHeroData } from '../hooks/useHeroData';
 import { useTimerClock } from '../hooks/useTimerClock';
+import { WaitingChip } from './WaitingChip';
 import { useTodayStats } from '../hooks/useTodayStats';
-import { liveTasks } from '../domain/projectStatus';
+import { liveTasks, needsFollowUp, pickFocusTask } from '../domain/projectStatus';
 import { EmptyState } from './EmptyState';
 
 /**
@@ -70,6 +71,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
       liveTasks(tasks, projects)
         .filter((t) => !t.done)
         .sort((a, b) => {
+          if (!!a.waitingFor !== !!b.waitingFor) return a.waitingFor ? 1 : -1;
           const aOver = a.dueDate !== null && a.dueDate < today ? 1 : 0;
           const bOver = b.dueDate !== null && b.dueDate < today ? 1 : 0;
           if (aOver !== bOver) return bOver - aOver;
@@ -82,7 +84,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
 
   const { timer, displaySeconds: displaySec, active: timerActive } = useTimerClock();
   const hero = useHeroData(timer);
-  const focusTask = timer.taskId ? tasks.find((t) => t.id === timer.taskId) ?? activeTop[0] : activeTop[0];
+  const focusTask = pickFocusTask(tasks, projects, timer.taskId, timerActive);
   const focusProject = focusTask?.projectId ? projectMap.get(focusTask.projectId) ?? null : null;
   const focusLocalPath = focusProject?.localPaths[0] ?? null;
 
@@ -270,7 +272,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
                   title="标记完成"
                   className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border hover:bg-[var(--bg-surface)]"
                   style={{
-                    borderColor:
+                    borderColor: t.waitingFor ? (needsFollowUp(t.followUpDate, today) ? 'var(--warning)' : 'var(--hairline-strong)') :
                       (t.dueDate !== null && t.dueDate < today) || t.deferCount >= 3
                         ? 'var(--danger)'
                         : 'var(--hairline-strong)',
@@ -287,6 +289,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
                 >
                   {t.title}
                 </button>
+                {t.waitingFor && <span className="max-w-[48%]"><WaitingChip task={t} today={today} /></span>}
                 {proj && (
                   <span
                     className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]"

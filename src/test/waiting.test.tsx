@@ -1,0 +1,93 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { TaskDialog } from '../components/TaskDialog';
+import { createSeedSnapshot } from '../data/seed';
+import { normalizeSnapshot } from '../data/normalize';
+import { getTask } from '../domain/agentApi';
+import { parseUpdateTask } from '../domain/agentWrite';
+import { computeAttention, todayPickCount } from '../domain/attention';
+import { isTodayTodo, pickFocusTask } from '../domain/projectStatus';
+import { computeProjectHealth, computeTodayStats } from '../domain/telemetry';
+import { applyTaskPatch } from '../domain/taskPatch';
+import type { Task } from '../domain/types';
+import { useSandglassStore } from '../store/useSandglassStore';
+import { TodayTodo } from '../views/today/TodayTodo';
+import { useHomeModel } from '../views/today/useHomeModel';
+
+const initial = useSandglassStore.getState();
+const now = new Date(2026, 11, 8, 12);
+const today = '2026-12-08';
+const seed = createSeedSnapshot(now);
+const project = { ...seed.projects[0], status: 'active' as const, milestones: [], deliverables: [], updatedAt: +now };
+const waiting = { ...seed.tasks[0], title: '等导师', done: false, projectId: project.id, scheduledDate: null, dueDate: '2026-12-07', isFocus: true, waitingFor: '导师审稿', followUpDate: '2026-12-10' };
+const ready = { ...waiting, id: 'available', title: '写作', isFocus: false, waitingFor: null, followUpDate: null, dueDate: today };
+afterEach(() => { cleanup(); vi.useRealTimers(); useSandglassStore.setState(initial, true); });
+
+it('等待仍占今日分母，默认专注跳过星标等待任务，只有过跟进日才提醒', () => {
+  const tasks = [waiting, ready];
+  expect(computeTodayStats(tasks, [project], [], 5, now).totalCount).toBe(2);
+  expect(todayPickCount(tasks, [project], today)).toEqual({ done: 0, total: 1 });
+  expect(pickFocusTask(tasks, [project], waiting.id)?.id).toBe(ready.id);
+  const noDue = { ...waiting, isFocus: false, dueDate: null };
+  expect(isTodayTodo(noDue, '2026-12-10')).toBe(false);
+  expect(isTodayTodo(noDue, '2026-12-11')).toBe(true);
+});
+
+it('读写等待原因与日期，取消等待和新一期重复任务清掉跟进日，旧数据正常读取', () => {
+  const snap = { ...seed, tasks: [ready], projects: [project] };
+  const patch = parseUpdateTask(snap, { task_id: ready.id, waiting_for: '导师审稿', follow_up_date: '2026-12-10' }).patch;
+  const tasks = applyTaskPatch(snap.tasks, ready.id, patch).tasks;
+  const persisted = normalizeSnapshot({ ...snap, tasks });
+  expect(getTask(persisted, ready.id, now)).toMatchObject({ waitingFor: '导师审稿', followUpDate: '2026-12-10' });
+  const clearing = parseUpdateTask(persisted, { task_id: ready.id, waiting_for: '' }).patch;
+  expect(applyTaskPatch(tasks, ready.id, clearing).tasks[0]).toMatchObject({ waitingFor: null, followUpDate: null });
+  const old: Task = { ...ready };
+  delete old.waitingFor;
+  delete old.followUpDate;
+  expect(normalizeSnapshot({ ...snap, tasks: [old] }).tasks[0]).toMatchObject({ waitingFor: null, followUpDate: null });
+  expect(normalizeSnapshot({ ...snap, tasks: [{ ...waiting, followUpDate: '2026-02-30' }] }).tasks[0].followUpDate).toBeNull();
+  const next = applyTaskPatch([{ ...tasks[0], recurrence: 'weekly' }], ready.id, { done: true }, +now).tasks.find((t) => !t.done);
+  expect(next).toMatchObject({ waitingFor: null, followUpDate: null });
+});
+
+it('从任务弹窗保存等待原因和跟进日，再打开后可以一并清除', async () => {
+  useSandglassStore.setState({ ...seed, tasks: [ready], projects: [project], persist: async () => {} });
+  const openTask = () => useSandglassStore.getState().openTaskDialog({ taskId: ready.id });
+  openTask();
+  render(<TaskDialog />);
+  const openFields = () => {
+    const button = screen.getByRole('button', { name: /更多属性/ });
+    if (button.getAttribute('aria-expanded') === 'false') fireEvent.click(button);
+  };
+  openFields();
+  fireEvent.change(screen.getByLabelText('在等什么'), { target: { value: '审稿回复' } });
+  const date = screen.getByLabelText('哪天再问');
+  fireEvent.change(date, { target: { value: '2026-12-10' } });
+  await act(async () => { fireEvent.keyDown(date, { key: 'Enter', metaKey: true }); });
+  expect(useSandglassStore.getState().tasks[0]).toMatchObject({ waitingFor: '审稿回复', followUpDate: '2026-12-10' });
+  act(openTask);
+  openFields();
+  expect(screen.getByLabelText('哪天再问')).toHaveValue('2026-12-10');
+  fireEvent.click(screen.getByRole('button', { name: '不等了' }));
+  expect(screen.queryByLabelText('哪天再问')).toBeNull();
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '保存修改' })); });
+  expect(useSandglassStore.getState().tasks[0]).toMatchObject({ waitingFor: null, followUpDate: null });
+});
+
+it('首页把等待任务放在折叠组，两种日期状态可区分；阻塞项目到跟进日之后才提示', () => {
+  vi.setSystemTime(now);
+  const overdueFollow = { ...waiting, id: 'over-follow', title: '等客户', followUpDate: '2026-12-07' };
+  useSandglassStore.setState({ ...seed, tasks: [waiting, ready, overdueFollow], projects: [project] });
+  function HomeList() { return <TodayTodo m={useHomeModel()} />; }
+  render(<HomeList />);
+  const group = screen.getByText('在等 2').closest('details')!;
+  expect(group.open).toBe(false);
+  fireEvent.click(screen.getByText('在等 2'));
+  expect(group.open).toBe(true);
+  expect(group).toHaveTextContent('12-10 再问');
+  expect(group).toHaveTextContent('待跟进');
+  const p = { ...project, status: 'blocked' as const, blockedReason: '等待测试账号', blockedFollowUpDate: today };
+  const health = computeProjectHealth([p], [], []);
+  expect(computeAttention(health, [], today, 3)).toHaveLength(0);
+  expect(computeAttention(health, [], '2026-12-09', 3)[0].reasons[0].head).toContain('跟进');
+});

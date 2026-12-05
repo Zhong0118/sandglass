@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Archive, ChevronDown, CircleAlert, Copy, ExternalLink, FileCode2, Flag, FolderOpen, PanelLeft, Plus, X } from 'lucide-react';
 import { Dialog } from '../../components/Dialog';
+import { useToday } from '../../hooks/useToday';
+import { needsFollowUp } from '../../domain/projectStatus';
 import { PinButton } from '../../components/PinButton';
 import { Select } from '../../components/Select';
 import { PROJECT_STATUS_OPTIONS } from '../../components/statusOptions';
@@ -20,7 +22,7 @@ export type StudioTab = 'board' | 'milestones' | 'notes' | 'context';
 const STATUS_HINT: Record<ProjectStatus, string> = {
   planned: '还没开始：不上首页轨道，不提醒停滞',
   active: '正在推进：上首页轨道，5 天没动静会提示停滞',
-  blocked: '在等别人或外部条件：要写一句原因，首页和周报里标红显示',
+  blocked: '写下等待原因。设置跟进日后，过了那天再提醒',
   done: '做完了：记下完成日期，收进项目切换菜单里的已归档',
 };
 
@@ -130,9 +132,11 @@ export function ResourceMenu({ project, onBind }: { project: Project; onBind: ()
 /** 项目头一行：状态 · 起止 · 阶段与任务 · 交付验收 · 投入 · 资料；右边重点项目标记和复制汇报。阻塞原因、已归档另起一行 */
 export function ProjectHeader({ health, onOpenContext }: { health: ProjectHealthItem; onOpenContext: () => void }) {
   const project = health.project;
+  const today = useToday();
+  const quietWait = !!project.blockedFollowUpDate && !needsFollowUp(project.blockedFollowUpDate, today);
   const setProjectStatus = useSandglassStore((s) => s.setProjectStatus);
   // 「阻塞」原因输入框；带上项目 id
-  const [blockDraft, setBlockDraft] = useState<{ projectId: string; reason: string } | null>(null);
+  const [blockDraft, setBlockDraft] = useState<{ projectId: string; reason: string; followUp: string } | null>(null);
   const delivered = project.deliverables.filter((d) => d.status === 'delivered').length;
   const range = project.deadline ? dateRangeLabel(project.startDate, project.deadline) : `${project.startDate} 起`;
 
@@ -146,7 +150,7 @@ export function ProjectHeader({ health, onOpenContext }: { health: ProjectHealth
             value={project.status}
             options={PROJECT_STATUS_OPTIONS}
             onChange={(status) => {
-              if (status === 'blocked') setBlockDraft({ projectId: project.id, reason: project.blockedReason });
+              if (status === 'blocked') setBlockDraft({ projectId: project.id, reason: project.blockedReason, followUp: project.blockedFollowUpDate ?? '' });
               else void setProjectStatus(project.id, status);
             }}
             title={STATUS_HINT[project.status]}
@@ -186,13 +190,13 @@ export function ProjectHeader({ health, onOpenContext }: { health: ProjectHealth
         {project.status === 'blocked' && (
           <button
             type="button"
-            onClick={() => setBlockDraft({ projectId: project.id, reason: project.blockedReason })}
+            onClick={() => setBlockDraft({ projectId: project.id, reason: project.blockedReason, followUp: project.blockedFollowUpDate ?? '' })}
             className="flex w-fit max-w-full items-center gap-1.5 rounded-[var(--radius-sm)] px-2 py-1 text-left text-xs font-medium"
-            style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}
-            title="点击修改阻塞原因"
+            style={{ background: quietWait ? 'var(--badge-bg)' : 'var(--danger-soft)', color: quietWait ? 'var(--ink-muted)' : 'var(--danger)' }}
+            title="修改阻塞原因和跟进日期"
           >
             <CircleAlert size={12} className="shrink-0" />
-            <span className="truncate">阻塞：{project.blockedReason || '（未写原因）'}</span>
+            <span className="truncate">阻塞：{project.blockedReason || '（未写原因）'}{project.blockedFollowUpDate && (quietWait ? ` · ${project.blockedFollowUpDate} 再问` : ' · 待跟进')}</span>
           </button>
         )}
         <ResumeRow key={project.id} project={project} />
@@ -219,7 +223,7 @@ export function ProjectHeader({ health, onOpenContext }: { health: ProjectHealth
           onSubmit={(e) => {
             e.preventDefault();
             if (!blockDraft || !blockDraft.reason.trim()) return;
-            void setProjectStatus(blockDraft.projectId, 'blocked', blockDraft.reason);
+            void setProjectStatus(blockDraft.projectId, 'blocked', blockDraft.reason, { blockedFollowUpDate: blockDraft.followUp || null });
             setBlockDraft(null);
           }}
           className="flex flex-col"
@@ -241,9 +245,9 @@ export function ProjectHeader({ health, onOpenContext }: { health: ProjectHealth
               className="w-full rounded-[var(--radius-md)] px-3 py-2 text-sm outline-none"
               style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
             />
-            <p style={{ color: 'var(--ink-muted)' }}>
-              阻塞的项目在首页和周报里标红显示这句原因，不会被算作「停滞」。等事情解决了，切回「推进中」即可。
-            </p>
+            <label className="flex items-center justify-between gap-2 text-[var(--ink-secondary)]">哪天再问
+              <input type="date" value={blockDraft?.followUp ?? ''} onChange={(e) => setBlockDraft((d) => d && { ...d, followUp: e.target.value })} className="rounded-[var(--radius-md)] border border-[var(--hairline)] px-2 py-1" />
+            </label>
           </div>
           <div
             className="flex justify-end gap-2 px-6 py-3.5"

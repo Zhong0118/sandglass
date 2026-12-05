@@ -5,6 +5,7 @@ import { useSandglassStore } from '../store/useSandglassStore';
 import { formatHoursShort, shiftIso } from '../utils/date';
 import { computeWeeklyReport, weekStartOf, weeklyReportMarkdown } from '../utils/weeklyReport';
 import { useToday } from '../hooks/useToday';
+import { needsFollowUp } from '../domain/projectStatus';
 import { EmptyState } from './EmptyState';
 
 /** 复盘页签下方：按自然周生成周报 Markdown（可翻到前几周） */
@@ -119,7 +120,7 @@ export function WeeklyReportPanel() {
               <span className="min-w-0 flex-1 truncate" style={{ color: 'var(--ink-primary)' }}>
                 {s.project.title}
                 {s.blockedReason && (
-                  <span className="ml-1.5 text-[11px]" style={{ color: 'var(--danger)' }} title={s.blockedReason}>
+                  <span className="ml-1.5 text-[11px]" style={{ color: s.project.blockedFollowUpDate && !needsFollowUp(s.project.blockedFollowUpDate, today) ? 'var(--ink-muted)' : 'var(--danger)' }} title={s.blockedReason}>
                     阻塞 · {s.blockedReason}
                   </span>
                 )}

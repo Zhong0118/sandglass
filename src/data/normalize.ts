@@ -1,12 +1,16 @@
 // 快照的纯函数规范化：应用加载数据和 MCP 桥（Node，读数据库）共用，不依赖 Tauri
 import type { AppSettings, FocusSession, Milestone, NoteItem, NoteRef, Project, SandglassSnapshot, Task } from '../domain/types';
 import { isDeliverableLookaheadDays } from '../domain/types';
-import { shiftIso, todayIso } from '../utils/date';
+import { formatIsoDate, parseIsoDate, shiftIso, todayIso } from '../utils/date';
 import { DEFAULT_SETTINGS } from './seed';
 import { normalizeProjectColor } from '../domain/projectColors';
 import { normalizeTags, normalizeTemplates } from '../domain/projectTemplates';
 import { sortPhases } from '../domain/phase';
 import { normalizeNav } from '../domain/nav';
+
+function followUpDate(value: unknown): string | null {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && formatIsoDate(parseIsoDate(value)) === value ? value : null;
+}
 
 function normalizeMilestone(m: Partial<Milestone>): Milestone {
   const endDate = m.date || todayIso();
@@ -37,6 +41,7 @@ function normalizeProject(p: Partial<Project>): Project {
     resumeNote: p.resumeNote ?? '',
     resumeTaskId: typeof p.resumeTaskId === 'string' ? p.resumeTaskId : null,
     blockedReason: p.blockedReason ?? '',
+    blockedFollowUpDate: p.status === 'blocked' ? followUpDate(p.blockedFollowUpDate) : null,
     completedAt: p.completedAt ?? (p.status === 'done' ? (p.updatedAt ?? null) : null),
     pinned: p.status === 'done' ? false : Boolean(p.pinned),
     links: Array.isArray(p.links) ? p.links : [],
@@ -51,6 +56,7 @@ function normalizeProject(p: Partial<Project>): Project {
 function normalizeTask(t: Partial<Task>): Task {
   const done = Boolean(t.done);
   const lane: unknown = t.personalTodoLane;
+  const waitingFor = !done && typeof t.waitingFor === 'string' ? t.waitingFor.trim() || null : null;
   return {
     id: t.id || `task-${Math.random().toString(36).slice(2, 8)}`,
     title: t.title || '未命名任务',
@@ -65,6 +71,8 @@ function normalizeTask(t: Partial<Task>): Task {
     boardStatus: t.boardStatus ?? (done ? 'done' : t.isFocus ? 'doing' : 'todo'),
     done,
     isFocus: Boolean(t.isFocus),
+    waitingFor,
+    followUpDate: waitingFor ? followUpDate(t.followUpDate) : null,
     priority: t.priority ?? 'medium',
     dueDate: t.dueDate ?? null,
     scheduledDate: t.scheduledDate ?? null,

@@ -12,13 +12,13 @@ const quick = 'rounded-[var(--radius-sm)] px-2 py-1 text-xs hover:bg-[var(--bg-h
 export function EndDayDialog({ onClose }: { onClose: () => void }) {
   const today = useToday();
   const { tasks, projects, arrangeEndDay, openTaskDialog, jumpTo, taskDialog } = useSandglassStore();
-  const [handled, setHandled] = useState<string[]>([]);
-  const pending = liveTasks(tasks, projects).filter((t) => isTodayTodo(t, today) && !handled.includes(t.id));
-  const split = tasks.filter((t) => handled.includes(t.id) && t.deferCount >= 3 && !t.done);
+  const [handled, setHandled] = useState<Set<string>>(() => new Set());
+  const pending = liveTasks(tasks, projects).filter((t) => isTodayTodo(t, today) && !t.waitingFor && !handled.has(t.id));
+  const split = tasks.filter((t) => handled.has(t.id) && t.deferCount >= 3 && !t.done);
 
   function handle(ids: string[], action: 'tomorrow' | 'clear' | 'keep') {
     if (action !== 'keep') void arrangeEndDay(ids, action);
-    setHandled((previous) => [...previous, ...ids]);
+    setHandled((previous) => new Set([...previous, ...ids]));
   }
 
   if (taskDialog.open) return null;

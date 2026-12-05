@@ -526,7 +526,7 @@ export function computeProjectHealth(
 
     const nextTask =
       projTasks
-        .filter((t) => !t.done)
+        .filter((t) => !t.done && !t.waitingFor)
         .sort((a, b) => Number(b.isFocus) - Number(a.isFocus) || (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))[0] ??
       null;
 

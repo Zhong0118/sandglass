@@ -48,6 +48,7 @@ export function createStressSnapshot(now = new Date()): SandglassSnapshot {
       color: ['#5b7a2e', '#8a4f8a', '#3d6b8c', '#b5651d', '#2e7d6b', '#a03c3c', '#6b5b95', '#c08a1e'][i % 8],
       status: i === 6 ? 'blocked' : i === 7 ? 'planned' : 'active',
       blockedReason: i === 6 ? '等导师回复修改意见，已经发了两次邮件还没回' : '',
+      blockedFollowUpDate: null,
       pinned: false,
       milestones,
       deliverables: milestones.map((m, j) => ({
@@ -80,6 +81,8 @@ export function createStressSnapshot(now = new Date()): SandglassSnapshot {
         scheduledStart: null,
         scheduledEnd: null,
         isFocus: false,
+        waitingFor: null,
+        followUpDate: null,
         deferCount: t % 8 === 0 ? 3 : 0,
         subtasks: [],
       };

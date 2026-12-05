@@ -16,6 +16,8 @@ export interface NewTaskInput {
   deliverableId?: string | null;
   boardStatus?: TaskBoardStatus;
   isFocus?: boolean;
+  waitingFor?: string | null;
+  followUpDate?: string | null;
   dueDate?: string | null;
   scheduledDate?: string | null;
   scheduledStart?: string | null;
@@ -29,6 +31,7 @@ export interface NewTaskInput {
 export function buildTask(input: NewTaskInput, id: string, now: number): Task {
   const boardStatus: TaskBoardStatus = input.boardStatus ?? (input.isFocus ? 'doing' : 'todo');
   const done = boardStatus === 'done';
+  const waitingFor = done ? null : input.waitingFor?.trim() || null;
   return {
     id,
     title: input.title.trim(),
@@ -41,6 +44,8 @@ export function buildTask(input: NewTaskInput, id: string, now: number): Task {
     done,
     // 默认不进入「今日焦点」、不设截止日，避免今日 x/y 的分母随所有新任务膨胀
     isFocus: input.isFocus ?? false,
+    waitingFor,
+    followUpDate: waitingFor ? input.followUpDate || null : null,
     priority: input.priority ?? 'medium',
     dueDate: input.dueDate !== undefined ? input.dueDate : null,
     scheduledDate: input.scheduledDate ?? null,
@@ -97,6 +102,8 @@ export function applyTaskPatch(
   } else if (patch.done !== undefined) {
     merged.boardStatus = patch.done ? 'done' : target.boardStatus === 'done' ? 'doing' : target.boardStatus;
   }
+  if (merged.done || patch.waitingFor !== undefined) merged.waitingFor = merged.done ? null : patch.waitingFor?.trim() || null;
+  if (!merged.waitingFor) merged.followUpDate = null;
   merged.completedAt = merged.done ? target.completedAt ?? now : null;
   const newlyDone = merged.done && !target.done;
 
@@ -114,6 +121,8 @@ export function applyTaskPatch(
         boardStatus: 'todo',
         done: false,
         isFocus: false,
+        waitingFor: null,
+        followUpDate: null,
         spawnedNext: false,
         completedAt: null,
         dueDate: nextDue,

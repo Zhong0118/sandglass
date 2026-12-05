@@ -1,13 +1,9 @@
 import { pickFocusTask } from '../domain/projectStatus';
 import { applyTaskPatch } from '../domain/taskPatch';
-import type { CompletedFocus, Project, Task, TimerSnapshot } from '../domain/types';
+import type { CompletedFocus, TimerSnapshot } from '../domain/types';
 import { timerIsActive, timerService } from '../platform/timerService';
 import type { FocusActions, GetStore, SetStore } from './types';
 import type { Persistence } from './persistence';
-
-function defaultFocusTaskId(tasks: Task[], projects: Project[]): string | null {
-  return pickFocusTask(tasks, projects)?.id ?? null;
-}
 
 export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Persistence['recordFocus']): FocusActions {
   return {
@@ -49,7 +45,7 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
     toggleFocusRunning: async () => {
       const { timer, tasks } = get();
       if (!timerIsActive(timer)) {
-        await get().startFocus(timer.taskId ?? defaultFocusTaskId(tasks, get().projects), timer.mode);
+        await get().startFocus(pickFocusTask(tasks, get().projects, timer.taskId)?.id ?? null, timer.mode);
         return;
       }
       set({ timer: await timerService().toggle() });

@@ -1,7 +1,7 @@
 import { daysFromToday, isoDateOfTs } from '../utils/date';
 import { projectHeaderStatus } from './pageStatus';
 import { phaseOverdueDays } from './phase';
-import { archivedProjectIds, inArchivedProject, onHomeTracks } from './projectStatus';
+import { needsFollowUp, archivedProjectIds, inArchivedProject, onHomeTracks } from './projectStatus';
 import type { ProjectHealthItem } from './telemetry';
 import type { Deliverable, Project, Task } from './types';
 
@@ -68,8 +68,9 @@ export function computeAttention(health: ProjectHealthItem[], tasks: Task[], tod
         tail: pending ? `，还有 ${pending} 项任务没做完` : '',
       });
     }
-    if (project.status === 'blocked') {
-      reasons.push({ kind: 'blocked', head: '阻塞', tail: '：' + (project.blockedReason || '还没写原因'), tone: 'danger', urgency: 0 });
+    if (project.status === 'blocked' && (!project.blockedFollowUpDate || needsFollowUp(project.blockedFollowUpDate, today))) {
+      const follow = !!project.blockedFollowUpDate;
+      reasons.push({ kind: 'blocked', head: follow ? '待跟进' : '阻塞', tail: '：' + (project.blockedReason || '还没写原因'), tone: follow ? 'warning' : 'danger', urgency: 0 });
     }
     if (item.stagnant) {
       reasons.push({

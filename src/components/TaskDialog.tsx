@@ -92,6 +92,8 @@ export function TaskDialog() {
   const [scheduledEnd, setScheduledEnd] = useState<string>('');
   const [estimatedMinutes, setEstimatedMinutes] = useState<number>(45);
   const [recurrence, setRecurrence] = useState<RecurrenceRule>('none');
+  const [waitingFor, setWaitingFor] = useState('');
+  const [followUpDate, setFollowUpDate] = useState('');
   const [isFocus, setIsFocus] = useState<boolean>(false);
   const [subtasks, setSubtasks] = useState<Subtask[]>([]);
   const [newSubText, setNewSubText] = useState('');
@@ -121,6 +123,8 @@ export function TaskDialog() {
       setEstimatedMinutes(editingTask.estimatedMinutes);
       setRecurrence(editingTask.recurrence);
       setIsFocus(editingTask.isFocus);
+      setWaitingFor(editingTask.waitingFor ?? '');
+      setFollowUpDate(editingTask.followUpDate ?? '');
       setSubtasks(editingTask.subtasks);
     } else {
       const defProjId = taskDialog.defaultProjectId ?? defaultProjectForNewTask(projects)?.id ?? null;
@@ -142,6 +146,8 @@ export function TaskDialog() {
       setEstimatedMinutes(45);
       setRecurrence('none');
       setIsFocus(false);
+      setWaitingFor('');
+      setFollowUpDate('');
       setSubtasks([]);
     }
 
@@ -203,6 +209,8 @@ export function TaskDialog() {
       scheduledEnd: cleanEnd,
       estimatedMinutes,
       recurrence,
+      waitingFor: waitingFor.trim() || null,
+      followUpDate: waitingFor.trim() ? followUpDate || null : null,
       isFocus,
       subtasks,
     };
@@ -212,7 +220,7 @@ export function TaskDialog() {
       for (const key of Object.keys(fields) as Array<keyof typeof fields>) {
         const unchanged = key === 'subtasks'
           ? JSON.stringify(subtasks) === JSON.stringify(initialTask.subtasks)
-          : fields[key] === initialTask[key];
+          : fields[key] === (initialTask[key] ?? null);
         if (unchanged) delete patch[key];
       }
       if (Object.keys(patch).length) await updateTask(taskId, patch);
@@ -669,6 +677,17 @@ export function TaskDialog() {
             </button>
             {showMore && (
               <>
+                <div className="grid gap-2">
+                  <label htmlFor="task-waiting" className="sg-label">在等什么</label>
+                  <div className="flex items-center gap-2">
+                    <input id="task-waiting" maxLength={300} value={waitingFor} onChange={(e) => setWaitingFor(e.target.value)} placeholder="例如：导师审稿"
+                      className="min-w-0 flex-1 rounded-[var(--radius-md)] border border-[var(--hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5" />
+                    {waitingFor && <button type="button" className="sg-link" onClick={() => { setWaitingFor(''); setFollowUpDate(''); }}>不等了</button>}
+                  </div>
+                  {waitingFor.trim() && <label className="flex flex-wrap items-center gap-2 text-xs text-[var(--ink-secondary)]">哪天再问
+                    <input type="date" value={followUpDate} onChange={(e) => setFollowUpDate(e.target.value)} className="rounded-[var(--radius-md)] border border-[var(--hairline)] bg-[var(--bg-surface)] px-2 py-1" />
+                  </label>}
+                </div>
             {/* Board Column Status */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 font-medium" style={{ color: 'var(--ink-muted)' }}>

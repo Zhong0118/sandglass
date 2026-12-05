@@ -5,6 +5,8 @@ import { GripVertical, Play, Plus } from 'lucide-react';
 import { DeliverableChip, MilestoneChip, PriorityMark } from '../../components/EntityChip';
 import { phaseCode, phaseName } from '../../domain/phase';
 import { TASK_BOARD_LABEL, type Project, type Task, type TaskBoardStatus } from '../../domain/types';
+import { WaitingChip } from '../../components/WaitingChip';
+import { useToday } from '../../hooks/useToday';
 import { useSandglassStore } from '../../store/useSandglassStore';
 
 const BOARD_COLS: TaskBoardStatus[] = ['todo', 'doing', 'review', 'done'];
@@ -17,7 +19,9 @@ function TaskBoardCard({
   color,
   onEdit,
   onFocus,
+  today,
 }: {
+  today: string;
   task: Task;
   milestoneLabel: string | null;
   deliverableLabel: string | null;
@@ -68,6 +72,7 @@ function TaskBoardCard({
         {task.title}
       </button>
 
+      {task.waitingFor && <div className="mb-2"><WaitingChip task={task} today={today} /></div>}
       {deliverableLabel && (
         <div className="mb-2 flex min-w-0">
           <DeliverableChip label={deliverableLabel} />
@@ -123,6 +128,7 @@ function TaskBoardColumn({
   onFocus: (id: string) => void;
   onAdd: () => void;
 }) {
+  const today = useToday();
   const { setNodeRef, isOver } = useDroppable({ id: `board:${status}` });
   // 「已完成」只摆最近一周完成的，更早的收起来，不然用久了这一列会无限变长
   const [showOlder, setShowOlder] = useState(false);
@@ -162,6 +168,7 @@ function TaskBoardColumn({
         <TaskBoardCard
           key={t.id}
           task={t}
+          today={today}
           milestoneLabel={t.milestoneId ? milestoneMap.get(t.milestoneId) ?? null : null}
           deliverableLabel={t.deliverableId ? deliverableMap.get(t.deliverableId) ?? null : null}
           color={color}

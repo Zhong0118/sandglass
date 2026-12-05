@@ -28,9 +28,12 @@ export function liveTasks<T extends Pick<Task, 'projectId' | 'personalTodoLane'>
   return tasks.filter((t) => !t.personalTodoLane && !inArchivedProject(t, archived));
 }
 
+/** 跟进日当天仍可等，从次日开始提醒。 */
+export const needsFollowUp = (date: string | null | undefined, today: string) => !!date && date < today;
+
 /** 「今天要做」：今日主推、逾期、今天截止、排在今天（首页列表、角标、完成率分母和本地 Agent 共用） */
-export const isTodayTodo = (t: Pick<Task, 'done' | 'dueDate' | 'scheduledDate' | 'personalTodoLane' | 'isFocus'>, today: string) =>
-  !t.personalTodoLane && !t.done && (t.isFocus || (!!t.dueDate && t.dueDate <= today) || t.scheduledDate === today);
+export const isTodayTodo = (t: Pick<Task, 'done' | 'dueDate' | 'scheduledDate' | 'personalTodoLane' | 'isFocus' | 'waitingFor' | 'followUpDate'>, today: string) =>
+  !t.personalTodoLane && !t.done && (t.isFocus || (!!t.dueDate && t.dueDate <= today) || t.scheduledDate === today || (!!t.waitingFor && needsFollowUp(t.followUpDate, today)));
 
 /**
  * 临时待办：随手记下、还没归入项目的事（菜单栏面板「记待办」、首页「今天要做」里都能记）。
@@ -63,13 +66,13 @@ export const MAX_PINNED = 3;
  * 首页与专注默认对准的任务：正在计时的任务优先；否则今日主推；否则推进中项目（或无项目）里第一个未完成任务。
  * 已归档项目里的任务不会被选中。
  */
-export function pickFocusTask(tasks: Task[], projects: Project[], timerTaskId: string | null = null): Task | null {
+export function pickFocusTask(tasks: Task[], projects: Project[], timerTaskId: string | null = null, timerActive = false): Task | null {
   if (timerTaskId) {
     const t = tasks.find((x) => x.id === timerTaskId);
-    if (t && !t.personalTodoLane) return t;
+    if (t && !t.personalTodoLane && (timerActive || !t.waitingFor)) return t;
   }
   const status = new Map(projects.map((p) => [p.id, p.status]));
-  const live = tasks.filter((t) => !t.personalTodoLane && !t.done && status.get(t.projectId ?? '') !== 'done');
+  const live = tasks.filter((t) => !t.personalTodoLane && !t.done && !t.waitingFor && status.get(t.projectId ?? '') !== 'done');
   return (
     live.find((t) => t.isFocus) ??
     live.find((t) => !t.projectId || status.get(t.projectId) === 'active') ??

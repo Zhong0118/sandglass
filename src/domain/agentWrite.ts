@@ -77,6 +77,12 @@ export function parseUpdateTask(s: SandglassSnapshot, a: Args) {
   const patch: Partial<Task> = {};
   if (given(a, 'title')) patch.title = str(a.title, 'title', { required: true, max: 200 })!;
   if (given(a, 'notes')) patch.notes = cleared(a.notes) ? '' : str(a.notes, 'notes', { max: 4000 })!;
+  if (given(a, 'waiting_for')) patch.waitingFor = str(a.waiting_for, 'waiting_for', { max: 300 }) || null;
+  if (given(a, 'follow_up_date')) {
+    patch.followUpDate = date(a.follow_up_date, 'follow_up_date') ?? null;
+    if (patch.followUpDate && !(given(a, 'waiting_for') ? patch.waitingFor : t.waitingFor))
+      throw new AgentInputError('填写 waiting_for 后才能设置 follow_up_date');
+  }
   if (given(a, 'due_date')) patch.dueDate = cleared(a.due_date) ? null : date(a.due_date, 'due_date');
   if (given(a, 'scheduled_date')) {
     patch.scheduledDate = cleared(a.scheduled_date) ? null : date(a.scheduled_date, 'scheduled_date')!;
@@ -97,7 +103,7 @@ export function parseUpdateTask(s: SandglassSnapshot, a: Args) {
   }
   for (const k of Object.keys(patch) as (keyof Task)[]) if (patch[k] === undefined) delete patch[k];
   if (Object.keys(patch).length === 0)
-    throw new AgentInputError('至少改一项：title / notes / due_date / scheduled_date / priority / estimated_minutes / board_status / phase_id');
+    throw new AgentInputError('至少改一项：title / notes / due_date / scheduled_date / priority / estimated_minutes / board_status / phase_id / waiting_for / follow_up_date');
   return { task: t, patch };
 }
 
@@ -178,6 +184,10 @@ export function parseUpdateProject(s: SandglassSnapshot, a: Args) {
   if (given(a, 'deadline')) {
     patch.deadline = cleared(a.deadline) ? null : date(a.deadline, 'deadline')!;
     if (patch.deadline && patch.deadline < p.startDate) throw new AgentInputError(`deadline 不能早于项目开始日 ${p.startDate}`);
+  }
+  if (given(a, 'blocked_follow_up_date')) {
+    if ((status ?? p.status) !== 'blocked') throw new AgentInputError('blocked_follow_up_date 仅适用于阻塞项目');
+    patch.blockedFollowUpDate = date(a.blocked_follow_up_date, 'blocked_follow_up_date') ?? null;
   }
   const pinned = bool(a.pinned, 'pinned');
   if (isArchived(p) && (Object.keys(patch).length || pinned) && (!status || status === 'done'))

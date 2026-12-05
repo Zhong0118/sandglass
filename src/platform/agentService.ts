@@ -111,7 +111,7 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
       await store().updateTask(task.id, patch);
       say(`调整了任务「${task.title}」`);
       const t = store().tasks.find((x) => x.id === task.id)!;
-      return { id: t.id, title: t.title, dueDate: t.dueDate, scheduledDate: t.scheduledDate, priority: t.priority, board: t.boardStatus, phaseId: t.milestoneId, deferCount: t.deferCount };
+      return { id: t.id, title: t.title, dueDate: t.dueDate, scheduledDate: t.scheduledDate, priority: t.priority, board: t.boardStatus, phaseId: t.milestoneId, deferCount: t.deferCount, waitingFor: t.waitingFor, followUpDate: t.followUpDate };
     }
     case 'complete_task': {
       const t = parseCompleteTask(snap, args);
@@ -163,7 +163,7 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
       }
       if (!pending) say(`更新了项目「${project.title}」`);
       const p = store().projects.find((x) => x.id === project.id)!;
-      return { id: p.id, title: p.title, status: p.status, blockedReason: p.blockedReason || undefined, pinned: p.pinned, deadline: p.deadline, resumeNote: p.resumeNote || undefined, pending };
+      return { id: p.id, title: p.title, status: p.status, blockedReason: p.blockedReason || undefined, blockedFollowUpDate: p.blockedFollowUpDate, pinned: p.pinned, deadline: p.deadline, resumeNote: p.resumeNote || undefined, pending };
     }
 
     /* ---------- 阶段 ---------- */
