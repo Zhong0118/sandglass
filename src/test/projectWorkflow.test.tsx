@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PageHeaderSlotsContext } from '../components/pageHeaderSlotsContext';
 import { createSeedSnapshot } from '../data/seed';
@@ -8,6 +8,8 @@ import type { Project } from '../domain/types';
 import { todayIso, shiftIso } from '../utils/date';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { ProjectsView } from '../views/ProjectsView';
+import { sandglassRepository } from '../data/repository';
+import { handleAgentRequest } from '../platform/agentService';
 import { CalendarView } from '../views/CalendarView';
 
 const st = useSandglassStore.getState;
@@ -71,7 +73,16 @@ it('真实入口预览并创建 CRM，再取消一次追加、带前缀确认追
   fireEvent.click(button('创建项目'));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(st().projects[0].milestones).toHaveLength(5);
+  const crmId = st().projects[0].id;
+  const crmTasks = () => st().tasks.filter((task) => task.projectId === crmId);
+  expect(crmTasks()).toHaveLength(0);
+  fireEvent.click(screen.getByRole('combobox', { name: '交付物验收状态：需求文档与原型' }));
+  fireEvent.click(screen.getByRole('option', { name: '已交付' }));
+  await act(async () => { await st().addTask({ title: '核对客户导入字段', projectId: crmId, dueDate: '2026-12-09' }); });
+  const manualTasks = crmTasks();
+  expect(manualTasks).toHaveLength(1);
   const before = st().projects[0];
+  expect(before.deliverables[0].status).toBe('delivered');
   fireEvent.click(button('从模板追加'));
   choose('功能迭代');
   fireEvent.click(button('取消'));
@@ -85,7 +96,13 @@ it('真实入口预览并创建 CRM，再取消一次追加、带前缀确认追
   expect(screen.getByRole('dialog')).toHaveTextContent('9 天');
   fireEvent.click(button('确认追加'));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  expect(st().projects[0].deliverables).toHaveLength(8);
+  const after = st().projects[0];
+  expect(after.id).toBe(crmId);
+  expect(after.milestones).toHaveLength(8);
+  expect(after.deliverables).toHaveLength(8);
+  expect(after.milestones.slice(0, 5)).toEqual(before.milestones);
+  expect(after.deliverables.slice(0, 5)).toEqual(before.deliverables);
+  expect(crmTasks()).toEqual(manualTasks);
   fireEvent.click(button('编辑阶段：上线验收'));
   change('阶段截止', '2027-01-08');
   expect(screen.getByRole('dialog')).toHaveTextContent('4 天');
@@ -111,4 +128,143 @@ it('长期 CRM 只画真实阶段条，任务、交付按各自日期提醒，�
     buildStatusBarContext(settings, st().timer, stats, projects, st().tasks).rest;
   expect(context([p])).toBe('');
   expect(context([p, { ...p, id: 'other', title: '论文', deadline: shiftIso(today, 3) }])).toBe('论文 3d');
+});
+
+function openPhases() {
+  fireEvent.click(screen.getByRole('tab', { name: /阶段与交付/ }));
+}
+
+it.each([true, false])('项目 A 有显式选中记录=%s：MCP 创建 B 保留追加草稿，用户创建 C 才切换', async (selected) => {
+  const a = st().projects[0];
+  useSandglassStore.setState({ projects: [a], selectedProjectId: selected ? a.id : null });
+  renderStudio();
+  openPhases();
+  fireEvent.click(button('从模板追加'));
+  choose('功能迭代');
+  change('起始日', '2028-04-05');
+  change('阶段名称前缀', 'v1.1');
+  await act(async () => { await handleAgentRequest('create_project', { title: '后台项目 B' }); });
+  expect(st().selectedProjectId).toBe(a.id);
+  expect(screen.getByRole('dialog')).toHaveTextContent(a.title);
+  expect(screen.getByRole('combobox', { name: '阶段模板' })).toHaveTextContent('功能迭代');
+  expect(screen.getByLabelText('起始日')).toHaveValue('2028-04-05');
+  expect(screen.getByLabelText('阶段名称前缀')).toHaveValue('v1.1');
+  fireEvent.click(button('确认追加'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  const after = st().projects.find((p) => p.id === a.id)!;
+  expect(after.milestones).toHaveLength(a.milestones.length + 3);
+  expect(after.milestones).toContainEqual(expect.objectContaining({ title: 'v1.1 · 方案', startDate: '2028-04-05' }));
+  expect(st().projects.find((p) => p.title === '后台项目 B')).toMatchObject({ milestones: [], deliverables: [] });
+  fireEvent.click(button('新建项目'));
+  change('项目名称', '手动项目 C');
+  fireEvent.click(button('创建项目'));
+  await waitFor(() => expect(st().selectedProjectId).toBe(st().projects.find((p) => p.title === '手动项目 C')!.id));
+});
+
+it('新建和设置双向校验项目日期；清空起始日不入库，明确清除截止日后重载仍为空', async () => {
+  const p = { ...st().projects[0], startDate: '2028-02-01', deadline: '2028-02-20' };
+  useSandglassStore.setState({ projects: [p], persist: initial.persist });
+  renderStudio();
+  fireEvent.click(button('新建项目'));
+  change('项目名称', '校验日期');
+  fireEvent.click(button('分类与日期'));
+  change('起始日', p.startDate);
+  change('项目截止日期', '2028-01-20');
+  const message = screen.getByRole('alert').textContent;
+  expect(message).toMatch(/截止.*起始/);
+  expect(button('创建项目')).toBeDisabled();
+  await expect(st().addProject({ title: '日期无效', startDate: p.startDate, deadline: '2028-01-20' })).rejects.toThrow(message!);
+  fireEvent.click(button('取消'));
+  fireEvent.click(screen.getByRole('tab', { name: '资料与设置' }));
+  const stored = async () => {
+    await st().flushPersist(true);
+    return (await sandglassRepository.load()).projects.find((item) => item.id === p.id);
+  };
+  await st().persist();
+  change('项目截止日期', '2028-01-20');
+  expect(st().projects[0].deadline).toBe(p.deadline);
+  expect(screen.getByRole('alert')).toHaveTextContent(message!);
+  expect(await stored()).toMatchObject({ startDate: p.startDate, deadline: p.deadline });
+  change('项目截止日期', p.deadline);
+  change('起始日期', '2028-02-21');
+  expect(screen.getByRole('alert')).toHaveTextContent(message!);
+  expect(await stored()).toMatchObject({ startDate: p.startDate, deadline: p.deadline });
+  change('起始日期', '');
+  expect(screen.getByRole('alert')).toHaveTextContent(/起始/);
+  expect(st().projects[0].startDate).toBe(p.startDate);
+  await act(async () => { await st().updateProject(p.id, { startDate: '' }); });
+  expect(await stored()).toMatchObject({ startDate: p.startDate, deadline: p.deadline });
+  change('起始日期', '2028-02-02');
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.click(button('清除截止日'));
+  expect(await stored()).toMatchObject({ startDate: '2028-02-02', deadline: null });
+});
+
+it.each(['新增', '编辑'])('%s阶段填反日期时保留输入；跨过项目截止日 5 天可以保存', (mode) => {
+  const p = { ...st().projects[0], deadline: '2028-02-20' };
+  useSandglassStore.setState({ projects: [p] });
+  renderStudio();
+  openPhases();
+  const editing = mode === '编辑';
+  fireEvent.click(editing ? screen.getAllByRole('button', { name: /^编辑阶段：/ })[0] : button('新增阶段'));
+  const dialog = screen.getByRole('dialog');
+  fireEvent.change(within(dialog).getByPlaceholderText(/阶段名称/), { target: { value: '二月验收' } });
+  change('阶段开始', '2028-02-15');
+  change('阶段截止', '2028-02-08');
+  const save = within(dialog).getByRole('button', { name: editing ? '保存修改' : '添加阶段' });
+  fireEvent.click(save);
+  expect(st().projects[0].milestones).toEqual(p.milestones);
+  expect(within(dialog).getByRole('alert')).toHaveTextContent(/开始/);
+  expect(screen.getByLabelText('阶段开始')).toHaveValue('2028-02-15');
+  expect(screen.getByLabelText('阶段截止')).toHaveValue('2028-02-08');
+  change('阶段截止', '2028-02-25');
+  expect(within(dialog).getByRole('status')).toHaveTextContent('相差 5 天');
+  fireEvent.click(save);
+  expect(st().projects[0].milestones).toHaveLength(p.milestones.length + (editing ? 0 : 1));
+  expect(st().projects[0].milestones).toContainEqual(expect.objectContaining({ title: '二月验收', startDate: '2028-02-15', date: '2028-02-25' }));
+  expect(st().projects[0].deadline).toBe(p.deadline);
+});
+
+it('从模板追加的选择器获得初始焦点，首尾循环，Esc 分两层退出并回到入口', () => {
+  renderStudio();
+  openPhases();
+  const opener = button('从模板追加');
+  opener.focus();
+  fireEvent.click(opener);
+  const selector = screen.getByRole('combobox', { name: '阶段模板' });
+  const close = button('关闭弹窗');
+  expect(selector).toHaveFocus();
+  for (const control of [close, selector, button('取消'), button('确认追加')]) {
+    expect(control).toHaveAttribute('tabindex', '0');
+  }
+  close.focus();
+  fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+  expect(button('取消')).toHaveFocus();
+  fireEvent.keyDown(button('取消'), { key: 'Tab' });
+  expect(close).toHaveFocus();
+  selector.focus();
+  fireEvent.keyDown(selector, { key: 'Enter' });
+  expect(selector).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.keyDown(selector, { key: 'Escape' });
+  expect(selector).toHaveAttribute('aria-expanded', 'false');
+  expect(selector).toHaveFocus();
+  fireEvent.keyDown(selector, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(opener).toHaveFocus();
+});
+
+it.each([false, true])('换模板时切换分类，最后手选未分类=%s', async (uncategorized) => {
+  renderStudio();
+  fireEvent.click(button('新建项目'));
+  change('项目名称', '按最后一次选择保存');
+  choose('系统开发交付');
+  fireEvent.click(button('分类与日期'));
+  fireEvent.click(button('#学习'));
+  expect(button('#学习')).toHaveAttribute('aria-pressed', 'true');
+  choose('论文写作与投稿');
+  expect(button('#论文')).toHaveAttribute('aria-pressed', 'true');
+  if (uncategorized) fireEvent.click(button('未分类'));
+  fireEvent.click(button('创建项目'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(st().projects[0].tag).toBe(uncategorized ? '' : '论文');
 });

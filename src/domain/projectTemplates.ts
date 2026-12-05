@@ -85,8 +85,19 @@ export const DEFAULT_PROJECT_TEMPLATES: ProjectTemplate[] = [
   ] },
 ];
 
-export const MAX_PHASE_DAYS = 365;
 export const templateDays = (t: ProjectTemplate) => t.phases.reduce((acc, p) => acc + p.days, 0);
+
+export function normalizePhaseDays(value: unknown) {
+  const days = Math.round(Number(value));
+  return Number.isSafeInteger(days) && days > 0 ? days : 1;
+}
+
+export function cloneProjectTemplate(template: ProjectTemplate): ProjectTemplate {
+  return {
+    ...template,
+    phases: template.phases.map((p) => ({ ...p, ...(p.deliverables && { deliverables: [...p.deliverables] }) })),
+  };
+}
 
 /** 按模板从起始日排出各阶段的起止日期 */
 export function phasesFromTemplate(t: ProjectTemplate, startDate: string, prefix = '') {
@@ -97,7 +108,7 @@ export function phasesFromTemplate(t: ProjectTemplate, startDate: string, prefix
     cursor = shiftIso(end, 1);
     return {
       title: prefix.trim() ? `${prefix.trim()} · ${p.title}` : p.title, startDate: start, date: end,
-      ...(p.deliverables?.length ? { deliverables: p.deliverables } : {}),
+      ...(p.deliverables?.length ? { deliverables: [...p.deliverables] } : {}),
     };
   });
 }
@@ -130,7 +141,7 @@ export function templateFromProject(project: Project, name: string, id: string):
     name: name.trim() || project.title,
     tag: project.tag,
     phases: project.milestones.map((m) => {
-      const days = Math.min(MAX_PHASE_DAYS, Math.max(1, daysFromToday(m.date, m.startDate) + 1));
+      const days = normalizePhaseDays(daysFromToday(m.date, m.startDate) + 1);
       return {
         title: phaseName(m.title) || m.title, days,
         deliverables: project.deliverables.filter((d) => d.milestoneId === m.id).map((d) => d.title),
@@ -149,6 +160,12 @@ export function normalizeTags(raw: unknown, inUse: string[] = []): string[] {
 
 export const cleanTagInput = cleanTag;
 
+export function projectTagUsage(tag: string, projects: Project[], templates: ProjectTemplate[]) {
+  const projectCount = projects.filter((p) => p.tag === tag).length;
+  const templateCount = templates.filter((t) => t.tag === tag).length;
+  return { inUse: projectCount + templateCount > 0, label: `${projectCount} 个项目、${templateCount} 个模板` };
+}
+
 // 先比原始字段再清洗，改过名字、天数、顺序或新增过交付物的模板都要留下。
 function isOriginalLegacyTemplate(raw: ProjectTemplate | null) {
   if (!raw || Object.keys(raw).length !== 3 || !Array.isArray(raw.phases)) return false;
@@ -158,7 +175,7 @@ function isOriginalLegacyTemplate(raw: ProjectTemplate | null) {
 }
 
 export function normalizeTemplates(raw: unknown, migrate = false): ProjectTemplate[] {
-  if (!Array.isArray(raw)) return structuredClone(DEFAULT_PROJECT_TEMPLATES);
+  if (!Array.isArray(raw)) return DEFAULT_PROJECT_TEMPLATES.map(cloneProjectTemplate);
   const seen = new Set<string>();
   const out: ProjectTemplate[] = [];
   for (const t of raw) {
@@ -176,7 +193,7 @@ export function normalizeTemplates(raw: unknown, migrate = false): ProjectTempla
             .filter((p): p is PhaseTemplate => !!p && typeof p.title === 'string')
             .map((p) => ({
               title: p.title.trim() || '未命名阶段',
-              days: Math.min(MAX_PHASE_DAYS, Math.max(1, Math.round(Number(p.days) || 1))),
+              days: normalizePhaseDays(p.days),
               ...(Array.isArray(p.deliverables) ? { deliverables: p.deliverables.filter((d) => typeof d === 'string' && d.trim()) } : {}),
             }))
         : [],
@@ -189,7 +206,7 @@ export function normalizeTemplates(raw: unknown, migrate = false): ProjectTempla
         const id = n === 1 ? t.id : `${t.id}-${n}`;
         const existing = out.find((item) => item.id === id);
         if (!existing) {
-          out.push({ ...structuredClone(t), id });
+          out.push({ ...cloneProjectTemplate(t), id });
           break;
         }
         if (existing.name === t.name && existing.tag === t.tag && JSON.stringify(existing.phases) === JSON.stringify(t.phases)) break;

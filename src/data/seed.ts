@@ -1,4 +1,4 @@
-import { DEFAULT_PROJECT_TAGS, DEFAULT_PROJECT_TEMPLATES, PROJECT_CATALOG_VERSION } from '../domain/projectTemplates';
+import { cloneProjectTemplate, DEFAULT_PROJECT_TAGS, DEFAULT_PROJECT_TEMPLATES, PROJECT_CATALOG_VERSION } from '../domain/projectTemplates';
 import { DEFAULT_NAV } from '../domain/nav';
 import { shiftIso, todayIso } from '../utils/date';
 import type {
@@ -35,7 +35,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoLaunch: false,
   projectCatalogVersion: PROJECT_CATALOG_VERSION,
   projectTags: [...DEFAULT_PROJECT_TAGS],
-  projectTemplates: structuredClone(DEFAULT_PROJECT_TEMPLATES),
+  projectTemplates: DEFAULT_PROJECT_TEMPLATES.map(cloneProjectTemplate),
   nav: { order: [...DEFAULT_NAV.order], hidden: [] },
   statusBar: {
     showFocusTimer: true,
@@ -990,6 +990,6 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
     focusSessions,
     dailyReviews,
     notes,
-    settings: DEFAULT_SETTINGS,
+    settings: { ...DEFAULT_SETTINGS, projectTemplates: DEFAULT_SETTINGS.projectTemplates.map(cloneProjectTemplate) },
   };
 }

@@ -68,6 +68,10 @@ export function ProjectsView() {
   const activeHealth =
     healthList.find((h) => h.project.id === selectedProjectId) ?? openHealth[0] ?? healthList[0] ?? null;
   const activeProject = activeHealth?.project ?? null;
+  const activeId = activeProject?.id;
+  useLayoutEffect(() => {
+    if (activeId && activeId !== selectedProjectId) setSelectedProjectId(activeId);
+  }, [activeId, selectedProjectId, setSelectedProjectId]);
 
   const projectTasks = useMemo(
     () => (activeProject ? tasks.filter((t) => t.projectId === activeProject.id) : []),
@@ -227,7 +231,10 @@ export function ProjectsView() {
       )}
 
       {showCreateProject && <ProjectTemplateDialog onClose={() => setShowCreateProject(false)}
-        onCreated={(p) => remember(p.id, { tab: p.milestones.length ? 'milestones' : 'board', phase: 'all' })} />}
+        onCreated={(p) => {
+          selectProject(p.id);
+          remember(p.id, { tab: p.milestones.length ? 'milestones' : 'board', phase: 'all' });
+        }} />}
     </motion.div>
   );
 }

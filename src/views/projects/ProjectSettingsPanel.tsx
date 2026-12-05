@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { FolderOpen, Link2, Trash2, X } from 'lucide-react';
 import { ProjectTagMenu } from '../../components/ProjectTagPicker';
+import { projectDateError } from '../../domain/projectDates';
 import { LINK_KIND_LABEL, type Project, type ProjectLink } from '../../domain/types';
 import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
@@ -24,6 +25,23 @@ export function ProjectSettingsPanel({ project }: { project: Project }) {
   const [pathLabel, setPathLabel] = useState('');
   const [pathValue, setPathValue] = useState('');
   const [pathKind, setPathKind] = useState<'folder' | 'file'>('folder');
+  const [dateDraft, setDateDraft] = useState<{ startDate?: string; deadline?: string }>({});
+  const startDate = dateDraft.startDate ?? project.startDate;
+  const deadline = dateDraft.deadline ?? project.deadline ?? '';
+  const dateError = projectDateError(startDate, deadline);
+
+  function editDate(field: 'startDate' | 'deadline', value: string) {
+    const next = { ...dateDraft, [field]: value };
+    const nextStart = next.startDate ?? project.startDate;
+    const nextDeadline = (next.deadline ?? project.deadline) || null;
+    if (projectDateError(nextStart, nextDeadline)) {
+      setDateDraft(next);
+      if (field === 'deadline' && !value) void updateProject(project.id, { deadline: null });
+      return;
+    }
+    setDateDraft({});
+    void updateProject(project.id, { startDate: nextStart, deadline: nextDeadline });
+  }
 
   const handleOpenLocalPath = openLocalPath;
 
@@ -105,15 +123,17 @@ export function ProjectSettingsPanel({ project }: { project: Project }) {
           </div>
           <div className="grid grid-cols-2 gap-3 scheme-light [[data-theme=dark]_&]:scheme-dark">
             <div>
-              <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
+              <label htmlFor="project-start" className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
                 起始日期
               </label>
               <input
                 type="date"
-                value={project.startDate}
-                onChange={(e) =>
-                  void updateProject(project.id, { startDate: e.target.value })
-                }
+                id="project-start"
+                required
+                value={startDate}
+                aria-invalid={!!dateError && dateDraft.startDate !== undefined}
+                aria-describedby={dateError ? 'project-date-error' : undefined}
+                onChange={(e) => editDate('startDate', e.target.value)}
                 className="font-mono-num w-full rounded-[var(--radius-md)] px-2.5 py-2 text-xs outline-none"
                 style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
               />
@@ -123,22 +143,23 @@ export function ProjectSettingsPanel({ project }: { project: Project }) {
                 <label htmlFor="project-deadline" className="font-medium text-[var(--ink-muted)]">
                   项目截止日期 <span aria-hidden="true" className="font-normal">可留空</span>
                 </label>
-                {project.deadline && <button type="button" aria-label="清除截止日" onClick={() => void updateProject(project.id, { deadline: null })}
+                {(deadline || project.deadline) && <button type="button" aria-label="清除截止日" onClick={() => editDate('deadline', '')}
                   className="shrink-0 text-xs text-[var(--accent-ink)] hover:underline">清除</button>}
               </div>
               <input
                 id="project-deadline"
                 aria-label="项目截止日期"
                 type="date"
-                value={project.deadline ?? ''}
-                onChange={(e) =>
-                  void updateProject(project.id, { deadline: e.target.value || null })
-                }
+                value={deadline}
+                aria-invalid={!!dateError && dateDraft.deadline !== undefined}
+                aria-describedby={dateError ? 'project-date-error' : undefined}
+                onChange={(e) => { if (!e.target.validity.badInput) editDate('deadline', e.target.value); }}
                 className="font-mono-num w-full rounded-[var(--radius-md)] px-2.5 py-2 text-xs outline-none"
                 style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
               />
             </div>
           </div>
+          {dateError && <p id="project-date-error" role="alert" className="text-xs text-[var(--danger)]">{dateError}</p>}
           <div>
             <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
               项目说明

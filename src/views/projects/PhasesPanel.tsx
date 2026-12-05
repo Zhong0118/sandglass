@@ -50,12 +50,14 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
   // 「存为模板」的命名框
   const [templateDraft, setTemplateDraft] = useState<{ projectId: string; name: string } | null>(null);
   const [showAppend, setShowAppend] = useState(false);
+  const appendButton = useRef<HTMLButtonElement>(null);
 
   // 阶段弹窗
   const [showAddMilestone, setShowAddMilestone] = useState(false);
   const [msTitle, setMsTitle] = useState('');
   const [msStart, setMsStart] = useState(todayIso());
   const [msEnd, setMsEnd] = useState(shiftIso(todayIso(), 7));
+  const reversedDates = !!msStart && !!msEnd && msEnd < msStart;
   // 不为空时，阶段 / 交付物弹窗处于「编辑」状态
   const [editMsId, setEditMsId] = useState<string | null>(null);
   const [editDelId, setEditDelId] = useState<string | null>(null);
@@ -226,7 +228,7 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
                   </button>
                 </form>
               ))}
-            <button type="button" onClick={() => setShowAppend(true)}
+            <button ref={appendButton} type="button" onClick={() => setShowAppend(true)}
               className="px-btn flex h-8 items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--bg-surface)] px-3 text-xs font-semibold">
               <Layers size={13} />从模板追加
             </button>
@@ -426,7 +428,10 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
         )}
       </div>
 
-      {showAppend && <ProjectTemplateDialog project={project} onClose={() => setShowAppend(false)} />}
+      {showAppend && <ProjectTemplateDialog project={project} onClose={() => {
+        setShowAppend(false);
+        appendButton.current?.focus();
+      }} />}
       <Dialog
         open={showAddMilestone}
         onClose={() => {
@@ -439,11 +444,10 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (!project || !msTitle.trim() || !msStart || !msEnd) return;
-            const [start, end] = msStart <= msEnd ? [msStart, msEnd] : [msEnd, msStart];
+            if (!project || !msTitle.trim() || !msStart || !msEnd || reversedDates) return;
             if (editMsId) {
-              void updateMilestone(project.id, editMsId, { title: msTitle.trim(), startDate: start, date: end });
-            } else void addMilestone(project.id, msTitle, end, start);
+              void updateMilestone(project.id, editMsId, { title: msTitle.trim(), startDate: msStart, date: msEnd });
+            } else void addMilestone(project.id, msTitle, msEnd, msStart);
             setMsTitle('');
             setEditMsId(null);
             setShowAddMilestone(false);
@@ -486,13 +490,16 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
                   type="date"
                   required
                   value={msEnd}
+                  aria-invalid={reversedDates}
+                  aria-describedby={reversedDates ? 'phase-date-error' : undefined}
                   onChange={(e) => setMsEnd(e.target.value)}
                   className="font-mono-num w-full rounded-[var(--radius-sm)] px-2.5 py-1.5 outline-none"
                   style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
                 />
               </div>
             </div>
-            {msStart && msEnd && <PhaseDeadlineNotice end={msStart > msEnd ? msStart : msEnd} deadline={project.deadline} />}
+            {reversedDates ? <p id="phase-date-error" role="alert" className="text-[var(--danger)]">阶段截止日期须等于或晚于开始日期</p>
+              : msStart && <PhaseDeadlineNotice end={msEnd} deadline={project.deadline} />}
           </div>
           <div
             className="flex justify-end gap-2 px-6 py-3.5"
@@ -503,7 +510,8 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
             </button>
             <button
               type="submit"
-              className="px-btn-primary rounded-[var(--radius-sm)] px-4 py-1.5 text-xs font-semibold text-[var(--on-accent)]"
+              disabled={reversedDates}
+              className="px-btn-primary rounded-[var(--radius-sm)] px-4 py-1.5 text-xs font-semibold text-[var(--on-accent)] disabled:opacity-40"
               style={{ background: 'var(--accent)' }}
             >
               {editMsId ? '保存修改' : '添加阶段'}

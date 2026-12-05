@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { Dialog } from '../../components/Dialog';
 import { ProjectTagChips } from '../../components/ProjectTagPicker';
 import { Select } from '../../components/Select';
+import { projectDateError } from '../../domain/projectDates';
 import { nextPhaseStart, phasesFromTemplate, templateDays } from '../../domain/projectTemplates';
 import type { Project } from '../../domain/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
@@ -71,6 +72,13 @@ export function ProjectTemplateDialog({ project, onClose, onCreated }: Props) {
   const [tag, setTag] = useState<string>();
   const [more, setMore] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const selector = useRef<HTMLButtonElement>(null);
+  const appending = !!project;
+  // macOS WebKit 默认跳过未显式加入 Tab 顺序的按钮。
+  const buttonTabIndex = appending ? 0 : undefined;
+  useLayoutEffect(() => {
+    if (appending) selector.current?.focus();
+  }, [appending]);
   const template = templates.find((t) => t.id === templateId);
   const needsStart = !!project || !!template;
   const startDate = start || (needsStart ? '' : todayIso());
@@ -80,7 +88,18 @@ export function ProjectTemplateDialog({ project, onClose, onCreated }: Props) {
     value: t.id, label: t.name, group, hint: `${t.phases.length} 段 · ${templateDays(t)} 天`, disabled: !!project && !t.phases.length,
   })));
   const heading = project ? '从模板追加' : '新建项目';
-  const valid = startDate && (project ? rows.length > 0 : title.trim() && (!deadline || deadline >= startDate));
+  const dateError = projectDateError(startDate, deadline);
+  const valid = project ? rows.length > 0 : title.trim() && !dateError;
+
+  function keepTabInDialog(event: KeyboardEvent<HTMLFormElement>) {
+    if (event.key !== 'Tab') return;
+    const controls = event.currentTarget.querySelectorAll<HTMLElement>('button:enabled, input:enabled');
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    if (event.target !== (event.shiftKey ? first : last)) return;
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -108,13 +127,13 @@ export function ProjectTemplateDialog({ project, onClose, onCreated }: Props) {
 
   return (
     <Dialog open onClose={onClose} ariaLabel={heading}>
-      <form onSubmit={(e) => void submit(e)} className="flex min-h-0 flex-col scheme-light [[data-theme=dark]_&]:scheme-dark">
+      <form onSubmit={(e) => void submit(e)} onKeyDown={appending ? keepTabInDialog : undefined} className="flex min-h-0 flex-col scheme-light [[data-theme=dark]_&]:scheme-dark">
         <div className="flex shrink-0 items-start justify-between gap-3 px-5 pt-5 sm:px-6">
           <div className="min-w-0">
             <h2 className="sg-section-title">{heading}</h2>
             {project && <p className="mt-1 break-words text-xs text-[var(--ink-muted)]">{project.title}</p>}
           </div>
-          <button type="button" aria-label="关闭弹窗" onClick={onClose} className="rounded p-1 text-[var(--ink-muted)] hover:bg-[var(--bg-hover)]"><X size={16} /></button>
+          <button type="button" tabIndex={buttonTabIndex} aria-label="关闭弹窗" onClick={onClose} className="rounded p-1 text-[var(--ink-muted)] hover:bg-[var(--bg-hover)]"><X size={16} /></button>
         </div>
         <div className="min-h-0 space-y-4 overflow-y-auto px-5 py-4 sm:px-6">
           {!project && (
@@ -126,7 +145,10 @@ export function ProjectTemplateDialog({ project, onClose, onCreated }: Props) {
           <div className={template && !project ? 'grid gap-3 sm:grid-cols-[3fr_2fr]' : ''}>
             <div className="min-w-0">
               <span className={labelClass}>阶段模板{!project && <span className="ml-1.5 font-normal text-[var(--ink-muted)]">可选</span>}</span>
-              <Select ariaLabel="阶段模板" value={templateId} onChange={setTemplateId}
+              <Select ref={selector} tabIndex={buttonTabIndex} ariaLabel="阶段模板" value={templateId} onChange={(id) => {
+                setTemplateId(id);
+                setTag(undefined);
+              }}
                 placeholder="选择模板" options={[...(!project ? [{ value: '', label: '不用模板' }] : []), ...options]} className="h-9 w-full" />
             </div>
             {template && !project && startField}
@@ -143,7 +165,7 @@ export function ProjectTemplateDialog({ project, onClose, onCreated }: Props) {
           )}
           {template && start && <>
             <Preview rows={rows} appending={!!project} />
-            <PhaseDeadlineNotice end={rows.at(-1)?.date} deadline={project?.deadline ?? deadline} />
+            <PhaseDeadlineNotice end={rows[rows.length - 1]?.date} deadline={project?.deadline ?? deadline} />
           </>}
           {template && !start && <p className="text-xs text-[var(--ink-muted)]">填写起始日后可预览排期</p>}
           {!project && <div className="border-t border-[var(--hairline)] pt-2">
@@ -166,12 +188,12 @@ export function ProjectTemplateDialog({ project, onClose, onCreated }: Props) {
                 </label>
               </div>
             </div>}
-            {deadline && deadline < startDate && <p role="alert" className="mt-2 text-xs text-[var(--danger)]">项目截止日期须等于或晚于起始日</p>}
+            {dateError && <p role="alert" className="mt-2 text-xs text-[var(--danger)]">{dateError}</p>}
           </div>}
         </div>
         <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--hairline)] bg-[var(--bg-elevated)] px-5 py-3 sm:px-6">
-          <button type="button" onClick={onClose} className="rounded-[var(--radius-btn)] px-3 py-2 text-xs hover:bg-[var(--bg-hover)]">取消</button>
-          <button type="submit" disabled={!valid || submitting}
+          <button type="button" tabIndex={buttonTabIndex} onClick={onClose} className="rounded-[var(--radius-btn)] px-3 py-2 text-xs hover:bg-[var(--bg-hover)]">取消</button>
+          <button type="submit" tabIndex={buttonTabIndex} disabled={!valid || submitting}
             className="px-btn-primary rounded-[var(--radius-btn)] bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--on-accent)] disabled:opacity-40">
             {project ? '确认追加' : '创建项目'}
           </button>

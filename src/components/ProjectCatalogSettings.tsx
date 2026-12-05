@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
-import { MAX_PHASE_DAYS, templateDays, type ProjectTemplate } from '../domain/projectTemplates';
+import { normalizePhaseDays, projectTagUsage, templateDays, type ProjectTemplate } from '../domain/projectTemplates';
 import { uid, useSandglassStore } from '../store/useSandglassStore';
 import { isImeKey } from '../utils/ime';
 
@@ -30,7 +30,6 @@ function CommitInput({
       aria-label={ariaLabel}
       placeholder={placeholder}
       min={type === 'number' ? 1 : undefined}
-      max={type === 'number' ? MAX_PHASE_DAYS : undefined}
       onBlur={(e) => {
         const v = e.currentTarget.value.trim();
         // 先复位：提交成功后 value 变了会按 key 重挂载显示新值；被拒绝（如重名）则回到原值
@@ -53,11 +52,10 @@ function CommitInput({
 
 function TagManager() {
   const tags = useSandglassStore((s) => s.settings.projectTags);
+  const templates = useSandglassStore((s) => s.settings.projectTemplates);
   const projects = useSandglassStore((s) => s.projects);
   const { addProjectTag, renameProjectTag, deleteProjectTag } = useSandglassStore();
   const [draft, setDraft] = useState('');
-
-  const usage = (t: string) => projects.filter((p) => p.tag === t).length;
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -65,8 +63,8 @@ function TagManager() {
         <span key={t} className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] py-0.5 pl-1 pr-1 text-xs" style={{ background: 'var(--badge-bg)' }}>
           <span style={{ color: 'var(--ink-muted)' }}>#</span>
           <CommitInput value={t} ariaLabel={`重命名分类 ${t}`} className="w-[5.5em] !border-transparent !bg-transparent !px-0.5" onCommit={(v) => void renameProjectTag(t, v)} />
-          <span className="font-mono-num text-[10.5px]" title="在用的项目数" style={{ color: 'var(--ink-muted)' }}>
-            {usage(t)}
+          <span className="font-mono-num whitespace-nowrap text-[10.5px]" style={{ color: 'var(--ink-muted)' }}>
+            {projectTagUsage(t, projects, templates).label}
           </span>
           <button type="button" onClick={() => void deleteProjectTag(t)} aria-label={`删除分类 ${t}`} className="rounded p-0.5 hover:bg-[var(--bg-hover)]" style={{ color: 'var(--ink-muted)' }}>
             <X size={11} />
@@ -123,7 +121,7 @@ function TemplateCard({ tpl, onChange, onDelete }: { tpl: ProjectTemplate; onCha
               value={String(p.days)}
               ariaLabel={`第 ${i + 1} 段天数`}
               className="font-mono-num w-16 text-right"
-              onCommit={(v) => setPhase(i, { days: Math.min(MAX_PHASE_DAYS, Math.max(1, Math.round(Number(v) || 1))) })}
+              onCommit={(v) => setPhase(i, { days: normalizePhaseDays(v) })}
             />
             <span className="shrink-0 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
               天
@@ -200,7 +198,7 @@ export function ProjectCatalogSettings() {
           分类
         </div>
         <div className="mb-2.5 text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
-          用来给项目分组，甘特图和 ⌘K 里会显示。点名字直接改名，用到它的项目一起改；数字是在用的项目数。
+          分类会显示在甘特图和 ⌘K 里。点名称可改名，使用该分类的项目和模板会一起更新。
         </div>
         <TagManager />
       </div>

@@ -45,7 +45,7 @@ describe('项目分类与阶段模板', () => {
       { id: 'a', name: '重复 id', phases: [] },
       { name: '缺 id' },
     ]);
-    expect(tpls).toEqual([{ id: 'a', name: '未命名模板', phases: [{ title: 'x', days: 1 }, { title: 'y', days: 365 }] }]);
+    expect(tpls).toEqual([{ id: 'a', name: '未命名模板', phases: [{ title: 'x', days: 1 }, { title: 'y', days: 9999 }] }]);
   });
 
   it('老数据没有分类列表时，补上项目里正在用的分类；清空的分类不会被改回「通用」', () => {

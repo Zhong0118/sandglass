@@ -1,5 +1,6 @@
 import { countsForProgress } from '../domain/telemetry';
-import { cleanTagInput, instantiateTemplate, templateFromProject } from '../domain/projectTemplates';
+import { projectDateError } from '../domain/projectDates';
+import { cleanTagInput, instantiateTemplate, projectTagUsage, templateFromProject } from '../domain/projectTemplates';
 import { phaseName, sortPhases } from '../domain/phase';
 import { MAX_PINNED } from '../domain/projectStatus';
 import { closePhase, deadlineAfterSlip, planPhaseSlip } from '../domain/reschedule';
@@ -22,6 +23,8 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
       const now = Date.now();
       const today = todayIso();
       const startDate = input.startDate || today;
+      const dateError = projectDateError(startDate, input.deadline ?? null);
+      if (dateError) throw new Error(dateError);
       const template = input.templateId ? get().settings.projectTemplates.find((t) => t.id === input.templateId) : undefined;
       const proj: Project = {
         id: uid('proj'),
@@ -47,7 +50,6 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
       };
       set((s) => ({
         projects: [proj, ...s.projects],
-        selectedProjectId: proj.id,
         settings: proj.tag && !s.settings.projectTags.includes(proj.tag)
           ? { ...s.settings, projectTags: [...s.settings.projectTags, proj.tag] }
           : s.settings,
@@ -104,11 +106,12 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
     },
 
     deleteProjectTag: async (tag) => {
-      const used = get().projects.filter((p) => p.tag === tag).length;
-      if (used > 0) {
+      const { projects, settings } = get();
+      const usage = projectTagUsage(tag, projects, settings.projectTemplates);
+      if (usage.inUse) {
         const ok = await get().requestConfirm({
           title: `删除分类「${tag}」？`,
-          message: `有 ${used} 个项目在用它，删除后这些项目会变成「未分类」。`,
+          message: `${usage.label}正在使用「${tag}」。删除后会改为「未分类」，项目和模板的内容保留。`,
           confirmLabel: '删除',
           danger: true,
         });
@@ -140,6 +143,15 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
     },
 
     updateProject: async (id, patch) => {
+      if (patch.startDate !== undefined || patch.deadline !== undefined) {
+        const project = get().projects.find((p) => p.id === id);
+        if (!project) return;
+        const error = projectDateError(patch.startDate ?? project.startDate, patch.deadline === undefined ? project.deadline : patch.deadline);
+        if (error) {
+          get().showToast(error);
+          return;
+        }
+      }
       set((s) => ({
         projects: s.projects.map((p) => (p.id === id ? { ...p, ...patch, updatedAt: Date.now() } : p)),
       }));

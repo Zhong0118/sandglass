@@ -43,6 +43,7 @@ interface SelectProps<V extends string> {
   title?: string;
   disabled?: boolean;
   className?: string;
+  tabIndex?: number;
   style?: CSSProperties;
   /** 菜单宽度，默认与按钮同宽（至少 180px） */
   menuWidth?: number;
@@ -62,6 +63,7 @@ function SelectInner<V extends string>(
     placeholder = '请选择',
     title,
     disabled,
+    tabIndex,
     className = '',
     style,
     menuWidth,
@@ -214,6 +216,7 @@ function SelectInner<V extends string>(
         ref={setTrigger}
         type="button"
         role="combobox"
+        tabIndex={tabIndex}
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
