@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { EndDayDialog } from '../../components/EndDayDialog';
 import { motion } from 'framer-motion';
 import { Plus, CalendarCheck, Star } from 'lucide-react';
 import { useSandglassStore } from '../../store/useSandglassStore';
@@ -40,6 +42,7 @@ export function TodayTodo({ m }: { m: HomeModel }) {
   }, [projects, tasks, today]);
   const [expanded, setExpanded] = useState(false);
   const [capture, setCapture] = useState('');
+  const [closingDay, setClosingDay] = useState(false);
   const shown = expanded ? list : list.slice(0, 5);
   const overdueCount = list.filter((r) => r.overdue).length;
   const setTriageOpen = useSandglassStore((s) => s.setTriageOpen);
@@ -159,6 +162,8 @@ export function TodayTodo({ m }: { m: HomeModel }) {
             style={{ color: 'var(--ink-primary)' }}
           />
         </form>
+        <div className="mt-2 flex justify-end"><button type="button" className="sg-link" onClick={() => setClosingDay(true)}>收工</button></div>
+        {closingDay && createPortal(<EndDayDialog onClose={() => setClosingDay(false)} />, document.body)}
       </motion.div>
     </div>
   );

@@ -8,6 +8,11 @@ export function replaceSessionState<T>(key: string, previous: T, next: T) {
   if (memory.get(key) === previous) memory.set(key, next);
 }
 
+/** 从另一个页面导航到指定页签时，给目标页面设定本次视角。 */
+export function setSessionState<T>(key: string, value: T) {
+  memory.set(key, value);
+}
+
 export function useSessionState<T>(key: string, initial: T | (() => T)) {
   const [value, setValue] = useState<T>(() =>
     memory.has(key) ? (memory.get(key) as T) : initial instanceof Function ? initial() : initial,

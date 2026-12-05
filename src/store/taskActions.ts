@@ -1,4 +1,4 @@
-import { deferCountAfter, rescheduleTaskList } from '../domain/reschedule';
+import { arrangeEndOfDay, deferCountAfter, rescheduleTaskList } from '../domain/reschedule';
 import { applyTaskPatch, buildTask, uid } from '../domain/taskPatch';
 import type { WindowOpBody } from '../domain/windowOps';
 import { timerIsActive, timerService } from '../platform/timerService';
@@ -182,6 +182,12 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
     },
 
     setTriageOpen: (open) => set({ triageOpen: open }),
+
+    arrangeEndDay: async (ids, action) => {
+      const selected = new Set(ids);
+      set((s) => ({ tasks: arrangeEndOfDay(s.tasks, selected, todayIso(), action) }));
+      await get().persist();
+    },
 
     rescheduleTasks: async (ids, dueDate) => {
       if (ids.length === 0) return;

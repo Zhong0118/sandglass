@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { CalendarDays, Check, Scissors, X } from 'lucide-react';
+import { CalendarDays, Check, X } from 'lucide-react';
+import { TriageTaskRow } from './TriageTaskRow';
 import { Dialog } from './Dialog';
 import { isOverdue, liveTasks } from '../domain/projectStatus';
 import type { Task } from '../domain/types';
@@ -16,8 +17,6 @@ export function OverdueTriageDialog() {
   const tasks = useSandglassStore((s) => s.tasks);
   const projects = useSandglassStore((s) => s.projects);
   const rescheduleTasks = useSandglassStore((s) => s.rescheduleTasks);
-  const toggleTaskDone = useSandglassStore((s) => s.toggleTaskDone);
-  const openTaskDialog = useSandglassStore((s) => s.openTaskDialog);
   const [pickFor, setPickFor] = useState<string | 'all' | null>(null);
   const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
 
@@ -135,22 +134,7 @@ export function OverdueTriageDialog() {
                   <span className="font-mono-num">{g.tasks.length}</span>
                 </div>
                 {g.visibleTasks.map((t) => (
-                  <div key={t.id} className="sg-row flex flex-wrap items-center gap-x-2 gap-y-1 py-2">
-                    <button
-                      type="button"
-                      onClick={() => void toggleTaskDone(t.id)}
-                      aria-label={`已经做完：${t.title}`}
-                      title="其实已经做完了"
-                      className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border-[1.5px] hover:bg-[var(--accent-soft)]"
-                      style={{ borderColor: 'var(--danger)' }}
-                    />
-                    <button type="button" onClick={() => openTaskDialog({ taskId: t.id })} className="min-w-0 flex-1 truncate text-left text-[12.5px] hover:text-[var(--accent-ink)]">
-                      {t.title}
-                    </button>
-                    <span className="font-mono-num shrink-0 text-[11px]" style={{ color: 'var(--danger)' }}>
-                      逾期 {-daysFromToday(t.dueDate!, today)} 天
-                    </span>
-                    <div className="flex w-full shrink-0 flex-wrap items-center gap-1 pl-6 sm:w-auto sm:pl-0">
+                  <TriageTaskRow key={t.id} task={t} reason={`逾期 ${-daysFromToday(t.dueDate!, today)} 天`} overdue>
                       <button type="button" className={quick} onClick={() => move([t.id], targets.today)}>今天</button>
                       <button type="button" className={quick} onClick={() => move([t.id], targets.tomorrow)}>明天</button>
                       <button type="button" className={quick} onClick={() => move([t.id], targets.nextMonday)}>下周一</button>
@@ -164,19 +148,7 @@ export function OverdueTriageDialog() {
                       <button type="button" className={quick} style={{ color: 'var(--ink-muted)' }} onClick={() => move([t.id], null)} title={t.scheduledDate === today ? '去掉截止日，保留今天的排期' : '去掉截止日，它就离开「今天要做」'}>
                         去掉截止
                       </button>
-                    </div>
-                    {t.deferCount >= 3 && (
-                      <button
-                        type="button"
-                        onClick={() => openTaskDialog({ taskId: t.id })}
-                        className="flex w-full items-center gap-1 pl-6 text-left text-[11px]"
-                        style={{ color: 'var(--warning)' }}
-                      >
-                        <Scissors size={11} />
-                        已经顺延 {t.deferCount} 次，可能太大了：拆成几个 10 分钟能开始的子步骤
-                      </button>
-                    )}
-                  </div>
+                  </TriageTaskRow>
                 ))}
               </div>
             ))
