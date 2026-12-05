@@ -233,7 +233,17 @@ pub fn setup_tray(app: &mut App) -> tauri::Result<()> {
     } else if let Some(icon) = app.default_window_icon().cloned() {
         builder = builder.icon(icon);
     }
-    builder.build(app)?;
+    let _tray = builder.build(app)?;
+    #[cfg(target_os = "macos")]
+    _tray.with_inner_tray_icon(|icon| {
+        use objc2_app_kit::{NSFont, NSFontWeightRegular};
+        let mtm = objc2::MainThreadMarker::new()?;
+        let button = icon.ns_status_item()?.button(mtm)?;
+        let size = button.font().unwrap_or_else(|| NSFont::menuBarFontOfSize(0.0)).pointSize();
+        let font = NSFont::monospacedSystemFontOfSize_weight(size, unsafe { NSFontWeightRegular });
+        button.setFont(Some(&font));
+        Some(())
+    })?;
     Ok(())
 }
 
