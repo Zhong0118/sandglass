@@ -7,7 +7,7 @@ import { computeWeeklyReport, weekStartOf, weeklyReportMarkdown } from '../utils
 import { useToday } from '../hooks/useToday';
 import { EmptyState } from './EmptyState';
 
-/** 复盘与档案右栏：按自然周生成周报 Markdown（可翻到前几周） */
+/** 复盘页签下方：按自然周生成周报 Markdown（可翻到前几周） */
 export function WeeklyReportPanel() {
   const projects = useSandglassStore((s) => s.projects);
   const tasks = useSandglassStore((s) => s.tasks);

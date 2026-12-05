@@ -184,7 +184,7 @@ export function CommandPalette() {
       { id: 'nav-today', group: '页面', label: '首页', icon: <MotifIcon motif={settings.motif} size={15} />, run: go('today') },
       { id: 'nav-projects', group: '页面', label: '项目工作台', icon: <FolderKanban size={15} />, run: go('projects') },
       { id: 'nav-calendar', group: '页面', label: '甘特时间轴', icon: <Calendar size={15} />, run: go('calendar') },
-      { id: 'nav-telemetry', group: '页面', label: '复盘与档案', icon: <BarChart3 size={15} />, run: go('telemetry') },
+      { id: 'nav-telemetry', group: '页面', label: '复盘', icon: <BarChart3 size={15} />, run: go('telemetry') },
       { id: 'nav-notes', group: '页面', label: '笔记', icon: <FileText size={15} />, run: go('notes') },
       { id: 'nav-settings', group: '页面', label: '设置', icon: <Settings size={15} />, run: go('settings') },
     ];

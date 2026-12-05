@@ -1,4 +1,5 @@
 import { MOTIFS } from '../domain/motifs';
+import type { dailyLayer } from '../domain/dailyLayer';
 import type { TodayStats } from '../domain/telemetry';
 import {
   DELIVERABLE_STATUS_LABEL,
@@ -188,13 +189,12 @@ export function buildIcsExport(tasks: Task[]): string {
  * Renders a crisp 2x HiDPI PNG Daily Artifact Receipt Card directly on an offscreen Canvas.
  */
 export function renderDailyArtifactPng(
-  todayStats: TodayStats,
-  review: DailyReview | undefined,
+  card: ReturnType<typeof dailyLayer>,
   motif: MotifKey,
 ): string {
   const m = MOTIFS[motif];
   const width = 880;
-  const height = 1080;
+  const height = 830 + card.strata.length * 42;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -245,113 +245,54 @@ export function renderDailyArtifactPng(
     }
   }
 
-  const pad = 64;
-
-  // Header
-  ctx.fillStyle = ink;
-  ctx.font = `600 34px ${displayFont}`;
-  ctx.fillText(m.artifactTitle, pad, 96);
-
-  ctx.fillStyle = inkAccent;
-  ctx.font = `600 18px ${mono}`;
-  ctx.fillText(`${m.english.toUpperCase()} · ${todayStats.todayDate}`, pad, 132);
-
-  // Grade pill
-  ctx.fillStyle = withAlpha(accent, 0.3);
-  roundRect(ctx, width - pad - 156, 66, 156, 48, Math.min(24, radius * 2));
-  ctx.fill();
-  ctx.fillStyle = ink;
-  ctx.font = `700 21px ${sans}`;
-  ctx.textAlign = 'center';
-  ctx.fillText(`推进评级 ${todayStats.grade}`, width - pad - 78, 98);
+  const pad = 52;
+  const inner = width - pad * 2;
+  const label = (text: string, x: number, y: number, font: string, color: string, maxWidth = inner) => {
+    ctx.font = font;
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y, maxWidth);
+  };
+  label(m.artifactTitle, pad, 80, `600 40px ${displayFont}`, ink);
+  ctx.textAlign = 'right';
+  label(card.date, width - pad, 74, `22px ${mono}`, inkAccent);
   ctx.textAlign = 'left';
-
-  // Divider
-  ctx.strokeStyle = withAlpha(ink, 0.18);
-  ctx.setLineDash(motif === 'meridian' ? [] : [6, 8]);
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(pad, 168);
-  ctx.lineTo(width - pad, 168);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Big Metrics
-  ctx.fillStyle = inkMuted;
-  ctx.font = `500 20px ${sans}`;
-  ctx.fillText(m.statHours, pad, 224);
-  ctx.fillText(m.progressVerb, width / 2 + 20, 224);
-
-  ctx.fillStyle = ink;
-  ctx.font = `${motif === 'meridian' ? 300 : 600} 68px ${mono}`;
-  ctx.fillText(formatHoursShort(todayStats.focusMinutes), pad, 302);
-  ctx.fillText(`${todayStats.doneCount}/${todayStats.totalCount}`, width / 2 + 20, 302);
-
-  // Strata bar（项目色）
-  const barY = 342;
-  const barW = width - pad * 2;
-  const barH = 20;
-  ctx.fillStyle = withAlpha(ink, 0.08);
-  roundRect(ctx, pad, barY, barW, barH, Math.min(10, radius));
+  ctx.fillStyle = withAlpha(accent, 0.3);
+  roundRect(ctx, pad, 115, 68, 58, radius);
   ctx.fill();
-
-  let curX = pad;
-  todayStats.strata.forEach((seg) => {
-    const segW = Math.max(8, (barW * seg.percent) / 100);
+  label(card.grade, pad + 20, 156, `700 36px ${mono}`, inkAccent);
+  label('推进评级', pad + 88, 151, `24px ${sans}`, inkAccent);
+  label(card.summary, pad, 221, `500 28px ${displayFont}`, ink);
+  label('今日投入', pad, 290, `22px ${sans}`, inkMuted);
+  ctx.textAlign = 'right';
+  label(`目标 ${card.goalMinutes} 分钟`, width - pad, 290, `22px ${sans}`, inkMuted);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = withAlpha(ink, 0.12);
+  ctx.fillRect(pad, 310, inner, 22);
+  let x = pad;
+  let y = 370;
+  for (const seg of card.strata) {
     ctx.fillStyle = resolveCssColor(seg.color);
-    roundRect(ctx, curX, barY, Math.max(0, Math.min(segW, pad + barW - curX)), barH, Math.min(6, radius));
-    ctx.fill();
-    curX += segW + 4;
-  });
-
-  // Completed items stream
-  ctx.fillStyle = inkAccent;
-  ctx.font = `600 18px ${sans}`;
-  ctx.fillText('时间账本', pad, 418);
-
-  let y = 464;
-  const items = todayStats.completedToday.slice(0, 7);
-  if (items.length === 0) {
-    ctx.fillStyle = inkMuted;
-    ctx.font = `400 22px ${sans}`;
-    ctx.fillText('今天还在蓄力，完成第一项任务就会记在这里。', pad, y);
-  } else {
-    for (const t of items) {
-      const time = t.completedAt ? formatTimeHHMM(t.completedAt) : '--:--';
-      ctx.fillStyle = inkAccent;
-      ctx.font = `600 20px ${mono}`;
-      ctx.fillText(time, pad, y);
-
-      ctx.fillStyle = ink;
-      ctx.font = `500 22px ${sans}`;
-      const title = t.title.length > 26 ? `${t.title.slice(0, 26)}…` : t.title;
-      ctx.fillText(title, pad + 92, y);
-
-      ctx.strokeStyle = withAlpha(ink, 0.1);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(pad, y + 18);
-      ctx.lineTo(width - pad, y + 18);
-      ctx.stroke();
-      y += 56;
-    }
+    ctx.fillRect(x, 310, inner * seg.width, 22);
+    x += inner * seg.width;
+    ctx.fillRect(pad, y - 14, 14, 14);
+    label(seg.label, pad + 26, y, `22px ${sans}`, inkMuted, inner - 180);
+    ctx.textAlign = 'right';
+    label(`${seg.minutes} 分钟`, width - pad, y, `22px ${sans}`, inkMuted);
+    ctx.textAlign = 'left';
+    y += 42;
   }
-
-  // Reflection quote box
-  const quoteText = review?.winNote?.trim() || review?.nextStepNote?.trim() || m.exportTagline;
-  ctx.fillStyle = withAlpha(ink, 0.06);
-  roundRect(ctx, pad, height - 210, width - pad * 2, 114, Math.min(16, radius * 2));
-  ctx.fill();
-
-  ctx.fillStyle = ink;
-  ctx.font = `500 21px ${displayFont}`;
-  wrapText(ctx, `「${quoteText}」`, pad + 26, height - 160, width - pad * 2 - 52, 32);
-
-  // Footer
-  ctx.fillStyle = inkMuted;
-  ctx.font = `500 16px ${mono}`;
-  ctx.fillText(m.exportFooter, pad, height - 46);
-
+  y += 16;
+  for (const metric of card.metrics) {
+    ctx.fillStyle = withAlpha(ink, 0.15);
+    ctx.fillRect(pad, y, inner, 1);
+    label(metric.label, pad, y + 45, `24px ${sans}`, inkMuted);
+    ctx.textAlign = 'right';
+    label(metric.value, width - pad, y + 45, `600 34px ${sans}`, ink);
+    if (metric.detail) label(metric.detail, width - pad, y + 79, `21px ${sans}`, inkMuted);
+    ctx.textAlign = 'left';
+    y += 96;
+  }
+  label(m.exportFooter, pad, height - 32, `16px ${mono}`, inkMuted);
   return canvas.toDataURL('image/png');
 }
 
@@ -382,27 +323,4 @@ function roundRect(
   ctx.arcTo(x, y + h, x, y, r);
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
-}
-
-function wrapText(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  x: number,
-  y: number,
-  maxWidth: number,
-  lineHeight: number,
-) {
-  let line = '';
-  let curY = y;
-  for (const ch of text) {
-    const test = line + ch;
-    if (ctx.measureText(test).width > maxWidth && line.length > 0) {
-      ctx.fillText(line, x, curY);
-      line = ch;
-      curY += lineHeight;
-    } else {
-      line = test;
-    }
-  }
-  if (line) ctx.fillText(line, x, curY);
 }

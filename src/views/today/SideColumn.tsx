@@ -88,7 +88,7 @@ export function SideColumn({ m }: { m: HomeModel }) {
       <div className="mt-5 flex items-center justify-between text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
         <motion.span variants={tm.item} className="flex gap-3">
           <button type="button" onClick={() => jumpTo('telemetry')} className="sg-link">
-            复盘与档案 →
+            复盘 →
           </button>
         </motion.span>
         <span className="flex items-baseline gap-1">

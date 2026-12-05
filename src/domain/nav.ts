@@ -10,7 +10,7 @@ export const NAV_LABEL: Record<NavView, string> = {
   today: '首页',
   projects: '项目工作台',
   calendar: '甘特时间轴',
-  telemetry: '复盘与档案',
+  telemetry: '复盘',
   notes: '笔记',
   settings: '设置',
 };

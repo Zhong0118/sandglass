@@ -436,7 +436,7 @@ export default function App() {
     today: ['今天', formatFriendlyDate(today)],
     projects: ['项目工作台', ''],
     calendar: ['甘特时间轴', ''],
-    telemetry: ['复盘与档案', ''],
+    telemetry: ['复盘', ''],
     notes: ['笔记', `${notes.length} 篇`],
     settings: ['设置', ''],
   };
