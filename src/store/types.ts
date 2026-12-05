@@ -264,6 +264,7 @@ export interface PersistenceActions {
   flushPersist: (rejectOnError?: boolean) => Promise<void>;
   /** 主窗口：把菜单栏排在队列里的操作套用到内存并立即保存（F9） */
   drainOutbox: () => Promise<void>;
+  createManualBackup: () => Promise<void>;
   importSnapshot: (data: unknown) => Promise<{ ok: boolean; error?: string }>;
   resetDemoData: () => Promise<boolean>;
   /** 首次启动引导结束：保存主题选择，可选择清空示例数据从空白开始 */

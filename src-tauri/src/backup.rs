@@ -1,6 +1,7 @@
-//! 自动备份：数据目录下的 `backups/` 里存 JSON 快照（与「导出备份」同格式）。
+//! 本地备份：数据目录下的 `backups/` 里存 JSON 快照（与「导出备份」同格式）。
 //!
 //! - `daily-YYYY-MM-DD.json`：每天第一次打开（或跨过午夜）时存一份，保留最近 7 份
+//! - `manual-<日期-时分秒>-<UUID>.json`：用户手动保存，不参与自动轮换
 //! - `before-<动作>-YYYY-MM-DD-HHMMSS.json`：导入 / 清空 / 恢复演示等覆盖性操作前存一份，几类合在一起按时间保留最近 5 份
 //!
 //! 文件名由前端给出日期戳（本地时区），这里只做白名单校验，防止路径穿越。
@@ -32,7 +33,7 @@ fn backups_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-/// 只允许 `小写字母 / 数字 / 连字符` + `.json`，且必须是两类前缀之一
+/// 只允许已知备份前缀、小写字母 / 数字 / 连字符和 .json 后缀
 fn valid_name(name: &str) -> bool {
     let Some(stem) = name.strip_suffix(".json") else {
         return false;
@@ -40,7 +41,7 @@ fn valid_name(name: &str) -> bool {
     !stem.is_empty()
         && stem.len() <= 64
         && stem.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-        && (stem.starts_with("daily-") || stem.starts_with("before-"))
+        && (stem.starts_with("daily-") || stem.starts_with("before-") || stem.starts_with("manual-"))
 }
 
 /// 文件名里的时间戳（可直接字典序比较）：`daily-<日期>` 取日期，`before-<动作>-<日期-时分秒>` 跳过动作
@@ -127,6 +128,7 @@ mod tests {
     #[test]
     fn names_are_whitelisted() {
         assert!(valid_name("daily-2026-11-27.json"));
+        assert!(valid_name("manual-2026-12-05-113025-93e70ad1-87bc-42dd-948f-969672db1000.json"));
         assert!(valid_name("before-import-2026-11-27-143005.json"));
         assert!(!valid_name("../sandglass.db"));
         assert!(!valid_name("daily-2026-11-27.json/../../x.json"));
@@ -160,6 +162,8 @@ mod tests {
             fs::write(dir.join(format!("before-reset-2026-11-2{d}-120000.json")), "{}").expect("write");
         }
         let cleared = "before-clear-2026-12-01-090000.json";
+        let manual = "manual-2026-11-01-120000-test.json";
+        fs::write(dir.join(manual), "{}").expect("manual backup");
         fs::write(dir.join(cleared), r#"{"projects":[{"id":"p1"}]}"#).expect("write");
         for d in 1..=8 {
             fs::write(dir.join(format!("daily-2026-11-0{d}.json")), "{}").expect("write");
@@ -172,6 +176,7 @@ mod tests {
             .map(|e| e.expect("entry").file_name().into_string().expect("utf8"))
             .collect();
         assert!(left.contains(&cleared.to_string()));
+        assert!(left.contains(&manual.to_string()));
         assert_eq!(fs::read_to_string(dir.join(cleared)).expect("read"), r#"{"projects":[{"id":"p1"}]}"#);
         assert!(!left.contains(&"before-reset-2026-11-21-120000.json".to_string()));
         assert_eq!(left.iter().filter(|n| n.starts_with("before-")).count(), KEEP_SAFETY);

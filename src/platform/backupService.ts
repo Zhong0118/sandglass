@@ -39,6 +39,8 @@ export const SAFETY_LABEL: Record<SafetyReason, string> = {
 
 /** 备份文件名 → 给人看的说明 */
 export function describeBackup(name: string): { kind: string; when: string } {
+  const manual = /^manual-(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})(\d{2})-[a-f0-9-]+\.json$/.exec(name);
+  if (manual) return { kind: '手动备份', when: `${manual[1]} ${manual[2]}:${manual[3]}:${manual[4]}` };
   const daily = /^daily-(\d{4})-(\d{2})-(\d{2})\.json$/.exec(name);
   if (daily) return { kind: '每日自动', when: `${daily[2]}-${daily[3]}` };
   const safety = /^before-([a-z]+)-(\d{4})-(\d{2})-(\d{2})-(\d{2})(\d{2})\d{2}\.json$/.exec(name);
@@ -59,6 +61,11 @@ export const backupService = {
 
   async read(name: string): Promise<unknown> {
     return JSON.parse(await invoke<string>('backup_read', { name }));
+  },
+
+  async manual(snapshot: SandglassSnapshot): Promise<void> {
+    const name = `manual-${stampNow()}-${crypto.randomUUID()}.json`;
+    await invoke('backup_write', { name, contents: backupPayload(snapshot) });
   },
 
   /** 今天还没有每日备份就存一份；返回是否新写入 */

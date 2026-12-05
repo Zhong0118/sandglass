@@ -581,7 +581,7 @@ export function SettingsView() {
           </div>
         </Row>
         {desktopBridge.isDesktop() && (
-          <Row label="自动备份" hint="每天第一次打开时存一份，保留 7 天；恢复、清空、换演示数据前也会先存一份，保留最近 5 份">
+          <Row label="本地备份" hint="手动备份单独保留。每日自动保留 7 份，覆盖数据前的备份保留 5 份">
             <AutoBackupList buttonClassName={quietBtn} />
           </Row>
         )}

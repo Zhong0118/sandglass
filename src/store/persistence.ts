@@ -287,6 +287,11 @@ export function createPersistence(set: SetStore, get: GetStore) {
       });
     },
 
+    createManualBackup: () => withOutbox(async () => {
+      await drainPendingOps();
+      await backupService.manual(extractSnapshot(get()));
+    }),
+
     importSnapshot: async (data) => {
       if (!data || typeof data !== 'object') {
         return { ok: false, error: '文件内容不是合法的 JSON 对象' };
@@ -315,7 +320,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
       const ok = await get().requestConfirm({
         title: '用演示数据替换当前全部数据？',
         message: backupService.available()
-          ? '现有项目、任务、专注记录、笔记与复盘都会被覆盖。替换前会自动存一份备份，可在「设置 › 自动备份」找回。'
+          ? '现有项目、任务、专注记录、笔记与复盘都会被覆盖。替换前会自动存一份备份，可在「设置 › 本地备份」找回。'
           : '现有项目、任务、专注记录、笔记与复盘都会被覆盖。建议先在上方「导出备份」。',
         confirmLabel: '替换为演示数据',
         danger: true,
@@ -358,7 +363,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
       const ok = await get().requestConfirm({
         title: '清空全部本地数据？',
         message: backupService.available()
-          ? '所有项目、任务、专注记录、笔记与复盘将被删除，设置保留。清空前会自动存一份备份，可在「设置 › 自动备份」找回。'
+          ? '所有项目、任务、专注记录、笔记与复盘将被删除，设置保留。清空前会自动存一份备份，可在「设置 › 本地备份」找回。'
           : '所有项目、任务、专注记录、笔记与复盘将被永久删除，设置保留。此操作无法撤销。',
         confirmLabel: '清空',
         danger: true,

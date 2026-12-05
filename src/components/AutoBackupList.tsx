@@ -1,29 +1,46 @@
-import { useCallback, useEffect, useState } from 'react';
-import { History, RotateCcw, Archive } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { History, RotateCcw, Archive, Save } from 'lucide-react';
 import { backupService, describeBackup, type BackupEntry } from '../platform/backupService';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { EmptyState } from './EmptyState';
 
 const formatSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
-/** 设置 › 桌面与数据：自动备份列表，点「恢复」回到那一刻的数据 */
+/** 设置 › 桌面与数据：手动备份与本地恢复列表 */
 export function AutoBackupList({ buttonClassName }: { buttonClassName: string }) {
   const importSnapshot = useSandglassStore((s) => s.importSnapshot);
   const requestConfirm = useSandglassStore((s) => s.requestConfirm);
   const showToast = useSandglassStore((s) => s.showToast);
+  const createManualBackup = useSandglassStore((s) => s.createManualBackup);
   const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [entries, setEntries] = useState<BackupEntry[] | null>(null);
-
-  const refresh = useCallback(() => {
-    backupService
-      .list()
-      .then(setEntries)
-      .catch(() => setEntries([]));
-  }, []);
+  const [listError, setListError] = useState('');
 
   useEffect(() => {
-    if (open) refresh();
-  }, [open, refresh]);
+    if (!open) return;
+    let current = true;
+    setListError('');
+    backupService.list().then(
+      (list) => { if (current) setEntries(list); },
+      (err) => { if (current) setListError(`读取备份列表失败：${err instanceof Error ? err.message : String(err)}`); },
+    );
+    return () => { current = false; };
+  }, [open, revision]);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await createManualBackup();
+      showToast('已保存手动备份');
+      setRevision((v) => v + 1);
+    } catch (err) {
+      showToast(`手动备份失败：${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const restore = async (entry: BackupEntry) => {
     const { kind, when } = describeBackup(entry.name);
@@ -40,34 +57,40 @@ export function AutoBackupList({ buttonClassName }: { buttonClassName: string })
     } catch {
       showToast('恢复失败：备份文件无法读取');
     }
-    refresh();
+    setRevision((v) => v + 1);
   };
 
   return (
     <div className="flex flex-col items-end gap-2">
-      <button type="button" onClick={() => setOpen((v) => !v)} className={buttonClassName} aria-expanded={open}>
-        <History size={13} />
-        {open ? '收起' : '查看与恢复'}
-      </button>
+      <div className="flex flex-wrap justify-end gap-1">
+        <button type="button" onClick={() => void save()} disabled={saving} className={buttonClassName}>
+          <Save size={13} />
+          {saving ? '正在备份…' : '立即备份'}
+        </button>
+        <button type="button" onClick={() => setOpen((v) => !v)} className={buttonClassName} aria-expanded={open}>
+          <History size={13} />
+          {open ? '收起' : '查看与恢复'}
+        </button>
+      </div>
       {open && (
         <div
-          className="w-[340px] overflow-hidden rounded-[var(--radius-md)]"
+          className="max-h-72 w-[360px] max-w-full overflow-y-auto rounded-[var(--radius-md)]"
           style={{ border: '1px solid var(--hairline)', background: 'var(--bg-surface)' }}
         >
-          {entries === null ? (
+          {listError || entries === null ? (
             <p className="px-3 py-2.5 text-xs" style={{ color: 'var(--ink-muted)' }}>
-              读取中…
+              {listError || '读取中…'}
             </p>
           ) : entries.length === 0 ? (
             <EmptyState icon={Archive} className="px-3">
-              还没有自动备份。每天第一次打开流沙时会自动存一份。
+              还没有本地备份。点「立即备份」保存当前数据。
             </EmptyState>
           ) : (
             entries.map((e) => {
               const { kind, when } = describeBackup(e.name);
               return (
                 <div key={e.name} className="sg-row flex items-center gap-2 px-3 py-2 text-xs">
-                  <span className="num w-[78px] shrink-0" style={{ color: 'var(--ink-primary)' }}>
+                  <span className="num shrink-0" style={{ color: 'var(--ink-primary)' }}>
                     {when}
                   </span>
                   <span className="min-w-0 flex-1 truncate" style={{ color: 'var(--ink-secondary)' }}>

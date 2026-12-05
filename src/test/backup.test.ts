@@ -8,6 +8,9 @@ describe('自动备份', () => {
     expect(describeBackup('daily-2026-11-27.json')).toEqual({ kind: '每日自动', when: '11-27' });
     expect(describeBackup('before-clear-2026-11-27-143005.json')).toEqual({ kind: '清空数据前', when: '11-27 14:30' });
     expect(describeBackup('before-import-2026-11-27-090000.json').kind).toBe('恢复备份前');
+    expect(describeBackup('manual-2026-12-05-113025-93e70ad1-87bc-42dd-948f-969672db1000.json')).toEqual({
+      kind: '手动备份', when: '2026-12-05 11:30:25',
+    });
   });
 
   it('备份内容可以原样导回（与「导出备份」同格式）', () => {
