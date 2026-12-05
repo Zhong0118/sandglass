@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>更新日志 · 流沙 Sandglass</title>
-  <meta name="description" content="流沙 · Sandglass 每个版本的新增、改进与修复。最新版本 v2.8.0（2026-12-02）。">
+  <meta name="description" content="流沙 · Sandglass 每个版本的新增、改进与修复。最新版本 v2.8.1（2026-12-05）。">
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="stylesheet" href="style.css?v=3">
 </head>
@@ -27,6 +27,7 @@
     <aside class="g-toc cl-toc">
       <div class="eyebrow">版本</div>
       <ol>
+          <li><a href="#v2-8-1"><span>v2.8.1</span><time>2026-12-05</time></a></li>
           <li><a href="#v2-8-0"><span>v2.8.0</span><time>2026-12-02</time></a></li>
           <li><a href="#v2-7-4"><span>v2.7.4</span><time>2026-11-30</time></a></li>
           <li><a href="#v2-7-3"><span>v2.7.3</span><time>2026-11-29</time></a></li>
@@ -47,8 +48,32 @@
     <article class="g-body">
       <h1 class="g-title">更新日志</h1>
       <p class="sub">每个版本的新增、改进与修复。已安装的流沙可以在「设置 › 关于与更新」里检查更新；安装包在 <a href="https://github.com/Zhong0118/sandglass/releases/latest">GitHub Releases</a> 下载。</p>
+        <section class="g-sec cl-sec" id="v2-8-1">
+          <h2><a href="https://github.com/Zhong0118/sandglass/releases/tag/v2.8.1">v2.8.1</a> <span class="cl-latest">最新</span></h2>
+          <div class="cl-meta"><time>2026-12-05</time></div>
+          <p>收工时可以安排明天的任务和下一次跟进，在当天的复盘里查看各项目的实际投入。设置里可以随时保存一份工作台备份。</p>
+<h3>新增</h3>
+<ul>
+<li>任务可标「在等」并设跟进日。首页折叠等待任务，默认专注跳过它们，今天的完成率仍计入这些任务。过跟进日才突出提示。阻塞项目也可设置跟进日。</li>
+<li>首页「收工」可逐项安排未完成的任务，也可以批量挪到明天，再进入当天复盘。</li>
+<li>⌘K 支持定位阶段和交付物、搜索笔记全文并高亮片段。任务按 ⌘↵ 打开详情，归档结果靠后显示。</li>
+<li>「复盘」拆为复盘、数据和档案。每日卡列出各项目实际投入，可导出 PNG。阶段档案支持按月份浏览、按项目和状态筛选、搜索并导出汇报。</li>
+<li>设置的「本地备份」支持立即保存，在「查看与恢复」按创建时间找回手动备份。</li>
+<li>项目图钉改称「重点项目」，任务使用「今日主推」。任务板的「待验收」和交付物状态分别说明验收对象，顶栏问号解释今日完成数。</li>
+</ul>
+<h3>修复</h3>
+<ul>
+<li>macOS 菜单栏的状态项标题沿用当前字号并使用系统等宽字体，计时数字切换时保持宽度。</li>
+<li>点击设置目录时，高亮停在所选项。手动滚到底会选中「关于与更新」。</li>
+<li>在「设置 › 侧栏」拖动条目时，六点手柄与整行底色一致。放下后手柄恢复悬停反馈。</li>
+<li>用 ⌘K 查看另一项任务时，可以先保存手里的草稿或继续编辑。已完成任务也能按名称搜到并打开详情。</li>
+<li>菜单栏手动选中的等待任务会记作本轮专注的目标。「查看今日沙层」会直接打开当天的复盘卡。</li>
+<li>任务取消完成后能找回原先的等待原因和跟进日。收工时可以给已过跟进日的任务安排下次跟进，本地 Agent 也能读到等待任务的主推星标。</li>
+<li>专注正在运行或暂停时，恢复备份会提示先结束并保存本轮。恢复前的备份会保留这轮专注的任务和项目归属。</li>
+</ul>
+        </section>
         <section class="g-sec cl-sec" id="v2-8-0">
-          <h2>v2.8.0 <span class="cl-latest">最新</span></h2>
+          <h2>v2.8.0</h2>
           <div class="cl-meta"><time>2026-12-02</time></div>
           <p>页面骨架：首页改成「需要注意」，项目页收成两行，跨页跳转能「回到」原处，项目头记下「上次停在」；菜单栏和主窗口不再互相覆盖，专注记录不会因为崩溃或退出丢掉。</p>
 <h3>新增</h3>

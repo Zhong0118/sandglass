@@ -2,7 +2,9 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [未发布]
+## [2.8.1] - 2026-12-05
+
+收工时可以安排明天的任务和下一次跟进，在当天的复盘里查看各项目的实际投入。设置里可以随时保存一份工作台备份。
 
 ### 新增
 
@@ -18,6 +20,10 @@
 - macOS 菜单栏的状态项标题沿用当前字号并使用系统等宽字体，计时数字切换时保持宽度。
 - 点击设置目录时，高亮停在所选项。手动滚到底会选中「关于与更新」。
 - 在「设置 › 侧栏」拖动条目时，六点手柄与整行底色一致。放下后手柄恢复悬停反馈。
+- 用 ⌘K 查看另一项任务时，可以先保存手里的草稿或继续编辑。已完成任务也能按名称搜到并打开详情。
+- 菜单栏手动选中的等待任务会记作本轮专注的目标。「查看今日沙层」会直接打开当天的复盘卡。
+- 任务取消完成后能找回原先的等待原因和跟进日。收工时可以给已过跟进日的任务安排下次跟进，本地 Agent 也能读到等待任务的主推星标。
+- 专注正在运行或暂停时，恢复备份会提示先结束并保存本轮。恢复前的备份会保留这轮专注的任务和项目归属。
 
 ## [2.8.0] - 2026-12-02
 
@@ -284,6 +290,7 @@
 
 在 [Layman-art/Research-Workbench](https://github.com/Layman-art/Research-Workbench) 的基础上增加 Tauri macOS 支持、月历视图、合并笔记与项目工作台，发布于原 fork 仓库（v1.0.1）。
 
+[2.8.1]: https://github.com/Zhong0118/sandglass/releases/tag/v2.8.1
 [2.7.4]: https://github.com/Zhong0118/sandglass/releases/tag/v2.7.4
 [2.7.3]: https://github.com/Zhong0118/sandglass/releases/tag/v2.7.3
 [2.7.2]: https://github.com/Zhong0118/sandglass/releases/tag/v2.7.2
