@@ -501,6 +501,8 @@ export function TaskDialog() {
             <button
               type="button"
               onClick={() => setIsFocus((v) => !v)}
+              aria-pressed={isFocus}
+              title="今日主推排在首页「今天要做」前面，也是默认专注任务的优先候选"
               className="flex h-8 items-center gap-1.5 rounded-[var(--radius-sm)] px-2.5 text-xs font-medium transition-colors"
               style={{
                 background: isFocus ? 'var(--accent-soft)' : 'var(--badge-bg)',

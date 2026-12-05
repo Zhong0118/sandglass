@@ -63,7 +63,7 @@ describe('首页与项目工作台导航', () => {
     expect(await screen.findByText('交付「待核对的终稿」已过 2 天')).toBeInTheDocument();
     expect(screen.getByText('另有 1 处')).toHaveAttribute('title', '交付「阶段草稿」3 天后到期');
     fireEvent.click(screen.getByRole('button', { name: '看交付物' }));
-    expect(await screen.findByLabelText('验收状态：待核对的终稿')).toHaveFocus();
+    expect(await screen.findByLabelText('交付物验收状态：待核对的终稿')).toHaveFocus();
     expect(useSandglassStore.getState().selectedProjectId).toBe(second.id);
     fireEvent.click(screen.getByTitle('回到首页'));
     expect(await screen.findByRole('heading', { name: /需要注意/ })).toBeInTheDocument();
@@ -161,7 +161,7 @@ describe('首页与项目工作台导航', () => {
       expect(screen.queryByText('上次停在：')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /资料 1/ })).not.toBeInTheDocument();
       fireEvent.click(line);
-      expect(await screen.findByLabelText('验收状态：待核对的终稿')).toHaveFocus();
+      expect(await screen.findByLabelText('交付物验收状态：待核对的终稿')).toHaveFocus();
     });
   });
 

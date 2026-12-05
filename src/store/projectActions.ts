@@ -130,7 +130,7 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
         if (proj.status === 'done') return false;
         const pinned = get().projects.filter((p) => p.pinned);
         if (pinned.length >= MAX_PINNED) {
-          get().showToast(`主推最多 ${MAX_PINNED} 个，先取消一个（${pinned.map((p) => p.title).join('、')}）`);
+          get().showToast(`重点项目最多 ${MAX_PINNED} 个，先取消一个（${pinned.map((p) => p.title).join('、')}）`);
           return false;
         }
       }

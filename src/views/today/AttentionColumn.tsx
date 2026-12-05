@@ -94,7 +94,7 @@ export function AttentionColumn({ health, tasks, todayStats, lookaheadDays, vari
   const pinned = active.filter((h) => h.project.pinned);
   const pinnedLinks = pinned.length > 0 && (
     <span className="inline-flex min-w-0 items-center gap-1">
-      <span className="shrink-0">主推：</span>
+      <span className="shrink-0">重点项目</span>
       {pinned.map(({ project }, index) => (
         <Fragment key={project.id}>
           {index > 0 && ' · '}

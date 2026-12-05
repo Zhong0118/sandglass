@@ -29,7 +29,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     name: 'list_projects',
     write: false,
     description:
-      '列出项目：状态与阻塞原因、是否主推、按阶段算的进度、当前阶段、超期的阶段、未完成 / 逾期任务数、截止日与剩余天数、停滞天数、累计专注、停手现场。默认不含已归档（已完成）的项目。',
+      '列出项目：状态与阻塞原因、是否为重点项目、按阶段算的进度、当前阶段、超期的阶段、未完成 / 逾期任务数、截止日与剩余天数、停滞天数、累计专注、停手现场。默认不含已归档（已完成）的项目。',
     inputSchema: obj({ include_archived: b('是否包含已完成（已归档）的项目') }),
   },
   {
@@ -119,7 +119,7 @@ export const AGENT_TOOLS: AgentTool[] = [
         scheduled_date: s('排在哪天做 YYYY-MM-DD；空字符串 = 取消排期'),
         priority: e(['low', 'medium', 'high'], '优先级'),
         estimated_minutes: n('预估分钟数'),
-        board_status: e(['todo', 'doing', 'review'], '看板列：待开始 / 进行中 / 待核验（完成用 complete_task）'),
+        board_status: e(['todo', 'doing', 'review'], '看板列：待开始 / 进行中 / 待验收任务（完成用 complete_task）'),
         phase_id: s('移到同一项目的哪个阶段（id 或名称）'),
       },
       ['task_id'],
@@ -180,7 +180,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     name: 'update_project',
     write: true,
     description:
-      `改项目：名称、说明、服务对象、截止日、停手现场、状态、主推。切到 blocked 要写 blocked_reason，已阻塞时可单独改原因。切到 done 时，本次项目改动与归档都要等用户在流沙里确认。主推最多 3 个${RUNNING}。`,
+      `改项目：名称、说明、服务对象、截止日、停手现场、状态、重点项目标记。切到 blocked 要写 blocked_reason，已阻塞时可单独改原因。切到 done 时，本次项目改动与归档都要等用户在流沙里确认。重点项目最多 3 个${RUNNING}。`,
     inputSchema: obj(
       {
         project_id: s('项目 id 或完整名称'),
@@ -191,7 +191,7 @@ export const AGENT_TOOLS: AgentTool[] = [
         resume_note: s('停手现场'),
         status: e(['planned', 'active', 'blocked', 'done'], '规划中 / 推进中 / 阻塞等待 / 已完成'),
         blocked_reason: s('阻塞原因（切到 blocked 时必填）'),
-        pinned: b('是否主推'),
+        pinned: b('是否为重点项目'),
       },
       ['project_id'],
     ),
@@ -303,7 +303,7 @@ export const AGENT_INSTRUCTIONS = [
   '1. 先读后写。用 get_today / list_projects / get_project 拿到 id 再写，不要猜 id；读到的逾期天数、超期天数、顺延次数直接用，不用自己推算。',
   '2. 改动前先把方案列给用户确认（尤其是批量改日期、阶段延期或收尾、改项目状态）；用户明确说「直接做」时可以省略。只动用户提到或同意的对象。',
   '3. 拆任务：3–5 个子步骤，第一步 10 分钟内能动手、不用先做决定或等别人；每步动词开头，做完有看得见的产出。卡点其实是在等人或缺信息时，直接指出来。',
-  '4. 排计划：每天主线最多 3 件，按剩余时间留余量；阻塞项目的任务先别排；主推项目优先；不急的任务去掉截止日而不是一再顺延；顺延 3 次以上的先拆小。',
+  '4. 排计划：每天主线最多 3 件，按剩余时间留余量；阻塞项目的任务先别排；重点项目优先；不急的任务去掉截止日而不是一再顺延；顺延 3 次以上的先拆小。',
   '5. 阶段超期：要么延期（update_phase 给 end_date），要么收尾（update_phase done=true，剩下的任务移到下一阶段），由用户决定。',
   '6. 写汇报：先 get_report 取 Markdown，只用里面的事实，不编数字、不替用户承诺材料里没有的计划。',
   '7. 停手现场（update_project 的 resume_note）：一两句话，先说停在哪、结论是什么，再说下次回来的第一个具体动作。',

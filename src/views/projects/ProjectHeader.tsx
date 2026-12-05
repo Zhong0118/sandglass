@@ -127,7 +127,7 @@ export function ResourceMenu({ project, onBind }: { project: Project; onBind: ()
   );
 }
 
-/** 项目头一行：状态 · 起止 · 阶段与任务 · 交付验收 · 投入 · 资料；右边主推和复制汇报。阻塞原因、已归档另起一行 */
+/** 项目头一行：状态 · 起止 · 阶段与任务 · 交付验收 · 投入 · 资料；右边重点项目标记和复制汇报。阻塞原因、已归档另起一行 */
 export function ProjectHeader({ health, onOpenContext }: { health: ProjectHealthItem; onOpenContext: () => void }) {
   const project = health.project;
   const setProjectStatus = useSandglassStore((s) => s.setProjectStatus);

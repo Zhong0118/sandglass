@@ -185,7 +185,7 @@ describe('写：项目、阶段、交付物', () => {
     const archived = snap.projects[4];
     archived.status = 'done';
     useSandglassStore.setState(snap);
-    await expect(call('update_project', { project_id: archived.id, status: 'active', title: '不应改名', pinned: true })).rejects.toThrow('主推最多');
+    await expect(call('update_project', { project_id: archived.id, status: 'active', title: '不应改名', pinned: true })).rejects.toThrow('重点项目最多');
     expect(st().projects.find((p) => p.id === archived.id)).toMatchObject({ title: archived.title, status: 'done' });
   });
 

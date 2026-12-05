@@ -139,7 +139,7 @@ function TaskBoardColumn({
       }}
     >
       <div className="flex items-center justify-between px-1 pb-1">
-        <span className="sg-label flex items-baseline gap-1.5">
+        <span className="sg-label flex items-baseline gap-1.5" title={status === 'review' ? '待验收的是任务。核对后可移到已完成，关联交付物在「阶段与交付」里单独验收' : undefined}>
           {TASK_BOARD_LABEL[status]}
           <span className="font-mono-num">{tasks.length}</span>
         </span>

@@ -66,7 +66,7 @@ export interface Project {
   blockedReason: string;
   /** 标为「已完成」的时间；回到其他状态时清空 */
   completedAt: number | null;
-  /** 「主推」：首页项目轨道完整显示，其余折叠；最多 3 个，归档时自动取消 */
+  /** 重点项目：首页「需要注意」末尾列出推进中或阻塞的重点项目；最多 3 个，归档时自动取消 */
   pinned: boolean;
   links: ProjectLink[];
   localPaths: LocalResource[];
@@ -283,7 +283,7 @@ export const PROJECT_STATUS_LABEL: Record<ProjectStatus, string> = {
 export const TASK_BOARD_LABEL: Record<TaskBoardStatus, string> = {
   todo: '待开始',
   doing: '进行中',
-  review: '待核验',
+  review: '待验收',
   done: '已完成',
 };
 

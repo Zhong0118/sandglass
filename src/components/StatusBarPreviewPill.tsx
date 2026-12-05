@@ -33,7 +33,7 @@ export function StatusBarPreviewPill({
   // 顶栏缩写看不懂时悬停看说明（F0：看不懂的数字旁边放小问号）
   const help = [
     '和 macOS 菜单栏上显示的一样，点一下预览菜单栏面板',
-    `${MOTIFS[settings.motif].statusVerb} x/y：今天完成了几项 / 今天要做几项`,
+    `${MOTIFS[settings.motif].statusVerb} x/y：x 是今天完成的任务数，y 是 x 加上「今天要做」中未完成的任务数。临时待办单独计数`,
     '项目名 + 天数：最近截止（或置顶）的项目还剩几天，「超」表示已超期',
     '显示哪些，在「设置 › macOS 状态栏」里挑',
   ].join('\n');
@@ -42,6 +42,7 @@ export function StatusBarPreviewPill({
     <button
       onClick={onClick}
       title={help}
+      aria-description={help}
       className="px-btn font-mono-num hidden h-8 items-center gap-2 rounded-[var(--radius-md)] px-2.5 text-xs font-medium md:inline-flex"
       style={{
         background: active ? 'var(--accent)' : 'var(--bg-surface)',

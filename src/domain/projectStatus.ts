@@ -56,7 +56,7 @@ export function todayTodoCount(tasks: Task[], projects: Project[], today: string
 /** 逾期：没完成、截止日已过（不含已归档项目里的任务，由调用方先用 liveTasks 过滤） */
 export const isOverdue = (t: Pick<Task, 'done' | 'dueDate'>, today: string) => !t.done && !!t.dueDate && t.dueDate < today;
 
-/** 主推最多几个 */
+/** 重点项目数量上限 */
 export const MAX_PINNED = 3;
 
 /**

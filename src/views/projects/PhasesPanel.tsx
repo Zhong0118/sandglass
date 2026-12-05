@@ -79,7 +79,8 @@ export function PhasesPanel({ project, projectTasks, focusedDeliverableId }: { p
           <div className="flex shrink-0 items-center gap-1.5">
             <Select
               ref={del.id === focusedDeliverableId ? deliverableControl : undefined}
-              ariaLabel={`验收状态：${del.title}`}
+              ariaLabel={`交付物验收状态：${del.title}`}
+              title="验收这项交付物。确认成果后选择「已交付」"
               variant="chip"
               value={del.status}
               options={DELIVERABLE_OPTIONS}

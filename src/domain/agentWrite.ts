@@ -161,7 +161,7 @@ export function parseCreateProject(s: SandglassSnapshot, a: Args, now = new Date
   };
 }
 
-/** 改项目：字段、状态（阻塞要原因；标完成要用户在应用里确认）、主推 */
+/** 改项目：字段、状态（阻塞要原因；标完成要用户在应用里确认）、重点项目 */
 export function parseUpdateProject(s: SandglassSnapshot, a: Args) {
   const p = findProject(s, str(a.project_id, 'project_id', { required: true, max: 200 })!);
   const requestedStatus = oneOf<ProjectStatus>(a.status, 'status', ['planned', 'active', 'blocked', 'done'] as const);
@@ -182,9 +182,9 @@ export function parseUpdateProject(s: SandglassSnapshot, a: Args) {
   const pinned = bool(a.pinned, 'pinned');
   if (isArchived(p) && (Object.keys(patch).length || pinned) && (!status || status === 'done'))
     throw new AgentInputError(`项目「${p.title}」已归档；要改它先把 status 改回 active`);
-  if (pinned && status === 'done') throw new AgentInputError('已完成的项目不能设为主推');
+  if (pinned && status === 'done') throw new AgentInputError('已完成的项目不能设为重点项目');
   if (pinned && !p.pinned && s.projects.filter((x) => x.pinned).length >= MAX_PINNED)
-    throw new AgentInputError(`主推最多 ${MAX_PINNED} 个，先取消一个再设`);
+    throw new AgentInputError(`重点项目最多 ${MAX_PINNED} 个，先取消一个再设`);
   if (hasReason && status !== 'blocked') throw new AgentInputError('blocked_reason 仅适用于阻塞项目');
   const reason = hasReason ? str(a.blocked_reason, 'blocked_reason', { max: 300 }) : p.status === 'blocked' ? p.blockedReason : undefined;
   if (status === 'blocked' && !reason)
