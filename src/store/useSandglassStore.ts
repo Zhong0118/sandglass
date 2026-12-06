@@ -164,6 +164,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
           open: true,
           fromCard: !!opts?.origin || (s.taskDialog.open && s.taskDialog.fromCard),
           projectTarget: opts?.origin?.projectTarget ?? opts?.projectTarget ?? (s.taskDialog.open ? s.taskDialog.projectTarget : undefined),
+          boardProjectId: opts?.boardProjectId,
           taskId: opts?.taskId ?? null,
           defaultProjectId: opts?.defaultProjectId ?? null,
           defaultMilestoneId: opts?.defaultMilestoneId ?? null,

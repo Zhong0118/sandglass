@@ -100,6 +100,8 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
     open: boolean;
     fromCard?: boolean;
     projectTarget?: ProjectTarget;
+    /** 打开弹窗的任务板。修改任务归属不会切换工作项目。 */
+    boardProjectId?: string;
     taskId: string | null;
     defaultProjectId: string | null;
     defaultMilestoneId: string | null;
@@ -138,6 +140,7 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   openTaskDialog: (opts?: {
     origin?: NavigationOrigin;
     projectTarget?: ProjectTarget;
+    boardProjectId?: string;
     taskId?: string | null;
     defaultProjectId?: string | null;
     defaultMilestoneId?: string | null;
@@ -187,7 +190,7 @@ export interface TaskActions {
   /** 补记计划外产出：时长可以不填，不填只记成果，不记专注（R4） */
   logQuickWin: (title: string, projectId?: string | null, minutes?: number | null) => Promise<void>;
   toggleTaskDone: (id: string) => Promise<void>;
-  moveTaskBoardStatus: (id: string, boardStatus: TaskBoardStatus) => Promise<void>;
+  moveTaskBoardStatus: (id: string, boardStatus: TaskBoardStatus, boardProjectId?: string) => Promise<void>;
   toggleTaskFocus: (id: string) => Promise<void>;
   deferTask: (id: string, days?: number) => Promise<void>;
   updateTask: (id: string, patch: Partial<Task>) => Promise<void>;

@@ -68,12 +68,14 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
       get().showToast(target.personalTodoLane ? '临时待办已完成' : '已完成，已记录到项目与今日统计');
     },
 
-    moveTaskBoardStatus: async (id, boardStatus) => {
+    moveTaskBoardStatus: async (id, boardStatus, boardProjectId) => {
       const target = get().tasks.find((t) => t.id === id);
       if (!target || target.boardStatus === boardStatus) return;
+      if (boardProjectId !== undefined && target.projectId !== boardProjectId) return;
       const { tasks, newlyDone } = applyTaskPatch(get().tasks, id, { boardStatus });
       set((s) => ({ tasks, sandBurstTick: newlyDone ? s.sandBurstTick + 1 : s.sandBurstTick,
         celebrateTick: newlyDone ? s.celebrateTick + 1 : s.celebrateTick }));
+      get().rememberWork(target.projectId);
       await get().persist();
     },
 

@@ -10,6 +10,7 @@ import { TaskDialog } from '../components/TaskDialog';
 import { timerService } from '../platform/timerService';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { TodayView } from '../views/TodayView';
+import { ProjectsView } from '../views/ProjectsView';
 import { TelemetryView } from '../views/TelemetryView';
 import { ResumeRow } from '../views/projects/ResumeRow';
 import { setCompletionPlaying } from '../theme/completionMotion';
@@ -415,6 +416,96 @@ async function reloadWorkbench() {
   await store.getState().hydrate();
   return store.getState();
 }
+
+async function dragBuildToDone() {
+  const handle = screen.getByRole('button', { name: '拖动任务 搭建服务' });
+  const card = handle.parentElement!.parentElement!;
+  const column = screen.getByText('已完成', { selector: '.sg-label' }).parentElement!.parentElement!;
+  // jsdom 没有布局。给卡片和目标列尺寸，其余交给看板的指针传感器和碰撞检测。
+  vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 50));
+  vi.spyOn(column, 'getBoundingClientRect').mockReturnValue(new DOMRect(200, 0, 120, 200));
+  const pointer = (type: string, x: number) => Object.assign(
+    new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: 20 }),
+    { isPrimary: true, pointerId: 1 },
+  );
+  fireEvent(handle, pointer('pointerdown', 20));
+  fireEvent(document, pointer('pointermove', 32));
+  fireEvent(document, pointer('pointermove', 240));
+  fireEvent(document, pointer('pointerup', 240));
+  await act(() => vi.advanceTimersByTimeAsync(50));
+  expect(within(column).getByRole('button', { name: '搭建服务' })).toBeVisible();
+}
+
+it('甲的番茄在乙看板自然到点，拖完搭建服务再专注丙，重载后只更新乙的接续说明', async () => {
+  const s = store.getState();
+  const { paper, dev, lab, writing, build, experiment } = threeProjects();
+  await s.startFocus(writing.id, 'pomodoro');
+  s.openProject(dev.id);
+  expect(store.getState().resumePrompt?.projectId).toBe(paper.id);
+  s.editResumeDraft('甲项目的交接');
+  s.resolveResumePrompt(true);
+  const ui = render(<ProjectsView />);
+  await expire();
+  await s.moveTaskBoardStatus(build.id, build.boardStatus, dev.id);
+  expect(store.getState().workAfterFocus).toBeNull();
+  await dragBuildToDone();
+  ui.unmount();
+
+  await s.startFocus(experiment.id);
+  expect.soft(store.getState().resumePrompt?.projectId).toBe(dev.id);
+  s.editResumeDraft('乙项目的交接');
+  s.resolveResumePrompt(true);
+  const saved = await reloadWorkbench();
+  expect(saved.projects.map(p => [p.id, p.resumeNote])).toEqual([
+    [paper.id, '甲项目的交接'], [dev.id, '乙项目的交接'], [lab.id, '丙原文'],
+  ]);
+  expect(saved.tasks.find(t => t.id === build.id)).toMatchObject({ projectId: dev.id, boardStatus: 'done', done: true });
+});
+
+it('拖起的任务已移交给丙时，乙看板迟到的放下事件不会改动丙的任务', async () => {
+  const s = store.getState();
+  const { dev, lab, build } = threeProjects();
+  s.openProject(dev.id);
+  await s.updateTask(build.id, { projectId: lab.id });
+  await s.moveTaskBoardStatus(build.id, 'done', dev.id);
+  expect(store.getState().tasks.find(t => t.id === build.id)).toMatchObject({ projectId: lab.id, done: false, boardStatus: build.boardStatus });
+  expect(store.getState().lastWorkProjectId).toBe(dev.id);
+});
+
+it.each(['移交给丙', '只改备注'])('在乙看板将任务%s，打开丙时询问乙一次，重载保留说明和任务归属', async change => {
+  const s = store.getState();
+  const { paper, dev, lab, writing, build, experiment } = threeProjects();
+  await s.startFocus(writing.id, 'stopwatch');
+  vi.setSystemTime(Date.now() + 120_000);
+  await s.finishFocusSession();
+  s.openProject(dev.id);
+  expect(store.getState().resumePrompt?.projectId).toBe(paper.id);
+  s.editResumeDraft('甲项目的交接');
+  s.resolveResumePrompt(true);
+  const ui = render(<><ProjectsView /><TaskDialog /></>);
+  fireEvent.click(screen.getByRole('button', { name: build.title }));
+  const dialog = within(screen.getByRole('dialog', { name: '编辑任务' }));
+  if (change === '移交给丙') {
+    fireEvent.click(dialog.getByRole('button', { name: dev.title }));
+    fireEvent.click(dialog.getByRole('button', { name: lab.title }));
+  } else {
+    fireEvent.change(dialog.getByPlaceholderText(/补充参数设置/), { target: { value: '服务接口已联调' } });
+  }
+  await act(async () => { fireEvent.click(dialog.getByRole('button', { name: '保存修改' })); });
+  expect(store.getState()).toMatchObject({ selectedProjectId: dev.id, taskDialog: { open: false }, resumePrompt: null });
+
+  act(() => s.openProject(lab.id));
+  const prompt = screen.getByRole('textbox', { name: dev.title + '，下次从哪继续？' });
+  fireEvent.change(prompt, { target: { value: '乙项目的交接' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存接续说明' }));
+  ui.unmount();
+  await s.startFocus(experiment.id);
+  expect(store.getState().resumePrompt).toBeNull();
+  const saved = await reloadWorkbench();
+  expect(saved.projects.map(p => p.resumeNote)).toEqual(['甲项目的交接', '乙项目的交接', '丙原文']);
+  expect(saved.tasks.find(t => t.id === build.id)).toMatchObject(change === '移交给丙'
+    ? { projectId: lab.id } : { projectId: dev.id, notes: '服务接口已联调' });
+});
 
 it.each(['甲的番茄在乙自然到点', '甲手动结算后打开乙'])('%s，在乙保存任务再开始丙的专注，两次交接分别留在甲和乙', async entry => {
   const s = store.getState();
