@@ -1,6 +1,6 @@
 import { focusRoundProjectId } from '../domain/focusRound';
-import { captureResumeLinks } from '../domain/resume';
-import type { FocusSession } from '../domain/types';
+import { captureResumeLinks, type ResumeFocus } from '../domain/resume';
+import type { FocusSession, TimerSnapshot } from '../domain/types';
 import { timerIsActive } from '../platform/timerService';
 import { isoDateOfTs, todayIso } from '../utils/date';
 import type { GetStore, ResumePrompt, SandglassStore, SetStore } from './types';
@@ -17,18 +17,30 @@ function workAfterFocus(s: SandglassStore, projectId: string | null) {
   return { roundId, projectId };
 }
 
-function promptFor(s: SandglassStore, projectId: string | null, taskId: string | null, reason: ResumePrompt['reason']): ResumePrompt | null {
+function roundFocus(s: SandglassStore, round: Pick<TimerSnapshot, 'taskId' | 'taskAtStart'>): ResumeFocus {
+  return { taskId: round.taskId, projectId: focusRoundProjectId(round, s.tasks) };
+}
+
+export function focusForHandoff(s: SandglassStore): ResumeFocus | null {
+  if (timerIsActive(s.timer) || s.timer.targetSelected) return roundFocus(s, s.timer);
+  if (s.focusFeedback) return roundFocus(s, s.focusFeedback);
+  const recent = latestFocusSession(s.focusSessions);
+  if (recent) return recent.taskId === s.timer.taskId ? recent : null;
+  return roundFocus(s, s.timer); // 旧计时器可能只保留了所选任务。
+}
+
+function promptFor(s: SandglassStore, projectId: string | null, focus: ResumeFocus | null, reason: ResumePrompt['reason']): ResumePrompt | null {
   const project = s.projects.find(p => p.id === projectId && p.status !== 'done');
   if (!project) return null;
   const viewed = s.lastWorkProjectId === projectId ? s.lastWorkDeliverableId : null;
-  return { projectId: project.id, reason, draft: '', ...captureResumeLinks(project, s, taskId, viewed) };
+  return { projectId: project.id, reason, draft: '', ...captureResumeLinks(project, s, focus, viewed) };
 }
 
-export function switchWorkProject(s: SandglassStore, from: string | null, to: string | null, taskId = s.timer.taskId): Partial<SandglassStore> {
+export function switchWorkProject(s: SandglassStore, from: string | null, to: string | null): Partial<SandglassStore> {
   const next = { lastWorkProjectId: to, lastWorkDeliverableId: s.lastWorkProjectId === to ? s.lastWorkDeliverableId : null };
   // 先切工作台、再把计时切到同一项目，属于同一次离开。
   if (!from || !to || from === to || s.lastWorkProjectId === to || s.resumePrompt?.draft.trim() || s.endDay) return next;
-  return { ...next, resumePrompt: promptFor(s, from, taskId, 'switch') };
+  return { ...next, resumePrompt: promptFor(s, from, focusForHandoff(s), 'switch') };
 }
 
 export function enterProject(s: SandglassStore, projectId: string | null, userSwitch = true): Partial<SandglassStore> {
@@ -64,14 +76,13 @@ export function leavingFocusProject(s: SandglassStore): string | null {
 
 function endDayPrompt(s: SandglassStore): ResumePrompt | null {
   if (timerIsActive(s.timer) || s.timer.targetSelected) {
-    return promptFor(s, focusRoundProjectId(s.timer, s.tasks), s.timer.taskId, 'end-day');
+    const focus = roundFocus(s, s.timer);
+    return promptFor(s, focus.projectId, focus, 'end-day');
   }
   const today = todayIso();
-  const recent = latestFocusSession(s.focusSessions, today);
-  const feedback = s.focusFeedback && isoDateOfTs(s.focusFeedback.endedAt) === today ? s.focusFeedback : null;
-  const taskId = feedback ? feedback.taskId : recent?.taskId ?? null;
-  const projectId = s.lastWorkProjectId ?? (feedback ? focusRoundProjectId(feedback, s.tasks) : recent?.projectId);
-  return promptFor(s, projectId ?? null, taskId, 'end-day');
+  const focus = s.focusFeedback && isoDateOfTs(s.focusFeedback.endedAt) === today
+    ? roundFocus(s, s.focusFeedback) : latestFocusSession(s.focusSessions, today);
+  return promptFor(s, s.lastWorkProjectId ?? focus?.projectId ?? null, focus, 'end-day');
 }
 
 type ResumeActions = Pick<SandglassStore, 'beginEndDay' | 'closeEndDay' | 'editResumeDraft' | 'resolveResumePrompt' | 'rememberWork'>;

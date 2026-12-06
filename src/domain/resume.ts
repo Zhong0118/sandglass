@@ -19,6 +19,7 @@ export function resumeTaskOf(project: Project, tasks: Task[], includeCompleted =
 }
 
 export type ResumeLinks = Pick<Project, 'resumeTaskId' | 'resumeNoteId' | 'resumeDeliverableId'>;
+export type ResumeFocus = Pick<FocusSession, 'taskId' | 'projectId'>;
 
 export const EMPTY_RESUME_LINKS: ResumeLinks = {
   resumeTaskId: null, resumeNoteId: null, resumeDeliverableId: null,
@@ -26,9 +27,10 @@ export const EMPTY_RESUME_LINKS: ResumeLinks = {
 
 /** 在离开时固定对象，回来查看时按 ID 读取最新标题。 */
 export function captureResumeLinks(
-  project: Project, data: Pick<SandglassSnapshot, 'tasks' | 'notes' | 'focusSessions'>, currentTaskId: string | null, viewedDeliverableId: string | null = null,
+  project: Project, data: Pick<SandglassSnapshot, 'tasks' | 'notes' | 'focusSessions'>, focus: ResumeFocus | null, viewedDeliverableId: string | null = null,
 ): ResumeLinks {
-  const current = data.tasks.find(t => t.id === currentTaskId && t.projectId === project.id);
+  const current = focus?.projectId === project.id
+    ? data.tasks.find(t => t.id === focus.taskId && t.projectId === project.id) : undefined;
   const taskId = current?.id ?? pickResumeTaskId(project.id, data.tasks, data.focusSessions, null);
   const task = current ?? data.tasks.find(t => t.id === taskId);
   let note: NoteItem | null = null;

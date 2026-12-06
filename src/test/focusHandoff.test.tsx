@@ -6,10 +6,12 @@ import { computeTodayStats } from '../domain/telemetry';
 import { computeWeeklyReport } from '../utils/weeklyReport';
 import { PopoverApp } from '../components/PopoverApp';
 import { HyperfocusOverlay } from '../components/HyperfocusOverlay';
+import { TaskDialog } from '../components/TaskDialog';
 import { timerService } from '../platform/timerService';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { TodayView } from '../views/TodayView';
 import { TelemetryView } from '../views/TelemetryView';
+import { ResumeRow } from '../views/projects/ResumeRow';
 import { setCompletionPlaying } from '../theme/completionMotion';
 
 vi.mock('../components/hero/HeroScene', () => ({ HeroScene: () => null }));
@@ -384,41 +386,124 @@ it.each([
   if (save) expect(saved.projects[0]).toMatchObject({ resumeTaskId: null, resumeNoteId: note.id, resumeDeliverableId: report.id });
 });
 
-it('甲结算后进入乙并编辑任务，再开始丙的专注，两次交接重载后分别留在甲和乙', async () => {
+function threeProjects() {
   const s = store.getState();
   const [paper, dev] = s.projects;
   const lab = { ...dev, id: 'lab', title: '丙实验', resumeNote: '丙原文' };
-  const [writing] = s.tasks;
+  const writing = { ...s.tasks[0], actualMinutes: 0 };
   const build = { ...writing, id: 'build', projectId: dev.id, title: '搭建服务' };
   const experiment = { ...writing, id: 'experiment', projectId: lab.id };
   store.setState({
     projects: [{ ...paper, resumeNote: '甲原文' }, { ...dev, resumeNote: '乙原文' }, lab],
     tasks: [writing, build, experiment],
   });
-  await s.startFocus(writing.id, 'stopwatch');
-  vi.setSystemTime(Date.now() + 120_000);
-  await s.updateTask(writing.id, { projectId: dev.id });
-  await s.finishFocusSession();
+  return { paper, dev, lab, writing, build, experiment };
+}
 
+async function editTaskNotes(taskId: string) {
+  store.getState().openTaskDialog({ taskId });
+  const ui = render(<TaskDialog />);
+  fireEvent.change(screen.getByPlaceholderText(/补充参数设置/), { target: { value: '服务接口已联调' } });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '保存修改' })); });
+  expect(store.getState().taskDialog.open).toBe(false);
+  ui.unmount();
+}
+
+async function reloadWorkbench() {
+  await store.getState().flushPersist(true);
+  store.setState({ projects: [], tasks: [], focusSessions: [] });
+  await store.getState().hydrate();
+  return store.getState();
+}
+
+it.each(['甲的番茄在乙自然到点', '甲手动结算后打开乙'])('%s，在乙保存任务再开始丙的专注，两次交接分别留在甲和乙', async entry => {
+  const s = store.getState();
+  const { paper, dev, lab, writing, build, experiment } = threeProjects();
+  if (entry === '甲的番茄在乙自然到点') {
+    await s.startFocus(writing.id, 'pomodoro');
+  } else {
+    await s.startFocus(writing.id, 'stopwatch');
+    vi.setSystemTime(Date.now() + 120_000);
+    await s.updateTask(writing.id, { projectId: dev.id });
+    await s.finishFocusSession();
+  }
   s.openProject(dev.id);
   expect(store.getState().resumePrompt?.projectId).toBe(paper.id);
   s.editResumeDraft('甲项目的交接');
   s.resolveResumePrompt(true);
-  await s.updateTask(build.id, { title: '搭建服务（已联调）' });
+  if (entry === '甲的番茄在乙自然到点') await expire();
+  await editTaskNotes(build.id);
   expect(store.getState().focusFeedback?.taskAtStart?.projectId).toBe(paper.id);
   await s.startFocus(experiment.id);
-  expect.soft(store.getState().resumePrompt?.projectId).toBe(dev.id);
+  expect.soft(store.getState().resumePrompt).toMatchObject({ projectId: dev.id, resumeTaskId: null });
   s.editResumeDraft('乙项目的交接');
   s.resolveResumePrompt(true);
 
-  await s.flushPersist(true);
-  store.setState({ projects: [], tasks: [] });
-  await s.hydrate();
-  const saved = store.getState();
+  const saved = await reloadWorkbench();
   expect(Object.fromEntries(saved.projects.map(p => [p.id, p.resumeNote]))).toEqual({
     [paper.id]: '甲项目的交接', [dev.id]: '乙项目的交接', [lab.id]: '丙原文',
   });
-  expect(saved.tasks.find(t => t.id === build.id)?.title).toBe('搭建服务（已联调）');
+  expect(saved.tasks.find(t => t.id === build.id)?.notes).toBe('服务接口已联调');
+});
+
+it('任务从甲移到乙后，重载乙的接续说明并点击接着做，只给乙原来专注的任务再记一分钟', async () => {
+  const s = store.getState();
+  const { paper, dev, lab, writing, build } = threeProjects();
+  await s.startFocus(build.id, 'stopwatch');
+  vi.setSystemTime(Date.now() + 60_000);
+  await s.finishFocusSession();
+  await s.startFocus(writing.id, 'stopwatch');
+  s.resolveResumePrompt(false);
+  await s.updateTask(writing.id, { projectId: dev.id });
+  vi.setSystemTime(Date.now() + 120_000);
+  await s.finishFocusSession();
+
+  s.openProject(dev.id);
+  s.editResumeDraft('甲的论文交接');
+  s.resolveResumePrompt(true);
+  await editTaskNotes(build.id);
+  s.openProject(lab.id);
+  expect(store.getState().resumePrompt?.projectId).toBe(dev.id);
+  s.editResumeDraft('下次继续搭建服务');
+  s.resolveResumePrompt(true);
+  const saved = await reloadWorkbench();
+  const project = saved.projects.find(p => p.id === dev.id)!;
+  expect(project).toMatchObject({ resumeNote: '下次继续搭建服务', resumeTaskId: build.id });
+  const ui = render(<ResumeRow project={project} />);
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '接着做：搭建服务' })); });
+  expect(store.getState().timer).toMatchObject({ running: true, taskId: build.id, taskAtStart: { projectId: dev.id } });
+  ui.unmount();
+  vi.setSystemTime(Date.now() + 60_000);
+  await s.finishFocusSession();
+
+  const final = await reloadWorkbench();
+  expect(final.focusSessions.map(r => [r.taskId, r.projectId, r.durationMinutes])).toEqual([
+    [build.id, dev.id, 1], [writing.id, paper.id, 2], [build.id, dev.id, 1],
+  ]);
+  expect(final.tasks.find(t => t.id === build.id)?.actualMinutes).toBe(2);
+  expect(final.tasks.find(t => t.id === writing.id)?.actualMinutes).toBe(2);
+});
+
+it('到点后在乙保存失败时保留草稿，重试成功才把这次编辑记作在乙工作', async () => {
+  const s = store.getState();
+  const { dev, writing, build } = threeProjects();
+  await s.startFocus(writing.id, 'pomodoro');
+  s.openProject(dev.id);
+  s.resolveResumePrompt(false);
+  await expire();
+  s.openTaskDialog({ taskId: build.id });
+  render(<TaskDialog />);
+  const notes = screen.getByPlaceholderText(/补充参数设置/);
+  fireEvent.change(notes, { target: { value: '服务接口已联调' } });
+  const save = screen.getByRole('button', { name: '保存修改' });
+  const write = vi.spyOn(sandglassRepository, 'save').mockRejectedValueOnce(new Error('磁盘写入失败'));
+  try {
+    await act(async () => { fireEvent.click(save); });
+    expect(notes).toHaveValue('服务接口已联调');
+    expect(store.getState()).toMatchObject({ workAfterFocus: null, taskDialog: { open: true } });
+    await act(async () => { fireEvent.click(save); });
+    expect(store.getState()).toMatchObject({ workAfterFocus: { projectId: dev.id }, taskDialog: { open: false } });
+  } finally { write.mockRestore(); }
 });
 
 it.each([false, true])('结算前查看过丙，续开同一任务时区分结算后是否又在丙工作（%s）', async workedAfter => {
@@ -451,6 +536,7 @@ it.each([true, false])('无项目任务计时后移入项目，按是否有启�
     if (finished) await s.finishFocusSession();
     s.beginEndDay();
     expect.soft(store.getState().resumePrompt?.projectId ?? null).toBe(captured ? null : devId);
+    if (!captured) expect(store.getState().resumePrompt?.resumeTaskId).toBe('paper');
     s.resolveResumePrompt(false);
     s.closeEndDay();
   }

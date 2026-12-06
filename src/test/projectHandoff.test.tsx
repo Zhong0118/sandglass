@@ -84,6 +84,27 @@ it('从交付卡停手，没有专注任务或笔记也能回到刚打开的交�
   });
 });
 
+it('另一窗口结算了移进乙的任务，乙收工或编辑停手现场仍关联乙自己的专注记录', () => {
+  const moved = { ...task, projectId: crm.id };
+  const build = { ...moved, id: 'build', title: '搭建服务' };
+  const recent = { ...seed.focusSessions[0], taskId: moved.id, projectId: paper.id, endedAt: Date.now() };
+  store.setState({
+    selectedProjectId: crm.id, lastWorkProjectId: crm.id, timer: { ...initial.timer, taskId: moved.id },
+    tasks: [moved, build], focusSessions: [recent, { ...recent, id: 'previous', taskId: build.id, projectId: crm.id, endedAt: recent.endedAt - 120_000 }],
+  });
+  const s = store.getState();
+  s.beginEndDay();
+  expect(store.getState().resumePrompt).toMatchObject({ projectId: crm.id, resumeTaskId: build.id });
+  s.resolveResumePrompt(false);
+  s.closeEndDay();
+  render(<ProjectsView />);
+  fireEvent.click(screen.getByRole('button', { name: '编辑停手现场' }));
+  const input = screen.getByRole('textbox', { name: '停手现场' });
+  fireEvent.change(input, { target: { value: '继续搭建服务' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(store.getState().projects.find(p => p.id === crm.id)).toMatchObject({ resumeNote: '继续搭建服务', resumeTaskId: build.id });
+});
+
 it('对象移动、删除或归档后不会出现失效入口，已有说明可以保留', () => {
   const saved = { ...paper, resumeTaskId: task.id, resumeNoteId: note.id, resumeDeliverableId: report.id, deliverables: [] };
   store.setState({ projects: [saved, crm], tasks: [{ ...task, projectId: crm.id }], notes: [{ ...note, projectId: crm.id }] });
