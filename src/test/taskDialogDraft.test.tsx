@@ -1,6 +1,8 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TaskDialog } from '../components/TaskDialog';
+import { handleAgentRequest } from '../platform/agentService';
+import { sandglassRepository } from '../data/repository';
 import { createSeedSnapshot } from '../data/seed';
 import { applyTaskPatch } from '../domain/taskPatch';
 import { useSandglassStore } from '../store/useSandglassStore';
@@ -109,4 +111,37 @@ describe('任务弹窗草稿', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: '保存修改' })); });
     expect(useSandglassStore.getState().tasks[0]).toMatchObject({ scheduledStart: '09:30', scheduledEnd: null });
   });
+});
+
+it.each(['回到交付卡', '保存修改', '服务于', '快捷键保存'])('%s 只把本次的子步骤修改合入 Agent 已保存的任务', async entry => {
+  const project = snapshot.projects[0];
+  const card = project.deliverables[0];
+  const steps = ['等我勾选', '等后台勾选', '请移除'].map(title => ({ id: title, title, done: false }));
+  useSandglassStore.setState({ persist: initialStore.persist, projects: [project],
+    tasks: [{ ...task, projectId: project.id, deliverableId: card.id, subtasks: steps }] });
+  const s = useSandglassStore.getState();
+  s.openTaskDialog({ taskId: task.id, origin: { label: '交付卡' } });
+  render(<TaskDialog />);
+  const onlyAppend = entry === '回到交付卡' || entry === '服务于';
+  if (!onlyAppend) {
+    fireEvent.click(screen.getByText('等我勾选').parentElement!.querySelector('button')!);
+    fireEvent.click(screen.getByText('请移除').parentElement!.querySelector('[aria-label="移除子步骤"]')!);
+  }
+  const input = screen.getByPlaceholderText(/回车添加/);
+  fireEvent.change(input, { target: { value: '我来整理反馈' } });
+  await act(async () => {
+    await s.toggleSubtask(task.id, '等后台勾选');
+    await handleAgentRequest('add_subtasks', { task_id: task.id, steps: ['复查引文'] });
+  });
+  const storedSteps = async () => (await sandglassRepository.load()).tasks.find(t => t.id === task.id)!.subtasks;
+  expect((await storedSteps()).map(st => st.title)).toContain('复查引文');
+  await act(async () => {
+    if (entry === '快捷键保存') fireEvent.keyDown(input, { key: 'Enter', metaKey: true });
+    else fireEvent.click(screen.getByRole('button', { name: new RegExp(entry) }));
+  });
+  await s.flushPersist(true);
+  expect((await storedSteps()).map(st => [st.title, st.done])).toEqual([
+    ['等我勾选', !onlyAppend], ['等后台勾选', true], ...(onlyAppend ? [['请移除', false]] : []),
+    ['复查引文', false], ['我来整理反馈', false],
+  ]);
 });

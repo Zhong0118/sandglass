@@ -296,3 +296,39 @@ describe('F9 主窗口唯一写入', () => {
     expect(db.outbox).toHaveLength(0);
   });
 });
+
+it('自由专注到点后才打开菜单栏，两个窗口的下一轮目标和保存记录仍一致', async () => {
+  db.snapshot = JSON.stringify({ ...seed, focusSessions: [] });
+  const timer = (await import('../platform/timerService')).timerService();
+  vi.doMock('../platform/timerService', async importOriginal => ({
+    ...(await importOriginal<typeof import('../platform/timerService')>()), timerService: () => timer,
+  }));
+  const stop: Array<() => void> = [];
+  try {
+    const main = (await openWindow('main')).store;
+    stop.push(await main.getState().initTimer());
+    await main.getState().startFocus(null, 'pomodoro', 1);
+    vi.setSystemTime(Date.now() + 60_000);
+    await settle();
+    expect(main.getState().focusFeedback).toMatchObject({ taskId: null, auto: true });
+
+    const menu = (await openWindow('popover')).store;
+    stop.push(await menu.getState().initTimer());
+    expect(menu.getState().focusFeedback).toBeNull();
+    await menu.getState().toggleFocusRunning();
+    for (const win of [main, menu]) expect(win.getState().timer).toMatchObject({ running: true, taskId: null });
+    vi.setSystemTime(Date.now() + 120_000);
+    await menu.getState().finishFocusSession();
+    await settle();
+    expect(savedSnapshot().focusSessions.map(r => [r.taskId, r.projectId, r.durationMinutes]))
+      .toEqual([[null, null, 2], [null, null, 1]]);
+
+    const target = seed.tasks.find(t => !t.done && !t.personalTodoLane && seed.projects.some(p => p.id === t.projectId && p.status === 'active'))!;
+    await menu.getState().setFocusTarget(target.id);
+    await main.getState().toggleFocusRunning();
+    for (const win of [main, menu]) expect(win.getState().timer).toMatchObject({ running: true, taskId: target.id });
+  } finally {
+    stop.forEach(unsubscribe => unsubscribe());
+    vi.doUnmock('../platform/timerService');
+  }
+});

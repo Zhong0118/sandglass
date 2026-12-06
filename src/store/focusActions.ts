@@ -5,17 +5,13 @@ import { timerIsActive, timerService } from '../platform/timerService';
 import type { FocusActions, GetStore, SetStore } from './types';
 import type { Persistence } from './persistence';
 
-/** 运行中和结束反馈中的计时器都可能带着上一轮的 ID。界面与快捷键共用下一次开始的目标。 */
-export function focusTarget(tasks: Task[], projects: Project[], timer: TimerSnapshot, feedback: CompletedFocus | null) {
+/** 进行中沿用绑定的任务。空闲时各窗口按共享计时器中的选择和最新任务状态决定下一轮。 */
+export function focusTarget(tasks: Task[], projects: Project[], timer: TimerSnapshot) {
   if (timerIsActive(timer)) return tasks.find(t => t.id === timer.taskId) ?? null;
-  if (feedback && !feedback.taskId) return null;
-  const previousId = feedback ? feedback.taskId : timer.taskId;
-  const previous = tasks.find(t => t.id === previousId);
-  // 明确手选的等待任务，以及刚结束但尚未完成的任务，都可以接着计时。
-  if (previous && (timer.targetSelected || (!previous.done && !projects.some(p => p.id === previous.projectId && p.status === 'done')))) {
-    return pickFocusTask(tasks, projects, previous.id, !!feedback || timer.targetSelected);
-  }
-  return pickFocusTask(tasks, projects);
+  if (timer.finishedFree) return null;
+  const preferred = tasks.find(t => t.id === timer.taskId);
+  const eligible = preferred && !preferred.done && !projects.some(p => p.id === preferred.projectId && p.status === 'done');
+  return pickFocusTask(tasks, projects, eligible ? preferred.id : null, timer.targetSelected);
 }
 
 export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Persistence['recordFocus']): FocusActions {
@@ -86,8 +82,14 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
     toggleFocusRunning: async (displayedTaskId) => {
       const timer = await timerService().get();
       if (!timerIsActive(timer)) {
-        const { tasks, projects, focusFeedback } = get();
-        const taskId = displayedTaskId === undefined ? focusTarget(tasks, projects, timer, focusFeedback)?.id ?? null : displayedTaskId;
+        const { tasks, projects } = get();
+        const target = focusTarget(tasks, projects, timer);
+        const taskId = target?.id ?? null;
+        if (displayedTaskId !== undefined && displayedTaskId !== taskId) {
+          applyTimer(timer);
+          get().showToast(`目标已更新为「${target?.title ?? '自由专注'}」，点开始即可计时`);
+          return;
+        }
         await get().startFocus(taskId, timer.mode);
         return;
       }

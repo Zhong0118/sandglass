@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vite
 import { sandglassRepository } from '../data/repository';
 import { createSeedSnapshot } from '../data/seed';
 import { computeTodayStats } from '../domain/telemetry';
+import { PopoverApp } from '../components/PopoverApp';
 import { HyperfocusOverlay } from '../components/HyperfocusOverlay';
 import { timerService } from '../platform/timerService';
 import { useSandglassStore } from '../store/useSandglassStore';
@@ -241,4 +242,75 @@ it.each(['手动结束', '自然到点'])('%s的全屏反馈显示刚结束一�
   expect((await sandglassRepository.load()).focusSessions).toMatchObject([
     { taskId: null, projectId: null, distractions: 0 }, { taskId: null, projectId: null, distractions: 2 },
   ]);
+});
+
+it.each(['任务完成', '项目完成'])('菜单栏手选目标后%s，全屏按最新可用目标开始和记账', async reason => {
+  const s = store.getState();
+  const [paper] = s.tasks;
+  const other = { ...paper, id: 'dev', title: '开发回归', projectId: s.projects[1].id };
+  store.setState({ tasks: reason === '任务完成' ? [paper, other] : [paper], hyperfocusOpen: true });
+  render(<><div data-testid="menu"><PopoverApp /></div><HyperfocusOverlay /></>);
+  const menu = within(screen.getByTestId('menu'));
+  const chamber = within(screen.getByRole('dialog', { name: '全屏专注' }));
+  await act(async () => fireEvent.click(menu.getByRole('button', { name: '写论文' })));
+  expect(store.getState().timer).toMatchObject({ taskId: paper.id, targetSelected: true });
+  await act(async () => {
+    if (reason === '任务完成') await s.toggleTaskDone(paper.id);
+    else await s.updateProject(paper.projectId!, { status: 'done' });
+  });
+  const next = reason === '任务完成' ? other : null;
+  expect.soft(chamber.getByRole('heading')).toHaveTextContent(next?.title ?? '自由专注');
+  await act(async () => fireEvent.click(chamber.getByRole('button', { name: '开始专注' })));
+  expect.soft(store.getState().timer).toMatchObject({ taskId: next?.id ?? null, running: true });
+  if (next) await act(async () => { await s.updateProject(next.projectId!, { status: 'done' }); });
+  vi.setSystemTime(Date.now() + 2 * 60_000);
+  await act(async () => fireEvent.click(chamber.getByRole('button', { name: '结束专注' })));
+  await s.flushPersist(true);
+  expect((await sandglassRepository.load()).focusSessions).toMatchObject([
+    { taskId: next?.id ?? null, projectId: next?.projectId ?? null, durationMinutes: 2 },
+  ]);
+});
+
+it.each(['主窗口', '菜单栏'])('自由专注自然结束，从%s续开仍为自由，重新手选后两处均采用新目标', async entry => {
+  const s = store.getState();
+  store.setState({ hyperfocusOpen: true });
+  render(<><div data-testid="menu"><PopoverApp /></div><HyperfocusOverlay /></>);
+  const menu = within(screen.getByTestId('menu'));
+  const chamber = within(screen.getByRole('dialog', { name: '全屏专注' }));
+  expect(chamber.getByRole('heading')).toHaveTextContent('写论文');
+  await act(async () => { await s.startFocus(null, 'pomodoro'); });
+  await expire();
+  expect(chamber.getByRole('heading')).toHaveTextContent('自由专注');
+  expect.soft(menu.queryByText('自由专注')).toBeInTheDocument();
+  // 晚打开的窗口只能读到共享计时器快照，可能没有收到本轮的完成通知。
+  act(() => store.setState({ focusFeedback: null }));
+  expect.soft(chamber.getByRole('heading')).toHaveTextContent('自由专注');
+  await act(async () => fireEvent.click((entry === '主窗口' ? chamber : menu).getByRole('button', { name: '开始专注' })));
+  expect.soft(store.getState().timer).toMatchObject({ taskId: null, running: true });
+  vi.setSystemTime(Date.now() + 2 * 60_000);
+  await act(async () => { await s.finishFocusSession(); });
+  await s.flushPersist(true);
+  expect.soft((await sandglassRepository.load()).focusSessions.map(r => [r.taskId, r.projectId, r.durationMinutes]))
+    .toEqual([[null, null, 2], [null, null, 25]]);
+  await act(async () => fireEvent.click(menu.getByRole('button', { name: '写论文' })));
+  expect(chamber.getByRole('heading')).toHaveTextContent('写论文');
+  expect(menu.getByText('论文')).toBeInTheDocument();
+  await act(async () => fireEvent.click(menu.getByRole('button', { name: '开始专注' })));
+  expect(store.getState().timer).toMatchObject({ running: true, taskId: 'paper' });
+});
+
+it('开始按钮仍显示旧任务时，先同步另一窗口刚选择的新目标', async () => {
+  const s = store.getState();
+  const other = { ...s.tasks[0], id: 'dev', title: '开发回归', projectId: s.projects[1].id };
+  store.setState({ tasks: [...s.tasks, other], hyperfocusOpen: true });
+  render(<HyperfocusOverlay />);
+  const chamber = within(screen.getByRole('dialog', { name: '全屏专注' }));
+  unsubscribe(); // 模拟计时器已收到另一窗口的选择，但变更事件尚未送达此窗口
+  await timerService().configure(other.id, 'pomodoro', 1500);
+  expect(chamber.getByRole('heading')).toHaveTextContent('写论文');
+  await act(async () => fireEvent.click(chamber.getByRole('button', { name: '开始专注' })));
+  expect((await timerService().get()).running).toBe(false);
+  expect(chamber.getByRole('heading')).toHaveTextContent(other.title);
+  await act(async () => fireEvent.click(chamber.getByRole('button', { name: '开始专注' })));
+  expect((await timerService().get())).toMatchObject({ taskId: other.id, running: true });
 });

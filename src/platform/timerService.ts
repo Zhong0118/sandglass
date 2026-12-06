@@ -22,6 +22,7 @@ export interface StartResult {
 
 export const IDLE_TIMER: TimerSnapshot = {
   targetSelected: false,
+  finishedFree: false,
   running: false,
   mode: 'pomodoro',
   taskId: null,
@@ -120,7 +121,7 @@ function createMemoryBackend(): TimerBackend {
     if (!nextRunning) {
       return commit({ ...state, accumulatedMs: timerElapsedMs(state, now), resumedAt: null, running: false });
     }
-    return commit({ ...state, targetSelected: false, running: true, resumedAt: now, startedAt: state.startedAt ?? now });
+    return commit({ ...state, targetSelected: false, finishedFree: false, running: true, resumedAt: now, startedAt: state.startedAt ?? now });
   };
 
   const closeRound = (now: number, auto: boolean): CompletedFocus | null => {
@@ -143,9 +144,10 @@ function createMemoryBackend(): TimerBackend {
 
   const idleRound = (): Pick<
     TimerSnapshot,
-    'running' | 'accumulatedMs' | 'resumedAt' | 'startedAt' | 'distractions' | 'distractionReasons' | 'targetSelected'
+    'running' | 'accumulatedMs' | 'resumedAt' | 'startedAt' | 'distractions' | 'distractionReasons' | 'targetSelected' | 'finishedFree'
   > => ({
     targetSelected: false,
+    finishedFree: false,
     running: false,
     accumulatedMs: 0,
     resumedAt: null,
@@ -160,7 +162,7 @@ function createMemoryBackend(): TimerBackend {
       if (state.running && state.mode === 'pomodoro' && timerElapsedMs(state, now) >= state.targetSeconds * 1000) {
         const round = closeRound(now, true);
         pending = round;
-        commit({ ...state, ...idleRound() });
+        commit({ ...state, ...idleRound(), finishedFree: round?.taskId === null });
         if (round) completeListeners.forEach(cb => cb(round));
       }
     }, 500);
@@ -187,12 +189,12 @@ function createMemoryBackend(): TimerBackend {
     setRunning: async (running) => updateRunning(running),
     async configure(taskId, mode, targetSeconds) {
       if (timerIsActive(state)) throw new Error('当前一轮专注进行中，请先结束再修改');
-      const target = taskId === undefined ? {} : { taskId, targetSelected: taskId !== null };
+      const target = taskId === undefined ? {} : { taskId, targetSelected: taskId !== null, finishedFree: false };
       return commit({ ...state, ...target, mode, targetSeconds: Math.max(60, targetSeconds) });
     },
     async finish() {
       const done = closeRound(Date.now(), false);
-      commit({ ...state, ...idleRound() });
+      if (done) commit({ ...state, ...idleRound(), finishedFree: done.taskId === null });
       return done;
     },
     reset: async () => commit({ ...state, ...idleRound() }),

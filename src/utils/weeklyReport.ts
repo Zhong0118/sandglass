@@ -109,18 +109,26 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
   const archived = archivedProjectIds(
     ended ? projects.filter((p) => p.completedAt !== null && p.completedAt < weekEndTs) : projects,
   );
-  const deliveryActivity = (d: Deliverable) => touchedThisWeek(d.updatedAt)
-    || d.statusHistory.some(change => inWeek(change.date, weekStart, weekEnd));
-  const statusAtWeekEnd = (d: Deliverable) => {
-    if (!ended || d.updatedAt < weekEndTs) return d.status;
+  const deliveryActivity = (d: Pick<Deliverable, 'updatedAt' | 'statusHistory' | 'reportHistory'>) => touchedThisWeek(d.updatedAt)
+    || d.statusHistory.some(change => inWeek(change.date, weekStart, weekEnd))
+    || d.reportHistory?.some(change => inWeek(change.date, weekStart, weekEnd));
+  const atWeekEnd = (d: Deliverable) => {
+    if (!ended || (d.updatedAt > 0 && d.updatedAt < weekEndTs)) return d;
+    const fields = d.reportHistory?.slice().reverse().find(entry => entry.date <= weekEnd);
+    let status = fields?.status ?? null;
     // 同一天可多次改状态，按记录顺序取最后一次。旧卡没有历史时保留未知。
     for (let i = d.statusHistory.length - 1; i >= 0; i--) {
-      if (d.statusHistory[i].date <= weekEnd) return d.statusHistory[i].status;
+      const change = d.statusHistory[i];
+      if (change.date <= weekEnd) {
+        if (!fields || change.date > fields.date) status = change.status;
+        break;
+      }
     }
-    return null;
+    return { ...d, status, targetDate: fields?.targetDate ?? null, outcomeNote: fields?.outcomeNote ?? '' };
   };
 
   const sections: WeeklyProjectSection[] = [];
+  const upcomingDeliverables: WeeklyReport['upcomingDeliverables'] = [];
   for (const project of projects) {
     const minutes = weekSessions.filter((s) => s.projectId === project.id).reduce((acc, s) => acc + s.durationMinutes, 0);
     const projCompleted = completed.filter((t) => t.projectId === project.id);
@@ -137,9 +145,15 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
           totalTasks: counts.total,
         };
       });
-    const deliverables = project.deliverables
-      .filter((d) => deliveryActivity(d) || (!!d.targetDate && inWeek(d.targetDate, weekStart, nextEnd)))
-      .map((d) => ({ ...d, status: statusAtWeekEnd(d), outcomeNote: ended && d.updatedAt >= weekEndTs ? '' : d.outcomeNote }));
+    const weekEndCards = project.deliverables.map(atWeekEnd);
+    const deliverables = weekEndCards.filter(d => deliveryActivity(d) || (d.targetDate && inWeek(d.targetDate, weekStart, nextEnd)));
+    if (!archived.has(project.id)) {
+      for (const d of weekEndCards) {
+        if (d.status && d.status !== 'delivered' && d.targetDate && d.targetDate <= nextEnd) {
+          upcomingDeliverables.push({ project, deliverable: { ...d, status: d.status } });
+        }
+      }
+    }
     const projNotes = notes
       .filter((n) => n.projectId === project.id && touchedThisWeek(n.updatedAt))
       .sort((a, b) => b.updatedAt - a.updatedAt);
@@ -162,17 +176,7 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
   }
   sections.sort((a, b) => b.minutes - a.minutes || b.completed.length - a.completed.length);
 
-  const upcomingDeliverables = projects
-    .filter((p) => !archived.has(p.id))
-    .flatMap((project) =>
-      project.deliverables
-        .flatMap(d => {
-          const status = statusAtWeekEnd(d);
-          return status && status !== 'delivered' && d.targetDate && d.targetDate <= nextEnd
-            ? [{ project, deliverable: { ...d, status } }] : [];
-        }),
-    )
-    .sort((a, b) => a.deliverable.targetDate!.localeCompare(b.deliverable.targetDate!));
+  upcomingDeliverables.sort((a, b) => a.deliverable.targetDate!.localeCompare(b.deliverable.targetDate!));
 
   return {
     weekStart,

@@ -230,6 +230,14 @@ export function writeDeliverable(project: Project, notes: NoteItem[], id: string
       return { ...n, updatedAt: now, refs: [...n.refs.filter(r => r !== ref), { kind: 'deliverable' as const, id, evidence }] };
     });
   }
+  if (old && old.updatedAt > 0) {
+    const previousDate = todayIso(new Date(old.updatedAt));
+    if (previousDate < date) {
+      d.reportHistory = [...(old.reportHistory ?? []), {
+        date: previousDate, status: old.status, targetDate: old.targetDate, outcomeNote: old.outcomeNote,
+      }];
+    }
+  }
   d.updatedAt = now;
   const deliverables = old ? project.deliverables.map(item => item.id === id ? d : item) : [...project.deliverables, d];
   return { project: pruneMaterials({ ...project, ...pool, deliverables, updatedAt: now }), notes, deliverable: d };

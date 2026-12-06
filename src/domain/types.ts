@@ -42,6 +42,8 @@ export interface Deliverable {
   materialRefs: { id: string; evidence: boolean }[];
   criteria: { id: string; title: string; checkedOn: string | null }[];
   statusHistory: { status: DeliverableStatus; date: string }[];
+  /** 交付卡跨日更新前，留存上一个编辑日的周报字段。 */
+  reportHistory?: { date: string; status: DeliverableStatus; targetDate: string | null; outcomeNote: string }[];
   updatedAt: number;
 }
 
@@ -251,6 +253,8 @@ export interface SandglassSnapshot {
 export interface TimerSnapshot {
   /** 空闲时手动选的下一轮目标，开始或结束一轮后清除。 */
   targetSelected: boolean;
+  /** 刚结束自由专注，空闲时沿用自由目标，直到另选、开始或重置。 */
+  finishedFree: boolean;
   running: boolean;
   mode: FocusMode;
   taskId: string | null;

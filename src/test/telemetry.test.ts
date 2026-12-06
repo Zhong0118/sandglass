@@ -86,6 +86,7 @@ describe('Sandglass telemetry & elastic status bar', () => {
     const stats = computeTodayStats(seed.tasks, seed.projects, seed.focusSessions, 5, now);
     const timer = {
       targetSelected: false,
+      finishedFree: false,
       running: true,
       mode: 'pomodoro' as const,
       taskId: 'task-a1',

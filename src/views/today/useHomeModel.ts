@@ -32,7 +32,7 @@ export function useHomeModel() {
   const weekly = useMemo(() => computeWeeklyTelemetry(tasks, sessions, projects), [projects, sessions, tasks]);
   const health = useMemo(() => computeProjectHealth(projects, tasks, sessions), [projects, sessions, tasks]);
 
-  const focusTask: Task | null = focusTarget(tasks, projects, timer, feedback);
+  const focusTask: Task | null = focusTarget(tasks, projects, timer);
   const label = focusTask?.title ?? '自由专注';
   const focusTitle = feedback && feedback.taskId !== (focusTask?.id ?? null) ? '下一轮 · ' + label : label;
   const focusProject: Project | null = focusTask?.projectId

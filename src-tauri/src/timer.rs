@@ -36,6 +36,8 @@ pub enum FocusMode {
 pub struct TimerSnapshot {
     #[serde(default)]
     pub target_selected: bool,
+    #[serde(default)]
+    pub finished_free: bool,
     pub running: bool,
     pub mode: FocusMode,
     pub task_id: Option<String>,
@@ -52,6 +54,7 @@ impl Default for TimerSnapshot {
     fn default() -> Self {
         Self {
             target_selected: false,
+            finished_free: false,
             running: false,
             mode: FocusMode::Pomodoro,
             task_id: None,
@@ -86,6 +89,7 @@ impl TimerSnapshot {
 
     fn reset_round(&mut self) {
         self.target_selected = false;
+        self.finished_free = false;
         self.running = false;
         self.accumulated_ms = 0;
         self.resumed_at = None;
@@ -117,6 +121,7 @@ impl TimerSnapshot {
             auto,
         };
         self.reset_round();
+        self.finished_free = completed.task_id.is_none();
         Some(completed)
     }
 }
@@ -178,6 +183,7 @@ impl TimerStore {
         }
         if let Some(task_id) = target {
             state.target_selected = task_id.is_some();
+            state.finished_free = false;
             state.task_id = task_id;
         }
         state.mode = mode;
@@ -199,6 +205,7 @@ impl TimerStore {
         }
         if running {
             state.target_selected = false;
+            state.finished_free = false;
             state.started_at.get_or_insert(now);
             state.resumed_at = Some(now);
         } else {
@@ -516,6 +523,26 @@ mod tests {
         for done in [manual, auto] {
             assert_eq!(serde_json::to_value(done).unwrap()["id"], "fs-1000");
         }
+    }
+
+    #[test]
+    fn idle_snapshot_distinguishes_finished_free_focus_from_no_previous_round() {
+        let store = TimerStore::default();
+        assert!(!snapshot(&store).finished_free);
+        {
+            let mut timer = store.state.lock().unwrap();
+            begin_round(&mut timer, 1_000, None, FocusMode::Pomodoro, 60);
+            assert!(!timer.finished_free);
+            let finished = timer.close_round(61_000, true).unwrap();
+            assert!(finished.task_id.is_none() && finished.auto);
+        }
+        // Later windows read the same published target even after the completion event.
+        assert_eq!(serde_json::to_value(snapshot(&store)).unwrap()["finishedFree"], true);
+        assert!(store.configure(None, FocusMode::Stopwatch, 60).unwrap().finished_free);
+        let selected = store.configure(Some(Some("paper".into())), FocusMode::Stopwatch, 60).unwrap();
+        assert!(!selected.finished_free);
+        assert!(selected.target_selected);
+        assert_eq!(selected.task_id.as_deref(), Some("paper"));
     }
 
     #[test]

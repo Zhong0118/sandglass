@@ -49,6 +49,20 @@ const RECURRENCES: Array<{ key: RecurrenceRule; label: string }> = [
 ];
 const ESTIMATE_PRESETS = [15, 30, 45, 60, 90];
 
+/** 只提交弹窗内的增删和勾选，后台改过的步骤沿用最新值。 */
+function mergeSubtasks(initial: Subtask[], draft: Subtask[], latest: Subtask[]): Subtask[] {
+  const original = new Map(initial.map(step => [step.id, step]));
+  const edited = new Map(draft.map(step => [step.id, step]));
+  const merged = latest.flatMap(step => {
+    const before = original.get(step.id);
+    if (!before) return [step];
+    const after = edited.get(step.id);
+    if (!after) return [];
+    return [after.done === before.done ? step : { ...step, done: after.done }];
+  });
+  return merged.concat(draft.filter(step => !original.has(step.id) && !latest.some(saved => saved.id === step.id)));
+}
+
 export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => void> }) {
   const {
     taskDialog,
@@ -190,7 +204,8 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
 
   const handleSave = async (beforeSwitch = false) => {
     const taskId = taskDialog.taskId ?? pendingSaveId.current;
-    if (taskId && !useSandglassStore.getState().tasks.some((t) => t.id === taskId)) {
+    const latest = taskId ? useSandglassStore.getState().tasks.find(t => t.id === taskId) : null;
+    if (taskId && !latest) {
       showToast('这条任务已经被删除了');
       if (!beforeSwitch) closeTaskDialog();
       return false;
@@ -204,14 +219,17 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
       showToast('结束时间需要晚于开始时间');
       return false;
     }
-    if (beforeSwitch && newSubText.trim()) {
+    if (newSubText.trim()) {
       fields.subtasks = [...subtasks, { id: uid('sub'), title: newSubText.trim(), done: false }];
     }
     try {
-      if (taskId) {
+      if (latest) {
         const patch = changedFields(fields);
-        if (Object.keys(patch).length) await updateTask(taskId, patch);
-        if (beforeSwitch) pendingSaveId.current = taskId;
+        if (patch.subtasks && initialTaskRef.current) {
+          patch.subtasks = mergeSubtasks(initialTaskRef.current.subtasks, patch.subtasks, latest.subtasks);
+        }
+        if (Object.keys(patch).length) await updateTask(latest.id, patch);
+        if (beforeSwitch) pendingSaveId.current = latest.id;
       } else {
         const created = await addTask(fields);
         if (beforeSwitch) pendingSaveId.current = created.id;
@@ -219,7 +237,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
       if (pendingSaveId.current) {
         // 已写入内存。落盘失败后，继续编辑要相对于这次提交计算差异。
         if (initialTaskRef.current) initialTaskRef.current = { ...initialTaskRef.current, ...fields };
-        if (beforeSwitch && newSubText.trim()) {
+        if (newSubText.trim()) {
           setSubtasks(fields.subtasks);
           setNewSubText('');
         }
@@ -857,7 +875,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
                   onChange={(e) => setNewSubText(e.target.value)}
                   onKeyDown={(e) => {
                     if (isImeKey(e.nativeEvent)) return;
-                    if (e.key === 'Enter') {
+                    if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey) {
                       e.preventDefault();
                       handleAddSubtask();
                     }
