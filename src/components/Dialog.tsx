@@ -7,6 +7,7 @@ interface DialogProps {
   onClose: () => void;
   size?: 'sm' | 'md' | 'lg' | 'xl';
   ariaLabel?: string;
+  containFocus?: boolean;
   children: ReactNode;
 }
 
@@ -21,7 +22,7 @@ const SIZE_CLASS: Record<NonNullable<DialogProps['size']>, string> = {
  * Centered architectural macOS dialog with crisp structural hairline,
  * hardware-offset shadow, fast mechanical spring, and Escape dismissal.
  */
-export function Dialog({ open, onClose, size = 'md', ariaLabel, children }: DialogProps) {
+export function Dialog({ open, onClose, size = 'md', ariaLabel, containFocus, children }: DialogProps) {
   useDialogEscape(open, onClose);
 
   return (
@@ -40,6 +41,15 @@ export function Dialog({ open, onClose, size = 'md', ariaLabel, children }: Dial
             role="dialog"
             aria-modal="true"
             aria-label={ariaLabel}
+            onKeyDown={containFocus ? e => {
+              if (e.key !== 'Tab' || !e.currentTarget.contains(e.target as Node)) return;
+              const controls = e.currentTarget.querySelectorAll<HTMLElement>('button:enabled, input:enabled, select:enabled, textarea:enabled, a[href]');
+              const first = controls[0], last = controls[controls.length - 1];
+              if (e.shiftKey ? document.activeElement === first : document.activeElement === last) {
+                e.preventDefault();
+                (e.shiftKey ? last : first)?.focus();
+              }
+            } : undefined}
             initial={{ opacity: 0, scale: 0.97, y: 8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.98, y: 4 }}

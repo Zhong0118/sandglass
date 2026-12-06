@@ -5,11 +5,12 @@
  * 能算好的结论（逾期天数、阶段超期、顺延次数、子步骤进度）都在这里算好再给，
  * 助手不用自己推算，也不容易算错。写操作的参数校验在 agentWrite.ts。
  */
-import { PROJECT_STATUS_LABEL, type NoteItem, type Project, type SandglassSnapshot, type Task, type TimerSnapshot } from './types';
+import { PROJECT_STATUS_LABEL, type Deliverable, type NoteItem, type Project, type SandglassSnapshot, type Task, type TimerSnapshot } from './types';
 import { computeProjectHealth, phaseTaskCounts, runningFocusMinutes } from './telemetry';
 import { isOverdue, isTodayTodo, liveTasks, personalTodos } from './projectStatus';
 import { phaseCode, phaseName, phaseOverdueDays } from './phase';
 import { resolveNoteRef } from './noteRefs';
+import { deliverableMaterials, deliverableNotes, isNoteEvidence } from './deliverables';
 import { daysFromToday, isoDateOfTs, shiftIso, todayIso } from '../utils/date';
 import { computeWeeklyReport, weekStartOf, weeklyReportMarkdown } from '../utils/weeklyReport';
 import { buildProjectPhaseReportMarkdown } from '../utils/artifactExport';
@@ -206,13 +207,8 @@ export function getProject(s: SandglassSnapshot, projectId: string, now = new Da
     description: p.description || null,
     phases: phaseInfo(p, tasks, today, phases.items, options.offset ?? 0),
     deliverables: deliverables.items.map((d) => ({
-      id: d.id,
-      title: d.title,
-      status: d.status,
-      targetDate: d.targetDate,
+      ...deliverableResult(s, p, d),
       overdue: d.status !== 'delivered' && !!d.targetDate && d.targetDate < today ? true : undefined,
-      phaseId: d.milestoneId,
-      outcomeNote: d.outcomeNote || null,
     })),
     openTasks: open.items.map((t) => taskBrief(t, projects, today)),
     doneLast7Days: done.items.map((t) => ({ id: t.id, title: t.title, completedOn: isoDateOfTs(t.completedAt!) })),
@@ -296,6 +292,20 @@ export function getToday(s: SandglassSnapshot, now = new Date(), extras: AgentRe
   };
 }
 
+export function deliverableResult(s: Pick<SandglassSnapshot, 'notes' | 'tasks'>, project: Project, d: Deliverable) {
+  const relatedNotes = deliverableNotes(s.notes, project.id, d.id);
+  return {
+    id: d.id, title: d.title, status: d.status, phaseId: d.milestoneId, targetDate: d.targetDate,
+    outcomeNote: d.outcomeNote || null,
+    materials: deliverableMaterials(project, d),
+    criteria: d.criteria,
+    relatedTaskIds: s.tasks.filter(t => t.projectId === project.id && t.deliverableId === d.id).map(t => t.id),
+    relatedNoteIds: relatedNotes.map(n => n.id),
+    evidenceNoteIds: relatedNotes.filter(n => isNoteEvidence(n, d.id)).map(n => n.id),
+    statusHistory: d.statusHistory,
+  };
+}
+
 export function listDeliverables(s: SandglassSnapshot, opts: { withinDays?: number } = {}, now = new Date()) {
   const today = todayIso(now);
   const horizon = opts.withinDays !== undefined ? shiftIso(today, opts.withinDays) : null;
@@ -305,13 +315,10 @@ export function listDeliverables(s: SandglassSnapshot, opts: { withinDays?: numb
       p.deliverables
         .filter((d) => d.status !== 'delivered' && (!horizon || (!!d.targetDate && d.targetDate <= horizon)))
         .map((d) => ({
-          id: d.id,
-          title: d.title,
+          ...deliverableResult(s, p, d),
           project: p.title,
           projectId: p.id,
           phase: phaseLabel(p, d.milestoneId),
-          status: d.status,
-          targetDate: d.targetDate,
           overdue: !!d.targetDate && d.targetDate < today,
         })),
     )
@@ -350,7 +357,8 @@ export function focusStats(s: SandglassSnapshot, opts: { days?: number } = {}, n
 
 function noteRefs(s: SandglassSnapshot, n: NoteItem) {
   const p = n.projectId ? s.projects.find((x) => x.id === n.projectId) : undefined;
-  return n.refs.map((r) => resolveNoteRef(r, p, s.tasks)).filter((r) => r !== null).map((r) => ({ kind: r.ref.kind, id: r.ref.id, label: r.label }));
+  return n.refs.map(r => resolveNoteRef(r, p, s.tasks)).filter(r => r !== null)
+    .map(({ ref, label }) => ({ kind: ref.kind, id: ref.id, label, ...(ref.kind === 'deliverable' && ref.evidence && { evidence: true }) }));
 }
 
 export function searchNotes(s: SandglassSnapshot, opts: { query?: string; projectId?: string; limit?: number }) {
@@ -402,7 +410,8 @@ export function getReport(s: SandglassSnapshot, a: Record<string, unknown>, now 
     const p = findProject(s, str(a.project_id, 'project_id', { required: true, max: 200 })!);
     const phaseRef = str(a.phase_id, 'phase_id', { max: 200 });
     const ms = phaseRef ? findPhase(p, phaseRef) : null;
-    return { kind: 'project', project: p.title, phase: ms ? phaseName(ms.title) : null, markdown: buildProjectPhaseReportMarkdown(p, s.tasks, s.focusSessions, ms?.id ?? null, s.notes) };
+    if (a.include_links !== undefined && typeof a.include_links !== 'boolean') throw new AgentInputError('include_links 必须是布尔值');
+    return { kind: 'project', project: p.title, phase: ms ? phaseName(ms.title) : null, markdown: buildProjectPhaseReportMarkdown(p, s.tasks, s.focusSessions, ms?.id ?? null, s.notes, a.include_links === true) };
   }
   throw new AgentInputError('kind 只能是 week（周报）或 project（项目 / 阶段汇报）');
 }

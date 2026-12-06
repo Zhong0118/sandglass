@@ -12,7 +12,7 @@ import { createFocusActions } from './focusActions';
 import { createPersistence } from './persistence';
 import { createProjectActions } from './projectActions';
 import { createTaskActions } from './taskActions';
-import type { BackEntry, SandglassStore } from './types';
+import type { BackEntry, NavigationOrigin, SandglassStore } from './types';
 
 export { applyTaskPatch, nextRecurrenceDate, uid } from '../domain/taskPatch';
 
@@ -20,13 +20,14 @@ export type { BackEntry, ConfirmOptions } from './types';
 
 const BACK_STACK_LIMIT = 10;
 
-/** 跳到另一页前记下当前位置；同一页里跳（例如项目页打开另一个项目）不记 */
-function pushBack(s: Pick<SandglassStore, 'view' | 'backStack' | 'selectedProjectId' | 'projects'>, to: NavView): BackEntry[] {
-  if (s.view === to) return s.backStack;
+/** 跨页时记下当前位置。页内有明确来源的跳转也能回到原控件。 */
+function pushBack(s: Pick<SandglassStore, 'view' | 'backStack' | 'selectedProjectId' | 'projects'>, to: NavView, origin?: NavigationOrigin): BackEntry[] {
+  if (s.view === to && !origin) return s.backStack;
   const project = s.view === 'projects' ? s.projects.find((p) => p.id === s.selectedProjectId) ?? null : null;
   const entry: BackEntry = {
     view: s.view,
     label: project?.title ?? NAV_LABEL[s.view],
+    ...origin,
     projectId: project?.id ?? null,
     scrollTop: typeof document === 'undefined' ? 0 : document.querySelector('main')?.scrollTop ?? 0,
   };
@@ -108,11 +109,14 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
       set({
         view: entry.view,
         selectedProjectId: entry.projectId ?? selectedProjectId,
-        pendingProjectTarget: null,
-        pendingNoteId: null,
+        pendingProjectTarget: entry.projectTarget ?? null,
+        pendingNoteId: entry.noteId ?? null,
         backStack: backStack.slice(0, -1),
-        pendingScroll: entry.scrollTop,
+        pendingScroll: entry.projectTarget?.kind === 'deliverable' ? null : entry.scrollTop,
       });
+      if (entry.taskId && get().tasks.some(t => t.id === entry.taskId)) {
+        get().openTaskDialog({ taskId: entry.taskId, projectTarget: entry.projectTarget });
+      }
     },
     consumeScroll: () => set({ pendingScroll: null }),
     setHyperfocusOpen: (open) => set({ hyperfocusOpen: open }),
@@ -132,15 +136,15 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
         view: 'projects',
         backStack: pushBack(s, 'projects'),
       })),
-    openDeliverable: (projectId, deliverableId) =>
+    openDeliverable: (projectId, deliverableId, origin) =>
       set((s) => ({
         selectedProjectId: projectId,
         pendingProjectTarget: { kind: 'deliverable', id: deliverableId },
         view: 'projects',
-        backStack: pushBack(s, 'projects'),
+        backStack: pushBack(s, 'projects', origin),
       })),
     consumeProjectTarget: () => set({ pendingProjectTarget: null }),
-    openNote: (noteId) => set((s) => ({ pendingNoteId: noteId, view: 'notes', backStack: pushBack(s, 'notes') })),
+    openNote: (noteId, origin) => set((s) => ({ pendingNoteId: noteId, view: 'notes', backStack: pushBack(s, 'notes', origin) })),
     consumePendingNote: () => set({ pendingNoteId: null }),
     setHomeMode: (mode) => {
       if (get().settings.homeMode === mode) return;
@@ -148,17 +152,21 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
       void get().persist();
     },
     openTaskDialog: (opts) =>
-      set({
+      set(s => ({
+        backStack: opts?.origin ? pushBack(s, s.view, opts.origin) : s.backStack,
         taskDialog: {
           open: true,
+          fromCard: !!opts?.origin || (s.taskDialog.open && s.taskDialog.fromCard),
+          projectTarget: opts?.origin?.projectTarget ?? opts?.projectTarget ?? (s.taskDialog.open ? s.taskDialog.projectTarget : undefined),
           taskId: opts?.taskId ?? null,
           defaultProjectId: opts?.defaultProjectId ?? null,
           defaultMilestoneId: opts?.defaultMilestoneId ?? null,
           defaultDeliverableId: opts?.defaultDeliverableId ?? null,
           defaultScheduledDate: opts?.defaultScheduledDate ?? null,
         },
-      }),
-    closeTaskDialog: () =>
+      })),
+    closeTaskDialog: () => {
+      const fromCard = get().taskDialog.fromCard;
       set({
         taskDialog: {
           open: false,
@@ -168,7 +176,9 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
           defaultDeliverableId: null,
           defaultScheduledDate: null,
         },
-      }),
+      });
+      if (fromCard) get().goBack();
+    },
 
     showToast: (msg) => {
       if (toastTimer) window.clearTimeout(toastTimer);

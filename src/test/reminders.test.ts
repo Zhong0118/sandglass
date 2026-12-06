@@ -10,8 +10,7 @@ const del = (over: Partial<Deliverable>): Deliverable => ({
   status: 'in_progress',
   targetDate: null,
   outcomeNote: '',
-  linkUrl: '',
-  localPath: '',
+  materialRefs: [], criteria: [], statusHistory: [],
   updatedAt: 0,
   ...over,
 });

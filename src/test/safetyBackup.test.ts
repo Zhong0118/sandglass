@@ -56,6 +56,22 @@ afterEach(() => {
 });
 
 describe('R6 覆盖前的安全备份', () => {
+  it('迁移交付材料前只为同一旧快照备份一次，原始 JSON 和写入失败可核对', async () => {
+    const list = vi.spyOn(backupService, 'list').mockImplementation(async () =>
+      Array.from(files, ([name, contents]) => ({ name, size: contents.length, modifiedMs: Date.now() })));
+    const raw = JSON.stringify({ projects: [{ deliverables: [{ linkUrl: 'https://crm.test/', localPath: '/tmp/old.pdf' }] }] });
+    await Promise.all([backupService.beforeMaterials(raw, 123), backupService.beforeMaterials(raw, 123)]);
+    await backupService.beforeMaterials(raw, 123);
+    const [name] = files.keys();
+    expect(name).toMatch(/^before-materials-.*-123\.json$/);
+    expect(files.get(name)).toBe(raw);
+    expect(invokeMock.mock.calls.filter(([cmd]) => cmd === 'backup_write')).toHaveLength(1);
+    failBackup = true;
+    await expect(backupService.beforeMaterials(raw, 124)).rejects.toBe(DISK_FULL);
+    expect([...files.keys()]).toEqual([name]);
+    expect(list).toHaveBeenCalledTimes(3);
+  });
+
   it('菜单栏队列读取失败时保留原数据，恢复后可以重试', async () => {
     vi.mocked(sandglassRepository.readOps).mockRejectedValueOnce(new Error('队列暂不可读'));
     const before = store().tasks;

@@ -20,13 +20,16 @@ export interface ProjectLink {
   label: string;
   url: string;
   kind: 'repo' | 'doc' | 'paper' | 'env' | 'other';
+  /** 只从交付卡绑定时，最后一张卡解除引用就移除这条资料。 */
+  deliverableOnly?: boolean;
 }
 
 export interface LocalResource {
   id: string;
   label: string;
   path: string;
-  kind: 'folder' | 'file';
+  kind: 'folder' | 'file' | 'path'; // 旧交付物只存路径，未记录文件或文件夹类型
+  deliverableOnly?: boolean;
 }
 
 export interface Deliverable {
@@ -36,8 +39,9 @@ export interface Deliverable {
   status: DeliverableStatus;
   targetDate: string | null;
   outcomeNote: string;
-  linkUrl: string;
-  localPath: string;
+  materialRefs: { id: string; evidence: boolean }[];
+  criteria: { id: string; title: string; checkedOn: string | null }[];
+  statusHistory: { status: DeliverableStatus; date: string }[];
   updatedAt: number;
 }
 
@@ -159,6 +163,8 @@ export type NoteRefKind = 'milestone' | 'task' | 'deliverable';
 export interface NoteRef {
   kind: NoteRefKind;
   id: string;
+  /** 笔记是否被这张交付卡选作验收证据。 */
+  evidence?: boolean;
 }
 
 export interface NoteItem {

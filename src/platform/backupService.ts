@@ -15,6 +15,7 @@ export interface BackupEntry {
 const pad = (n: number) => String(n).padStart(2, '0');
 const stampNow = (d = new Date()) =>
   `${todayIso(d)}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+const pendingMaterialBackups = new Map<number, Promise<void>>();
 
 /** 与「导出备份」同格式：可以直接用「从备份恢复」导入 */
 export const backupPayload = (s: SandglassSnapshot) =>
@@ -45,9 +46,9 @@ export function describeBackup(name: string): { kind: string; when: string } {
   if (manual) return { kind: '手动备份', when: `${manual[1]} ${manual[2]}:${manual[3]}:${manual[4]}` };
   const daily = /^daily-(\d{4})-(\d{2})-(\d{2})\.json$/.exec(name);
   if (daily) return { kind: '每日自动', when: `${daily[2]}-${daily[3]}` };
-  const safety = /^before-([a-z]+)-(\d{4})-(\d{2})-(\d{2})-(\d{2})(\d{2})\d{2}\.json$/.exec(name);
+  const safety = /^before-([a-z]+)-(\d{4})-(\d{2})-(\d{2})-(\d{2})(\d{2})\d{2}(?:-\d+)?\.json$/.exec(name);
   if (safety) {
-    const kind = SAFETY_LABEL[safety[1] as SafetyReason] ?? '操作前';
+    const kind = safety[1] === 'materials' ? '迁移交付材料前' : SAFETY_LABEL[safety[1] as SafetyReason] ?? '操作前';
     return { kind, when: `${safety[3]}-${safety[4]} ${safety[5]}:${safety[6]}` };
   }
   return { kind: '备份', when: name };
@@ -68,6 +69,20 @@ export const backupService = {
   async manual(snapshot: SandglassSnapshot): Promise<void> {
     const name = `manual-${stampNow()}-${crypto.randomUUID()}.json`;
     await invoke('backup_write', { name, contents: backupPayload(snapshot) });
+  },
+
+  beforeMaterials(raw: string, savedAt: number): Promise<void> {
+    const pending = pendingMaterialBackups.get(savedAt);
+    if (pending) return pending;
+    const write = this.list().then(async entries => {
+      const prefix = 'before-materials-';
+      const suffix = `-${savedAt}.json`;
+      if (entries.some(e => e.name.startsWith(prefix) && e.name.endsWith(suffix))) return;
+      // 保留策略按备份时间排序。末尾的快照时间用于识别尚未重新保存的同一份旧数据。
+      await invoke('backup_write', { name: prefix + stampNow() + suffix, contents: raw });
+    }).finally(() => pendingMaterialBackups.delete(savedAt));
+    pendingMaterialBackups.set(savedAt, write);
+    return write;
   },
 
   /** 今天还没有每日备份就存一份；返回是否新写入 */

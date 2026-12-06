@@ -256,7 +256,7 @@ export function TaskBoard({
               milestoneMap={milestoneMap}
               deliverableMap={deliverableMap}
               color={project.color}
-              onEdit={(id) => openTaskDialog({ taskId: id })}
+              onEdit={(id) => openTaskDialog({ taskId: id, projectTarget: { kind: 'tab', tab: 'board', phase: milestoneFilter } })}
               onFocus={(id) => {
                 startFocus(id, 'pomodoro');
                 jumpTo('today');

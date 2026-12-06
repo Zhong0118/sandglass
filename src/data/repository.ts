@@ -48,9 +48,12 @@ class SandglassRepository {
     this.sqliteInitialized = true;
   }
 
-  private parseOrBackup(raw: string, backup: (key: string) => Promise<void>): Promise<SandglassSnapshot> {
+  private async parseOrBackup(raw: string, backup: (key: string) => Promise<void>, beforeMaterials?: () => Promise<void>): Promise<SandglassSnapshot> {
+    let data: RawSnapshot;
+    let snapshot: SandglassSnapshot;
     try {
-      return Promise.resolve(normalizeSnapshot(JSON.parse(raw) as RawSnapshot));
+      data = JSON.parse(raw);
+      snapshot = normalizeSnapshot(data);
     } catch (err) {
       const backupKey = `snapshot.corrupt.${Date.now()}`;
       return backup(backupKey).then(
@@ -62,6 +65,11 @@ class SandglassRepository {
         },
       );
     }
+    if (beforeMaterials && Array.isArray(data.projects) && data.projects.some(p =>
+      Array.isArray(p.deliverables) && p.deliverables.some(d => !d.materialRefs && (d.linkUrl || d.localPath)))) {
+      await beforeMaterials();
+    }
+    return snapshot;
   }
 
   private async select<T>(sql: string, params: unknown[] = []): Promise<T[]> {
@@ -72,11 +80,15 @@ class SandglassRepository {
     return db.select<T[]>(sql, params);
   }
 
-  private parseSnapshotRow(raw: string): Promise<SandglassSnapshot> {
-    return this.parseOrBackup(raw, (key) =>
+  private parseSnapshotRow(raw: string, savedAt?: number): Promise<SandglassSnapshot> {
+    return this.parseOrBackup(raw, key =>
       invoke('execute_transaction', {
         statements: [{ sql: UPSERT_SQL, params: [key, raw, Date.now()] }],
       }),
+      savedAt === undefined ? undefined : async () => {
+        const { backupService } = await import('../platform/backupService');
+        await backupService.beforeMaterials(raw, savedAt);
+      },
     );
   }
 
@@ -86,11 +98,11 @@ class SandglassRepository {
    */
   async load(): Promise<SandglassSnapshot> {
     if (isTauriRuntime()) {
-      const rows = await this.select<{ value: string }>(
-        'SELECT value FROM sandglass_kv WHERE key = ?',
+      const rows = await this.select<{ value: string; updated_at: number }>(
+        'SELECT value, updated_at FROM sandglass_kv WHERE key = ?',
         ['snapshot'],
       );
-      if (rows.length > 0 && rows[0].value) return this.parseSnapshotRow(rows[0].value);
+      if (rows.length > 0 && rows[0].value) return this.parseSnapshotRow(rows[0].value, rows[0].updated_at);
       const seed = createSeedSnapshot();
       await this.save(seed);
       return seed;
@@ -112,6 +124,9 @@ class SandglassRepository {
       const value = raw;
       return this.parseOrBackup(value, async (key) => {
         window.localStorage.setItem(`${BROWSER_STORAGE_KEY}.${key}`, value);
+      }, async () => {
+        const key = `${BROWSER_STORAGE_KEY}.before-materials`;
+        if (window.localStorage.getItem(key) === null) window.localStorage.setItem(key, value);
       });
     }
     const seed = createSeedSnapshot();

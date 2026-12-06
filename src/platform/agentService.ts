@@ -7,7 +7,7 @@
  * 需要用户确认的操作（删除任务、项目标完成）只弹出确认框、立即返回，不等用户点——Rust 那头 15 秒就超时。
  */
 import { invoke } from '@tauri-apps/api/core';
-import { AgentInputError, runAgentRead } from '../domain/agentApi';
+import { AgentInputError, deliverableResult, runAgentRead } from '../domain/agentApi';
 import { AGENT_READ_METHODS, AGENT_WRITE_METHODS } from '../domain/agentTools';
 import {
   parseAddDeliverable,
@@ -46,6 +46,14 @@ function snapshot(): SandglassSnapshot {
 }
 
 const store = () => useSandglassStore.getState();
+
+function savedDeliverable(projectId: string, id: string) {
+  const state = store();
+  const project = state.projects.find(p => p.id === projectId);
+  const item = project?.deliverables.find(d => d.id === id);
+  if (!project || !item) throw new AgentInputError('交付物已移除');
+  return deliverableResult(state, project, item);
+}
 const say = (msg: string) => store().showToast(`本地 Agent ${msg}`);
 let agentWrites: Promise<void> = Promise.resolve();
 type AgentRequestContext = { generation: number; expiresAt: number };
@@ -194,18 +202,15 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
     /* ---------- 交付物 ---------- */
     case 'add_deliverable': {
       const { project, input } = parseAddDeliverable(snap, args);
-      const before = new Set(project.deliverables.map((d) => d.id));
-      await store().addDeliverable(project.id, input);
-      const d = store().projects.find((x) => x.id === project.id)!.deliverables.find((x) => !before.has(x.id))!;
+      const d = await store().addDeliverable(project.id, input);
       say(`给「${project.title}」加了交付物「${d.title}」`);
-      return { id: d.id, title: d.title, status: d.status, targetDate: d.targetDate, phaseId: d.milestoneId };
+      return savedDeliverable(project.id, d.id);
     }
     case 'update_deliverable': {
       const { project, deliverable, patch } = parseUpdateDeliverable(snap, args);
       await store().updateDeliverable(project.id, deliverable.id, patch);
       say(`更新了交付物「${deliverable.title}」`);
-      const d = store().projects.find((x) => x.id === project.id)!.deliverables.find((x) => x.id === deliverable.id)!;
-      return { id: d.id, title: d.title, status: d.status, targetDate: d.targetDate, phaseId: d.milestoneId, outcomeNote: d.outcomeNote || undefined };
+      return savedDeliverable(project.id, deliverable.id);
     }
 
     /* ---------- 笔记 ---------- */

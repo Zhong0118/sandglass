@@ -15,7 +15,7 @@ const snapshot = createSeedSnapshot(now);
 const first: Project = { ...snapshot.projects[0], status: 'active', updatedAt: +now, deliverables: [] };
 const normal = { ...first, milestones: [] };
 const delivery = (id: string, title: string, targetDate: string): Deliverable => ({
-  id, title, targetDate, status: 'in_progress', milestoneId: null, outcomeNote: '', linkUrl: '', localPath: '', updatedAt: +now,
+  id, title, targetDate, status: 'in_progress', milestoneId: null, outcomeNote: '', materialRefs: [], criteria: [], statusHistory: [], updatedAt: +now,
 });
 const second: Project = {
   ...snapshot.projects[1], status: 'active', updatedAt: +now, milestones: [],
@@ -71,6 +71,39 @@ describe('首页与项目工作台导航', () => {
     expect(await screen.findByRole('heading', { name: /需要注意/ })).toBeInTheDocument();
   });
 
+  it('从交付卡检查任务和证据笔记后，回原卡原控件，未勾条件可取消或确认交付', async () => {
+    const id = 'open-me';
+    const card = { ...delivery(id, '上线验收报告', '2026-12-10'), criteria: [{ id: 'check', title: '完成回滚演练', checkedOn: null }] };
+    const p = { ...second, deliverables: [card] };
+    const task = { ...snapshot.tasks[0], projectId: p.id, deliverableId: id, title: '复核脚本' };
+    const note = { ...otherNote, title: '回归记录', refs: [{ kind: 'deliverable' as const, id }] };
+    useSandglassStore.setState({ projects: [p], notes: [note], tasks: [task], view: 'projects', selectedProjectId: p.id });
+    render(<App/>);
+    fireEvent.click(await screen.findByRole('tab', { name: /阶段与交付/ }));
+    fireEvent.click(await screen.findByRole('button', { name: '上线验收报告' }));
+    const source = (name: RegExp) => within(screen.getByRole('region', { name: '上线验收报告验收' })).getByRole('button', { name });
+    fireEvent.click(source(/^复核脚本 任务$/));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('button', { name: /服务于 上线验收报告/ })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: /回到上线验收报告/ }));
+    await waitFor(() => expect(source(/^复核脚本 任务$/)).toHaveFocus());
+    fireEvent.click(source(/^回归记录 · 用作证据$/));
+    fireEvent.click(source(/^回归记录 笔记$/));
+    expect(await screen.findByRole('button', { name: /服务于.*上线验收报告.*验收证据/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByTitle('回到上线验收报告'));
+    await waitFor(() => expect(source(/^回归记录 笔记$/)).toHaveFocus());
+    const selectDelivered = async () => {
+      fireEvent.click(screen.getByRole('combobox', { name: '交付物验收状态：上线验收报告' }));
+      fireEvent.click(await screen.findByRole('option', { name: '已交付' }));
+      return within(await screen.findByRole('alertdialog'));
+    };
+    fireEvent.click((await selectDelivered()).getByRole('button', { name: '返回核对' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(screen.getByText('交付验收 0/1')).toBeInTheDocument();
+    fireEvent.click((await selectDelivered()).getByRole('button', { name: '仍然交付' }));
+    expect(await screen.findByText('交付验收 1/1')).toBeInTheDocument();
+  });
+
   it('默认提前三天，改为零后首页只保留今天到期的提醒', async () => {
     const projects = [
       { ...normal, deliverables: [delivery('today', '今天要交', '2026-11-28')] },
@@ -87,6 +120,29 @@ describe('首页与项目工作台导航', () => {
     fireEvent.click(screen.getByRole('button', { name: /^首页/ }));
     expect(await screen.findByText('交付「今天要交」今天到期')).toBeInTheDocument();
     expect(screen.queryByText('交付「第三天要交」3 天后到期')).not.toBeInTheDocument();
+  });
+
+  it('从任务板和笔记的「服务于」定位交付卡，返回时恢复原任务或笔记', async () => {
+    const d = delivery('report', '发布报告', '2026-12-10');
+    const p = { ...second, deliverables: [d] };
+    const task = { ...snapshot.tasks[0], title: '发布检查', projectId: p.id, deliverableId: d.id, done: false, boardStatus: 'doing' as const };
+    const note = { ...otherNote, title: '测试笔记', refs: [{ kind: 'deliverable' as const, id: d.id }] };
+    useSandglassStore.setState({ projects: [p], tasks: [task], notes: [note], view: 'projects', selectedProjectId: p.id });
+    render(<App/>);
+    fireEvent.click(await screen.findByRole('button', { name: task.title }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /服务于 发布报告/ }));
+    expect(await screen.findByRole('region', { name: '发布报告验收' })).toBeInTheDocument();
+    fireEvent.click(screen.getByTitle('回到发布检查'));
+    expect(await screen.findByDisplayValue(task.title)).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /任务板/, selected: true })).toBeInTheDocument();
+    act(() => useSandglassStore.getState().closeTaskDialog());
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    act(() => useSandglassStore.getState().openNote(note.id));
+    expect(await screen.findByDisplayValue(note.title)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: /服务于.*发布报告/ }));
+    expect(await screen.findByRole('region', { name: '发布报告验收' })).toBeInTheDocument();
+    fireEvent.click(screen.getByTitle('回到测试笔记'));
+    expect(await screen.findByDisplayValue(note.title)).toBeInTheDocument();
   });
 
   it('暂停停滞项目后改为规划中，从需要注意消失', async () => {

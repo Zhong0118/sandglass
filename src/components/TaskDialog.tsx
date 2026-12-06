@@ -295,6 +295,9 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
             <span className="font-mono-num text-xs font-medium" style={{ color: 'var(--ink-muted)' }}>
               {taskDialog.taskId ? '编辑任务' : '新建任务'}
             </span>
+            {taskDialog.fromCard && <button type="button" tabIndex={0} className="sg-link text-xs" onClick={() => void handleSave()}>
+              ← 回到{useSandglassStore.getState().backStack.slice(-1)[0]?.label}
+            </button>}
             {editingTask && editingTask.deferCount >= 3 && (
               <span
                 className="font-mono-num rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-semibold"
@@ -325,6 +328,17 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
             className="sg-display w-full bg-transparent text-[21px] tracking-tight outline-none focus-visible:outline-none"
             style={{ color: 'var(--ink-primary)' }}
           />
+
+          {editingTask && selectedProject && selectedDeliverable && <button type="button" tabIndex={0} className="sg-link my-1 flex items-center gap-1 text-xs"
+            onClick={() => void saveThen(() => {
+              const store = useSandglassStore.getState();
+              if (taskDialog.fromCard && taskDialog.projectTarget?.kind === 'deliverable' && taskDialog.projectTarget.id === selectedDeliverable.id) return;
+              store.openDeliverable(selectedProject.id, selectedDeliverable.id, {
+                label: title, taskId: editingTask.id, projectTarget: taskDialog.projectTarget,
+              });
+            })}>
+            <PackageCheck size={13}/> 服务于 {selectedDeliverable.title}
+          </button>}
 
           <textarea
             value={notes}

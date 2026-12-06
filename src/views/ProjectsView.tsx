@@ -4,6 +4,7 @@ import { Plus, FolderKanban } from 'lucide-react';
 import { computeProjectHealth } from '../domain/telemetry';
 import { useLocalPref } from '../hooks/useLocalPref';
 import { useSandglassStore } from '../store/useSandglassStore';
+import type { ProjectTarget } from '../store/types';
 import { isWidthIn } from '../utils/resizable';
 import { ProjectTemplateDialog } from './projects/ProjectTemplateDialog';
 import { PhasesPanel } from './projects/PhasesPanel';
@@ -26,6 +27,7 @@ const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 type ProjectViewMemo = { tab?: unknown; phase?: unknown };
 const isProjectViews = (v: unknown): v is Record<string, ProjectViewMemo> => !!v && typeof v === 'object' && !Array.isArray(v);
 const STUDIO_TABS: StudioTab[] = ['board', 'milestones', 'notes', 'context'];
+const entityTarget = (target: ProjectTarget | null) => target?.kind === 'milestone' || target?.kind === 'deliverable' ? target : null;
 
 /**
  * 项目工作台：页头「项目 › 名称」点名称下拉切换项目（可搜索、含已归档、新建项目）。
@@ -45,7 +47,7 @@ export function ProjectsView() {
   const pendingTarget = useSandglassStore((s) => s.pendingProjectTarget);
   const consumeProjectTarget = useSandglassStore((s) => s.consumeProjectTarget);
   const [projectViews, setProjectViews] = useLocalPref<Record<string, ProjectViewMemo>>('sandglass.projects.views', {}, isProjectViews);
-  const [focusedTarget, setFocusedTarget] = useState(pendingTarget?.kind === 'context' ? null : pendingTarget);
+  const [focusedTarget, setFocusedTarget] = useState(entityTarget(pendingTarget));
   const [showCreateProject, setShowCreateProject] = useState(false);
   const [layout, setLayout] = useLocalPref<ProjectListLayout>('sandglass.projects.layout', 'tabs', isLayout);
   const [sidebarWidth, setSidebarWidth] = useLocalPref('sandglass.projects.sidebarWidth', PROJECT_SIDEBAR_DEFAULT, isWidth);
@@ -93,11 +95,11 @@ export function ProjectsView() {
   // 从别的页带着目标跳过来：在首次绘制前选好视角和筛选，并记成这个项目的视角
   useLayoutEffect(() => {
     if (!pendingTarget || !activeProject) return;
-    remember(activeProject.id, pendingTarget.kind === 'context' ? { tab: 'context', phase: milestoneFilter } : {
+    remember(activeProject.id, pendingTarget.kind === 'tab' ? { tab: pendingTarget.tab, phase: pendingTarget.phase } : pendingTarget.kind === 'context' ? { tab: 'context', phase: milestoneFilter } : {
       tab: pendingTarget.kind === 'deliverable' ? 'milestones' : pendingTarget.tab ?? 'board',
       phase: pendingTarget.kind === 'milestone' ? pendingTarget.id : 'all',
     });
-    setFocusedTarget(pendingTarget.kind === 'context' ? null : pendingTarget);
+    setFocusedTarget(entityTarget(pendingTarget));
     consumeProjectTarget();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在收到新的跳转目标时处理一次
   }, [consumeProjectTarget, pendingTarget]);
@@ -132,7 +134,8 @@ export function ProjectsView() {
         </EmptyState>
       ) : (
         <>
-          <ProjectHeader health={activeHealth} onOpenContext={() => changeStudioTab('context')} />
+          <ProjectHeader health={activeHealth} onOpenContext={() => changeStudioTab('context')}
+            resourceOrigin={{ label: activeProject.title, projectTarget: { kind: 'tab', tab: studioTab, phase: milestoneFilter } }} />
           <ProjectToolbar
             project={activeProject}
             studioTab={studioTab}

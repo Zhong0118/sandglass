@@ -1,6 +1,7 @@
 import { cloneProjectTemplate, DEFAULT_PROJECT_TAGS, DEFAULT_PROJECT_TEMPLATES, PROJECT_CATALOG_VERSION } from '../domain/projectTemplates';
 import { DEFAULT_NAV } from '../domain/nav';
 import { shiftIso, todayIso } from '../utils/date';
+import { migrateDeliverables, type StoredDeliverable } from '../domain/deliverables';
 import type {
   AppSettings,
   DailyReview,
@@ -58,7 +59,7 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
     return d.getTime();
   };
 
-  const projects: Project[] = [
+  const projects: (Omit<Project, 'deliverables'> & { deliverables: StoredDeliverable[] })[] = [
     {
       id: 'proj-aigc',
       title: 'AIGC 论文精读与扩散采样实验',
@@ -985,7 +986,7 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
   ];
 
   return {
-    projects,
+    projects: projects.map(p => ({ ...p, ...migrateDeliverables({ links: p.links, localPaths: p.localPaths }, p.deliverables) })),
     tasks,
     focusSessions,
     dailyReviews,

@@ -131,7 +131,10 @@ export function NoteRefsBar({ note }: { note: NoteItem }) {
           {ref.kind === 'milestone' ? (
             <MilestoneChip label={label} color={project.color} />
           ) : ref.kind === 'deliverable' ? (
-            <DeliverableChip label={label} />
+            <button type="button" tabIndex={0} className="inline-flex min-w-0 items-center gap-1 text-xs text-[var(--accent-ink)]"
+              onClick={() => useSandglassStore.getState().openDeliverable(project.id, ref.id, { label: note.title || '笔记', noteId: note.id })}>
+              服务于 <DeliverableChip label={label} />{ref.evidence && <span className="shrink-0">· 验收证据</span>}
+            </button>
           ) : (
             <TaskChip label={label} />
           )}

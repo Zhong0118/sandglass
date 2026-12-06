@@ -86,7 +86,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
   const hero = useHeroData(timer);
   const focusTask = pickFocusTask(tasks, projects, timer.taskId, timerActive || timer.targetSelected);
   const focusProject = focusTask?.projectId ? projectMap.get(focusTask.projectId) ?? null : null;
-  const focusLocalPath = focusProject?.localPaths[0] ?? null;
+  const focusLocalPath = focusProject?.localPaths.find(p => !p.deliverableOnly) ?? null;
 
   const submitCapture = async (e: React.FormEvent) => {
     e.preventDefault();

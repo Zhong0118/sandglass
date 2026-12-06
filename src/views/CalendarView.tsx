@@ -21,7 +21,7 @@ import type { Milestone } from '../domain/types';
 import { desktopBridge } from '../platform/desktop';
 import { useSessionState } from '../hooks/useSessionState';
 import { useSandglassStore } from '../store/useSandglassStore';
-import { buildProjectPhaseReportMarkdown } from '../utils/artifactExport';
+import { PhaseReportButton } from '../components/PhaseReportButton';
 import {
   daysFromToday,
   formatHoursShort,
@@ -65,11 +65,10 @@ export function CalendarView() {
     tasks,
     focusSessions,
     settings: { deliverableLookaheadDays },
-    notes,
     openTaskDialog,
     toggleTaskDone,
     updateMilestone,
-    updateDeliverable,
+    chooseDeliverableStatus,
     openProject,
     showToast,
     openPhaseSlip,
@@ -160,6 +159,7 @@ export function CalendarView() {
     inspectedProject && inspectedStage
       ? inspectedProject.milestones.find((m) => m.id === inspectedStage.milestoneId) ?? null
       : null;
+  const projectPath = inspectedProject?.localPaths.find(p => !p.deliverableOnly);
 
   // 拖动阶段条改日期：整条拖动同时挪起止，拖右端只改截止日
   const [drag, setDrag] = useState<DragState | null>(null);
@@ -195,24 +195,6 @@ export function CalendarView() {
 
   // 右侧阶段面板打开时让出一点名称列，时间轴尽量不出横向滚动
   const labelCol = inspectedMilestone ? '200px minmax(0, 1fr)' : '248px minmax(0, 1fr)';
-
-  const handleCopyStageReport = async () => {
-    if (!inspectedProject || !inspectedMilestone) return;
-    const md = buildProjectPhaseReportMarkdown(
-      inspectedProject,
-      tasks,
-      focusSessions,
-      inspectedMilestone.id,
-      notes,
-    );
-    try {
-      await navigator.clipboard.writeText(md);
-      showToast('已复制该阶段汇报 Markdown');
-    } catch {
-      const saved = await desktopBridge.saveTextFile(`stage-${inspectedMilestone.id}.md`, md);
-      if (saved) showToast(`已导出阶段汇报：${saved}`);
-    }
-  };
 
   return (
     <motion.div
@@ -726,12 +708,12 @@ export function CalendarView() {
                     <Plus size={12} />
                     阶段小任务
                   </button>
-                  {inspectedProject.localPaths[0] && (
+                  {projectPath && (
                     <button
                       type="button"
                       onClick={() =>
                         void desktopBridge
-                          .openLocalPath(inspectedProject.localPaths[0].path)
+                          .openLocalPath(projectPath.path)
                           .then((r) => showToast(r.message))
                       }
                       className="flex h-7 items-center gap-1 rounded-[var(--radius-sm)] px-2.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
@@ -741,14 +723,12 @@ export function CalendarView() {
                       打开目录
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyStageReport()}
+                  <PhaseReportButton project={inspectedProject} milestoneId={inspectedMilestone.id}
                     className="sg-link flex h-7 items-center gap-1 px-1.5"
                   >
                     <Copy size={11} />
                     复制汇报
-                  </button>
+                  </PhaseReportButton>
                 </div>
 
                 <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-3.5">
@@ -823,7 +803,7 @@ export function CalendarView() {
                               variant="chip"
                               value={d.status}
                               options={DELIVERABLE_OPTIONS}
-                              onChange={(status) => void updateDeliverable(inspectedProject.id, d.id, { status })}
+                              onChange={(status) => void chooseDeliverableStatus(inspectedProject.id, d.id, status)}
                               className="shrink-0"
                             />
                           </div>

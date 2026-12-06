@@ -12,7 +12,7 @@ const project = (patch: Partial<Project> = {}): Project => ({
 });
 const phase = (id: string, date = today, done = false): Milestone => ({ id, date, done, title: id, startDate: today, summary: '' });
 const delivery = (id: string, targetDate: string | null, status: Deliverable['status'] = 'in_progress', milestoneId: string | null = 'stage'): Deliverable =>
-  ({ id, title: id, status, milestoneId, targetDate, outcomeNote: '', linkUrl: '', localPath: '', updatedAt: +now });
+  ({ id, title: id, status, milestoneId, targetDate, outcomeNote: '', materialRefs: [], criteria: [], statusHistory: [], updatedAt: +now });
 const task = (patch: Partial<Task> = {}): Task =>
   ({ ...seed.tasks[0], id: 't', projectId: 'p', done: false, isFocus: true, personalTodoLane: null, recurrence: 'none', ...patch });
 const attention = (projects: Project[], tasks: Task[] = [], days = 3) =>

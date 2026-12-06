@@ -6,6 +6,8 @@ import { LINK_KIND_LABEL, type Project, type ProjectLink } from '../../domain/ty
 import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { COLOR_PRESETS, openLocalPath } from './shared';
+import { DeliverableResources } from './DeliverableResources';
+import { externalUrl, LINK_HINT } from '../../domain/deliverables';
 
 /** 「资料与设置」：名称、颜色、分类、日期、服务对象、说明；本地路径与外部链接；删除项目 */
 export function ProjectSettingsPanel({ project }: { project: Project }) {
@@ -226,7 +228,7 @@ export function ProjectSettingsPanel({ project }: { project: Project }) {
           </div>
 
           <div className="mb-3 flex flex-col gap-1.5">
-            {project.localPaths.map((lp) => (
+            {project.localPaths.filter(lp => !lp.deliverableOnly).map((lp) => (
               <div
                 key={lp.id}
                 className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] px-3 py-2 text-xs"
@@ -293,6 +295,11 @@ export function ProjectSettingsPanel({ project }: { project: Project }) {
           </form>
         </div>
 
+        {project.deliverables.some(d => d.materialRefs.length > 0) && <section className="sg-l2 pb-5">
+          <h3 className="sg-section-title mb-2">交付材料</h3>
+          <DeliverableResources project={project} origin={{ label: '资料与设置', projectTarget: { kind: 'context' } }}/>
+        </section>}
+
         {/* External Links */}
         <div
           className="sg-l2 pb-5"
@@ -304,7 +311,7 @@ export function ProjectSettingsPanel({ project }: { project: Project }) {
           </h3>
 
           <div className="mb-3 flex flex-col gap-1.5">
-            {project.links.map((lnk) => (
+            {project.links.filter(l => !l.deliverableOnly).map((lnk) => (
               <div
                 key={lnk.id}
                 className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] px-3 py-2 text-xs"
@@ -340,6 +347,7 @@ export function ProjectSettingsPanel({ project }: { project: Project }) {
             onSubmit={(e) => {
               e.preventDefault();
               if (!linkUrl.trim()) return;
+              if (!externalUrl(linkUrl)) { useSandglassStore.getState().showToast(LINK_HINT); return; }
               void addProjectLink(project.id, {
                 label: linkLabel || linkUrl,
                 url: linkUrl,

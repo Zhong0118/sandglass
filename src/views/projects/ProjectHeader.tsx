@@ -1,6 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { projectMaterialCount } from '../../domain/deliverables';
+import type { NavigationOrigin } from '../../store/types';
+import { DeliverableResources } from './DeliverableResources';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Archive, ChevronDown, CircleAlert, Copy, ExternalLink, FileCode2, Flag, FolderOpen, PanelLeft, Plus, X } from 'lucide-react';
+import { PhaseReportButton } from '../../components/PhaseReportButton';
 import { Dialog } from '../../components/Dialog';
 import { useToday } from '../../hooks/useToday';
 import { needsFollowUp } from '../../domain/projectStatus';
@@ -14,7 +18,7 @@ import type { Project, ProjectStatus } from '../../domain/types';
 import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { formatHoursShort, isoDateOfTs } from '../../utils/date';
-import { copyPhaseReport, openLocalPath } from './shared';
+import { openLocalPath } from './shared';
 import { ResumeRow } from './ResumeRow';
 
 export type StudioTab = 'board' | 'milestones' | 'notes' | 'context';
@@ -38,9 +42,11 @@ const hostOf = (url: string) => {
 };
 
 /** 「资料 N」：本地路径和外部链接收进一个下拉，点一项直接打开 */
-export function ResourceMenu({ project, onBind }: { project: Project; onBind: () => void }) {
+export function ResourceMenu({ project, onBind, origin }: { project: Project; onBind: () => void; origin?: NavigationOrigin }) {
   const [open, setOpen] = useState(false);
-  const count = project.localPaths.length + project.links.length;
+  const [alignRight, setAlignRight] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const count = projectMaterialCount(project);
   const run = (fn: () => void) => {
     setOpen(false);
     fn();
@@ -49,12 +55,13 @@ export function ResourceMenu({ project, onBind }: { project: Project; onBind: ()
     <div
       className="relative"
       onKeyDown={(e) => {
-        if (e.key === 'Escape') setOpen(false);
+        if (e.key === 'Escape' && open) { setOpen(false); trigger.current?.focus(); }
       }}
     >
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        ref={trigger} tabIndex={0}
+        onClick={e => { setAlignRight(e.currentTarget.getBoundingClientRect().left + 320 > window.innerWidth); setOpen(v => !v); }}
         aria-expanded={open}
         title="本地路径和外部链接"
         className="flex h-7 items-center gap-1 rounded-[var(--radius-sm)] px-2 text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
@@ -75,10 +82,10 @@ export function ResourceMenu({ project, onBind }: { project: Project; onBind: ()
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -3, scale: 0.98, transition: { duration: 0.1 } }}
               transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-              className="sg-menu absolute left-0 top-9 z-40 w-[320px] origin-top-left p-1"
+              className={`sg-menu absolute ${alignRight ? 'right-0' : 'left-0'} top-9 z-40 max-h-[60vh] w-[min(320px,90vw)] overflow-y-auto p-1`}
             >
               {count === 0 && <p className="px-2 py-2 text-xs text-[var(--ink-muted)]">还没有绑定路径或链接</p>}
-              {project.localPaths.map((lp) => (
+              {project.localPaths.filter(lp => !lp.deliverableOnly && !project.deliverables.some(d => d.materialRefs.some(r => r.id === lp.id))).map((lp) => (
                 <button
                   key={lp.id}
                   type="button"
@@ -96,7 +103,7 @@ export function ResourceMenu({ project, onBind }: { project: Project; onBind: ()
                   <span className="font-mono-num max-w-[45%] shrink-0 truncate text-[10.5px] text-[var(--ink-muted)]">{lp.path}</span>
                 </button>
               ))}
-              {project.links.map((lnk) => (
+              {project.links.filter(l => !l.deliverableOnly && !project.deliverables.some(d => d.materialRefs.some(r => r.id === l.id))).map((lnk) => (
                 <button
                   key={lnk.id}
                   type="button"
@@ -110,6 +117,7 @@ export function ResourceMenu({ project, onBind }: { project: Project; onBind: ()
                   <span className="font-mono-num max-w-[45%] shrink-0 truncate text-[10.5px] text-[var(--ink-muted)]">{hostOf(lnk.url)}</span>
                 </button>
               ))}
+              <DeliverableResources project={project} origin={origin} onChoose={() => setOpen(false)} />
               <div className="mt-1 pt-1" style={{ borderTop: '1px solid var(--hairline)' }}>
                 <button
                   type="button"
@@ -130,7 +138,7 @@ export function ResourceMenu({ project, onBind }: { project: Project; onBind: ()
 }
 
 /** 项目头一行：状态 · 起止 · 阶段与任务 · 交付验收 · 投入 · 资料；右边重点项目标记和复制汇报。阻塞原因、已归档另起一行 */
-export function ProjectHeader({ health, onOpenContext }: { health: ProjectHealthItem; onOpenContext: () => void }) {
+export function ProjectHeader({ health, onOpenContext, resourceOrigin }: { health: ProjectHealthItem; onOpenContext: () => void; resourceOrigin?: NavigationOrigin }) {
   const project = health.project;
   const today = useToday();
   const quietWait = !!project.blockedFollowUpDate && !needsFollowUp(project.blockedFollowUpDate, today);
@@ -159,7 +167,7 @@ export function ProjectHeader({ health, onOpenContext }: { health: ProjectHealth
           <span className="font-mono-num" style={{ color: 'var(--ink-muted)' }}>{range}</span>
           <Sep />
           <span className="font-mono-num" title="进度按阶段算：已完成的阶段 + 当前阶段里任务的完成比例；重复任务不计入">
-            {health.progress.label}
+            {project.milestones.length ? `阶段推进 ${health.progress.percent}%` : health.progress.label}
           </span>
           {project.deliverables.length > 0 && (
             <>
@@ -171,19 +179,17 @@ export function ProjectHeader({ health, onOpenContext }: { health: ProjectHealth
           )}
           <Sep />
           <span className="font-mono-num">投入 {formatHoursShort(health.totalFocusMinutes)}</span>
-          <ResourceMenu project={project} onBind={onOpenContext} />
+          <ResourceMenu project={project} onBind={onOpenContext} origin={resourceOrigin} />
 
           <div className="ml-auto flex items-center gap-2">
             {project.status !== 'done' && <PinButton projectId={project.id} pinned={project.pinned} withLabel />}
-            <button
-              type="button"
-              onClick={() => void copyPhaseReport(project, null)}
+            <PhaseReportButton project={project} milestoneId={null}
               className="sg-link flex h-7 items-center gap-1 px-1"
               title="复制结构化项目汇报（Markdown）"
             >
               <Copy size={12} />
               复制项目汇报
-            </button>
+            </PhaseReportButton>
           </div>
         </div>
 

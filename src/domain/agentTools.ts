@@ -16,6 +16,15 @@ const n = (description: string) => ({ type: 'number', description });
 const b = (description: string) => ({ type: 'boolean', description });
 const e = (values: string[], description: string) => ({ type: 'string', enum: values, description });
 const obj = (properties: Record<string, unknown>, required?: string[]) => ({ type: 'object' as const, properties, ...(required ? { required } : {}) });
+const acceptance = {
+  materials: { type: 'array', description: '完整材料列表；省略保留，[] 解除全部绑定。编辑时保留原 id，相同目标在项目内复用。',
+    items: obj({ id: s('已有材料 id'), name: s('材料名称'), kind: e(['link', 'file', 'folder', 'path'], '链接 / 文件 / 文件夹；旧本地路径可保留 path'),
+      value: s('http(s)、zotero、obsidian、vscode、cursor 的 :// 链接，或本机路径'), evidence: b('是否用作验收证据') }, ['name', 'kind', 'value']) },
+  criteria: { type: 'array', description: '完整验收条件；编辑时保留 id，[] 清空，省略保留。勾选日期由流沙记录。',
+    items: obj({ id: s('已有条件 id'), title: s('验收条件'), checked: b('勾选或撤销，省略保留原值') }, ['title']) },
+  evidence_note_ids: { type: 'array', items: { type: 'string' }, description: '作为证据的本项目笔记 id；[] 取消证据，仍保留笔记关联' },
+  confirm_incomplete: b('仍有条件未勾选时，确认要交付才传 true'),
+};
 
 const RUNNING = '（需要流沙正在运行）';
 const PAGE = {
@@ -54,7 +63,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'list_deliverables',
     write: false,
-    description: '未交付的交付物，按目标日期排序，标出逾期。',
+    description: '未交付的交付物，按目标日期排序，含材料、验收条件及日期、证据笔记和状态记录。已交付的记录可从 get_project 获取。',
     inputSchema: obj({ within_days: n('只看今天起多少天内到期的') }),
   },
   {
@@ -81,7 +90,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     description:
       '取流沙按数据生成的汇报 Markdown：kind=week 是某一周的周报（默认本周），kind=project 是项目汇报（给 phase_id 就是阶段汇报）。用户要「写成能发给导师 / 客户的文字」时先取这个，只用里面的事实改写。',
     inputSchema: obj(
-      { kind: e(['week', 'project'], '周报或项目 / 阶段汇报'), week_start: s('那一周里的任意一天 YYYY-MM-DD'), project_id: s('项目 id 或名称'), phase_id: s('阶段 id 或名称') },
+      { kind: e(['week', 'project'], '周报或项目 / 阶段汇报'), week_start: s('那一周里的任意一天 YYYY-MM-DD'), project_id: s('项目 id 或名称'), phase_id: s('阶段 id 或名称'), include_links: b('项目或阶段汇报附上网页链接，默认只列名称') },
       ['kind'],
     ),
   },
@@ -245,6 +254,7 @@ export const AGENT_TOOLS: AgentTool[] = [
         status: e(['not_started', 'in_progress', 'review', 'delivered', 'rework'], '未启动 / 推进中 / 待验收 / 已交付 / 需返工'),
         target_date: s('目标日期 YYYY-MM-DD'),
         outcome_note: s('结果说明'),
+        ...acceptance,
       },
       ['project_id', 'title'],
     ),
@@ -252,7 +262,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'update_deliverable',
     write: true,
-    description: `改交付物：状态、目标日期、结果说明、名称、所属阶段${RUNNING}。`,
+    description: `修改交付物的状态、日期、结果说明、名称、所属阶段，以及材料、验收条件和证据${RUNNING}。`,
     inputSchema: obj(
       {
         project_id: s('项目 id 或名称'),
@@ -261,6 +271,7 @@ export const AGENT_TOOLS: AgentTool[] = [
         status: e(['not_started', 'in_progress', 'review', 'delivered', 'rework'], '未启动 / 推进中 / 待验收 / 已交付 / 需返工'),
         target_date: s('目标日期 YYYY-MM-DD；空字符串 = 去掉'),
         outcome_note: s('结果说明'),
+        ...acceptance,
         phase_id: s('所属阶段（id 或名称）；空字符串 = 不挂阶段'),
       },
       ['project_id', 'deliverable_id'],

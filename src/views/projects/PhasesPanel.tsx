@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, ExternalLink, Flag, FolderOpen, Layers, PackageCheck, Pencil, Trash2, X, Milestone, Package } from 'lucide-react';
+import { Check, Copy, Flag, Layers, PackageCheck, Pencil, Trash2, X, Milestone, Package } from 'lucide-react';
 import { Dialog } from '../../components/Dialog';
 import { MilestoneChip } from '../../components/EntityChip';
 import { PixelMeter } from '../../components/PixelMeter';
@@ -8,12 +8,11 @@ import { notesForPhase } from '../../domain/noteRefs';
 import { phaseCode, phaseName, phaseOverdueDays } from '../../domain/phase';
 import { phaseTaskCounts } from '../../domain/telemetry';
 import type { Deliverable, Project, Task } from '../../domain/types';
-import { desktopBridge } from '../../platform/desktop';
+import { DeliverableCard } from './DeliverableCard';
+import { DeliverableEditor } from './DeliverableEditor';
+import { PhaseReportButton } from '../../components/PhaseReportButton';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { shiftIso, todayIso } from '../../utils/date';
-import { copyPhaseReport, openLocalPath } from './shared';
-import { Select } from '../../components/Select';
-import { DELIVERABLE_OPTIONS } from '../../components/statusOptions';
 import { EmptyState } from '../../components/EmptyState';
 import { isImeKey } from '../../utils/ime';
 import { nextPhaseStart } from '../../domain/projectTemplates';
@@ -21,7 +20,7 @@ import { ProjectTemplateDialog } from './ProjectTemplateDialog';
 import { PhaseDeadlineNotice } from './PhaseDeadlineNotice';
 
 /** 「阶段与交付」：每个阶段的起止、交付物、阶段结论与相关笔记；新增 / 编辑阶段和交付物的弹窗 */
-export function PhasesPanel({ project, projectTasks, focusedTarget }: { project: Project; projectTasks: Task[]; focusedTarget: { kind: 'milestone' | 'deliverable'; id: string } | null }) {
+export function PhasesPanel({ project, projectTasks, focusedTarget }: { project: Project; projectTasks: Task[]; focusedTarget: { kind: 'milestone' | 'deliverable'; id: string; sourceId?: string } | null }) {
   const {
     tasks,
     notes: allNotes,
@@ -32,19 +31,14 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
     updateMilestone,
     toggleMilestone,
     deleteMilestone,
-    addDeliverable,
-    updateDeliverable,
-    deleteDeliverable,
+    openDeliverable,
     saveProjectAsTemplate,
   } = useSandglassStore();
-  const focusedDeliverableId = focusedTarget?.kind === 'deliverable' ? focusedTarget.id : null;
   const phaseHeading = useRef<HTMLHeadingElement>(null);
-  const deliverableControl = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (!focusedTarget) return;
-    const control = focusedTarget.kind === 'deliverable' ? deliverableControl.current : phaseHeading.current;
-    control?.focus({ preventScroll: true });
-    control?.scrollIntoView({ block: 'center' });
+    if (focusedTarget?.kind !== 'milestone') return;
+    phaseHeading.current?.focus({ preventScroll: true });
+    phaseHeading.current?.scrollIntoView({ block: 'center' });
   }, [focusedTarget]);
 
   // 「存为模板」的命名框
@@ -60,105 +54,14 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
   const reversedDates = !!msStart && !!msEnd && msEnd < msStart;
   // 不为空时，阶段 / 交付物弹窗处于「编辑」状态
   const [editMsId, setEditMsId] = useState<string | null>(null);
-  const [editDelId, setEditDelId] = useState<string | null>(null);
-
-  // 交付物弹窗
-  const [showAddDeliverable, setShowAddDeliverable] = useState(false);
-  const [delTitle, setDelTitle] = useState('');
-  const [delMsId, setDelMsId] = useState<string>('');
-  const [delTargetDate, setDelTargetDate] = useState(shiftIso(todayIso(), 7));
-  const [delLocalPath, setDelLocalPath] = useState('');
-  const [delLinkUrl, setDelLinkUrl] = useState('');
-
-  const openPhaseSlip = useSandglassStore((s) => s.openPhaseSlip);
+  const [editor, setEditor] = useState<{ id?: string; section: 'title' | 'materials' | 'criteria'; trigger: HTMLElement } | null>(null);
+  const openPhaseSlip = useSandglassStore(s => s.openPhaseSlip);
   const today = todayIso();
-  const handleOpenLocalPath = openLocalPath;
-  const handleCopyPhaseReport = (milestoneId: string | null) => copyPhaseReport(project, milestoneId);
-
-  const renderDeliverable = (del: Deliverable) => {
-    if (!project) return null;
-    return (
-      <div key={del.id} className="sg-row pb-2.5" style={{ background: del.id === focusedDeliverableId ? 'var(--accent-soft)' : undefined }}>
-        <div className="mb-1.5 flex items-center justify-between gap-2">
-          <span className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold">
-            <PackageCheck size={13} className="shrink-0" style={{ color: 'var(--ink-muted)' }} />
-            <span className="truncate">{del.title}</span>
-          </span>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <Select
-              ref={del.id === focusedDeliverableId ? deliverableControl : undefined}
-              ariaLabel={`交付物验收状态：${del.title}`}
-              title="验收这项交付物。确认成果后选择「已交付」"
-              variant="chip"
-              value={del.status}
-              options={DELIVERABLE_OPTIONS}
-              onChange={(status) => void updateDeliverable(project.id, del.id, { status })}
-            />
-            {del.localPath && (
-              <button
-                type="button"
-                onClick={() => void handleOpenLocalPath(del.localPath)}
-                title={`打开本地文件：${del.localPath}`}
-                className="rounded p-1 hover:bg-[var(--bg-surface)]"
-                style={{ color: 'var(--accent-ink)' }}
-              >
-                <FolderOpen size={12} />
-              </button>
-            )}
-            {del.linkUrl && (
-              <button
-                type="button"
-                onClick={() => void desktopBridge.openExternal(del.linkUrl)}
-                title={del.linkUrl}
-                className="rounded p-1 hover:bg-[var(--bg-surface)]"
-                style={{ color: 'var(--accent-ink)' }}
-              >
-                <ExternalLink size={12} />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setEditDelId(del.id);
-                setDelTitle(del.title);
-                setDelMsId(del.milestoneId ?? '');
-                setDelTargetDate(del.targetDate ?? '');
-                setDelLocalPath(del.localPath);
-                setDelLinkUrl(del.linkUrl);
-                setShowAddDeliverable(true);
-              }}
-              className="rounded p-1 hover:bg-[var(--bg-surface)]"
-              style={{ color: 'var(--ink-muted)' }}
-              aria-label={`编辑交付物：${del.title}`}
-              title="改名称、归属阶段、目标日期、路径与链接"
-            >
-              <Pencil size={12} />
-            </button>
-            <button
-              type="button"
-              onClick={() => void deleteDeliverable(project.id, del.id)}
-              className="rounded p-1 hover:bg-[var(--danger-soft)]"
-              style={{ color: 'var(--danger)' }}
-              aria-label="删除交付物"
-            >
-              <X size={12} />
-            </button>
-          </div>
-        </div>
-        <input
-          value={del.outcomeNote}
-          onChange={(e) =>
-            void updateDeliverable(project.id, del.id, {
-              outcomeNote: e.target.value,
-            })
-          }
-          placeholder="填写交付结果、量化指标或验收反馈…"
-          className="w-full rounded-[var(--radius-sm)] px-2 py-1 text-xs outline-none"
-          style={{ color: 'var(--ink-secondary)' }}
-        />
-      </div>
-    );
-  };
+  const renderDeliverable = (d: Deliverable) => (
+    <DeliverableCard key={d.id} project={project} item={d} tasks={projectTasks}
+      target={focusedTarget?.kind === 'deliverable' && focusedTarget.id === d.id ? focusedTarget : undefined}
+      edit={(section, trigger) => setEditor({ id: d.id, section, trigger })}/>
+  );
 
   return (
     <>
@@ -170,15 +73,7 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                setEditDelId(null);
-                setDelTitle('');
-                setDelLocalPath('');
-                setDelLinkUrl('');
-                setDelTargetDate(shiftIso(todayIso(), 7));
-                setDelMsId(project.milestones.find((m) => !m.done)?.id ?? '');
-                setShowAddDeliverable(true);
-              }}
+              onClick={e => setEditor({ section: 'title', trigger: e.currentTarget })}
               className="px-btn flex h-8 items-center gap-1.5 rounded-[var(--radius-md)] px-3 text-xs font-semibold"
               style={{ background: 'var(--bg-surface)', color: 'var(--ink-primary)' }}
             >
@@ -310,15 +205,13 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
                   >
                     + 添小任务
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyPhaseReport(ms.id)}
+                  <PhaseReportButton project={project} milestoneId={ms.id}
                     className="flex items-center gap-1 rounded-[var(--radius-sm)] px-2 py-1 font-medium hover:bg-[var(--accent-soft)]"
                     style={{ background: 'var(--accent-soft)', color: 'var(--accent-ink)' }}
                   >
                     <Copy size={11} />
                     阶段汇报
-                  </button>
+                  </PhaseReportButton>
                   <button
                     type="button"
                     onClick={() => {
@@ -520,147 +413,12 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
         </form>
       </Dialog>
 
-      <Dialog
-        open={showAddDeliverable}
-        onClose={() => {
-          setShowAddDeliverable(false);
-          setEditDelId(null);
-        }}
-        size="sm"
-        ariaLabel={editDelId ? '编辑交付物' : '新增交付物'}
-      >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!project || !delTitle.trim()) return;
-            if (editDelId) {
-              void updateDeliverable(project.id, editDelId, {
-                title: delTitle.trim(),
-                milestoneId: delMsId || null,
-                targetDate: delTargetDate || null,
-                localPath: delLocalPath.trim(),
-                linkUrl: delLinkUrl.trim(),
-              });
-              setEditDelId(null);
-              setDelTitle('');
-              setDelLocalPath('');
-              setDelLinkUrl('');
-              setShowAddDeliverable(false);
-              return;
-            }
-            void addDeliverable(project.id, {
-              title: delTitle,
-              milestoneId: delMsId || null,
-              targetDate: delTargetDate || null,
-              localPath: delLocalPath,
-              linkUrl: delLinkUrl,
-              status: 'not_started',
-            });
-            setDelTitle('');
-            setDelLocalPath('');
-            setDelLinkUrl('');
-            setShowAddDeliverable(false);
-          }}
-          className="flex flex-col"
-        >
-          <div className="flex items-center justify-between px-6 pb-2 pt-5">
-            <span className="font-mono-num text-xs font-medium" style={{ color: 'var(--ink-muted)' }}>
-              {editDelId ? 'EDIT DELIVERABLE' : 'NEW DELIVERABLE'}
-            </span>
-            <button type="button" onClick={() => setShowAddDeliverable(false)} aria-label="关闭弹窗">
-              <X size={16} />
-            </button>
-          </div>
-          <div className="flex flex-col gap-3 px-6 pb-5 pt-1 text-xs">
-            <input
-              required
-              autoFocus
-              value={delTitle}
-              onChange={(e) => setDelTitle(e.target.value)}
-              placeholder="交付物名称，如：消融对比主表 / CRM 权限接口包"
-              className="w-full rounded-[var(--radius-md)] px-3 py-2 text-sm font-semibold outline-none"
-              style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
-            />
-            {project && project.milestones.length > 0 && (
-              <div>
-                <label className="mb-1 block" style={{ color: 'var(--ink-muted)' }}>归属阶段</label>
-                <div className="flex flex-wrap gap-1.5">
-                  {project.milestones.map((m, idx) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => setDelMsId(m.id)}
-                      className="rounded-[var(--radius-sm)] px-2 py-1 font-medium"
-                      style={{
-                        background: delMsId === m.id ? 'var(--accent-soft)' : 'var(--badge-bg)',
-                        color: delMsId === m.id ? 'var(--accent-ink)' : 'var(--ink-secondary)',
-                      }}
-                    >
-                      {phaseCode(idx)} · {phaseName(m.title)}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setDelMsId('')}
-                    className="rounded-[var(--radius-sm)] px-2 py-1 font-medium"
-                    style={{
-                      background: delMsId === '' ? 'var(--accent-soft)' : 'var(--badge-bg)',
-                      color: delMsId === '' ? 'var(--accent-ink)' : 'var(--ink-muted)',
-                    }}
-                  >
-                    不归属阶段
-                  </button>
-                </div>
-              </div>
-            )}
-            <div>
-              <label className="mb-1 block" style={{ color: 'var(--ink-muted)' }}>预计交付日期</label>
-              <input
-                type="date"
-                value={delTargetDate}
-                onChange={(e) => setDelTargetDate(e.target.value)}
-                className="font-mono-num w-full rounded-[var(--radius-sm)] px-2.5 py-1.5 outline-none"
-                style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block" style={{ color: 'var(--ink-muted)' }}>绑定本地文件/目录（可选）</label>
-              <input
-                value={delLocalPath}
-                onChange={(e) => setDelLocalPath(e.target.value)}
-                placeholder="~/Projects/.../report.pdf"
-                className="font-mono-num w-full rounded-[var(--radius-sm)] px-2.5 py-1.5 outline-none"
-                style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block" style={{ color: 'var(--ink-muted)' }}>关联外部链接（可选）</label>
-              <input
-                value={delLinkUrl}
-                onChange={(e) => setDelLinkUrl(e.target.value)}
-                placeholder="https://..."
-                className="font-mono-num w-full rounded-[var(--radius-sm)] px-2.5 py-1.5 outline-none"
-                style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
-              />
-            </div>
-          </div>
-          <div
-            className="flex justify-end gap-2 px-6 py-3.5"
-            style={{ borderTop: '1px solid var(--hairline)', background: 'var(--bg-elevated)' }}
-          >
-            <button type="button" onClick={() => setShowAddDeliverable(false)} className="rounded-[var(--radius-sm)] px-3 py-1.5 text-xs">
-              取消
-            </button>
-            <button
-              type="submit"
-              className="px-btn-primary rounded-[var(--radius-sm)] px-4 py-1.5 text-xs font-semibold text-[var(--on-accent)]"
-              style={{ background: 'var(--accent)' }}
-            >
-              {editDelId ? '保存修改' : '创建交付物'}
-            </button>
-          </div>
-        </form>
-      </Dialog>
+      {editor && <DeliverableEditor project={project} item={project.deliverables.find(d => d.id === editor.id)} section={editor.section}
+        onClose={savedId => {
+          setEditor(null);
+          if (savedId && !editor.id) openDeliverable(project.id, savedId);
+          else editor.trigger.focus({ preventScroll: true });
+        }}/>}
     </>
   );
 }

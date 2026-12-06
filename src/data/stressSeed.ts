@@ -53,6 +53,7 @@ export function createStressSnapshot(now = new Date()): SandglassSnapshot {
       milestones,
       deliverables: milestones.map((m, j) => ({
         ...base.deliverables[0],
+        materialRefs: [],
         id: `${id}-d${j}`,
         milestoneId: m.id,
         title: `交付物 ${j + 1} · ${title.slice(0, 6)}`,

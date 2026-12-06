@@ -12,7 +12,15 @@ import {
 } from '../domain/types';
 import { formatHoursShort, formatTimeHHMM, isoDateOfTs, todayIso } from './date';
 import { notesForPhase, resolveNoteRef } from '../domain/noteRefs';
+import { deliverableMaterials, deliverableNotes, externalUrl, isNoteEvidence, materialName, type Material } from '../domain/deliverables';
 import { resolveCssColor } from '../domain/projectColors';
+
+function reportMaterial(m: Pick<Material, 'kind' | 'name' | 'value'>, includeLinks: boolean) {
+  // 旧资料可能直接用完整路径或 URL 作名称，默认只导出可读的名称。
+  const label = /^(?:~?\/|[a-z]+:\/\/)/i.test(m.name) ? materialName(m.kind, m.name) : m.name;
+  const url = m.kind === 'link' && includeLinks ? externalUrl(m.value) : null;
+  return url && /^https?:/.test(url) ? `[${label}](<${url}>)` : label;
+}
 
 export function buildProjectPhaseReportMarkdown(
   project: Project,
@@ -20,6 +28,7 @@ export function buildProjectPhaseReportMarkdown(
   sessions: FocusSession[],
   milestoneId?: string | null,
   notes: NoteItem[] = [],
+  includeLinks = false,
 ): string {
   const targetMilestone = milestoneId
     ? project.milestones.find((m) => m.id === milestoneId) ?? null
@@ -69,9 +78,14 @@ export function buildProjectPhaseReportMarkdown(
   if (deliverables.length > 0) {
     lines.push('', '## 交付物与验收情况');
     for (const d of deliverables) {
-      lines.push(
-        `- [${DELIVERABLE_STATUS_LABEL[d.status]}] **${d.title}**${d.outcomeNote ? `：${d.outcomeNote}` : ''}`,
-      );
+      const changedOn = d.statusHistory[d.statusHistory.length - 1]?.date;
+      lines.push(`- [${DELIVERABLE_STATUS_LABEL[d.status]}] **${d.title}**${changedOn ? `（${changedOn}）` : ''}${d.outcomeNote ? `：${d.outcomeNote}` : ''}`);
+      for (const c of d.criteria) lines.push(`  - [${c.checkedOn ? 'x' : ' '}] ${c.title}${c.checkedOn ? ' · ' + c.checkedOn : ''}`);
+      const evidence = [
+        ...deliverableMaterials(project, d).filter(m => m.evidence).map(m => reportMaterial(m, includeLinks)),
+        ...deliverableNotes(notes, project.id, d.id).filter(n => isNoteEvidence(n, d.id)).map(n => `笔记《${n.title || '未命名笔记'}》`),
+      ];
+      if (evidence.length) lines.push('  - 验收证据', ...evidence.map(label => '    - ' + label));
     }
   }
 
@@ -106,15 +120,11 @@ export function buildProjectPhaseReportMarkdown(
     }
   }
 
-  if (project.links.length > 0 || project.localPaths.length > 0) {
-    lines.push('', '## 关联链接与本地目录');
-    for (const l of project.links) {
-      lines.push(`- [${l.label}](${l.url})`);
-    }
-    for (const lp of project.localPaths) {
-      lines.push(`- 本地路径（${lp.label}）：\`${lp.path}\``);
-    }
-  }
+  const resources = [
+    ...project.links.filter(l => !l.deliverableOnly).map(l => reportMaterial({ kind: 'link', name: l.label, value: l.url }, includeLinks)),
+    ...project.localPaths.filter(l => !l.deliverableOnly).map(l => reportMaterial({ kind: l.kind, name: l.label, value: l.path }, false)),
+  ];
+  if (resources.length) lines.push('', '## 项目资料', ...resources.map(label => '- ' + label));
 
   return lines.join('\n');
 }

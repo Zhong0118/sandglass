@@ -1,0 +1,25 @@
+import { ChevronRight, FileText, FolderOpen, Link2 } from 'lucide-react';
+import { deliverableMaterials } from '../../domain/deliverables';
+import type { Project } from '../../domain/types';
+import type { NavigationOrigin } from '../../store/types';
+import { useSandglassStore } from '../../store/useSandglassStore';
+import { openMaterial } from './shared';
+
+/** 两个资料入口都直接读交付卡的引用。点组名回卡片，点材料名打开原件。 */
+export function DeliverableResources({ project, origin, onChoose }: { project: Project; origin?: NavigationOrigin; onChoose?: () => void }) {
+  const openDeliverable = useSandglassStore(s => s.openDeliverable);
+  return project.deliverables.map(d => {
+    const materials = deliverableMaterials(project, d);
+    if (!materials.length) return null;
+    return <div key={d.id} className="sg-row py-2">
+      <button type="button" tabIndex={0} role={onChoose ? 'menuitem' : undefined} aria-label={'查看交付卡：' + d.title}
+        onClick={() => { onChoose?.(); openDeliverable(project.id, d.id, origin); }}
+        className="sg-link flex max-w-full items-center gap-1 px-2 text-xs font-semibold"><span className="truncate">{d.title}</span><ChevronRight size={12}/></button>
+      {materials.map(m => <button key={m.id} type="button" role={onChoose ? 'menuitem' : undefined} tabIndex={0} title={m.value}
+        onClick={() => { onChoose?.(); void openMaterial(m); }} className="sg-menu-item flex w-full items-center gap-2 px-2 text-left text-xs">
+        {m.kind === 'link' ? <Link2 size={13}/> : m.kind === 'folder' ? <FolderOpen size={13}/> : <FileText size={13}/>}
+        <span className="min-w-0 truncate">{m.name}</span>
+      </button>)}
+    </div>;
+  });
+}

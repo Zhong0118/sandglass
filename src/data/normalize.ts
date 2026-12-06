@@ -7,6 +7,7 @@ import { normalizeProjectColor } from '../domain/projectColors';
 import { DEFAULT_PROJECT_TAGS, PROJECT_CATALOG_VERSION, normalizeTags, normalizeTemplates } from '../domain/projectTemplates';
 import { sortPhases } from '../domain/phase';
 import { normalizeNav } from '../domain/nav';
+import { migrateDeliverables, type StoredDeliverable } from '../domain/deliverables';
 
 function followUpDate(value: unknown): string | null {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && formatIsoDate(parseIsoDate(value)) === value ? value : null;
@@ -24,7 +25,8 @@ function normalizeMilestone(m: Partial<Milestone>): Milestone {
   };
 }
 
-function normalizeProject(p: Partial<Project>): Project {
+type RawProject = Partial<Omit<Project, 'deliverables'>> & { deliverables?: StoredDeliverable[] };
+function normalizeProject(p: RawProject): Project {
   const milestones = Array.isArray(p.milestones) ? sortPhases(p.milestones.map(normalizeMilestone)) : [];
   const earliestStart = milestones[0]?.startDate ?? shiftIso(todayIso(), -7);
   return {
@@ -43,9 +45,10 @@ function normalizeProject(p: Partial<Project>): Project {
     blockedFollowUpDate: p.status === 'blocked' ? followUpDate(p.blockedFollowUpDate) : null,
     completedAt: p.completedAt ?? (p.status === 'done' ? (p.updatedAt ?? null) : null),
     pinned: p.status === 'done' ? false : Boolean(p.pinned),
-    links: Array.isArray(p.links) ? p.links : [],
-    localPaths: Array.isArray(p.localPaths) ? p.localPaths : [],
-    deliverables: Array.isArray(p.deliverables) ? p.deliverables : [],
+    ...migrateDeliverables({
+      links: Array.isArray(p.links) ? p.links : [],
+      localPaths: Array.isArray(p.localPaths) ? p.localPaths : [],
+    }, Array.isArray(p.deliverables) ? p.deliverables : []),
     milestones,
     createdAt: p.createdAt ?? Date.now(),
     updatedAt: p.updatedAt ?? Date.now(),
@@ -107,8 +110,9 @@ function normalizeSession(s: Partial<FocusSession>): FocusSession {
   };
 }
 
-export type RawSnapshot = Partial<Omit<SandglassSnapshot, 'settings'>> & {
+export type RawSnapshot = Partial<Omit<SandglassSnapshot, 'settings' | 'projects'>> & {
   settings?: Partial<AppSettings>;
+  projects?: RawProject[];
 };
 
 const NOTE_REF_KINDS: ReadonlySet<string> = new Set(['milestone', 'task', 'deliverable']);

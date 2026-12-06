@@ -1,3 +1,4 @@
+import { externalUrl } from '../domain/deliverables';
 import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from '../data/repository';
 import type { MotifKey } from '../domain/types';
@@ -101,8 +102,9 @@ export const desktopBridge = {
     }
   },
 
-  async openExternal(url: string): Promise<void> {
-    if (!/^https?:\/\//i.test(url)) return;
+  async openExternal(value: string): Promise<void> {
+    const url = externalUrl(value);
+    if (!url) return;
     if (isTauriRuntime()) {
       const { open } = await import('@tauri-apps/plugin-shell');
       await open(url);

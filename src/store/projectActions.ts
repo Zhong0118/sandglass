@@ -1,3 +1,4 @@
+import { externalUrl, LINK_HINT, materialKey, pruneMaterials, writeDeliverable } from '../domain/deliverables';
 import { countsForProgress } from '../domain/telemetry';
 import { projectDateError } from '../domain/projectDates';
 import { cleanTagInput, instantiateTemplate, projectTagUsage, templateFromProject } from '../domain/projectTemplates';
@@ -5,7 +6,7 @@ import { phaseName, sortPhases } from '../domain/phase';
 import { MAX_PINNED } from '../domain/projectStatus';
 import { closePhase, deadlineAfterSlip, planPhaseSlip } from '../domain/reschedule';
 import { uid } from '../domain/taskPatch';
-import type { Deliverable, DeliverableStatus, LocalResource, Project, ProjectLink } from '../domain/types';
+import type { DeliverableStatus, LocalResource, Project, ProjectLink } from '../domain/types';
 import { shiftIso, todayIso } from '../utils/date';
 import type { ProjectActions, GetStore, SetStore } from './types';
 
@@ -376,47 +377,34 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
     },
 
     addDeliverable: async (projectId, input) => {
-      const trimmed = input.title.trim();
-      if (!trimmed) return;
-      const now = Date.now();
-      const item: Deliverable = {
-        id: uid('del'),
-        milestoneId: input.milestoneId ?? null,
-        title: trimmed,
-        status: input.status ?? 'not_started',
-        targetDate: input.targetDate ?? null,
-        outcomeNote: input.outcomeNote?.trim() ?? '',
-        linkUrl: input.linkUrl?.trim() ?? '',
-        localPath: input.localPath?.trim() ?? '',
-        updatedAt: now,
-      };
-      set((s) => ({
-        projects: s.projects.map((p) =>
-          p.id === projectId
-            ? { ...p, deliverables: [...p.deliverables, item], updatedAt: now }
-            : p,
-        ),
-      }));
+      const p = get().projects.find(p => p.id === projectId);
+      if (!p) throw new Error('找不到所属项目');
+      const result = writeDeliverable(p, get().notes, uid('del'), input);
+      set(s => ({ projects: s.projects.map(item => item.id === p.id ? result.project : item), notes: result.notes }));
       await get().persist();
-      get().showToast(`已添加交付物「${trimmed}」`);
+      get().showToast(`已添加交付物「${result.deliverable.title}」`);
+      return result.deliverable;
     },
 
     updateDeliverable: async (projectId, deliverableId, patch) => {
-      const now = Date.now();
-      set((s) => ({
-        projects: s.projects.map((p) =>
-          p.id === projectId
-            ? {
-                ...p,
-                deliverables: p.deliverables.map((d) =>
-                  d.id === deliverableId ? { ...d, ...patch, updatedAt: now } : d,
-                ),
-                updatedAt: now,
-              }
-            : p,
-        ),
-      }));
+      const p = get().projects.find(p => p.id === projectId);
+      if (!p?.deliverables.some(d => d.id === deliverableId)) throw new Error('这项交付物已被移除');
+      const result = writeDeliverable(p, get().notes, deliverableId, patch);
+      set(s => ({ projects: s.projects.map(item => item.id === p.id ? result.project : item), notes: result.notes }));
       await get().persist();
+    },
+
+    chooseDeliverableStatus: async (projectId, id, status) => {
+      const d = get().projects.find(p => p.id === projectId)?.deliverables.find(d => d.id === id);
+      if (!d || d.status === status) return;
+      const remaining = d.criteria.filter(c => !c.checkedOn);
+      const needsConfirmation = status === 'delivered' && remaining.length > 0;
+      if (needsConfirmation && !(await get().requestConfirm({
+        title: '还有验收条件未勾选', message: remaining.map(c => '· ' + c.title).join('\n'),
+        confirmLabel: '仍然交付', cancelLabel: '返回核对',
+      }))) return;
+      try { await get().updateDeliverable(projectId, id, { status, confirmIncomplete: needsConfirmation }); }
+      catch (err) { get().showToast(String(err)); }
     },
 
     cycleDeliverableStatus: async (projectId, deliverableId) => {
@@ -424,7 +412,7 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
       const del = proj?.deliverables.find((d) => d.id === deliverableId);
       if (!del) return;
       const nextIdx = (DELIVERABLE_CYCLE.indexOf(del.status) + 1) % DELIVERABLE_CYCLE.length;
-      await get().updateDeliverable(projectId, deliverableId, { status: DELIVERABLE_CYCLE[nextIdx] });
+      await get().chooseDeliverableStatus(projectId, deliverableId, DELIVERABLE_CYCLE[nextIdx]);
     },
 
     deleteDeliverable: async (projectId, deliverableId) => {
@@ -432,7 +420,7 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
       if (!del) return false;
       const ok = await get().requestConfirm({
         title: `删除交付物「${del.title}」？`,
-        message: '验收状态与成果说明会一并删除；关联任务保留。',
+        message: '验收记录和只绑定在这张卡上的材料引用将一并移除。原文件、任务和笔记会保留。',
         confirmLabel: '删除',
         danger: true,
       });
@@ -440,15 +428,17 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
       set((s) => ({
         projects: s.projects.map((p) =>
           p.id === projectId
-            ? {
+            ? pruneMaterials({
                 ...p,
                 deliverables: p.deliverables.filter((d) => d.id !== deliverableId),
                 updatedAt: Date.now(),
-              }
+              })
             : p,
         ),
+        notes: s.notes.map(n => n.projectId === projectId && n.refs.some(r => r.kind === 'deliverable' && r.id === deliverableId)
+          ? { ...n, refs: n.refs.filter(r => r.kind !== 'deliverable' || r.id !== deliverableId) } : n),
         tasks: s.tasks.map((t) =>
-          t.deliverableId === deliverableId ? { ...t, deliverableId: null } : t,
+          t.projectId === projectId && t.deliverableId === deliverableId ? { ...t, deliverableId: null } : t,
         ),
       }));
       await get().persist();
@@ -456,7 +446,7 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
     },
 
     addProjectLink: async (projectId, link) => {
-      if (!link.url.trim()) return;
+      if (!externalUrl(link.url)) { get().showToast(LINK_HINT); return; }
       const item: ProjectLink = {
         id: uid('lnk'),
         label: link.label.trim() || link.url.trim(),
@@ -464,9 +454,12 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
         kind: link.kind,
       };
       set((s) => ({
-        projects: s.projects.map((p) =>
-          p.id === projectId ? { ...p, links: [...p.links, item], updatedAt: Date.now() } : p,
-        ),
+        projects: s.projects.map(p => {
+          if (p.id !== projectId) return p;
+          const existing = p.links.find(l => materialKey('link', l.url) === materialKey('link', item.url));
+          const links = existing ? p.links.map(l => l === existing ? { ...item, id: l.id } : l) : [...p.links, item];
+          return { ...p, links, updatedAt: Date.now() };
+        }),
       }));
       await get().persist();
       get().showToast('已添加外部链接');
@@ -476,7 +469,8 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
       set((s) => ({
         projects: s.projects.map((p) =>
           p.id === projectId
-            ? { ...p, links: p.links.filter((l) => l.id !== linkId), updatedAt: Date.now() }
+            ? { ...p, links: p.deliverables.some(d => d.materialRefs.some(r => r.id === linkId))
+              ? p.links.map(l => l.id === linkId ? { ...l, deliverableOnly: true } : l) : p.links.filter(l => l.id !== linkId), updatedAt: Date.now() }
             : p,
         ),
       }));
@@ -492,11 +486,12 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
         kind: res.kind,
       };
       set((s) => ({
-        projects: s.projects.map((p) =>
-          p.id === projectId
-            ? { ...p, localPaths: [...p.localPaths, item], updatedAt: Date.now() }
-            : p,
-        ),
+        projects: s.projects.map(p => {
+          if (p.id !== projectId) return p;
+          const existing = p.localPaths.find(l => materialKey(l.kind, l.path) === materialKey(item.kind, item.path));
+          const localPaths = existing ? p.localPaths.map(l => l === existing ? { ...item, id: l.id } : l) : [...p.localPaths, item];
+          return { ...p, localPaths, updatedAt: Date.now() };
+        }),
       }));
       await get().persist();
       get().showToast('已绑定本地路径');
@@ -506,7 +501,8 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
       set((s) => ({
         projects: s.projects.map((p) =>
           p.id === projectId
-            ? { ...p, localPaths: p.localPaths.filter((l) => l.id !== resId), updatedAt: Date.now() }
+            ? { ...p, localPaths: p.deliverables.some(d => d.materialRefs.some(r => r.id === resId))
+              ? p.localPaths.map(l => l.id === resId ? { ...l, deliverableOnly: true } : l) : p.localPaths.filter(l => l.id !== resId), updatedAt: Date.now() }
             : p,
         ),
       }));

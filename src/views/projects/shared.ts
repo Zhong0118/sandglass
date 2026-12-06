@@ -1,8 +1,7 @@
-import type { Project } from '../../domain/types';
+import { externalUrl, LINK_HINT, type Material } from '../../domain/deliverables';
 import { PROJECT_COLOR_SLOTS } from '../../domain/projectColors';
 import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
-import { buildProjectPhaseReportMarkdown } from '../../utils/artifactExport';
 
 export const COLOR_PRESETS = PROJECT_COLOR_SLOTS;
 
@@ -13,15 +12,10 @@ export async function openLocalPath(path: string) {
   useSandglassStore.getState().showToast(res.message);
 }
 
-/** 复制项目 / 阶段汇报 Markdown；剪贴板不可用时存成文件 */
-export async function copyPhaseReport(project: Project, milestoneId: string | null) {
-  const { tasks, focusSessions, notes, showToast } = useSandglassStore.getState();
-  const md = buildProjectPhaseReportMarkdown(project, tasks, focusSessions, milestoneId, notes);
-  try {
-    await navigator.clipboard.writeText(md);
-    showToast('已复制结构化阶段汇报 Markdown 到剪贴板');
-  } catch {
-    const saved = await desktopBridge.saveTextFile(`report-${project.id}.md`, md);
-    if (saved) showToast(`已导出阶段汇报：${saved}`);
-  }
+export async function openMaterial(material: Material) {
+  if (material.kind !== 'link') return openLocalPath(material.value);
+  const { showToast } = useSandglassStore.getState();
+  if (!externalUrl(material.value)) { showToast(LINK_HINT); return; }
+  try { await desktopBridge.openExternal(material.value); }
+  catch (err) { showToast('无法打开材料：' + String(err)); }
 }

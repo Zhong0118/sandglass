@@ -1,0 +1,183 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { normalizeSnapshot } from '../data/normalize';
+import { createSeedSnapshot } from '../data/seed';
+import { deliverableMaterials, externalUrl, projectMaterialCount, writeDeliverable } from '../domain/deliverables';
+import { sandglassRepository } from '../data/repository';
+import { desktopBridge } from '../platform/desktop';
+import config from '../../src-tauri/tauri.conf.json';
+import { handleAgentRequest } from '../platform/agentService';
+import { useSandglassStore } from '../store/useSandglassStore';
+import { buildProjectPhaseReportMarkdown } from '../utils/artifactExport';
+import { todayIso } from '../utils/date';
+
+const st = () => useSandglassStore.getState();
+const initial = st();
+const now = new Date(2026, 11, 6, 12);
+const pr = 'https://crm.example.test/pull/128';
+const pdf = '/tmp/crm-test/验收报告.pdf';
+function crm() {
+  const seed = createSeedSnapshot(now);
+  const phase = { id: 'release', title: '上线验收', done: false, startDate: '2026-12-01', date: '2026-12-08', summary: '' };
+  const card = { id: 'report', title: '上线验收报告', milestoneId: phase.id, status: 'review' as const, targetDate: phase.date, updatedAt: +now, outcomeNote: '', linkUrl: pr, localPath: pdf };
+  const project = { ...seed.projects[0], id: 'crm', title: 'CRM', milestones: [phase], deliverables: [card], links: [], localPaths: [] };
+  const note = { ...seed.notes[0], id: 'regression', title: '上线回归测试记录', projectId: 'crm', refs: [{ kind: 'deliverable' as const, id: card.id }] };
+  return normalizeSnapshot({ ...seed, projects: [project], tasks: [], notes: [note], focusSessions: [] });
+}
+const project = () => st().projects[0];
+const card = () => project().deliverables.find(d => d.id === 'report')!;
+const write = (args: Record<string, unknown>) => handleAgentRequest('update_deliverable', { project_id: 'crm', deliverable_id: 'report', ...args });
+
+afterEach(async () => { await st().flushPersist(); vi.restoreAllMocks(); useSandglassStore.setState(initial, true); });
+
+describe('交付物验收', () => {
+  it('旧网页和本地路径各留一条，首次读取的引用稳定，重载和重复读取旧快照均不重复', () => {
+    const snap = crm();
+    const p = snap.projects[0], d = p.deliverables[0];
+    const materials = deliverableMaterials(p, d);
+    expect(materials.map(m => [m.name, m.value])).toEqual([['crm.example.test', pr], ['验收报告.pdf', pdf]]);
+    expect(d).not.toHaveProperty('linkUrl');
+    expect(d).not.toHaveProperty('localPath');
+    expect(d.statusHistory).toEqual([]);
+    expect(crm().projects[0].deliverables).toEqual(p.deliverables);
+    expect(normalizeSnapshot(JSON.parse(JSON.stringify(snap))).projects[0]).toEqual(p);
+    expect(projectMaterialCount(p)).toBe(2);
+  });
+
+  it('应用和 MCP 共用材料、证据和日期，缺条件时可显式确认，失败不写入', async () => {
+    useSandglassStore.setState(crm());
+    const materials = deliverableMaterials(project(), card()).map(m => ({ ...m, evidence: true }));
+    await write({ materials, criteria: [{ title: '导入回归通过', checked: true }, { title: '回滚复核' }], evidence_note_ids: ['regression'] });
+    const [first, second] = card().criteria;
+    expect(first.checkedOn).toBe(todayIso());
+    expect(second.checkedOn).toBeNull();
+    const list = await handleAgentRequest('list_deliverables', {});
+    expect(list).toEqual([expect.objectContaining({ id: 'report', projectId: 'crm', materials, criteria: [first, second], relatedNoteIds: ['regression'], evidenceNoteIds: ['regression'] })]);
+    await expect(write({ title: '不应保存', status: 'delivered' })).rejects.toThrow(/未勾选/);
+    expect(card().title).toBe('上线验收报告');
+    await write({ status: 'delivered', confirm_incomplete: true });
+    expect(card().statusHistory).toEqual([{ status: 'delivered', date: todayIso() }]);
+    await st().updateDeliverable('crm', 'report', { status: 'delivered', outcomeNote: '已签收' });
+    expect(card().statusHistory).toHaveLength(1);
+    const detail = await handleAgentRequest('get_project', { project_id: 'crm' }) as { deliverables: unknown[] };
+    expect(detail.deliverables[0]).toMatchObject({ materials, criteria: card().criteria, evidenceNoteIds: ['regression'] });
+    const markdown = buildProjectPhaseReportMarkdown(project(), [], [], 'release', st().notes);
+    expect(markdown).toContain('回滚复核');
+    expect(markdown).toContain('上线回归测试记录');
+    expect(markdown).toContain('验收报告.pdf');
+    expect(markdown).not.toContain(pdf);
+    expect(markdown).not.toContain(pr);
+    const report = await handleAgentRequest('get_report', { kind: 'project', project_id: 'crm', phase_id: 'release', include_links: true }) as { markdown: string };
+    expect(report.markdown).toContain(pr);
+    expect(report.markdown).not.toContain(pdf);
+  });
+
+  it('同一项目内复用同一材料，改名和换文件同步，解除最后一处绑定才移除材料', async () => {
+    useSandglassStore.setState(crm());
+    const file = deliverableMaterials(project(), card())[1];
+    const added = await handleAgentRequest('add_deliverable', { project_id: 'crm', title: '发布清单', materials: [{ kind: 'file', name: file.name, value: pdf }] }) as { id: string };
+    const other = () => project().deliverables.find(d => d.id === added.id)!;
+    expect(deliverableMaterials(project(), other())[0].id).toBe(file.id);
+    expect(projectMaterialCount(project())).toBe(2);
+    await st().updateDeliverable('crm', added.id, { materials: [{ ...file, kind: 'file', value: pdf + '.v2', name: '签发稿' }] });
+    expect(deliverableMaterials(project(), card())[1]).toMatchObject({ id: file.id, value: pdf + '.v2', name: '签发稿' });
+    await write({ materials: [] });
+    expect(projectMaterialCount(project())).toBe(1);
+    await st().updateDeliverable('crm', added.id, { materials: [] });
+    expect(projectMaterialCount(project())).toBe(0);
+  });
+
+  it('勾选日和状态日分别记录，换日改名不改验收日期，撤销后再次勾选记新日期', () => {
+    const original = crm();
+    const change = (p: typeof original.projects[number], day: number, patch: Parameters<typeof writeDeliverable>[3]) =>
+      writeDeliverable(p, original.notes, 'report', patch, +new Date(2026, 11, day, 12));
+    const started = change(original.projects[0], 4, { status: 'in_progress', criteria: [{ title: '可回滚', checked: true }] });
+    const id = started.deliverable.criteria[0].id;
+    const review = change(started.project, 5, { status: 'review', criteria: [{ id, title: '已验证回滚脚本' }] });
+    expect(review.deliverable.criteria[0].checkedOn).toBe('2026-12-04');
+    const reopen = change(review.project, 6, { criteria: [{ id, title: '回滚复核', checked: false }] });
+    expect(reopen.deliverable.criteria[0].checkedOn).toBeNull();
+    const done = change(reopen.project, 7, { status: 'delivered', criteria: [{ id, title: '回滚复核', checked: true }] });
+    expect(done.deliverable.criteria[0].checkedOn).toBe('2026-12-07');
+    expect(done.deliverable.statusHistory.map(h => [h.status, h.date])).toEqual([
+      ['in_progress', '2026-12-04'], ['review', '2026-12-05'], ['delivered', '2026-12-07'],
+    ]);
+  });
+
+  it('旧快照在迁移前原样备份，两次打开只留一份；同址复用项目资料并保留原名', async () => {
+    const { projects, notes } = crm();
+    const { id, title, status, milestoneId } = projects[0].deliverables[0];
+    const existing = { id: 'repo', kind: 'other', label: '发布评审', url: pr };
+    const src = JSON.stringify({ projects: [{ ...projects[0], links: [existing], localPaths: [], deliverables: [{ id, title, status, milestoneId, linkUrl: pr, localPath: pdf }] }], tasks: [], notes });
+    const key = 'sandglass.snapshot.v3';
+    window.localStorage.setItem(key, src);
+    const first = await sandglassRepository.load();
+    expect(window.localStorage.getItem(key + '.before-materials')).toBe(src);
+    expect((await sandglassRepository.load()).projects).toEqual(first.projects);
+    const p = first.projects[0], card = p.deliverables[0];
+    expect(deliverableMaterials(p, card)[0]).toMatchObject({ id: existing.id, name: existing.label });
+    await sandglassRepository.save(first);
+    const again = await sandglassRepository.load();
+    const removed = writeDeliverable(again.projects[0], notes, card.id, { materials: [] }).project;
+    expect(removed.links).toEqual([existing]);
+    expect(removed.localPaths).toEqual([]);
+    expect(window.localStorage.getItem(key + '.before-materials')).toBe(src);
+  });
+
+  it('应用、MCP 和桌面打开共用六个协议的白名单，拒绝的写入保留原卡', async () => {
+    useSandglassStore.setState(crm());
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+    const shell = new RegExp('^' + config.plugins.shell.open + '$');
+    for (const value of [pr, 'http://example.test/', 'zotero://select/items/1_ABCD', 'obsidian://open?vault=CRM', 'vscode://file/tmp/crm', 'cursor://file/tmp/crm']) {
+      const item = { kind: 'link' as const, name: '验收材料', value };
+      await write({ materials: [item] });
+      expect(deliverableMaterials(project(), card())[0].value).toBe(value);
+      expect(shell.test(externalUrl(value)!)).toBe(true);
+      await desktopBridge.openExternal(value);
+      expect(opened).toHaveBeenLastCalledWith(externalUrl(value), '_blank', 'noopener,noreferrer');
+    }
+    const prev = project();
+    for (const value of ['file:///tmp/a', 'javascript:alert(1)', 'ftp://example.test/', 'myapp://open', 'https://example.test/a\nb', 'https://example.test/a\\b']) {
+      const materials = [{ kind: 'link' as const, name: '拒绝', value }];
+      expect(externalUrl(value)).toBeNull();
+      expect(shell.test(value)).toBe(false);
+      await expect(write({ title: '不应写入', materials })).rejects.toThrow();
+      await expect(st().updateDeliverable('crm', 'report', { title: '不应写入', materials })).rejects.toThrow();
+      await desktopBridge.openExternal(value);
+      expect(project()).toBe(prev);
+    }
+    expect(opened).toHaveBeenCalledTimes(6);
+  });
+
+  it('其他项目的笔记不能作证据，解除证据后保留当前项目的原有关联', async () => {
+    const s = crm();
+    const other = { ...s.notes[0], id: 'foreign', projectId: 'other' };
+    useSandglassStore.setState({ ...s, notes: [...s.notes, other] });
+    const p = project();
+    await expect(write({ evidence_note_ids: ['foreign'], title: '错误' })).rejects.toThrow(/本项目/);
+    expect(project()).toBe(p);
+    await write({ evidence_note_ids: ['regression'] });
+    await write({ evidence_note_ids: [] });
+    expect(st().notes[0].refs).toEqual([{ kind: 'deliverable', id: 'report', evidence: false }]);
+    expect(st().notes[1]).toBe(other);
+  });
+
+  it('桌面选取和打开按类型分派到 Tauri，取消选择及未许可协议都不会打开原件', async () => {
+    const invoke = vi.fn().mockResolvedValueOnce(pdf).mockResolvedValueOnce('/tmp/crm-test').mockResolvedValueOnce(null);
+    Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: { invoke } });
+    try {
+      expect(await desktopBridge.pickLocalPath(false)).toBe(pdf);
+      expect(await desktopBridge.pickLocalPath(true)).toBe('/tmp/crm-test');
+      expect(await desktopBridge.pickLocalPath(false)).toBeNull();
+      await desktopBridge.openExternal('obsidian://open?vault=CRM');
+      await desktopBridge.openExternal('file:///tmp/ignored');
+      await desktopBridge.openLocalPath(pdf);
+      expect(invoke.mock.calls).toEqual([
+        ['plugin:dialog|open', { options: { multiple: false, directory: false } }, undefined],
+        ['plugin:dialog|open', { options: { multiple: false, directory: true } }, undefined],
+        ['plugin:dialog|open', { options: { multiple: false, directory: false } }, undefined],
+        ['plugin:shell|open', { path: 'obsidian://open?vault=CRM', with: undefined }, undefined],
+        ['open_local_path_cmd', { path: pdf }, undefined],
+      ]);
+    } finally { Reflect.deleteProperty(window, '__TAURI_INTERNALS__'); }
+  });
+});

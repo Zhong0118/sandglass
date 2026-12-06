@@ -3,6 +3,11 @@
   "productName": "Sandglass",
   "version": "2.8.2",
   "identifier": "com.sandglass.workbench",
+  "plugins": {
+    "shell": {
+      "open": "(?:https?|zotero|obsidian|vscode|cursor)://[^\\s\\x00-\\x1f\\x7f\\\\]+"
+    }
+  },
   "build": {
     "beforeDevCommand": "npm run build:mcp && npm run dev",
     "beforeBuildCommand": "npm run build",

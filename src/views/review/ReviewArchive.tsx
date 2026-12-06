@@ -11,7 +11,7 @@ import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { buildProjectPhaseReportMarkdown } from '../../utils/artifactExport';
 import { todayIso } from '../../utils/date';
-import { copyPhaseReport } from '../projects/shared';
+import { PhaseReportButton } from '../../components/PhaseReportButton';
 
 const states = ['全部', '进行中', '已结束'] as const;
 
@@ -67,7 +67,7 @@ export function ReviewArchive() {
                   <i className="h-2 w-2 shrink-0 self-center rounded-[var(--radius-dot)]" style={{ background: project.color }} />
                   <h3 className="min-w-0 break-words text-sm font-semibold">{project.title} <span className="font-normal text-[var(--ink-muted)]">›</span> {phaseName(phase.title)}</h3>
                   <span className="sg-chip">{phase.done ? '已结束' : '进行中'}</span>
-                  <button type="button" onClick={() => void copyPhaseReport(project, phase.id)} className="sg-link ml-auto inline-flex shrink-0 items-center gap-1 text-xs"><Copy size={12} />复制汇报</button>
+                  <PhaseReportButton project={project} milestoneId={phase.id} className="sg-link ml-auto inline-flex shrink-0 items-center gap-1 text-xs"><Copy size={12} />复制汇报</PhaseReportButton>
                 </div>
                 <div className="num my-1 text-xs text-[var(--ink-muted)]">{phase.startDate} – {phase.date}</div>
                 {phase.summary && <p className="mb-2 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-[var(--ink-secondary)]">{phase.summary}</p>}

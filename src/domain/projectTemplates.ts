@@ -126,7 +126,8 @@ export function instantiateTemplate(template: ProjectTemplate, startDate: string
     for (const title of p.deliverables ?? []) {
       deliverables.push({
         id: uid('del'), title, milestoneId: id, targetDate: p.date,
-        status: 'not_started', outcomeNote: '', linkUrl: '', localPath: '', updatedAt: Date.now(),
+        status: 'not_started', outcomeNote: '', materialRefs: [], criteria: [],
+        statusHistory: [{ status: 'not_started', date: todayIso() }], updatedAt: Date.now(),
       });
     }
     return { id, title: p.title, startDate: p.startDate, date: p.date, done: false, summary: '' };

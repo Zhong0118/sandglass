@@ -9,6 +9,7 @@ import { deadlineAfterSlip, planPhaseSlip } from './reschedule';
 import { pickResumeTaskId } from './resume';
 import { AgentInputError, date, findPhase, findProject, findTask, int, str } from './agentApi';
 import { todayIso } from '../utils/date';
+import { externalUrl, LINK_HINT, type DeliverableInput } from './deliverables';
 
 type Args = Record<string, unknown>;
 
@@ -269,12 +270,43 @@ export function parseUpdatePhase(s: SandglassSnapshot, a: Args) {
 
 const DELIVERABLE_STATUSES = ['not_started', 'in_progress', 'review', 'delivered', 'rework'] as const;
 
+function items(value: unknown, name: string): unknown[] {
+  if (!Array.isArray(value)) throw new AgentInputError(name + ' 必须是数组');
+  return value;
+}
+function object(value: unknown, name: string): Args {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new AgentInputError(name + ' 的每一项都要是对象');
+  return value as Args;
+}
+function acceptanceFields(a: Args): DeliverableInput {
+  const fields: DeliverableInput = {};
+  if (given(a, 'materials')) fields.materials = items(a.materials, 'materials').map(item => {
+    const m = object(item, 'materials');
+    const kind = oneOf(m.kind, 'kind', ['link', 'file', 'folder', 'path'] as const);
+    if (!kind) throw new AgentInputError('材料需要 kind');
+    const value = str(m.value, 'value', { required: true, max: 8192 })!;
+    if (kind === 'link' && !externalUrl(value)) throw new AgentInputError(LINK_HINT);
+    return { id: str(m.id, 'id', { max: 200 }), name: str(m.name, 'name', { required: true, max: 500 })!,
+      kind, value, evidence: bool(m.evidence, 'evidence') };
+  });
+  if (given(a, 'criteria')) fields.criteria = items(a.criteria, 'criteria').map(item => {
+    const c = object(item, 'criteria');
+    return { id: str(c.id, 'id', { max: 200 }), title: str(c.title, 'title', { required: true, max: 500 })!,
+      checked: bool(c.checked, 'checked') };
+  });
+  if (given(a, 'evidence_note_ids')) fields.evidenceNoteIds = items(a.evidence_note_ids, 'evidence_note_ids')
+    .map(id => str(id, 'note_id', { required: true, max: 200 })!);
+  if (given(a, 'confirm_incomplete')) fields.confirmIncomplete = bool(a.confirm_incomplete, 'confirm_incomplete');
+  return fields;
+}
+
 export function parseAddDeliverable(s: SandglassSnapshot, a: Args) {
   const p = writableProject(s, a.project_id);
   const phaseRef = str(a.phase_id, 'phase_id', { max: 200 });
   return {
     project: p,
     input: {
+      ...acceptanceFields(a),
       title: str(a.title, 'title', { required: true, max: 200 })!,
       milestoneId: phaseRef ? findPhase(p, phaseRef).id : p.milestones.find((m) => !m.done)?.id ?? null,
       status: oneOf<DeliverableStatus>(a.status, 'status', DELIVERABLE_STATUSES),
@@ -289,14 +321,14 @@ export function parseUpdateDeliverable(s: SandglassSnapshot, a: Args) {
   const id = str(a.deliverable_id, 'deliverable_id', { required: true, max: 200 })!;
   const d = p.deliverables.find((x) => x.id === id || x.title === id);
   if (!d) throw new AgentInputError(`项目「${p.title}」里没有交付物：${id}（用 get_project 查 id）`);
-  const patch: Partial<{ title: string; status: DeliverableStatus; targetDate: string | null; outcomeNote: string; milestoneId: string | null }> = {};
+  const patch: DeliverableInput = acceptanceFields(a);
   if (given(a, 'title')) patch.title = str(a.title, 'title', { required: true, max: 200 })!;
   if (given(a, 'status')) patch.status = oneOf<DeliverableStatus>(a.status, 'status', DELIVERABLE_STATUSES);
   if (given(a, 'target_date')) patch.targetDate = cleared(a.target_date) ? null : date(a.target_date, 'target_date')!;
   if (given(a, 'outcome_note')) patch.outcomeNote = cleared(a.outcome_note) ? '' : str(a.outcome_note, 'outcome_note', { max: 2000 })!;
   if (given(a, 'phase_id')) patch.milestoneId = cleared(a.phase_id) ? null : findPhase(p, str(a.phase_id, 'phase_id', { max: 200 })!).id;
   for (const k of Object.keys(patch) as (keyof typeof patch)[]) if (patch[k] === undefined) delete patch[k];
-  if (!Object.keys(patch).length) throw new AgentInputError('至少改一项：title / status / target_date / outcome_note / phase_id');
+  if (!Object.keys(patch).some(k => k !== 'confirmIncomplete')) throw new AgentInputError('至少改一项交付信息、材料、条件或证据');
   return { project: p, deliverable: d, patch };
 }
 

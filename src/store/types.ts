@@ -1,10 +1,10 @@
 import type { StoreApi } from 'zustand';
 import type { NewTaskInput } from '../domain/taskPatch';
+import type { DeliverableInput } from '../domain/deliverables';
 import type {
   AppSettings,
   DailyReview,
   Deliverable,
-  DeliverableStatus,
   FocusMode,
   FocusSession,
   LocalResource,
@@ -24,6 +24,17 @@ import type {
   TimerSnapshot,
 } from '../domain/types';
 import type { AgentAccess } from '../platform/desktop';
+
+export type ProjectTarget = { kind: 'milestone'; id: string; tab?: 'board' | 'milestones' }
+  | { kind: 'deliverable'; id: string; sourceId?: string } | { kind: 'context' }
+  | { kind: 'tab'; tab: 'board' | 'milestones' | 'notes' | 'context'; phase: string };
+export interface NavigationOrigin {
+  /** 「← 回到」后显示的来源名称 */
+  label: string;
+  projectTarget?: ProjectTarget;
+  noteId?: string;
+  taskId?: string;
+}
 
 export interface SandglassStore extends TaskActions, ProjectActions, FocusActions, PersistenceActions {
   phase: 'loading' | 'ready' | 'error';
@@ -45,7 +56,7 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   cmdkOpen: boolean;
   selectedProjectId: string | null;
   /** 跨页面打开项目时要选中的阶段、交付物或资料与设置 */
-  pendingProjectTarget: { kind: 'milestone'; id: string; tab?: 'board' | 'milestones' } | { kind: 'deliverable'; id: string } | { kind: 'context' } | null;
+  pendingProjectTarget: ProjectTarget | null;
   /** 从 ⌘K 打开某篇笔记 */
   pendingNoteId: string | null;
   /** 跨页跳转记下的「从哪来」，页头显示「← 回到 …」；只在内存里，侧栏切页时清空 */
@@ -60,6 +71,8 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   phaseSlip: { projectId: string; milestoneId: string } | null;
   taskDialog: {
     open: boolean;
+    fromCard?: boolean;
+    projectTarget?: ProjectTarget;
     taskId: string | null;
     defaultProjectId: string | null;
     defaultMilestoneId: string | null;
@@ -88,14 +101,16 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   setSelectedProjectId: (id: string | null) => void;
   openProject: (projectId: string, milestoneId?: string | null, tab?: 'board' | 'milestones') => void;
   openProjectContext: (projectId: string) => void;
-  openDeliverable: (projectId: string, deliverableId: string) => void;
+  openDeliverable: (projectId: string, deliverableId: string, origin?: NavigationOrigin) => void;
   consumeProjectTarget: () => void;
-  openNote: (noteId: string) => void;
+  openNote: (noteId: string, origin?: NavigationOrigin) => void;
   consumePendingNote: () => void;
   setHomeMode: (mode: 'calm' | 'detail') => void;
   /** 最近一次切换首页形态的时间（不保存）：只有切换时才播放模块入场，进页面 / 启动时直接显示 */
   homeModeSwitchedAt: number;
   openTaskDialog: (opts?: {
+    origin?: NavigationOrigin;
+    projectTarget?: ProjectTarget;
     taskId?: string | null;
     defaultProjectId?: string | null;
     defaultMilestoneId?: string | null;
@@ -131,10 +146,8 @@ export interface ConfirmOptions {
   danger?: boolean;
 }
 
-export interface BackEntry {
+export interface BackEntry extends NavigationOrigin {
   view: NavView;
-  /** 「← 回到」后面写的名字：页面名，项目页写项目名 */
-  label: string;
   /** 回到项目页时选中的项目 */
   projectId: string | null;
   scrollTop: number;
@@ -221,21 +234,14 @@ export interface ProjectActions {
 
   addDeliverable: (
     projectId: string,
-    input: {
-      title: string;
-      milestoneId?: string | null;
-      status?: DeliverableStatus;
-      targetDate?: string | null;
-      outcomeNote?: string;
-      linkUrl?: string;
-      localPath?: string;
-    },
-  ) => Promise<void>;
+    input: DeliverableInput & { title: string },
+  ) => Promise<Deliverable>;
   updateDeliverable: (
     projectId: string,
     deliverableId: string,
-    patch: Partial<Omit<Deliverable, 'id'>>,
+    patch: DeliverableInput,
   ) => Promise<void>;
+  chooseDeliverableStatus: (projectId: string, id: string, status: Deliverable['status']) => Promise<void>;
   cycleDeliverableStatus: (projectId: string, deliverableId: string) => Promise<void>;
   deleteDeliverable: (projectId: string, deliverableId: string) => Promise<boolean>;
 
