@@ -52,6 +52,11 @@ export function timerDisplaySeconds(t: TimerSnapshot, now = Date.now()): number 
   return t.mode === 'stopwatch' ? elapsed : Math.max(0, t.targetSeconds - elapsed);
 }
 
+export function finishedDisplaySeconds(round: CompletedFocus, timer: TimerSnapshot): number {
+  if (round.auto) return 0;
+  return round.mode === 'stopwatch' ? round.elapsedSeconds : Math.max(0, timer.targetSeconds - round.elapsedSeconds);
+}
+
 interface TimerBackend {
   get(): Promise<TimerSnapshot>;
   start(taskId: string | null, mode: FocusMode, targetSeconds: number): Promise<StartResult>;
@@ -67,7 +72,7 @@ interface TimerBackend {
   confirm(ids: string[]): Promise<void>;
   setTrayContext(ctx: TrayContext): Promise<void>;
   onChange(cb: (t: TimerSnapshot) => void): Promise<() => void>;
-  onComplete(cb: () => void): Promise<() => void>;
+  onComplete(cb: (round: CompletedFocus) => void): Promise<() => void>;
 }
 
 const tauriBackend: TimerBackend = {
@@ -90,7 +95,7 @@ const tauriBackend: TimerBackend = {
   },
   async onComplete(cb) {
     const { listen } = await import('@tauri-apps/api/event');
-    return listen('sandglass:timer-complete', () => cb());
+    return listen<CompletedFocus>('sandglass:timer-complete', e => cb(e.payload));
   },
 };
 
@@ -98,7 +103,7 @@ function createMemoryBackend(): TimerBackend {
   let state: TimerSnapshot = { ...IDLE_TIMER };
   let pending: CompletedFocus | null = null;
   const changeListeners = new Set<(t: TimerSnapshot) => void>();
-  const completeListeners = new Set<() => void>();
+  const completeListeners = new Set<(round: CompletedFocus) => void>();
 
   const commit = (next: TimerSnapshot) => {
     state = { ...next, revision: state.revision + 1 };
@@ -153,9 +158,10 @@ function createMemoryBackend(): TimerBackend {
     window.setInterval(() => {
       const now = Date.now();
       if (state.running && state.mode === 'pomodoro' && timerElapsedMs(state, now) >= state.targetSeconds * 1000) {
-        pending = closeRound(now, true);
+        const round = closeRound(now, true);
+        pending = round;
         commit({ ...state, ...idleRound() });
-        completeListeners.forEach((cb) => cb());
+        if (round) completeListeners.forEach(cb => cb(round));
       }
     }, 500);
   }

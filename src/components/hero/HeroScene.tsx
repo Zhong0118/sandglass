@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import type { MotifKey } from '../../domain/types';
+import { setCompletionPlaying } from '../../theme/completionMotion';
 import { resolveCssColor } from '../../domain/projectColors';
 import { createEngine, DotCanvas, HERO_PALETTES, type HeroEngine, type Satellite } from './engines';
 
@@ -71,8 +72,13 @@ export function HeroScene({
 
   const lastBurst = useRef(burstTick);
   useEffect(() => {
-    if (!reduce && burstTick > 0 && burstTick !== lastBurst.current) engine.burst();
+    const canvas = canvasRef.current;
+    if (canvas && !reduce && burstTick > 0 && burstTick !== lastBurst.current) {
+      engine.burst();
+      setCompletionPlaying(canvas, true);
+    }
     lastBurst.current = burstTick;
+    return () => { if (canvas) setCompletionPlaying(canvas, false); };
   }, [burstTick, engine, reduce]);
 
   useEffect(() => {
@@ -95,6 +101,7 @@ export function HeroScene({
     ro.observe(wrap);
     const io = new IntersectionObserver((entries) => {
       visible = entries.some((e) => e.isIntersecting);
+      if (!visible) setCompletionPlaying(canvas, false);
     });
     io.observe(wrap);
 
@@ -104,7 +111,11 @@ export function HeroScene({
     const render = (now: number) => {
       raf = requestAnimationFrame(render);
       const interval = reduce ? 1000 : 33;
-      if (!visible || css < 8 || now - last < interval) return;
+      if (!visible || css < 8) {
+        if (engine.bursting) setCompletionPlaying(canvas, false);
+        return;
+      }
+      if (now - last < interval) return;
       last = now;
       // 布局过渡期间容器尺寸在变，逐帧对齐
       const size = Math.min(wrap.clientWidth, wrap.clientHeight);
@@ -115,6 +126,7 @@ export function HeroScene({
         canvas.style.height = `${css}px`;
       }
       const input = inputRef.current;
+      const bursting = engine.bursting;
       engine.draw(dc, reduce ? frozenT : now / 1000, {
         running: input.running,
         paused: input.paused,
@@ -123,6 +135,7 @@ export function HeroScene({
         palette,
         satellites: satRef.current,
       });
+      if (bursting && !engine.bursting) setCompletionPlaying(canvas, false);
     };
     raf = requestAnimationFrame(render);
     return () => {

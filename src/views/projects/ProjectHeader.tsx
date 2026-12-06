@@ -205,7 +205,7 @@ export function ProjectHeader({ health, onOpenContext, resourceOrigin }: { healt
             <span className="truncate">阻塞：{project.blockedReason || '（未写原因）'}{project.blockedFollowUpDate && (quietWait ? ` · ${project.blockedFollowUpDate} 再问` : ' · 待跟进')}</span>
           </button>
         )}
-        <ResumeRow key={project.id} project={project} />
+        <ResumeRow key={project.id} project={project} origin={resourceOrigin} />
         {project.status === 'done' && (
           <div
             className="flex w-fit flex-wrap items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1 text-xs"

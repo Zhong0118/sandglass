@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { LayoutGroup, motion } from 'framer-motion';
+import { createPortal } from 'react-dom';
+import { EndDayDialog } from '../components/EndDayDialog';
 import { Plus } from 'lucide-react';
 import { AttentionColumn } from './today/AttentionColumn';
 import { useSandglassStore } from '../store/useSandglassStore';
@@ -33,6 +35,8 @@ export function TodayView() {
   const homeMode = m.settings.homeMode;
   const setHomeMode = useSandglassStore((s) => s.setHomeMode);
   const openTaskDialog = useSandglassStore((s) => s.openTaskDialog);
+  const arranging = useSandglassStore(s => !!s.endDay && !s.resumePrompt);
+  const closeEndDay = useSandglassStore(s => s.closeEndDay);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const switchTo = (mode: 'calm' | 'detail') => {
@@ -108,6 +112,7 @@ export function TodayView() {
       <LayoutGroup id="home">
         {homeMode === 'calm' ? <CalmHome m={m} onExpand={() => switchTo('detail')} /> : <DetailHome m={m} />}
       </LayoutGroup>
+      {arranging && createPortal(<EndDayDialog onClose={closeEndDay} />, document.body)}
     </div>
   );
 }

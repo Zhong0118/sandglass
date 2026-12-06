@@ -15,6 +15,7 @@ import { ProjectSidebar, type ProjectListLayout } from './projects/ProjectSideba
 import { PROJECT_SIDEBAR, PROJECT_SIDEBAR_DEFAULT } from './projects/projectListPrefs';
 import { ProjectSwitcherMenu } from './projects/ProjectTabs';
 import { TaskBoard } from './projects/TaskBoard';
+import { ResumePromptBand } from '../components/ResumePromptBand';
 import { EmptyState } from '../components/EmptyState';
 import { PageAction, PageActionButton, PageTitle } from '../components/PageHeaderSlots';
 import { projectHeaderStatus } from '../domain/pageStatus';
@@ -72,8 +73,8 @@ export function ProjectsView() {
   const activeProject = activeHealth?.project ?? null;
   const activeId = activeProject?.id;
   useLayoutEffect(() => {
-    if (activeId && activeId !== selectedProjectId) setSelectedProjectId(activeId);
-  }, [activeId, selectedProjectId, setSelectedProjectId]);
+    if (activeId) setSelectedProjectId(activeId, false);
+  }, [activeId, setSelectedProjectId]);
 
   const projectTasks = useMemo(
     () => (activeProject ? tasks.filter((t) => t.projectId === activeProject.id) : []),
@@ -101,6 +102,7 @@ export function ProjectsView() {
     });
     setFocusedTarget(entityTarget(pendingTarget));
     consumeProjectTarget();
+    if (pendingTarget.kind === 'tab' && pendingTarget.sourceId) document.getElementById(pendingTarget.sourceId)?.focus({ preventScroll: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在收到新的跳转目标时处理一次
   }, [consumeProjectTarget, pendingTarget]);
 
@@ -136,6 +138,7 @@ export function ProjectsView() {
         <>
           <ProjectHeader health={activeHealth} onOpenContext={() => changeStudioTab('context')}
             resourceOrigin={{ label: activeProject.title, projectTarget: { kind: 'tab', tab: studioTab, phase: milestoneFilter } }} />
+          <ResumePromptBand />
           <ProjectToolbar
             project={activeProject}
             studioTab={studioTab}

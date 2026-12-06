@@ -1,9 +1,10 @@
 import { motion } from 'framer-motion';
-import { Flag, RotateCcw, Pause, Play, Package } from 'lucide-react';
+import { Check, Flag, RotateCcw, Pause, Play, Package, Square } from 'lucide-react';
 import { ResourceMenu } from '../projects/ProjectHeader';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { formatTimerMMSS } from '../../utils/date';
 import { HeroScene } from '../../components/hero/HeroScene';
+import { finishedDisplaySeconds } from '../../platform/timerService';
 import { PixelClock } from '../../components/PixelClock';
 import { CLOCK_ROUND } from '../../theme/motion';
 import { type HomeModel, usePrimaryActions } from './useHomeModel';
@@ -36,7 +37,7 @@ export function HomeTimer({ m, dotSize }: { m: HomeModel; dotSize: number }) {
   return (
     <motion.div layoutId="home-timer" transition={m.motion.layout} className="shrink-0">
       <PixelClock
-        value={formatTimerMMSS(m.clock.displaySeconds)}
+        value={formatTimerMMSS(m.feedback ? finishedDisplaySeconds(m.feedback, m.clock.timer) : m.clock.displaySeconds)}
         dotSize={dotSize}
         gap={dotSize * 0.32}
         running={m.clock.timer.running}
@@ -55,6 +56,7 @@ export function PrimaryButton({ m, large }: { m: HomeModel; large?: boolean }) {
       layoutId="home-primary"
       transition={m.motion.layout}
       type="button"
+      tabIndex={0}
       onClick={onPrimary}
       title={large && !running ? '开始后进入全屏专注（Esc 退出）' : undefined}
       className={`px-btn-primary flex shrink-0 items-center gap-1.5 rounded-[var(--radius-btn)] font-semibold ${
@@ -65,6 +67,18 @@ export function PrimaryButton({ m, large }: { m: HomeModel; large?: boolean }) {
       {running ? <Pause size={large ? 14 : 13} /> : <Play size={large ? 14 : 13} />}
       {primaryLabel}
     </motion.button>
+  );
+}
+
+export function FocusSecondaryButton({ m, large = false }: { m: HomeModel; large?: boolean }) {
+  const { secondaryLabel, onSecondary } = usePrimaryActions(m);
+  if (!secondaryLabel) return null;
+  const Icon = m.clock.active ? Square : Check;
+  return (
+    <button type="button" tabIndex={0} onClick={onSecondary}
+      className={`flex shrink-0 items-center gap-1 rounded-[var(--radius-btn)] px-3 font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] ${large ? 'h-10 text-[13px]' : 'h-8 text-xs'}`}>
+      <Icon size={13} />{secondaryLabel}
+    </button>
   );
 }
 

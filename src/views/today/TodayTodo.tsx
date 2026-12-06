@@ -1,6 +1,4 @@
 import { useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { EndDayDialog } from '../../components/EndDayDialog';
 import { motion } from 'framer-motion';
 import { Plus, CalendarCheck, Star } from 'lucide-react';
 import { useSandglassStore } from '../../store/useSandglassStore';
@@ -44,7 +42,7 @@ export function TodayTodo({ m }: { m: HomeModel }) {
   }, [projects, tasks, today]);
   const [expanded, setExpanded] = useState(false);
   const [capture, setCapture] = useState('');
-  const [closingDay, setClosingDay] = useState(false);
+  const beginEndDay = useSandglassStore(s => s.beginEndDay);
   const waiting = list.filter(({ t }) => t.waitingFor && !t.personalTodoLane);
   const regular = list.filter(({ t, personal }) => !t.waitingFor || personal);
   const dueToFollow = waiting.filter(({ t }) => needsFollowUp(t.followUpDate, today)).length;
@@ -178,8 +176,7 @@ export function TodayTodo({ m }: { m: HomeModel }) {
             style={{ color: 'var(--ink-primary)' }}
           />
         </form>
-        <div className="mt-2 flex justify-end"><button type="button" className="sg-link" onClick={() => setClosingDay(true)}>收工</button></div>
-        {closingDay && createPortal(<EndDayDialog onClose={() => setClosingDay(false)} />, document.body)}
+        <div className="mt-2 flex justify-end"><button type="button" className="sg-link" onClick={beginEndDay}>收工</button></div>
       </motion.div>
     </div>
   );

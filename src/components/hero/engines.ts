@@ -112,6 +112,7 @@ export class DotCanvas {
 export interface HeroEngine {
   draw(d: DotCanvas, t: number, input: HeroInput): void;
   burst(): void;
+  readonly bursting: boolean;
 }
 
 // ------------------------------------------------------------------ 流沙
@@ -120,6 +121,7 @@ class SandEngine implements HeroEngine {
   private previous: { progress: number; time: number } | null = null;
   private sparks: Array<{ u: number; v: number; vu: number; vv: number; life: number }> = [];
   private peak = 0.5;
+  get bursting() { return this.sparks.length > 0; }
 
   burst() {
     for (let k = 0; k < 46; k++) {
@@ -234,6 +236,7 @@ class SandEngine implements HeroEngine {
 class TideEngine implements HeroEngine {
   private bubbles: Array<{ u: number; v: number; sp: number }> = [];
   private ripples: Array<{ r: number; life: number }> = [];
+  get bursting() { return this.ripples.length > 0; }
 
   burst() {
     this.ripples.push({ r: 0.02, life: 1 }, { r: -0.12, life: 1.2 });
@@ -329,6 +332,7 @@ class MeridianEngine implements HeroEngine {
   }));
   private meteor: { u: number; v: number; life: number } | null = null;
   private flash = 0;
+  get bursting() { return this.meteor !== null || this.flash > 0; }
   /** 每颗卫星累计相位：转速变化时不跳变 */
   private angles: number[] = [];
   private lastT = 0;

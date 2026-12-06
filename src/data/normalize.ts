@@ -41,6 +41,8 @@ function normalizeProject(p: RawProject): Project {
     deadline: p.deadline ?? null,
     resumeNote: p.resumeNote ?? '',
     resumeTaskId: typeof p.resumeTaskId === 'string' ? p.resumeTaskId : null,
+    resumeNoteId: typeof p.resumeNoteId === 'string' ? p.resumeNoteId : null,
+    resumeDeliverableId: typeof p.resumeDeliverableId === 'string' ? p.resumeDeliverableId : null,
     blockedReason: p.blockedReason ?? '',
     blockedFollowUpDate: p.status === 'blocked' ? followUpDate(p.blockedFollowUpDate) : null,
     completedAt: p.completedAt ?? (p.status === 'done' ? (p.updatedAt ?? null) : null),

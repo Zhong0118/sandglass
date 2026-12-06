@@ -1,11 +1,12 @@
+import { ResumePromptBand } from '../../components/ResumePromptBand';
 import { motion } from 'framer-motion';
-import { ArrowDown, Check, Moon, Sun } from 'lucide-react';
+import { ArrowDown, Moon, Sun } from 'lucide-react';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { formatHoursShort } from '../../utils/date';
 import { MotifIcon } from '../../components/MotifIcon';
 import { phaseName } from '../../domain/phase';
-import { type HomeModel, useHomeEntrance, usePrimaryActions } from './useHomeModel';
-import { HomeHero, HomeTimer, PrimaryButton, FocusContext } from './HomeParts';
+import { type HomeModel, useHomeEntrance } from './useHomeModel';
+import { HomeHero, HomeTimer, PrimaryButton, FocusContext, FocusSecondaryButton } from './HomeParts';
 
 /* ================================================================
  * 意境态：一个主视觉 + 一个入口，其余全部退场
@@ -15,7 +16,6 @@ export function CalmHome({ m, onExpand }: { m: HomeModel; onExpand: () => void }
   const openTaskDialog = useSandglassStore((s) => s.openTaskDialog);
   const setCmdkOpen = useSandglassStore((s) => s.setCmdkOpen);
   const updateSettings = useSandglassStore((s) => s.updateSettings);
-  const { onDone } = usePrimaryActions(m);
   const entrance = useHomeEntrance();
 
   return (
@@ -100,24 +100,14 @@ export function CalmHome({ m, onExpand }: { m: HomeModel; onExpand: () => void }
         </motion.div>
 
         <FocusContext m={m} calm />
+        <ResumePromptBand />
         <div className="mt-5">
           <HomeTimer m={m} dotSize={7.2} />
         </div>
 
         <div className="mt-6 flex items-center gap-1.5">
           <PrimaryButton m={m} large />
-          {focusTask && (
-            <motion.button
-              variants={tm.item}
-              type="button"
-              onClick={onDone}
-              className="flex h-10 items-center gap-1 rounded-[var(--radius-btn)] px-3 text-[13px] font-medium hover:text-[var(--ink-primary)]"
-              style={{ color: 'var(--ink-muted)' }}
-            >
-              <Check size={14} />
-              完成
-            </motion.button>
-          )}
+          <FocusSecondaryButton m={m} large />
         </div>
       </div>
 

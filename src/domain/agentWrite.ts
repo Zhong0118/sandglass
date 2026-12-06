@@ -6,7 +6,7 @@ import type { DeliverableStatus, NoteRef, NoteTemplate, Project, ProjectStatus, 
 import { isArchived, MAX_PINNED } from './projectStatus';
 import { sortPhases } from './phase';
 import { deadlineAfterSlip, planPhaseSlip } from './reschedule';
-import { pickResumeTaskId } from './resume';
+import { captureResumeLinks, EMPTY_RESUME_LINKS } from './resume';
 import { AgentInputError, date, findPhase, findProject, findTask, int, str } from './agentApi';
 import { todayIso } from '../utils/date';
 import { externalUrl, LINK_HINT, type DeliverableInput } from './deliverables';
@@ -184,7 +184,7 @@ export function parseUpdateProject(s: SandglassSnapshot, a: Args) {
   if (given(a, 'stakeholder')) patch.stakeholder = cleared(a.stakeholder) ? '' : str(a.stakeholder, 'stakeholder', { max: 120 })!;
   if (given(a, 'resume_note')) {
     patch.resumeNote = str(a.resume_note, 'resume_note', { max: 500 }) ?? '';
-    patch.resumeTaskId = patch.resumeNote ? pickResumeTaskId(p.id, s.tasks, s.focusSessions, null) : null;
+    Object.assign(patch, patch.resumeNote ? captureResumeLinks(p, s, null) : EMPTY_RESUME_LINKS);
   }
   if (given(a, 'deadline')) {
     patch.deadline = cleared(a.deadline) ? null : date(a.deadline, 'deadline')!;

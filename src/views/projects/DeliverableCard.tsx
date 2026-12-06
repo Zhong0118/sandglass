@@ -59,7 +59,7 @@ export function DeliverableCard({ project, item: d, tasks, target, edit }: {
   const manage = (part: 'materials' | 'criteria', label: string, empty: boolean) => <button type="button" tabIndex={0} className={iconButton} title={label} aria-label={label}
     onClick={e => edit(part, e.currentTarget)}>{empty ? <Plus size={14}/> : <Pencil size={13}/>}</button>;
 
-  return <div ref={card} className="min-w-0 rounded-[var(--radius-md)] border border-[var(--hairline-strong)] bg-[var(--bg-surface)]">
+  return <div ref={card} onClickCapture={() => store().rememberWork(project.id, d.id)} className="min-w-0 rounded-[var(--radius-md)] border border-[var(--hairline-strong)] bg-[var(--bg-surface)]">
     <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-[var(--radius-md)] bg-[var(--bg-elevated)] px-2 py-1.5">
       <button type="button" tabIndex={0} aria-expanded={expanded} aria-controls={region} className="flex min-w-0 flex-1 items-center gap-1 py-1 text-left text-[13px] font-semibold" onClick={() => setExpanded(!expanded)}>
         {expanded ? <ChevronDown size={14} className="shrink-0"/> : <ChevronRight size={14} className="shrink-0"/>}<span className="break-words">{d.title}</span></button>

@@ -1,12 +1,13 @@
+import { ResumePromptBand } from '../../components/ResumePromptBand';
 import { motion } from 'framer-motion';
-import { AlertCircle, ArrowUp, Check, Maximize2, Volume2, VolumeX, Star } from 'lucide-react';
+import { AlertCircle, ArrowUp, Maximize2, Volume2, VolumeX, Star } from 'lucide-react';
 import type { FocusMode } from '../../domain/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { formatHoursShort } from '../../utils/date';
 import { PixelMeter } from '../../components/PixelMeter';
 import { phaseName } from '../../domain/phase';
-import { type HomeModel, usePrimaryActions } from './useHomeModel';
-import { HomeHero, HomeTimer, PrimaryButton, FocusContext } from './HomeParts';
+import type { HomeModel } from './useHomeModel';
+import { HomeHero, HomeTimer, PrimaryButton, FocusContext, FocusSecondaryButton } from './HomeParts';
 
 export function FocusBand({ m }: { m: HomeModel }) {
   const { motion: tm, focusTask, focusProject, focusMilestone, clock, settings, todayStats, copy } = m;
@@ -17,7 +18,6 @@ export function FocusBand({ m }: { m: HomeModel }) {
   const logDistraction = useSandglassStore((s) => s.logDistraction);
   const setHyperfocusOpen = useSandglassStore((s) => s.setHyperfocusOpen);
   const setHomeMode = useSandglassStore((s) => s.setHomeMode);
-  const { onDone } = usePrimaryActions(m);
   const timerActive = clock.active;
 
   const iconBtn =
@@ -101,17 +101,7 @@ export function FocusBand({ m }: { m: HomeModel }) {
           <div className="flex items-center gap-1">
             <PrimaryButton m={m} />
             <motion.div variants={tm.item} className="flex items-center gap-1">
-              {focusTask && (
-                <button
-                  type="button"
-                  onClick={onDone}
-                  className="flex h-8 items-center gap-1 rounded-[var(--radius-btn)] px-3 text-xs font-semibold hover:bg-[var(--bg-hover)]"
-                  style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
-                >
-                  <Check size={13} />
-                  完成
-                </button>
-              )}
+              <FocusSecondaryButton m={m} />
               <button
                 type="button"
                 onClick={() => void toggleSound()}
@@ -203,6 +193,7 @@ export function FocusBand({ m }: { m: HomeModel }) {
           </div>
         </motion.div>
       </div>
+      <ResumePromptBand />
     </section>
   );
 }

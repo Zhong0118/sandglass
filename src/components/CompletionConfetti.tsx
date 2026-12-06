@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { setCompletionPlaying } from '../theme/completionMotion';
 import type { MotifKey } from '../domain/types';
 
 /**
@@ -110,8 +111,12 @@ export function CompletionConfetti({
     motifRef.current = motif;
   }, [motif]);
 
-  useEffect(() => () => {
-    if (raf.current !== null) cancelAnimationFrame(raf.current);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    return () => {
+      if (raf.current !== null) cancelAnimationFrame(raf.current);
+      if (canvas) setCompletionPlaying(canvas, false);
+    };
   }, []);
 
   useEffect(() => {
@@ -149,6 +154,7 @@ export function CompletionConfetti({
     if (raf.current !== null) return; // 已在播放：新粒子并入同一循环
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+    setCompletionPlaying(canvas, true);
     let prev = performance.now();
     const frame = (now: number) => {
       const dt = Math.min(0.05, (now - prev) / 1000);
@@ -185,6 +191,7 @@ export function CompletionConfetti({
       } else {
         ctx.clearRect(0, 0, w, h);
         raf.current = null;
+        setCompletionPlaying(canvas, false);
       }
     };
     raf.current = requestAnimationFrame(frame);

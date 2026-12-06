@@ -1,3 +1,4 @@
+import { EMPTY_WORK_CONTEXT } from './projectHandoff';
 import { normalizeSnapshot, sandglassRepository } from '../data/repository';
 import { createSeedSnapshot } from '../data/seed';
 import { uid } from '../domain/taskPatch';
@@ -133,6 +134,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
         return { backupError: `没能先备份当前数据（${err instanceof Error ? err.message : String(err)}），已取消覆盖` };
       }
       replace();
+      set(EMPTY_WORK_CONTEXT);
       return { saveError: await saveNow() };
     });
   }
@@ -370,7 +372,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
           statusBar: startFresh ? { ...s.settings.statusBar, pinnedDdlProjectId: null } : s.settings.statusBar,
         },
         ...(startFresh
-          ? { projects: [], tasks: [], focusSessions: [], dailyReviews: [], notes: [], selectedProjectId: null }
+          ? { ...EMPTY_WORK_CONTEXT, projects: [], tasks: [], focusSessions: [], dailyReviews: [], notes: [], selectedProjectId: null }
           : {}),
       }));
       const saveError = await saveNow();

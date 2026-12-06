@@ -10,6 +10,7 @@ import { IDLE_TIMER, timerService } from '../platform/timerService';
 import { todayIso } from '../utils/date';
 import { createFocusActions } from './focusActions';
 import { createPersistence } from './persistence';
+import { createResumeActions, EMPTY_WORK_CONTEXT, enterProject } from './projectHandoff';
 import { createProjectActions } from './projectActions';
 import { createTaskActions } from './taskActions';
 import type { BackEntry, NavigationOrigin, SandglassStore } from './types';
@@ -55,6 +56,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
 
     view: 'today',
     hyperfocusOpen: false,
+    ...EMPTY_WORK_CONTEXT,
     homeModeSwitchedAt: 0,
     cmdkOpen: false,
     selectedProjectId: null,
@@ -84,6 +86,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     ...actions,
     ...createTaskActions(set, get, commitOp),
     ...createProjectActions(set, get),
+    ...createResumeActions(set, get),
     ...createFocusActions(set, get, recordFocus),
 
     requestConfirm: (opts) => {
@@ -121,24 +124,25 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     consumeScroll: () => set({ pendingScroll: null }),
     setHyperfocusOpen: (open) => set({ hyperfocusOpen: open }),
     setCmdkOpen: (open) => set({ cmdkOpen: open }),
-    setSelectedProjectId: (id) => set({ selectedProjectId: id }),
+    setSelectedProjectId: (id, userSwitch = true) => set(s => enterProject(s, id, userSwitch)),
     openProject: (projectId, milestoneId = null, tab = 'board') =>
       set((s) => ({
-        selectedProjectId: projectId,
+        ...enterProject(s, projectId),
         pendingProjectTarget: milestoneId ? { kind: 'milestone', id: milestoneId, tab } : null,
         view: 'projects',
         backStack: pushBack(s, 'projects'),
       })),
     openProjectContext: (projectId) =>
       set((s) => ({
-        selectedProjectId: projectId,
+        ...enterProject(s, projectId),
         pendingProjectTarget: { kind: 'context' },
         view: 'projects',
         backStack: pushBack(s, 'projects'),
       })),
     openDeliverable: (projectId, deliverableId, origin) =>
       set((s) => ({
-        selectedProjectId: projectId,
+        ...enterProject(s, projectId),
+        lastWorkDeliverableId: deliverableId,
         pendingProjectTarget: { kind: 'deliverable', id: deliverableId },
         view: 'projects',
         backStack: pushBack(s, 'projects', origin),

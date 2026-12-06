@@ -3,6 +3,7 @@ import type { NewTaskInput } from '../domain/taskPatch';
 import type { DeliverableInput } from '../domain/deliverables';
 import type {
   AppSettings,
+  CompletedFocus,
   DailyReview,
   Deliverable,
   FocusMode,
@@ -23,17 +24,24 @@ import type {
   TaskBoardStatus,
   TimerSnapshot,
 } from '../domain/types';
+import type { ResumeLinks } from '../domain/resume';
 import type { AgentAccess } from '../platform/desktop';
 
 export type ProjectTarget = { kind: 'milestone'; id: string; tab?: 'board' | 'milestones' }
   | { kind: 'deliverable'; id: string; sourceId?: string } | { kind: 'context' }
-  | { kind: 'tab'; tab: 'board' | 'milestones' | 'notes' | 'context'; phase: string };
+  | { kind: 'tab'; tab: 'board' | 'milestones' | 'notes' | 'context'; phase: string; sourceId?: string };
 export interface NavigationOrigin {
   /** 「← 回到」后显示的来源名称 */
   label: string;
   projectTarget?: ProjectTarget;
   noteId?: string;
   taskId?: string;
+}
+
+export interface ResumePrompt extends ResumeLinks {
+  projectId: string;
+  reason: 'switch' | 'end-day';
+  draft: string;
 }
 
 export interface SandglassStore extends TaskActions, ProjectActions, FocusActions, PersistenceActions {
@@ -53,6 +61,16 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   // UI & navigation
   view: NavView;
   hyperfocusOpen: boolean;
+  focusFeedback: CompletedFocus | null;
+  lastWorkProjectId: string | null;
+  lastWorkDeliverableId: string | null;
+  rememberWork: (projectId: string | null, deliverableId?: string | null) => void;
+  resumePrompt: ResumePrompt | null;
+  endDay: { afterDraft: ResumePrompt | null } | null;
+  beginEndDay: () => void;
+  closeEndDay: () => void;
+  editResumeDraft: (value: string) => void;
+  resolveResumePrompt: (save: boolean) => void;
   cmdkOpen: boolean;
   selectedProjectId: string | null;
   /** 跨页面打开项目时要选中的阶段、交付物或资料与设置 */
@@ -98,7 +116,7 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   consumeScroll: () => void;
   setHyperfocusOpen: (open: boolean) => void;
   setCmdkOpen: (open: boolean) => void;
-  setSelectedProjectId: (id: string | null) => void;
+  setSelectedProjectId: (id: string | null, userSwitch?: boolean) => void;
   openProject: (projectId: string, milestoneId?: string | null, tab?: 'board' | 'milestones') => void;
   openProjectContext: (projectId: string) => void;
   openDeliverable: (projectId: string, deliverableId: string, origin?: NavigationOrigin) => void;
@@ -264,6 +282,7 @@ export interface FocusActions {
   setFocusTarget: (taskId: string) => Promise<void>;
   logDistraction: (reason: string) => Promise<void>;
   finishFocusSession: (markTaskDone?: boolean) => Promise<void>;
+  completeFocusedTask: (taskId: string) => Promise<void>;
   resetFocusTimer: () => Promise<void>;
 }
 

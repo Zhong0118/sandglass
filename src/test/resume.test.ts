@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeSnapshot } from '../data/normalize';
 import { createSeedSnapshot } from '../data/seed';
-import { pickResumeTaskId, resumeTaskOf } from '../domain/resume';
+import { captureResumeLinks, pickResumeTaskId, resumeTaskOf } from '../domain/resume';
 
 const seed = createSeedSnapshot();
 const project = { ...seed.projects[0], id: 'p', resumeTaskId: 'a' };
@@ -41,5 +41,16 @@ describe('停手现场的关联任务', () => {
     const raw = JSON.stringify({ projects: [{ id: 'legacy' }, project] });
     const { projects } = normalizeSnapshot(JSON.parse(raw));
     expect(projects.map((p) => p.resumeTaskId)).toEqual([null, 'a']);
+    expect(projects[0]).toMatchObject({ resumeNoteId: null, resumeDeliverableId: null });
   });
+});
+
+it('选最近改的本项目笔记；任务未关联交付时从笔记取仍有效的交付物', () => {
+  const delivery = project.deliverables[0];
+  const note = { ...seed.notes[0], id: 'edited', projectId: project.id, updatedAt: 10, refs: [
+    { kind: 'deliverable' as const, id: 'deleted' }, { kind: 'deliverable' as const, id: delivery.id },
+  ] };
+  const notes = [{ ...note, id: 'other-note', projectId: 'q', updatedAt: 30 }, note, { ...note, id: 'older', updatedAt: 4 }];
+  expect(captureResumeLinks(project, { notes, tasks: [], focusSessions: [] }, null))
+    .toEqual({ resumeTaskId: null, resumeNoteId: 'edited', resumeDeliverableId: delivery.id });
 });

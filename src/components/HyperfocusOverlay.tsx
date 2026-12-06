@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertCircle, Check, Pause, Play, Square, Volume2, VolumeX, X } from 'lucide-react';
 import { MOTIFS } from '../domain/motifs';
@@ -7,7 +7,7 @@ import { useSandglassStore } from '../store/useSandglassStore';
 import { formatTimerMMSS } from '../utils/date';
 import { useTimerClock } from '../hooks/useTimerClock';
 import { useHeroData } from '../hooks/useHeroData';
-import { timerService } from '../platform/timerService';
+import { finishedDisplaySeconds } from '../platform/timerService';
 import { CLOCK_ROUND, THEME_MOTION } from '../theme/motion';
 import { HeroScene } from './hero/HeroScene';
 import { PixelClock } from './PixelClock';
@@ -32,37 +32,19 @@ export function HyperfocusOverlay() {
 
   const { timer, displaySeconds, active, progress, progressAt } = useTimerClock();
   const { satellites } = useHeroData();
-  const [completed, setCompleted] = useState(false);
-  const showCompleted = completed && !active;
+  const feedback = useSandglassStore(s => s.focusFeedback);
+  const completeFocusedTask = useSandglassStore(s => s.completeFocusedTask);
+  const showCompleted = !!feedback && !active;
+  const roundProgress = showCompleted ? Math.min(1, feedback.elapsedSeconds / (feedback.mode === 'pomodoro' ? timer.targetSeconds : 3600)) : progress;
   const copy = MOTIFS[settings.motif];
   const sceneLabel = settings.motif === 'meridian' ? `${copy.name}主视觉`
-    : `${copy.name}主视觉：本轮专注 ${showCompleted ? 100 : Math.floor(progress * 100)}%`;
-  const chamberKicker = showCompleted ? '本轮专注完成'
+    : `${copy.name}主视觉：本轮专注 ${Math.floor(roundProgress * 100)}%`;
+  const chamberKicker = showCompleted ? (feedback.auto ? '本轮专注完成' : '本轮专注已结束')
     : active && !timer.running ? '专注已暂停'
     : settings.motif === 'tide' && !timer.running ? '潮 水 轻 轻 起 伏' : copy.chamberKicker;
   const tm = THEME_MOTION[settings.motif];
-  const focusTask = timer.taskId ? tasks.find((t) => t.id === timer.taskId) ?? null : null;
+  const focusTask = tasks.find(t => t.id === (showCompleted ? feedback.taskId : timer.taskId)) ?? null;
   const focusProject = focusTask?.projectId ? projects.find((p) => p.id === focusTask.projectId) ?? null : null;
-
-  useEffect(() => {
-    if (!hyperfocusOpen) return;
-    let cancelled = false;
-    let unsubscribe: (() => void) | undefined;
-    void timerService().onComplete(() => {
-      if (!cancelled) setCompleted(true);
-    }).then((off) => {
-      if (cancelled) off();
-      else unsubscribe = off;
-    }).catch(() => {});
-    return () => {
-      cancelled = true;
-      unsubscribe?.();
-    };
-  }, [hyperfocusOpen]);
-
-  useEffect(() => {
-    if (active || !hyperfocusOpen) setCompleted(false);
-  }, [active, hyperfocusOpen]);
 
   // Esc 退出，Space 开始 / 暂停（输入框内不拦截）
   useEffect(() => {
@@ -119,7 +101,7 @@ export function HyperfocusOverlay() {
               <HeroScene
                 motif={settings.motif}
                 appearance="dark"
-                progress={showCompleted ? 1 : progressAt}
+                progress={showCompleted ? roundProgress : progressAt}
                 running={timer.running}
                 paused={active && !timer.running}
                 burstTick={sandBurstTick}
@@ -137,7 +119,7 @@ export function HyperfocusOverlay() {
 
             <motion.div variants={tm.item} className="mt-5">
               <PixelClock
-                value={formatTimerMMSS(showCompleted ? 0 : displaySeconds)}
+                value={formatTimerMMSS(showCompleted ? finishedDisplaySeconds(feedback, timer) : displaySeconds)}
                 dotSize={9}
                 gap={2.6}
                 activeColor="var(--ink-on-dark)"
@@ -159,24 +141,26 @@ export function HyperfocusOverlay() {
 
             <motion.div variants={tm.item} className="mt-7 flex items-center gap-2">
               <button
+                tabIndex={0}
                 onClick={() => void toggleFocusRunning()}
                 className="px-btn-primary flex h-11 items-center gap-2 rounded-[var(--radius-btn)] px-6 text-sm font-semibold"
                 style={{ background: 'var(--accent)' }}
               >
                 {timer.running ? <Pause size={15} /> : <Play size={15} />}
-                {timer.running ? '暂停' : active ? '继续' : '开始专注'}
+                {timer.running ? '暂停' : active ? '继续' : showCompleted ? '开始下一轮' : '开始专注'}
               </button>
-              {focusTask && (
+              {(active || (showCompleted && focusTask && !focusTask.done)) && (
                 <button
+                  tabIndex={0}
                   onClick={() => {
-                    void finishFocusSession(true);
-                    setHyperfocusOpen(false);
+                    if (active) void finishFocusSession();
+                    else if (focusTask) void completeFocusedTask(focusTask.id);
                   }}
                   className="flex h-11 items-center gap-1.5 rounded-[var(--radius-btn)] px-4 text-sm font-medium transition-colors hover:bg-white/10"
                   style={{ color: 'var(--ink-on-dark)' }}
                 >
-                  <Check size={15} />
-                  完成任务
+                  {active ? <Square size={14} /> : <Check size={15} />}
+                  {active ? '结束专注' : '标记任务完成'}
                 </button>
               )}
             </motion.div>
@@ -187,18 +171,6 @@ export function HyperfocusOverlay() {
             className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 px-6 pb-7 pt-10 opacity-35 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100"
             style={{ color: 'var(--ink-on-dark-muted)' }}
           >
-            <button
-              disabled={!active}
-              onClick={() => {
-                void finishFocusSession(false);
-                setHyperfocusOpen(false);
-              }}
-              className={`${quietBtn} flex items-center gap-1.5 disabled:opacity-40`}
-            >
-              <Square size={11} />
-              结束并保存时长
-            </button>
-
             <div className="flex items-center gap-0.5">
               {settings.soundMode === 'off' ? <VolumeX size={13} className="mr-1" /> : <Volume2 size={13} className="mr-1" />}
               {SOUND_OPTIONS.map((opt) => (

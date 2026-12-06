@@ -39,6 +39,8 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
         deadline: input.deadline ?? null,
         resumeNote: input.resumeNote?.trim() ?? '',
         resumeTaskId: null,
+        resumeNoteId: null,
+        resumeDeliverableId: null,
         blockedReason: '',
         blockedFollowUpDate: null,
         completedAt: null,

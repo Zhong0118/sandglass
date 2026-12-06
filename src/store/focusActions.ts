@@ -1,31 +1,59 @@
 import { pickFocusTask } from '../domain/projectStatus';
-import { applyTaskPatch } from '../domain/taskPatch';
+import { switchWorkProject } from './projectHandoff';
 import type { CompletedFocus, TimerSnapshot } from '../domain/types';
 import { timerIsActive, timerService } from '../platform/timerService';
 import type { FocusActions, GetStore, SetStore } from './types';
 import type { Persistence } from './persistence';
 
 export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Persistence['recordFocus']): FocusActions {
+  // 主窗口和菜单栏都从计时器的同一次状态变更识别项目切换。
+  function applyTimer(timer: TimerSnapshot, watchSwitch = true) {
+    const s = get();
+    if (timer.revision < s.timer.revision) return;
+    const changed = timer.taskId !== s.timer.taskId;
+    const started = timer.startedAt !== null && timer.startedAt !== s.timer.startedAt;
+    let work = {};
+    if (watchSwitch && (changed || started) && (timerIsActive(timer) || timer.targetSelected)) {
+      const prev = s.tasks.find(t => t.id === s.timer.taskId);
+      const from = (timerIsActive(s.timer) || s.timer.targetSelected || s.focusFeedback) ? prev?.projectId : s.lastWorkProjectId;
+      const next = s.tasks.find(t => t.id === timer.taskId);
+      work = switchWorkProject(s, from ?? null, next?.projectId ?? null);
+    }
+    const configured = timer.mode !== s.timer.mode || timer.targetSeconds !== s.timer.targetSeconds;
+    set({ ...work, timer, focusFeedback: changed || started || configured || timer.targetSelected ? null : s.focusFeedback });
+  }
+
+  function showFeedback(round: CompletedFocus) {
+    const { timer, focusFeedback } = get();
+    if (timerIsActive(timer) || timer.targetSelected || timer.taskId !== round.taskId) return;
+    if (!focusFeedback || round.endedAt >= focusFeedback.endedAt) set({ focusFeedback: round });
+  }
+
   return {
     initTimer: async () => {
       const svc = timerService();
       const apply = (t: TimerSnapshot) => {
-        if (t.revision >= get().timer.revision) {
-          set({ timer: t });
-          get().syncTrayAndBadge();
-        }
+        applyTimer(t);
+        get().syncTrayAndBadge();
       };
-      apply(await svc.get());
       const offChange = await svc.onChange(apply);
-      const offComplete = await svc.onComplete(async () => {
-        // 只有第一个取走的窗口会拿到记录，避免主窗口与 Popover 重复写入
-        const done = await svc.takeCompletion();
-        if (done) await recordFocus(done, '本轮专注完成');
-      });
-      return () => {
-        offChange();
-        offComplete();
-      };
+      let offComplete: (() => void) | undefined;
+      const unsubscribe = () => { offChange(); offComplete?.(); };
+      try {
+        offComplete = await svc.onComplete(async round => {
+          // 到点与状态通知可能先后到达。计时镜像读取失败也要领取本轮记录。
+          applyTimer(await svc.get().catch(() => get().timer), false);
+          showFeedback(round);
+          const done = await svc.takeCompletion(); // 两个窗口只有一个会领到
+          if (done) await recordFocus(done, '本轮专注完成');
+        });
+        applyTimer(await svc.get(), false);
+        get().syncTrayAndBadge();
+        return unsubscribe;
+      } catch (err) {
+        unsubscribe();
+        throw err;
+      }
     },
 
     startFocus: async (taskId, mode, customMinutes) => {
@@ -37,7 +65,7 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
         return null;
       });
       if (!res) return;
-      set({ timer: res.state });
+      applyTimer(res.state);
       get().syncTrayAndBadge();
       if (res.previous) await recordFocus(res.previous, '已保存上一轮');
     },
@@ -45,18 +73,21 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
     toggleFocusRunning: async () => {
       const timer = await timerService().get();
       if (!timerIsActive(timer)) {
-        const { tasks, projects } = get();
-        const target = pickFocusTask(tasks, projects, timer.taskId, timer.targetSelected);
+        const { tasks, projects, focusFeedback } = get();
+        const previous = focusFeedback && tasks.find(t => t.id === focusFeedback.taskId && !t.done);
+        const target = focusFeedback
+          ? previous || (focusFeedback.taskId ? pickFocusTask(tasks, projects) : null)
+          : pickFocusTask(tasks, projects, timer.taskId, timer.targetSelected);
         await get().startFocus(target?.id ?? null, timer.mode);
         return;
       }
-      set({ timer: await timerService().toggle() });
+      applyTimer(await timerService().toggle());
       get().syncTrayAndBadge();
     },
 
     setFocusRunning: async (running) => {
       const next = await timerService().setRunning(running);
-      set((s) => next.revision >= s.timer.revision ? { timer: next } : s);
+      applyTimer(next);
       get().syncTrayAndBadge();
     },
 
@@ -67,7 +98,7 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
       // 空闲时立刻同步到计时器，让首页显示的倒计时跟着变
       const { timer } = get();
       if (!timerIsActive(timer) && timer.mode === 'pomodoro') {
-        set({ timer: await timerService().configure(undefined, 'pomodoro', clamped * 60) });
+        applyTimer(await timerService().configure(undefined, 'pomodoro', clamped * 60));
       }
     },
 
@@ -78,7 +109,7 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
         get().showToast('本轮专注进行中，结束后再切换模式');
         return;
       }
-      set({ timer: await timerService().configure(undefined, mode, settings.pomodoroMinutes * 60) });
+      set({ timer: await timerService().configure(undefined, mode, settings.pomodoroMinutes * 60), focusFeedback: null });
     },
 
     setFocusTarget: async (taskId) => {
@@ -88,7 +119,7 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
         await get().startFocus(taskId, timer.mode);
         return;
       }
-      set({ timer: await timerService().configure(taskId, timer.mode, settings.pomodoroMinutes * 60) });
+      applyTimer(await timerService().configure(taskId, timer.mode, settings.pomodoroMinutes * 60));
       get().syncTrayAndBadge();
     },
 
@@ -105,24 +136,21 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
         get().showToast(`结束这一轮失败：${err instanceof Error ? err.message : String(err)}，计时还在继续，可以再试一次`);
         return;
       }
-      const taskId = done?.taskId;
-      set({ timer: await timerService().get() });
-      const recorded = done ? await recordFocus(done, markTaskDone ? undefined : '已记录本轮专注') : false;
-      if (markTaskDone && taskId) {
-        const target = get().tasks.find((t) => t.id === taskId);
-        if (target && !target.done) {
-          const { tasks, newlyDone } = applyTaskPatch(get().tasks, taskId, { done: true });
-          set((s) => ({ tasks, sandBurstTick: newlyDone ? s.sandBurstTick + 1 : s.sandBurstTick,
-        celebrateTick: newlyDone ? s.celebrateTick + 1 : s.celebrateTick }));
-          await get().persist();
-          get().showToast(recorded ? `任务已完成，本轮 ${Math.round((done?.elapsedSeconds ?? 0) / 60)} 分钟已计入` : '任务已完成');
-        }
+      applyTimer(await timerService().get());
+      if (done) {
+        showFeedback(done);
+        await recordFocus(done, '已记录本轮专注');
+        if (markTaskDone && done.taskId) await get().completeFocusedTask(done.taskId);
       }
       get().syncTrayAndBadge();
     },
 
+    completeFocusedTask: async (taskId) => {
+      if (get().tasks.some(t => t.id === taskId && !t.done)) await get().toggleTaskDone(taskId);
+    },
+
     resetFocusTimer: async () => {
-      set({ timer: await timerService().reset() });
+      set({ timer: await timerService().reset(), focusFeedback: null });
       get().syncTrayAndBadge();
     },
   };

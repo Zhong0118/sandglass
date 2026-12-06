@@ -1,0 +1,193 @@
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { createSeedSnapshot } from '../data/seed';
+import { computeTodayStats } from '../domain/telemetry';
+import { HyperfocusOverlay } from '../components/HyperfocusOverlay';
+import { timerService } from '../platform/timerService';
+import { useSandglassStore } from '../store/useSandglassStore';
+import { TodayView } from '../views/TodayView';
+import { TelemetryView } from '../views/TelemetryView';
+import { setCompletionPlaying } from '../theme/completionMotion';
+
+vi.mock('../components/hero/HeroScene', () => ({ HeroScene: () => null }));
+vi.mock('../components/PixelClock', () => ({ PixelClock: () => null }));
+
+const store = useSandglassStore;
+const initial = store.getState();
+let unsubscribe: () => void;
+beforeAll(() => vi.useFakeTimers());
+afterAll(() => vi.useRealTimers());
+beforeEach(async () => {
+  vi.setSystemTime(new Date(2026, 11, 6, 9));
+  const seed = createSeedSnapshot();
+  const project = { ...seed.projects[0], title: '论文' };
+  const task = { ...seed.tasks[0], id: 'paper', projectId: project.id, title: '写论文', isFocus: true, done: false, completedAt: null };
+  store.setState({ ...seed, projects: [project, seed.projects[1]], tasks: [task], focusSessions: [], phase: 'ready',
+    settings: { ...seed.settings, motion: 'reduce', homeMode: 'detail', pomodoroMinutes: 25 },
+  });
+  await timerService().reset();
+  await timerService().configure(null, 'pomodoro', 25 * 60);
+  unsubscribe = await store.getState().initTimer();
+});
+afterEach(async () => {
+  cleanup();
+  unsubscribe();
+  await store.getState().flushPersist(true);
+  await timerService().reset();
+  store.setState(initial, true);
+});
+
+async function expire() {
+  const started = store.getState().timer.resumedAt!;
+  vi.setSystemTime(started + 25 * 60_000);
+  await act(() => vi.advanceTimersByTimeAsync(500));
+}
+
+function review(done: number, minutes: number, rounds: number) {
+  const s = store.getState();
+  expect(computeTodayStats(s.tasks, s.projects, s.focusSessions, 4, new Date(), s.timer)).toMatchObject({ doneCount: done, focusMinutes: minutes });
+  expect(s.focusSessions).toHaveLength(rounds);
+  expect(s.focusSessions.every(r => r.taskId === 'paper' && r.projectId === s.projects[0].id)).toBe(true);
+}
+
+it.each(['全屏结束反馈', '任务列表'])('写论文两次自然到点后，由%s勾选只增加完成数', async (source) => {
+  store.setState({ hyperfocusOpen: true });
+  render(<><TodayView /><HyperfocusOverlay /></>);
+  const chamber = within(screen.getByRole('dialog', { name: '全屏专注' }));
+  await act(async () => fireEvent.click(chamber.getByRole('button', { name: '开始专注' })));
+  await expire();
+  review(0, 25, 1);
+  expect(store.getState().resumePrompt).toBeNull();
+  await act(async () => fireEvent.click(chamber.getByRole('button', { name: '开始下一轮' })));
+  await expire();
+  review(0, 50, 2);
+  expect(store.getState().resumePrompt).toBeNull();
+  if (source === '全屏结束反馈') {
+    await act(async () => fireEvent.click(chamber.getByRole('button', { name: '标记任务完成' })));
+    expect(chamber.queryByRole('button', { name: '标记任务完成' })).toBeNull();
+    await store.getState().completeFocusedTask('paper');
+  } else {
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '完成任务：写论文' })));
+  }
+  review(1, 50, 2);
+  cleanup();
+  render(<TelemetryView />);
+  const card = within(screen.getByRole('complementary', { name: '今日沙层' }));
+  expect(card.getByText('论文').parentElement).toHaveTextContent('50 分钟');
+  expect(card.getByText('专注').parentElement).toHaveTextContent('50 分钟');
+});
+
+it('首页手动结束暂停的轮次只记时，主动收工等动画结束后提问，跳过仍进入整理', async () => {
+  render(<TodayView />);
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '开始专注' })));
+  await act(() => vi.advanceTimersByTimeAsync(120_000));
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '暂停' })));
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '结束专注' })));
+  review(0, 2, 1);
+  expect(screen.queryByRole('textbox', { name: /下次从哪继续/ })).toBeNull();
+  const canvas = document.createElement('canvas');
+  act(() => setCompletionPlaying(canvas, true));
+  fireEvent.click(screen.getByRole('button', { name: '收工' }));
+  expect(screen.queryByRole('textbox', { name: /下次从哪继续/ })).toBeNull();
+  act(() => setCompletionPlaying(canvas, false));
+  const input = screen.getByRole('textbox', { name: '论文，下次从哪继续？' });
+  expect(input).toHaveFocus();
+  fireEvent.keyDown(input, { key: 'Escape' });
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '全部挪到明天' })));
+  fireEvent.click(screen.getByRole('button', { name: '写今天的复盘' }));
+  expect(store.getState().view).toBe('telemetry');
+  expect(store.getState().projects[0].resumeNote).toBe(createSeedSnapshot().projects[0].resumeNote);
+});
+
+it('切换到另一个项目的专注目标才询问原项目，保存后两边的计时归属各自独立', async () => {
+  const projects = store.getState().projects;
+  const [task] = store.getState().tasks;
+  store.setState({ tasks: [task, { ...task, id: 'another', projectId: projects[1].id }] });
+  const s = store.getState();
+  await s.startFocus('paper', 'stopwatch');
+  vi.setSystemTime(Date.now() + 60_000);
+  await s.setFocusTarget('another');
+  expect(store.getState().resumePrompt).toMatchObject({ projectId: projects[0].id, resumeTaskId: task.id, reason: 'switch' });
+  expect(store.getState().timer.taskId).toBe('another');
+  s.editResumeDraft('明天补图二');
+  s.resolveResumePrompt(true);
+  vi.setSystemTime(Date.now() + 120_000);
+  await s.finishFocusSession();
+  expect(store.getState().focusSessions.map(r => [r.projectId, r.durationMinutes])).toEqual([[projects[1].id, 2], [projects[0].id, 1]]);
+  expect(store.getState().resumePrompt).toBeNull();
+});
+
+it('全屏手动结束自由专注，沿用自由目标继续，不会误勾推荐任务', async () => {
+  store.setState({ hyperfocusOpen: true });
+  await store.getState().startFocus(null, 'stopwatch');
+  vi.setSystemTime(Date.now() + 60_000);
+  render(<HyperfocusOverlay />);
+  const dialog = within(screen.getByRole('dialog', { name: '全屏专注' }));
+  await act(async () => fireEvent.click(dialog.getByRole('button', { name: '结束专注' })));
+  expect(store.getState().focusSessions).toMatchObject([{ taskId: null, projectId: null, durationMinutes: 1 }]);
+  expect(dialog.queryByRole('button', { name: '标记任务完成' })).toBeNull();
+  await act(async () => fireEvent.click(dialog.getByRole('button', { name: '开始下一轮' })));
+  expect(store.getState().timer).toMatchObject({ taskId: null, running: true });
+  expect(store.getState().resumePrompt).toBeNull();
+});
+
+it('收工优先保留手选的项目；空白工作台和只有补记时直接整理', () => {
+  const s = store.getState();
+  const old = { ...createSeedSnapshot().focusSessions[0], projectId: s.projects[0].id, taskId: 'paper' };
+  store.setState({ focusSessions: [{ ...old, endedAt: Date.now(), source: 'manual' }, { ...old, endedAt: Date.now() - 86_400_000 }] });
+  s.beginEndDay();
+  expect(store.getState()).toMatchObject({ endDay: { afterDraft: null }, resumePrompt: null });
+  s.closeEndDay();
+  s.rememberWork(s.projects[1].id);
+  s.beginEndDay();
+  expect(store.getState().resumePrompt).toMatchObject({ projectId: s.projects[1].id, resumeTaskId: null });
+  s.editResumeDraft('整理最新笔记');
+  s.resolveResumePrompt(true);
+  expect(store.getState().projects[1].resumeNote).toBe('整理最新笔记');
+});
+
+it('先切项目再切计时只问一次，收工时保留待写草稿和收工当时的关联', async () => {
+  const [a, b] = store.getState().projects;
+  const [task] = store.getState().tasks;
+  const second = { ...task, id: 'second', projectId: b.id };
+  const note = { ...createSeedSnapshot().notes[0], id: 'original', projectId: b.id, updatedAt: 1 };
+  store.setState({ view: 'projects', selectedProjectId: a.id, tasks: [task, second], notes: [note] });
+  const s = store.getState();
+  await s.startFocus(task.id);
+  s.openProject(b.id);
+  expect(store.getState().resumePrompt?.projectId).toBe(a.id);
+  s.resolveResumePrompt(false);
+  await s.startFocus(second.id);
+  expect(store.getState().resumePrompt).toBeNull();
+  s.openProject(a.id);
+  s.editResumeDraft('继续第二段');
+  await s.startFocus(task.id);
+  s.setView('today');
+  s.beginEndDay();
+  expect(store.getState().resumePrompt).toMatchObject({ projectId: b.id, draft: '继续第二段' });
+  store.setState({ notes: [...store.getState().notes, { ...note, id: 'late-change', projectId: a.id, updatedAt: 2 }] });
+  s.resolveResumePrompt(true);
+  expect(store.getState().resumePrompt).toMatchObject({ projectId: a.id, resumeNoteId: null, resumeTaskId: task.id });
+  s.resolveResumePrompt(false);
+  expect(store.getState().projects[1]).toMatchObject({ resumeNote: '继续第二段', resumeNoteId: note.id });
+});
+
+it('另一窗口先领取到点记录时，全屏仍能完成刚结束那轮的任务', async () => {
+  unsubscribe();
+  const svc = timerService();
+  const firstWindow = await svc.onComplete(() => { void svc.takeCompletion(); });
+  // 原生到点通知与状态通知可以在两个窗口里先后到达。
+  const lateChange = vi.spyOn(svc, 'onChange').mockResolvedValue(() => {});
+  try {
+    unsubscribe = await store.getState().initTimer();
+    await store.getState().startFocus('paper');
+    store.setState({ hyperfocusOpen: true });
+    render(<HyperfocusOverlay />);
+    await expire();
+    expect(store.getState().focusSessions).toHaveLength(0); // 记录由先领取的窗口写入队列
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '标记任务完成' })));
+    expect(store.getState().tasks[0].done).toBe(true);
+    expect(store.getState().focusSessions).toHaveLength(0);
+  } finally { firstWindow(); lateChange.mockRestore(); }
+});

@@ -1,14 +1,23 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowRight, Pencil, RotateCcw } from 'lucide-react';
-import { pickResumeTaskId, resumeTaskOf } from '../../domain/resume';
+import { ArrowRight, FileText, Package, Pencil, RotateCcw, SquareCheck } from 'lucide-react';
+import { captureResumeLinks, EMPTY_RESUME_LINKS, resumeTaskOf } from '../../domain/resume';
 import type { Project } from '../../domain/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
+import type { NavigationOrigin } from '../../store/types';
 import { isImeKey } from '../../utils/ime';
 
 const row = 'flex min-h-9 min-w-0 gap-2 rounded-[var(--radius-md)] px-3 py-1.5 text-[12.5px]';
 
-export function ResumeRow({ project }: { project: Project }) {
-  const task = useSandglassStore((s) => resumeTaskOf(project, s.tasks));
+export function ResumeRow({ project, origin }: { project: Project; origin?: NavigationOrigin }) {
+  const task = useSandglassStore(s => resumeTaskOf(project, s.tasks, true));
+  const note = useSandglassStore(s => s.notes.find(n => n.id === project.resumeNoteId && n.projectId === project.id));
+  const delivery = project.deliverables.find(d => d.id === project.resumeDeliverableId);
+  const store = useSandglassStore.getState;
+  const sourceId = (kind: string) => 'resume-' + project.id + '-' + kind;
+  const source = (kind: string): NavigationOrigin => ({
+    label: origin?.label ?? project.title,
+    projectTarget: { ...(origin?.projectTarget?.kind === 'tab' ? origin.projectTarget : { kind: 'tab', tab: 'board', phase: 'all' }), sourceId: sourceId(kind) },
+  });
   const [draft, setDraft] = useState<string | null>(null);
   const original = useRef<string | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -42,9 +51,9 @@ export function ResumeRow({ project }: { project: Project }) {
     if (before === null || value === null) return;
     const resumeNote = value.trim();
     if (resumeNote === before) return;
-    const { tasks, focusSessions, timer, updateProject } = useSandglassStore.getState();
-    const resumeTaskId = resumeNote ? pickResumeTaskId(project.id, tasks, focusSessions, timer.taskId) : null;
-    void updateProject(project.id, { resumeNote, resumeTaskId });
+    const s = store();
+    const links = resumeNote ? captureResumeLinks(project, s, s.timer.taskId, s.lastWorkProjectId === project.id ? s.lastWorkDeliverableId : null) : EMPTY_RESUME_LINKS;
+    void s.updateProject(project.id, { resumeNote, ...links });
   }
 
   if (editing) {
@@ -91,30 +100,50 @@ export function ResumeRow({ project }: { project: Project }) {
   }
 
   return (
-    <div className={`${row} items-center`} style={{ background: 'var(--bg-elevated)', border: '1px solid var(--hairline)' }}>
-      <RotateCcw size={13} className="shrink-0 text-[var(--ink-muted)]" />
-      <span className="shrink-0 text-[var(--ink-muted)]">上次停在：</span>
-      <button type="button" className="min-w-0 truncate text-left text-[var(--ink-secondary)]" title={project.resumeNote} onClick={beginEdit}>
-        {project.resumeNote}
-      </button>
-      <button type="button" title="编辑停手现场" aria-label="编辑停手现场" onClick={beginEdit}
-        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--ink-muted)] hover:bg-[var(--bg-hover)]"
-      >
-        <Pencil size={12} />
-      </button>
-      {task && (
-        <button type="button" title={`接着做：${task.title}`} aria-label={`接着做：${task.title}`}
-          className="ml-auto flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-sm)] px-2 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-soft)]"
-          onClick={() => {
-            const { startFocus, jumpTo } = useSandglassStore.getState();
-            void startFocus(task.id, 'pomodoro');
-            jumpTo('today');
-          }}
-        >
-          接着做<span className="hidden max-w-[16rem] truncate lg:inline">：{task.title}</span>
-          <ArrowRight size={12} />
+    <div className={`${row} flex-col gap-y-0`} style={{ background: 'var(--bg-elevated)', border: '1px solid var(--hairline)' }}>
+      <div className="flex min-h-6 min-w-0 items-center gap-2">
+        <RotateCcw size={13} className="shrink-0 text-[var(--ink-muted)]" />
+        <span className="shrink-0 text-[var(--ink-muted)]">上次停在：</span>
+        <button type="button" className="min-w-0 truncate text-left text-[var(--ink-secondary)]" title={project.resumeNote} onClick={beginEdit}>
+          {project.resumeNote}
         </button>
+        <button type="button" title="编辑停手现场" aria-label="编辑停手现场" onClick={beginEdit}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--ink-muted)] hover:bg-[var(--bg-hover)]"
+        >
+          <Pencil size={12} />
+        </button>
+        {task && !task.done && (
+          <button type="button" title={`接着做：${task.title}`} aria-label={`接着做：${task.title}`}
+            className="ml-auto flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-sm)] px-2 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-soft)]"
+            onClick={() => {
+              const { startFocus, jumpTo } = useSandglassStore.getState();
+              void startFocus(task.id, 'pomodoro');
+              jumpTo('today');
+            }}
+          >
+            接着做<span className="hidden max-w-[16rem] truncate lg:inline">：{task.title}</span>
+            <ArrowRight size={12} />
+          </button>
+        )}
+      </div>
+      {(task || note || delivery) && (
+        <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 pl-5 text-xs text-[var(--ink-secondary)]">
+          {task && <button tabIndex={0} id={sourceId('task')} type="button" aria-label={`任务：${task.title}`} className={linkStyle}
+            onClick={() => store().openTaskDialog({ taskId: task.id, origin: source('task') })}>
+            <SquareCheck size={12} /><span className="truncate">{task.title}</span>
+          </button>}
+          {note && <button tabIndex={0} id={sourceId('note')} type="button" aria-label={`笔记：${note.title}`} className={linkStyle}
+            onClick={() => store().openNote(note.id, source('note'))}>
+            <FileText size={12} /><span className="truncate">{note.title}</span>
+          </button>}
+          {delivery && <button tabIndex={0} id={sourceId('delivery')} type="button" aria-label={`交付物：${delivery.title}`} className={linkStyle}
+            onClick={() => store().openDeliverable(project.id, delivery.id, source('delivery'))}>
+            <Package size={12} /><span className="truncate">{delivery.title}</span>
+          </button>}
+        </div>
       )}
     </div>
   );
 }
+
+const linkStyle = 'flex h-7 min-w-0 max-w-full items-center gap-1 hover:text-[var(--accent-ink)] [&>svg]:shrink-0';
