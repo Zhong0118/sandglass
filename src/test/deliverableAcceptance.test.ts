@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { normalizeSnapshot } from '../data/normalize';
 import { createSeedSnapshot } from '../data/seed';
-import { deliverableMaterials, externalUrl, projectMaterialCount, writeDeliverable } from '../domain/deliverables';
+import { deliverableMaterials, externalUrl, projectMaterialCount, setMaterialHomeDirectory, writeDeliverable } from '../domain/deliverables';
 import { sandglassRepository } from '../data/repository';
 import { desktopBridge } from '../platform/desktop';
 import config from '../../src-tauri/tauri.conf.json';
@@ -180,4 +180,85 @@ describe('交付物验收', () => {
       ]);
     } finally { Reflect.deleteProperty(window, '__TAURI_INTERNALS__'); }
   });
+});
+
+it.each(['新增', '改名', '替换 ID'])('等待交付确认期间 MCP %s未勾条件，须核对最新清单', async (change) => {
+  useSandglassStore.setState(crm());
+  await write({ criteria: [{ title: '交稿' }] });
+  const pending = st().chooseDeliverableStatus('crm', 'report', 'delivered');
+  expect(st().confirmDialog?.message).toContain('交稿');
+  const [old] = card().criteria;
+  const criteria = change === '新增' ? [old, { title: '需导师签字' }]
+    : change === '改名' ? [{ ...old, title: '需导师签字' }] : [{ title: '交稿' }];
+  await write({ criteria });
+  st().resolveConfirm(true);
+  await Promise.resolve();
+  const second = st().confirmDialog;
+  const statusBeforeSecondConfirmation = card().status;
+  st().resolveConfirm(true);
+  await pending;
+  expect(statusBeforeSecondConfirmation).toBe('review');
+  expect(second?.message).toContain(change === '替换 ID' ? '交稿' : '需导师签字');
+  expect(card().status).toBe('delivered');
+});
+
+it('旧 ~/ 路径、选择器绝对路径和已有别名重新加载后指向同一材料', async () => {
+  const home = '/Volumes/Test Homes/用户甲';
+  const relative = '~/Documents/验收.pdf';
+  const absolute = home + '/Documents/验收.pdf';
+  setMaterialHomeDirectory(home + '/');
+  try {
+    const snap = crm();
+    const p = { ...snap.projects[0], links: [], localPaths: [], deliverables: [
+      { ...snap.projects[0].deliverables[0], materialRefs: undefined, localPath: relative },
+    ] };
+    const old = normalizeSnapshot({ ...snap, projects: [p] });
+    useSandglassStore.setState(old);
+    const ref = card().materialRefs[0].id;
+    const added = await st().addDeliverable('crm', { title: '发布清单', materials: [{ kind: 'file', value: absolute, name: '验收.pdf', evidence: true }] });
+    expect(projectMaterialCount(project())).toBe(1);
+    expect(added.materialRefs).toEqual([{ id: ref, evidence: true }]);
+    await st().flushPersist(true);
+    useSandglassStore.setState(await sandglassRepository.load());
+    await write({ materials: [{ id: ref, kind: 'file', name: '签发 PDF', value: absolute + '.v2' }] });
+    expect(project().deliverables.map(d => deliverableMaterials(project(), d)[0].value)).toEqual([absolute + '.v2', absolute + '.v2']);
+    const split = { ...old.projects[0], localPaths: [
+      ...old.projects[0].localPaths, { id: 'alias', kind: 'file' as const, label: '资料里的名字', path: absolute },
+      { id: 'other', kind: 'file' as const, label: '另一位用户', path: '/Volumes/Test Homes/用户乙/Documents/验收.pdf' },
+    ], deliverables: [old.projects[0].deliverables[0], { ...added, materialRefs: [{ id: 'alias', evidence: true }] }] };
+    const merged = normalizeSnapshot({ ...snap, projects: [split] }).projects[0];
+    expect(merged.localPaths).toHaveLength(2);
+    expect(merged.deliverables[0].materialRefs[0].id).toBe(merged.deliverables[1].materialRefs[0].id);
+    expect(merged.deliverables[1].materialRefs[0].evidence).toBe(true);
+    expect(merged.localPaths.some(p => p.id === 'other')).toBe(true);
+    const cardsOnly = { ...split, localPaths: split.localPaths.map(path => ({ ...path, deliverableOnly: true })) };
+    expect(normalizeSnapshot({ ...snap, projects: [cardsOnly] }).projects[0].localPaths[0]).toMatchObject({ id: ref, kind: 'file' });
+    expect(normalizeSnapshot({ ...snap, projects: [merged] }).projects[0]).toEqual(merged);
+  } finally { setMaterialHomeDirectory(null); }
+});
+
+it('MCP 可以只用 ID 绑定原件或修改本卡证据，失效 ID 不改原卡', async () => {
+  useSandglassStore.setState(crm());
+  const [source] = deliverableMaterials(project(), card());
+  const other = await handleAgentRequest('add_deliverable', { project_id: 'crm', title: '甲', materials: [{ id: source.id, evidence: true }] }) as { id: string };
+  await write({ materials: [{ ...source, name: '签发稿', value: 'https://crm.test/signed' }] });
+  await handleAgentRequest('update_deliverable', { project_id: 'crm', deliverable_id: other.id, materials: [{ id: source.id, evidence: false }] });
+  const p = project();
+  expect(deliverableMaterials(p, p.deliverables.find(d => d.id === other.id)!)).toEqual([{ ...source, name: '签发稿', value: 'https://crm.test/signed', evidence: false }]);
+  await expect(write({ materials: [{ id: '已删除' }] })).rejects.toThrow(/已移除/);
+  expect(project()).toBe(p);
+});
+
+it('清单变更后取消第二次确认，保留新条件和原交付状态', async () => {
+  useSandglassStore.setState(crm());
+  await write({ criteria: [{ title: '交稿' }] });
+  const pending = st().chooseDeliverableStatus('crm', 'report', 'delivered');
+  await write({ criteria: [{ ...card().criteria[0], checked: true }] });
+  st().resolveConfirm(true);
+  await Promise.resolve();
+  expect(st().confirmDialog?.title).toContain('已全部勾选');
+  st().resolveConfirm(false);
+  await pending;
+  expect(card().status).toBe('review');
+  expect(card().criteria[0].checkedOn).toBe(todayIso());
 });

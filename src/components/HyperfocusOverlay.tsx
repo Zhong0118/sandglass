@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { AlertCircle, Check, Pause, Play, Square, Volume2, VolumeX, X } from 'lucide-react';
 import { MOTIFS } from '../domain/motifs';
 import { SOUND_OPTIONS } from '../domain/types';
+import { focusTarget } from '../store/focusActions';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { formatTimerMMSS } from '../utils/date';
 import { useTimerClock } from '../hooks/useTimerClock';
@@ -43,7 +44,10 @@ export function HyperfocusOverlay() {
     : active && !timer.running ? '专注已暂停'
     : settings.motif === 'tide' && !timer.running ? '潮 水 轻 轻 起 伏' : copy.chamberKicker;
   const tm = THEME_MOTION[settings.motif];
-  const focusTask = tasks.find(t => t.id === (showCompleted ? feedback.taskId : timer.taskId)) ?? null;
+  const focusTask = focusTarget(tasks, projects, timer, feedback);
+  const displayedId = focusTask?.id ?? null;
+  const finishedTask = showCompleted ? tasks.find(t => t.id === feedback.taskId) : null;
+  const nextChanged = showCompleted && displayedId !== feedback.taskId;
   const focusProject = focusTask?.projectId ? projects.find((p) => p.id === focusTask.projectId) ?? null : null;
 
   // Esc 退出，Space 开始 / 暂停（输入框内不拦截）
@@ -57,12 +61,12 @@ export function HyperfocusOverlay() {
         setHyperfocusOpen(false);
       } else if ((e.key === ' ' || e.code === 'Space') && el?.tagName !== 'BUTTON') {
         e.preventDefault();
-        void toggleFocusRunning();
+        void toggleFocusRunning(displayedId);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [hyperfocusOpen, setHyperfocusOpen, toggleFocusRunning]);
+  }, [hyperfocusOpen, setHyperfocusOpen, toggleFocusRunning, displayedId]);
 
   const quietBtn =
     'rounded-[var(--radius-sm)] px-2.5 py-1 text-xs transition-colors hover:bg-white/10 focus-visible:bg-white/10';
@@ -114,7 +118,7 @@ export function HyperfocusOverlay() {
             </motion.div>
 
             <motion.p variants={tm.item} className="sg-kicker mt-2 text-[13px]" style={{ color: 'var(--ink-on-dark-muted)' }}>
-              {chamberKicker}
+              {chamberKicker}{nextChanged && finishedTask ? ' · ' + finishedTask.title : ''}
             </motion.p>
 
             <motion.div variants={tm.item} className="mt-5">
@@ -131,7 +135,7 @@ export function HyperfocusOverlay() {
             </motion.div>
 
             <motion.h2 variants={tm.item} className="sg-display mt-5 max-w-xl text-lg">
-              {focusTask ? focusTask.title : '自由专注'}
+              {nextChanged && <span className="sg-label mr-2">下一轮</span>}{focusTask ? focusTask.title : '自由专注'}
             </motion.h2>
             {focusProject && (
               <motion.p variants={tm.item} className="mt-1 text-xs" style={{ color: 'var(--ink-on-dark-muted)' }}>
@@ -142,19 +146,19 @@ export function HyperfocusOverlay() {
             <motion.div variants={tm.item} className="mt-7 flex items-center gap-2">
               <button
                 tabIndex={0}
-                onClick={() => void toggleFocusRunning()}
+                onClick={() => void toggleFocusRunning(displayedId)}
                 className="px-btn-primary flex h-11 items-center gap-2 rounded-[var(--radius-btn)] px-6 text-sm font-semibold"
                 style={{ background: 'var(--accent)' }}
               >
                 {timer.running ? <Pause size={15} /> : <Play size={15} />}
                 {timer.running ? '暂停' : active ? '继续' : showCompleted ? '开始下一轮' : '开始专注'}
               </button>
-              {(active || (showCompleted && focusTask && !focusTask.done)) && (
+              {(active || (showCompleted && finishedTask && !finishedTask.done)) && (
                 <button
                   tabIndex={0}
                   onClick={() => {
                     if (active) void finishFocusSession();
-                    else if (focusTask) void completeFocusedTask(focusTask.id);
+                    else if (finishedTask) void completeFocusedTask(finishedTask.id);
                   }}
                   className="flex h-11 items-center gap-1.5 rounded-[var(--radius-btn)] px-4 text-sm font-medium transition-colors hover:bg-white/10"
                   style={{ color: 'var(--ink-on-dark)' }}
@@ -189,7 +193,7 @@ export function HyperfocusOverlay() {
             <div className="flex items-center gap-0.5">
               <span className="font-mono-num mr-1 flex items-center gap-1 text-xs">
                 <AlertCircle size={13} />
-                分心 {timer.distractions}
+                分心 {showCompleted ? feedback.distractions : timer.distractions}
               </span>
               {DISTRACTION_PRESETS.map((reason) => (
                 <button

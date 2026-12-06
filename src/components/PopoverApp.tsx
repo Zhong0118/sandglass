@@ -14,7 +14,8 @@ import { useHeroData } from '../hooks/useHeroData';
 import { useTimerClock } from '../hooks/useTimerClock';
 import { WaitingChip } from './WaitingChip';
 import { useTodayStats } from '../hooks/useTodayStats';
-import { liveTasks, needsFollowUp, pickFocusTask } from '../domain/projectStatus';
+import { focusTarget } from '../store/focusActions';
+import { liveTasks, needsFollowUp } from '../domain/projectStatus';
 import { EmptyState } from './EmptyState';
 
 /**
@@ -84,7 +85,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
 
   const { timer, displaySeconds: displaySec, active: timerActive } = useTimerClock();
   const hero = useHeroData(timer);
-  const focusTask = pickFocusTask(tasks, projects, timer.taskId, timerActive || timer.targetSelected);
+  const focusTask = focusTarget(tasks, projects, timer, null);
   const focusProject = focusTask?.projectId ? projectMap.get(focusTask.projectId) ?? null : null;
   const focusLocalPath = focusProject?.localPaths.find(p => !p.deliverableOnly) ?? null;
 
@@ -149,7 +150,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
               {focusProject ? focusProject.title : timer.running ? '专注中' : '准备开始'}
             </div>
             <div className="truncate text-[13px] font-semibold" style={{ color: 'var(--ink-primary)' }}>
-              {focusTask ? focusTask.title : '暂无待推进任务'}
+              {focusTask ? focusTask.title : '自由专注'}
             </div>
           </div>
         </div>
@@ -158,7 +159,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
             {formatTimerMMSS(displaySec)}
           </span>
           <button
-            onClick={() => void toggleFocusRunning()}
+            onClick={() => void toggleFocusRunning(focusTask?.id ?? null)}
             className="px-btn-primary flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-[var(--on-accent)]"
             style={{ background: 'var(--accent)' }}
             aria-label={timer.running ? '暂停专注' : '开始专注'}

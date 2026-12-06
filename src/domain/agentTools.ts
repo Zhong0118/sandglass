@@ -17,9 +17,9 @@ const b = (description: string) => ({ type: 'boolean', description });
 const e = (values: string[], description: string) => ({ type: 'string', enum: values, description });
 const obj = (properties: Record<string, unknown>, required?: string[]) => ({ type: 'object' as const, properties, ...(required ? { required } : {}) });
 const acceptance = {
-  materials: { type: 'array', description: '完整材料列表；省略保留，[] 解除全部绑定。编辑时保留原 id，相同目标在项目内复用。',
-    items: obj({ id: s('已有材料 id'), name: s('材料名称'), kind: e(['link', 'file', 'folder', 'path'], '链接 / 文件 / 文件夹；旧本地路径可保留 path'),
-      value: s('http(s)、zotero、obsidian、vscode、cursor 的 :// 链接，或本机路径'), evidence: b('是否用作验收证据') }, ['name', 'kind', 'value']) },
+  materials: { type: 'array', description: '完整材料列表；省略保留，[] 解除全部绑定。绑定已有资料只传 id，可带 evidence；修改原件时再传名称、类型和值。',
+    items: { ...obj({ id: s('已有材料 id'), name: s('材料名称'), kind: e(['link', 'file', 'folder', 'path'], '链接 / 文件 / 文件夹；旧本地路径可保留 path'),
+      value: s('http(s)、zotero、obsidian、vscode、cursor 的 :// 链接，或本机路径'), evidence: b('是否用作验收证据') }), anyOf: [{ required: ['id'] }, { required: ['name', 'kind', 'value'] }] } },
   criteria: { type: 'array', description: '完整验收条件；编辑时保留 id，[] 清空，省略保留。勾选日期由流沙记录。',
     items: obj({ id: s('已有条件 id'), title: s('验收条件'), checked: b('勾选或撤销，省略保留原值') }, ['title']) },
   evidence_note_ids: { type: 'array', items: { type: 'string' }, description: '作为证据的本项目笔记 id；[] 取消证据，仍保留笔记关联' },

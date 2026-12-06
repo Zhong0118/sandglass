@@ -78,7 +78,7 @@ export function DeliverableCard({ project, item: d, tasks, target, edit }: {
           <SourceName title={m.name} kind={m.kind === 'link' ? '链接' : m.kind === 'folder' ? '文件夹' : m.kind === 'file' ? '文件' : '本地路径'}>
             {m.kind === 'link' ? <Link2 size={15}/> : m.kind === 'folder' ? <FolderOpen size={15}/> : <FileText size={15}/>}
           </SourceName>{m.kind === 'link' && <ExternalLink size={11}/>}</button>
-          <Evidence name={m.name} selected={m.evidence} toggle={() => write({ materials: materials.map(x => x.id === m.id ? { ...x, evidence: !x.evidence } : x) })}/></div>)}
+          <Evidence name={m.name} selected={m.evidence} toggle={() => write({ materials: d.materialRefs.map(ref => ref.id === m.id ? { id: ref.id, evidence: !ref.evidence } : { id: ref.id }) })}/></div>)}
         {!materials.length && <p className="sg-label">尚未绑定材料</p>}
       </section>
       <section className={section}><SectionTitle>相关任务与笔记</SectionTitle>

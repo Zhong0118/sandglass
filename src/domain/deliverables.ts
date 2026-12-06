@@ -11,6 +11,7 @@ export interface MaterialInput {
   evidence?: boolean;
 }
 export interface Material extends MaterialInput { id: string; evidence: boolean }
+type MaterialBinding = MaterialInput | { id: string; evidence?: boolean };
 export interface CriterionInput { id?: string; title: string; checked?: boolean }
 export interface DeliverableInput {
   title?: string;
@@ -18,7 +19,7 @@ export interface DeliverableInput {
   targetDate?: string | null;
   outcomeNote?: string;
   status?: Deliverable['status'];
-  materials?: MaterialInput[];
+  materials?: MaterialBinding[];
   criteria?: CriterionInput[];
   evidenceNoteIds?: string[];
   confirmIncomplete?: boolean;
@@ -47,8 +48,16 @@ export function materialName(kind: MaterialKind, value: string): string {
   }
   return value.replace(/\/+$/, '').split('/').pop() || '本地路径';
 }
+// 桌面窗口和离线 MCP 分别从系统取得主目录。浏览器没有这个信息时保留原路径。
+let materialHome: string | null = null;
+export function setMaterialHomeDirectory(home: string | null) {
+  materialHome = home?.replace(/\/+$/, '') ?? null;
+}
+
 export function materialKey(kind: MaterialKind, value: string) {
-  return kind === 'link' ? 'url:' + (externalUrl(value) ?? value) : 'path:' + (value.replace(/\/+$/, '') || '/');
+  if (kind === 'link') return 'url:' + (externalUrl(value) ?? value);
+  const path = materialHome !== null && (value === '~' || value.startsWith('~/')) ? materialHome + value.slice(1) : value;
+  return 'path:' + (path.replace(/\/+$/, '') || '/');
 }
 export function projectMaterials(project: Resources): Material[] {
   return [
@@ -73,8 +82,14 @@ export function isNoteEvidence(note: NoteItem, id: string) {
   return note.refs.some(ref => ref.kind === 'deliverable' && ref.id === id && ref.evidence);
 }
 
-/** 只在传入的工作副本里登记资源。相同目标复用已有记录，显式带 id 表示编辑该记录。 */
-function bindMaterial(resources: Resources, input: MaterialInput, legacyId?: string): string {
+/** 只传 ID 时绑定原件；携带材料字段时新增或编辑，同一目标复用已有记录。 */
+function bindMaterial(resources: Resources, input: MaterialBinding, legacyId?: string): string {
+  if (!('kind' in input)) {
+    if (!resources.links.some(l => l.id === input.id) && !resources.localPaths.some(p => p.id === input.id)) {
+      throw new Error('这条材料已移除，请重新选择');
+    }
+    return input.id;
+  }
   const name = input.name.trim(), value = input.value.trim(), kind = input.kind;
   if (!name || !value) throw new Error('请填写材料名称和链接或路径');
   const all = projectMaterials(resources);
@@ -111,9 +126,32 @@ function bindMaterial(resources: Resources, input: MaterialInput, legacyId?: str
 }
 
 export function migrateDeliverables(resources: Resources, stored: StoredDeliverable[]) {
-  const pool = { ...resources };
+  const paths = new Map<string, LocalResource>();
+  for (const path of resources.localPaths) {
+    const key = materialKey(path.kind, path.path);
+    const previous = paths.get(key);
+    // 资料页直接绑定的名称和所有权优先；其余保留先前的 ID。
+    if (!previous || (previous.deliverableOnly && !path.deliverableOnly)) paths.set(key, path);
+  }
+  const aliases = new Map<string, string>();
+  for (const path of resources.localPaths) {
+    const key = materialKey(path.kind, path.path);
+    const canonical = paths.get(key)!;
+    if (canonical.id === path.id) continue;
+    aliases.set(path.id, canonical.id);
+    if (canonical.kind === 'path' && path.kind !== 'path') paths.set(key, { ...canonical, kind: path.kind });
+  }
+  const pool = { ...resources, localPaths: [...paths.values()] };
   const deliverables = stored.map(({ linkUrl, localPath, materialRefs, criteria, statusHistory, ...d }): Deliverable => {
-    const refs = materialRefs ?? [];
+    let refs = materialRefs ?? [];
+    if (refs.some(r => aliases.has(r.id))) {
+      const evidenceById = new Map<string, boolean>();
+      for (const ref of refs) {
+        const id = aliases.get(ref.id) ?? ref.id;
+        evidenceById.set(id, ref.evidence || !!evidenceById.get(id));
+      }
+      refs = Array.from(evidenceById, ([id, evidence]) => ({ id, evidence }));
+    }
     // 旧格式仅在第一次读取时翻译；稳定 id 让离线 MCP 和尚未落盘的主窗口也看到同一份材料。
     if (!materialRefs) {
       for (const [kind, raw] of [['link', linkUrl], ['path', localPath]] as const) {

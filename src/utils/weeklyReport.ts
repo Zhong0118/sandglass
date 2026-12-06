@@ -27,7 +27,7 @@ export interface WeeklyProjectSection {
   completed: Task[];
   /** 本周有交集的阶段：编号、名称、完成情况与任务进度 */
   phases: Array<{ label: string; done: boolean | null; doneTasks: number; totalTasks: number }>;
-  /** 本周有更新、或目标日落在本周 / 下周的交付物 */
+  /** 本周有更新或状态变动，或目标日落在本周 / 下周的交付物 */
   deliverables: Array<Omit<Deliverable, 'status'> & { status: Deliverable['status'] | null }>;
   notes: NoteItem[];
   /** 阻塞原因：只在包含「今天」的这一周给出（状态是当前状态，不回写到过去的周） */
@@ -109,7 +109,16 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
   const archived = archivedProjectIds(
     ended ? projects.filter((p) => p.completedAt !== null && p.completedAt < weekEndTs) : projects,
   );
-  const statusKnown = (d: Deliverable) => !ended || d.updatedAt < weekEndTs;
+  const deliveryActivity = (d: Deliverable) => touchedThisWeek(d.updatedAt)
+    || d.statusHistory.some(change => inWeek(change.date, weekStart, weekEnd));
+  const statusAtWeekEnd = (d: Deliverable) => {
+    if (!ended || d.updatedAt < weekEndTs) return d.status;
+    // 同一天可多次改状态，按记录顺序取最后一次。旧卡没有历史时保留未知。
+    for (let i = d.statusHistory.length - 1; i >= 0; i--) {
+      if (d.statusHistory[i].date <= weekEnd) return d.statusHistory[i].status;
+    }
+    return null;
+  };
 
   const sections: WeeklyProjectSection[] = [];
   for (const project of projects) {
@@ -129,8 +138,8 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
         };
       });
     const deliverables = project.deliverables
-      .filter((d) => touchedThisWeek(d.updatedAt) || (!!d.targetDate && inWeek(d.targetDate, weekStart, nextEnd)))
-      .map((d) => statusKnown(d) ? d : { ...d, status: null, outcomeNote: '' });
+      .filter((d) => deliveryActivity(d) || (!!d.targetDate && inWeek(d.targetDate, weekStart, nextEnd)))
+      .map((d) => ({ ...d, status: statusAtWeekEnd(d), outcomeNote: ended && d.updatedAt >= weekEndTs ? '' : d.outcomeNote }));
     const projNotes = notes
       .filter((n) => n.projectId === project.id && touchedThisWeek(n.updatedAt))
       .sort((a, b) => b.updatedAt - a.updatedAt);
@@ -138,7 +147,7 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
     const blocked =
       project.status === 'blocked' && inWeek(today, weekStart, weekEnd) && project.createdAt < weekEndTs;
     const finishedThisWeek = project.status === 'done' && !!project.completedAt && touchedThisWeek(project.completedAt);
-    if (!blocked && !finishedThisWeek && minutes === 0 && projCompleted.length === 0 && projNotes.length === 0 && deliverables.every((d) => !touchedThisWeek(d.updatedAt))) {
+    if (!blocked && !finishedThisWeek && minutes === 0 && projCompleted.length === 0 && projNotes.length === 0 && !project.deliverables.some(deliveryActivity)) {
       continue;
     }
     sections.push({
@@ -157,8 +166,11 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
     .filter((p) => !archived.has(p.id))
     .flatMap((project) =>
       project.deliverables
-        .filter((d) => statusKnown(d) && d.status !== 'delivered' && !!d.targetDate && d.targetDate <= nextEnd)
-        .map((deliverable) => ({ project, deliverable })),
+        .flatMap(d => {
+          const status = statusAtWeekEnd(d);
+          return status && status !== 'delivered' && d.targetDate && d.targetDate <= nextEnd
+            ? [{ project, deliverable: { ...d, status } }] : [];
+        }),
     )
     .sort((a, b) => a.deliverable.targetDate!.localeCompare(b.deliverable.targetDate!));
 

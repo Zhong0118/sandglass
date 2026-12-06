@@ -15,6 +15,9 @@ import { createInterface } from 'node:readline';
 import { runAgentRead } from '../src/domain/agentApi';
 import { AGENT_INSTRUCTIONS, AGENT_TOOLS, AGENT_WRITE_METHODS } from '../src/domain/agentTools';
 import { normalizeSnapshot } from '../src/data/normalize';
+import { setMaterialHomeDirectory } from '../src/domain/deliverables';
+
+setMaterialHomeDirectory(homedir());
 
 const DATA_DIR = process.env.SANDGLASS_DATA_DIR ?? join(homedir(), 'Library', 'Application Support', 'com.sandglass.workbench');
 const AGENT_FILE = join(DATA_DIR, 'agent.json');

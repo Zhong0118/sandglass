@@ -76,11 +76,12 @@ export function CalmHome({ m, onExpand }: { m: HomeModel; onExpand: () => void }
           layoutId="home-title"
           transition={tm.layout}
           type="button"
+          title={focusTask ? undefined : '新建任务'}
           onClick={() => (focusTask ? openTaskDialog({ taskId: focusTask.id }) : openTaskDialog())}
           className="sg-display mt-3 max-w-[620px] text-[22px] leading-snug tracking-[-0.01em] hover:text-[var(--accent-ink)]"
           style={{ color: 'var(--ink-primary)' }}
         >
-          {focusTask ? focusTask.title : '今天想推进什么？'}
+          {m.focusTitle}
         </motion.button>
 
         <motion.div

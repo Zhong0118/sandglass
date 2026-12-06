@@ -89,11 +89,12 @@ export function FocusBand({ m }: { m: HomeModel }) {
           layoutId="home-title"
           transition={tm.layout}
           type="button"
+          title={focusTask ? undefined : '新建任务'}
           onClick={() => (focusTask ? openTaskDialog({ taskId: focusTask.id }) : openTaskDialog())}
           className="sg-display mt-1.5 block max-w-full text-left text-[16px] leading-snug hover:text-[var(--accent-ink)]"
           style={{ color: 'var(--ink-primary)' }}
         >
-          {focusTask ? focusTask.title : '今天想推进什么？'}
+          {m.focusTitle}
         </motion.button>
 
         <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-3">

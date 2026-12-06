@@ -397,15 +397,26 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
     },
 
     chooseDeliverableStatus: async (projectId, id, status) => {
-      const d = get().projects.find(p => p.id === projectId)?.deliverables.find(d => d.id === id);
-      if (!d || d.status === status) return;
-      const remaining = d.criteria.filter(c => !c.checkedOn);
-      const needsConfirmation = status === 'delivered' && remaining.length > 0;
-      if (needsConfirmation && !(await get().requestConfirm({
-        title: '还有验收条件未勾选', message: remaining.map(c => '· ' + c.title).join('\n'),
-        confirmLabel: '仍然交付', cancelLabel: '返回核对',
-      }))) return;
-      try { await get().updateDeliverable(projectId, id, { status, confirmIncomplete: needsConfirmation }); }
+      const current = () => get().projects.find(p => p.id === projectId)?.deliverables.find(d => d.id === id);
+      let card = current();
+      if (!card || card.status === status) return;
+      let confirmed = false;
+      if (status === 'delivered' && card.criteria.some(c => !c.checkedOn)) {
+        while (true) {
+          const remaining = card.criteria.filter(c => !c.checkedOn);
+          confirmed = await get().requestConfirm({
+            title: remaining.length ? '还有验收条件未勾选' : '验收条件已全部勾选',
+            message: remaining.map(c => '· ' + c.title).join('\n'),
+            confirmLabel: remaining.length ? '仍然交付' : '确认交付', cancelLabel: '返回核对',
+          });
+          if (!confirmed) return;
+          card = current();
+          if (!card || card.status === status) return;
+          const latest = card.criteria.filter(c => !c.checkedOn);
+          if (latest.length === remaining.length && latest.every((c, i) => c.id === remaining[i].id && c.title === remaining[i].title)) break;
+        }
+      }
+      try { await get().updateDeliverable(projectId, id, { status, confirmIncomplete: confirmed }); }
       catch (err) { get().showToast(String(err)); }
     },
 

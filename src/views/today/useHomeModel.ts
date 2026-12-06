@@ -10,7 +10,7 @@ import { useTodayStats } from '../../hooks/useTodayStats';
 import { useAppearance } from '../../hooks/useAppearance';
 import { useHeroData } from '../../hooks/useHeroData';
 import { THEME_MOTION } from '../../theme/motion';
-import { pickFocusTask } from '../../domain/projectStatus';
+import { focusTarget } from '../../store/focusActions';
 
 /* ================================================================
  * 首页共享数据：意境态和推进态读取同一份，切换时数字不跳
@@ -32,9 +32,9 @@ export function useHomeModel() {
   const weekly = useMemo(() => computeWeeklyTelemetry(tasks, sessions, projects), [projects, sessions, tasks]);
   const health = useMemo(() => computeProjectHealth(projects, tasks, sessions), [projects, sessions, tasks]);
 
-  const focusTask: Task | null = clock.active || feedback
-    ? tasks.find(t => t.id === (clock.active ? timer.taskId : feedback?.taskId)) ?? null
-    : pickFocusTask(tasks, projects, timer.taskId, timer.targetSelected);
+  const focusTask: Task | null = focusTarget(tasks, projects, timer, feedback);
+  const label = focusTask?.title ?? '自由专注';
+  const focusTitle = feedback && feedback.taskId !== (focusTask?.id ?? null) ? '下一轮 · ' + label : label;
   const focusProject: Project | null = focusTask?.projectId
     ? projects.find((p) => p.id === focusTask.projectId) ?? null
     : null;
@@ -69,6 +69,7 @@ export function useHomeModel() {
     health,
     tasks,
     focusTask,
+    focusTitle,
     focusProject,
     focusMilestone,
     pick,
@@ -98,25 +99,24 @@ function quickItem(item: Variants): Variants {
 }
 
 export function usePrimaryActions(m: HomeModel, immersive = false) {
-  const startFocus = useSandglassStore((s) => s.startFocus);
   const setHyperfocusOpen = useSandglassStore((s) => s.setHyperfocusOpen);
   const toggleFocusRunning = useSandglassStore((s) => s.toggleFocusRunning);
   const finishFocusSession = useSandglassStore((s) => s.finishFocusSession);
   const completeFocusedTask = useSandglassStore(s => s.completeFocusedTask);
   const { timer, active } = m.clock;
+  const taskToComplete = m.feedback ? m.tasks.find(t => t.id === m.feedback?.taskId) : m.focusTask;
   return {
     primaryLabel: timer.running ? '暂停' : active ? '继续' : m.feedback ? '开始下一轮' : '开始专注',
     onPrimary: () => {
       // 意境态是首页的安静落地页；真正开始（或继续）一轮就进入全屏专注，两者不再重复
       const starting = !timer.running;
-      if (!active && !m.feedback) void startFocus(m.focusTask?.id ?? null, timer.mode);
-      else void toggleFocusRunning();
+      void toggleFocusRunning(m.focusTask?.id ?? null);
       if (immersive && starting) setHyperfocusOpen(true);
     },
-    secondaryLabel: active ? '结束专注' : m.focusTask && !m.focusTask.done ? (m.feedback ? '标记任务完成' : '完成任务') : null,
+    secondaryLabel: active ? '结束专注' : taskToComplete && !taskToComplete.done ? (m.feedback ? '标记任务完成' : '完成任务') : null,
     onSecondary: () => {
       if (active) void finishFocusSession();
-      else if (m.focusTask) void completeFocusedTask(m.focusTask.id);
+      else if (taskToComplete) void completeFocusedTask(taskToComplete.id);
     },
   };
 }

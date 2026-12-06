@@ -62,6 +62,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     selectedProjectId: null,
     pendingProjectTarget: null,
     pendingNoteId: null,
+    pendingNoteReturn: null,
     backStack: [],
     pendingScroll: null,
     triageOpen: false,
@@ -103,8 +104,8 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
       set({ confirmDialog: null });
     },
 
-    setView: (view) => set({ view, pendingProjectTarget: null, pendingNoteId: null, backStack: [], pendingScroll: null }),
-    jumpTo: (view) => set((s) => ({ view, pendingProjectTarget: null, pendingNoteId: null, backStack: pushBack(s, view) })),
+    setView: (view) => set({ view, pendingProjectTarget: null, pendingNoteId: null, pendingNoteReturn: null, backStack: [], pendingScroll: null }),
+    jumpTo: (view) => set((s) => ({ view, pendingProjectTarget: null, pendingNoteId: null, pendingNoteReturn: null, backStack: pushBack(s, view) })),
     goBack: () => {
       const { backStack, selectedProjectId } = get();
       const entry = backStack[backStack.length - 1];
@@ -113,7 +114,8 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
         view: entry.view,
         selectedProjectId: entry.projectId ?? selectedProjectId,
         pendingProjectTarget: entry.projectTarget ?? null,
-        pendingNoteId: entry.noteId ?? null,
+        pendingNoteId: null,
+        pendingNoteReturn: entry.noteReturn ?? null,
         backStack: backStack.slice(0, -1),
         pendingScroll: entry.projectTarget?.kind === 'deliverable' ? null : entry.scrollTop,
       });
@@ -148,8 +150,8 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
         backStack: pushBack(s, 'projects', origin),
       })),
     consumeProjectTarget: () => set({ pendingProjectTarget: null }),
-    openNote: (noteId, origin) => set((s) => ({ pendingNoteId: noteId, view: 'notes', backStack: pushBack(s, 'notes', origin) })),
-    consumePendingNote: () => set({ pendingNoteId: null }),
+    openNote: (noteId, origin) => set((s) => ({ pendingNoteId: noteId, pendingNoteReturn: null, view: 'notes', backStack: pushBack(s, 'notes', origin) })),
+    consumePendingNote: () => set({ pendingNoteId: null, pendingNoteReturn: null }),
     setHomeMode: (mode) => {
       if (get().settings.homeMode === mode) return;
       set((s) => ({ settings: { ...s.settings, homeMode: mode }, homeModeSwitchedAt: Date.now() }));

@@ -85,8 +85,16 @@ describe('首页与项目工作台导航', () => {
     fireEvent.click(source(/^复核脚本 任务$/));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('button', { name: /服务于 上线验收报告/ })).toBeInTheDocument();
+    const draft = within(dialog).getByPlaceholderText(/回车添加/);
+    fireEvent.change(draft, { target: { value: '复核签字' } });
+    fireEvent.keyDown(draft, { key: 'Enter', isComposing: true });
+    expect(draft).toHaveValue('复核签字');
+    fireEvent.keyDown(draft, { key: 'Enter' });
+    expect(draft).toHaveValue('');
+    fireEvent.change(draft, { target: { value: '核对编号' } });
     fireEvent.click(within(dialog).getByRole('button', { name: /回到上线验收报告/ }));
     await waitFor(() => expect(source(/^复核脚本 任务$/)).toHaveFocus());
+    expect(useSandglassStore.getState().tasks[0].subtasks.map(x => x.title)).toEqual([...task.subtasks.map(x => x.title), '复核签字', '核对编号']);
     fireEvent.click(source(/^回归记录 · 用作证据$/));
     fireEvent.click(source(/^回归记录 笔记$/));
     expect(await screen.findByRole('button', { name: /服务于.*上线验收报告.*验收证据/ })).toBeInTheDocument();
@@ -130,8 +138,11 @@ describe('首页与项目工作台导航', () => {
     useSandglassStore.setState({ projects: [p], tasks: [task], notes: [note], view: 'projects', selectedProjectId: p.id });
     render(<App/>);
     fireEvent.click(await screen.findByRole('button', { name: task.title }));
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /服务于 发布报告/ }));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.change(dialog.getByPlaceholderText(/回车添加/), { target: { value: '补签印章' } });
+    fireEvent.click(dialog.getByRole('button', { name: /服务于 发布报告/ }));
     expect(await screen.findByRole('region', { name: '发布报告验收' })).toBeInTheDocument();
+    expect(useSandglassStore.getState().tasks[0].subtasks.filter(x => x.title === '补签印章')).toHaveLength(1);
     fireEvent.click(screen.getByTitle('回到发布检查'));
     expect(await screen.findByDisplayValue(task.title)).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /任务板/, selected: true })).toBeInTheDocument();
@@ -414,4 +425,30 @@ it.each([false, true])('切换时落盘失败仍显示当前草稿，重试按�
     await waitFor(() => expect(useSandglassStore.getState().taskDialog.taskId).toBe(b.id));
     expect(save.mock.lastCall?.[0].tasks.find(t => t.id === a.id)?.notes).toBe(revertNotes ? a.notes : '待存草稿');
   } finally { save.mockRestore(); }
+});
+
+it('从筛选后的笔记通过第二个服务于按钮往返，恢复查找、类型、选中项和键盘焦点', async () => {
+  const refs = second.deliverables.slice(0, 2).map(d => ({ kind: 'deliverable' as const, id: d.id }));
+  const note = { ...otherNote, title: '回归笔记', template: 'experiment' as const, refs };
+  useSandglassStore.setState({ projects: [second], notes: [note, { ...projectNote, template: 'quick' }], view: 'notes' });
+  render(<App/>);
+  act(() => useSandglassStore.getState().openNote(note.id));
+  const filter = () => screen.getByRole('combobox', { name: '按笔记模板筛选' });
+  fireEvent.click(await screen.findByRole('combobox', { name: '按笔记模板筛选' }));
+  fireEvent.click(screen.getByRole('option', { name: /实验/ }));
+  fireEvent.change(screen.getByPlaceholderText('搜索标题或正文'), { target: { value: '回归' } });
+  const button = () => screen.getByRole('button', { name: /服务于.*阶段草稿/ });
+  button().focus();
+  fireEvent.keyDown(button(), { key: 'Enter' });
+  fireEvent.click(button());
+  expect(await screen.findByRole('region', { name: '阶段草稿验收' })).toBeInTheDocument();
+  fireEvent.click(screen.getByTitle('回到回归笔记'));
+  expect(await screen.findByDisplayValue(note.title)).toBeInTheDocument();
+  expect(screen.getByPlaceholderText('搜索标题或正文')).toHaveValue('回归');
+  expect(filter()).toHaveTextContent('实验');
+  await waitFor(() => expect(button()).toHaveFocus());
+  act(() => useSandglassStore.getState().openNote(projectNote.id));
+  expect(await screen.findByDisplayValue(projectNote.title)).toBeInTheDocument();
+  expect(screen.getByPlaceholderText('搜索标题或正文')).toHaveValue('');
+  expect(filter()).toHaveTextContent('全部笔记');
 });

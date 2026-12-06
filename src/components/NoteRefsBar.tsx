@@ -11,7 +11,9 @@ import { Select, type SelectOption } from './Select';
  * 笔记的「关联」行：把笔记挂到所属项目的阶段 / 任务 / 交付物上（可多选）。
  * 反向在任务弹窗、阶段页与阶段汇报里都能看到这篇笔记。
  */
-export function NoteRefsBar({ note }: { note: NoteItem }) {
+export function NoteRefsBar({ note, onOpenDeliverable, returnId, returnButton }: {
+  note: NoteItem; onOpenDeliverable: (id: string) => void; returnId?: string; returnButton: React.Ref<HTMLButtonElement>;
+}) {
   const projects = useSandglassStore((s) => s.projects);
   const tasks = useSandglassStore((s) => s.tasks);
   const updateNote = useSandglassStore((s) => s.updateNote);
@@ -132,7 +134,7 @@ export function NoteRefsBar({ note }: { note: NoteItem }) {
             <MilestoneChip label={label} color={project.color} />
           ) : ref.kind === 'deliverable' ? (
             <button type="button" tabIndex={0} className="inline-flex min-w-0 items-center gap-1 text-xs text-[var(--accent-ink)]"
-              onClick={() => useSandglassStore.getState().openDeliverable(project.id, ref.id, { label: note.title || '笔记', noteId: note.id })}>
+              ref={returnId === ref.id ? returnButton : undefined} onClick={() => onOpenDeliverable(ref.id)}>
               服务于 <DeliverableChip label={label} />{ref.evidence && <span className="shrink-0">· 验收证据</span>}
             </button>
           ) : (

@@ -1,9 +1,22 @@
 import { pickFocusTask } from '../domain/projectStatus';
 import { switchWorkProject } from './projectHandoff';
-import type { CompletedFocus, TimerSnapshot } from '../domain/types';
+import type { CompletedFocus, Project, Task, TimerSnapshot } from '../domain/types';
 import { timerIsActive, timerService } from '../platform/timerService';
 import type { FocusActions, GetStore, SetStore } from './types';
 import type { Persistence } from './persistence';
+
+/** 运行中和结束反馈中的计时器都可能带着上一轮的 ID。界面与快捷键共用下一次开始的目标。 */
+export function focusTarget(tasks: Task[], projects: Project[], timer: TimerSnapshot, feedback: CompletedFocus | null) {
+  if (timerIsActive(timer)) return tasks.find(t => t.id === timer.taskId) ?? null;
+  if (feedback && !feedback.taskId) return null;
+  const previousId = feedback ? feedback.taskId : timer.taskId;
+  const previous = tasks.find(t => t.id === previousId);
+  // 明确手选的等待任务，以及刚结束但尚未完成的任务，都可以接着计时。
+  if (previous && (timer.targetSelected || (!previous.done && !projects.some(p => p.id === previous.projectId && p.status === 'done')))) {
+    return pickFocusTask(tasks, projects, previous.id, !!feedback || timer.targetSelected);
+  }
+  return pickFocusTask(tasks, projects);
+}
 
 export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Persistence['recordFocus']): FocusActions {
   // 主窗口和菜单栏都从计时器的同一次状态变更识别项目切换。
@@ -70,15 +83,12 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
       if (res.previous) await recordFocus(res.previous, '已保存上一轮');
     },
 
-    toggleFocusRunning: async () => {
+    toggleFocusRunning: async (displayedTaskId) => {
       const timer = await timerService().get();
       if (!timerIsActive(timer)) {
         const { tasks, projects, focusFeedback } = get();
-        const previous = focusFeedback && tasks.find(t => t.id === focusFeedback.taskId && !t.done);
-        const target = focusFeedback
-          ? previous || (focusFeedback.taskId ? pickFocusTask(tasks, projects) : null)
-          : pickFocusTask(tasks, projects, timer.taskId, timer.targetSelected);
-        await get().startFocus(target?.id ?? null, timer.mode);
+        const taskId = displayedTaskId === undefined ? focusTarget(tasks, projects, timer, focusFeedback)?.id ?? null : displayedTaskId;
+        await get().startFocus(taskId, timer.mode);
         return;
       }
       applyTimer(await timerService().toggle());

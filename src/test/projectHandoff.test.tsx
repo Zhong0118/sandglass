@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createSeedSnapshot } from '../data/seed';
 import { normalizeSnapshot } from '../data/normalize';
 import { useSandglassStore } from '../store/useSandglassStore';
+import { NotesView } from '../views/NotesView';
 import { ProjectsView } from '../views/ProjectsView';
 
 const store = useSandglassStore;
@@ -94,4 +95,26 @@ it('对象移动、删除或归档后不会出现失效入口，已有说明可�
   act(() => store.setState({ projects: [{ ...saved, status: 'done' }, crm] }));
   act(() => store.getState().openProject(crm.id));
   expect(screen.queryByRole('textbox', { name: /下次从哪继续/ })).toBeNull();
+});
+
+it('在甲查看交付再编辑无关联笔记，保存现场后重载只在甲找回两者', async () => {
+  store.setState({ tasks: [], timer: initial.timer, notes: [{ ...note, refs: [] }],
+    projects: [paper, { ...crm, resumeDeliverableId: null, resumeNoteId: null }] });
+  const ui = render(<ProjectsView/>);
+  fireEvent.click(screen.getByRole('tab', { name: /阶段与交付/ }));
+  fireEvent.click(screen.getByRole('button', { name: report.title }));
+  act(() => store.getState().openNote(note.id));
+  ui.rerender(<NotesView/>);
+  fireEvent.change(screen.getByRole('textbox', { name: '笔记标题' }), { target: { value: '甲刚编辑的笔记' } });
+  act(() => store.getState().openProject(crm.id));
+  ui.rerender(<ProjectsView/>);
+  fireEvent.change(field(), { target: { value: '继续验收' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存接续说明' }));
+  await store.getState().flushPersist(true);
+  const saved = normalizeSnapshot(JSON.parse(localStorage.getItem('sandglass.snapshot.v3')!));
+  expect(saved.projects[0]).toMatchObject({ resumeDeliverableId: report.id, resumeNoteId: note.id });
+  expect(saved.projects[1]).toMatchObject({ resumeDeliverableId: null, resumeNoteId: null });
+  act(() => { store.setState(saved); store.getState().openProject(paper.id); });
+  expect(screen.getByRole('button', { name: '笔记：甲刚编辑的笔记' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '交付物：' + report.title })).toBeVisible();
 });

@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { sandglassRepository } from '../data/repository';
 import { createSeedSnapshot } from '../data/seed';
 import { computeTodayStats } from '../domain/telemetry';
 import { HyperfocusOverlay } from '../components/HyperfocusOverlay';
@@ -190,4 +191,54 @@ it('另一窗口先领取到点记录时，全屏仍能完成刚结束那轮的�
     expect(store.getState().tasks[0].done).toBe(true);
     expect(store.getState().focusSessions).toHaveLength(0);
   } finally { firstWindow(); lateChange.mockRestore(); }
+});
+
+it('空闲时从首页进全屏，确认两个项目的每次开始前所示目标与重载记录一致', async () => {
+  const s = store.getState();
+  const [paper] = s.tasks;
+  const dev = { ...paper, id: 'deploy', title: '部署 CRM', projectId: s.projects[1].id, isFocus: false };
+  store.setState({ tasks: [paper, dev] });
+  render(<><TodayView/><HyperfocusOverlay/></>);
+  fireEvent.click(screen.getByRole('button', { name: '全屏专注' }));
+  const chamber = within(screen.getByRole('dialog', { name: '全屏专注' }));
+  expect(chamber.getByRole('heading')).toHaveTextContent('写论文');
+  expect(chamber.getByText(s.projects[0].title)).toBeInTheDocument();
+  await act(async () => fireEvent.click(chamber.getByRole('button', { name: '开始专注' })));
+  await expire();
+  await act(async () => fireEvent.click(chamber.getByRole('button', { name: '标记任务完成' })));
+  expect(chamber.getByRole('heading')).toHaveTextContent('部署 CRM');
+  expect(screen.getByRole('button', { name: '下一轮 · 部署 CRM' })).toBeInTheDocument();
+  expect(chamber.getByText(s.projects[1].title)).toBeInTheDocument();
+  expect(chamber.queryByRole('button', { name: '标记任务完成' })).toBeNull();
+  await act(async () => fireEvent.keyDown(window, { key: ' ', code: 'Space' }));
+  await expire();
+  await store.getState().flushPersist(true);
+  const saved = await sandglassRepository.load();
+  expect(saved.focusSessions.map(r => [r.taskId, r.projectId, r.durationMinutes])).toEqual([
+    [dev.id, dev.projectId, 25], [paper.id, paper.projectId, 25],
+  ]);
+  expect(saved.tasks.find(t => t.id === dev.id)?.done).toBe(false);
+});
+
+it.each(['手动结束', '自然到点'])('%s的全屏反馈显示刚结束一轮的两次分心，下一轮为零', async (end) => {
+  store.setState({ hyperfocusOpen: true, tasks: [] });
+  render(<HyperfocusOverlay/>);
+  const chamber = within(screen.getByRole('dialog', { name: '全屏专注' }));
+  expect(chamber.getByRole('heading')).toHaveTextContent('自由专注');
+  await act(async () => fireEvent.click(chamber.getByRole('button', { name: '开始专注' })));
+  for (const name of ['+ 回消息', '+ 临时打断']) await act(async () => fireEvent.click(chamber.getByRole('button', { name })));
+  if (end === '手动结束') {
+    vi.setSystemTime(Date.now() + 120_000);
+    await act(async () => fireEvent.click(chamber.getByRole('button', { name: '结束专注' })));
+  } else await expire();
+  expect(chamber.getByText('分心 2')).toBeInTheDocument();
+  act(() => store.setState({ tasks: [{ ...createSeedSnapshot().tasks[0], title: '候选任务' }] }));
+  expect(chamber.getByRole('heading')).toHaveTextContent('自由专注');
+  await act(async () => fireEvent.click(chamber.getByRole('button', { name: '开始下一轮' })));
+  expect(chamber.getByText('分心 0')).toBeInTheDocument();
+  await expire();
+  await store.getState().flushPersist(true);
+  expect((await sandglassRepository.load()).focusSessions).toMatchObject([
+    { taskId: null, projectId: null, distractions: 0 }, { taskId: null, projectId: null, distractions: 2 },
+  ]);
 });

@@ -47,8 +47,10 @@ type ResumeActions = Pick<SandglassStore, 'beginEndDay' | 'closeEndDay' | 'editR
 
 export function createResumeActions(set: SetStore, get: GetStore): ResumeActions {
   return {
-    rememberWork: (lastWorkProjectId, lastWorkDeliverableId = null) => {
+    rememberWork: (lastWorkProjectId, deliverableId) => {
       const s = get();
+      const lastWorkDeliverableId = deliverableId === undefined && s.lastWorkProjectId === lastWorkProjectId
+        ? s.lastWorkDeliverableId : deliverableId ?? null;
       if (s.lastWorkProjectId !== lastWorkProjectId || s.lastWorkDeliverableId !== lastWorkDeliverableId) {
         set({ lastWorkProjectId, lastWorkDeliverableId });
       }

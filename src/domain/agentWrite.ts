@@ -282,12 +282,14 @@ function acceptanceFields(a: Args): DeliverableInput {
   const fields: DeliverableInput = {};
   if (given(a, 'materials')) fields.materials = items(a.materials, 'materials').map(item => {
     const m = object(item, 'materials');
+    const id = str(m.id, 'id', { max: 200 });
+    const evidence = bool(m.evidence, 'evidence');
+    if (id && !given(m, 'kind') && !given(m, 'name') && !given(m, 'value')) return { id, evidence };
     const kind = oneOf(m.kind, 'kind', ['link', 'file', 'folder', 'path'] as const);
     if (!kind) throw new AgentInputError('材料需要 kind');
     const value = str(m.value, 'value', { required: true, max: 8192 })!;
     if (kind === 'link' && !externalUrl(value)) throw new AgentInputError(LINK_HINT);
-    return { id: str(m.id, 'id', { max: 200 }), name: str(m.name, 'name', { required: true, max: 500 })!,
-      kind, value, evidence: bool(m.evidence, 'evidence') };
+    return { id, name: str(m.name, 'name', { required: true, max: 500 })!, kind, value, evidence };
   });
   if (given(a, 'criteria')) fields.criteria = items(a.criteria, 'criteria').map(item => {
     const c = object(item, 'criteria');

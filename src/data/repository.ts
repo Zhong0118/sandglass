@@ -1,4 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
+import { homeDir } from '@tauri-apps/api/path';
+import { setMaterialHomeDirectory } from '../domain/deliverables';
 import type { SandglassSnapshot } from '../domain/types';
 import type { WindowOp } from '../domain/windowOps';
 import { createSeedSnapshot } from './seed';
@@ -42,6 +44,7 @@ class SandglassRepository {
 
   private async ensureSqlite(): Promise<void> {
     if (this.sqliteInitialized || !isTauriRuntime()) return;
+    setMaterialHomeDirectory(await homeDir().catch(() => null));
     await invoke('execute_transaction', {
       statements: SANDGLASS_SCHEMA_V1.map((sql) => ({ sql, params: [] })),
     });

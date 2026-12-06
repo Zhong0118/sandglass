@@ -68,9 +68,15 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     () => (taskDialog.taskId ? notesLinkedTo(allNotes, { kind: 'task', id: taskDialog.taskId }) : []),
     [allNotes, taskDialog.taskId],
   );
-  /** 去笔记页之前先保存当前修改；校验没过（弹窗还开着）就留在原地 */
-  const saveThen = async (go: () => Promise<void> | void) => {
-    if (await handleSave()) await go();
+  const navigating = useRef(false);
+  const saveThen = async (go?: () => Promise<void> | void) => {
+    if (navigating.current) return;
+    navigating.current = true;
+    try {
+      if (!(await handleSave(true))) return;
+      closeTaskDialog();
+      await go?.();
+    } finally { navigating.current = false; }
   };
 
   const editingTask = taskDialog.taskId
@@ -213,6 +219,10 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
       if (pendingSaveId.current) {
         // 已写入内存。落盘失败后，继续编辑要相对于这次提交计算差异。
         if (initialTaskRef.current) initialTaskRef.current = { ...initialTaskRef.current, ...fields };
+        if (beforeSwitch && newSubText.trim()) {
+          setSubtasks(fields.subtasks);
+          setNewSubText('');
+        }
         await useSandglassStore.getState().flushPersist(true);
         pendingSaveId.current = null;
       }
@@ -295,7 +305,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
             <span className="font-mono-num text-xs font-medium" style={{ color: 'var(--ink-muted)' }}>
               {taskDialog.taskId ? '编辑任务' : '新建任务'}
             </span>
-            {taskDialog.fromCard && <button type="button" tabIndex={0} className="sg-link text-xs" onClick={() => void handleSave()}>
+            {taskDialog.fromCard && <button type="button" tabIndex={0} className="sg-link text-xs" onClick={() => void saveThen()}>
               ← 回到{useSandglassStore.getState().backStack.slice(-1)[0]?.label}
             </button>}
             {editingTask && editingTask.deferCount >= 3 && (

@@ -10,7 +10,9 @@ import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { shiftIso, todayIso } from '../../utils/date';
 
-type Row = MaterialInput & { key: string };
+type Row = MaterialInput & { key: string; original?: MaterialInput };
+const existingRow = (material: MaterialInput & { id: string }): Row => ({ ...material, key: material.id, original: material });
+const sameFields = (a: MaterialInput, b: MaterialInput) => a.name === b.name && a.kind === b.kind && a.value === b.value;
 type Section = 'title' | 'materials' | 'criteria';
 const field = 'w-full min-w-0 rounded-[var(--radius-sm)] border border-[var(--field-border)] bg-[var(--bg-field)] px-2.5 py-1.5 text-xs';
 const addButton = 'sg-link inline-flex items-center gap-1 text-xs';
@@ -26,7 +28,7 @@ export function DeliverableEditor({ project, item, section, onClose }: {
   const [phase, setPhase] = useState(item ? item.milestoneId ?? '' : project.milestones.find(m => !m.done)?.id ?? '');
   const [target, setTarget] = useState(item ? item.targetDate ?? '' : shiftIso(todayIso(), 7));
   const [materials, setMaterials] = useState<Row[]>(() => initial.materials.length
-    ? initial.materials.map(m => ({ ...m, key: m.id })) : section === 'materials' ? [blankMaterial()] : []);
+    ? initial.materials.map(existingRow) : section === 'materials' ? [blankMaterial()] : []);
   const [criteria, setCriteria] = useState(() => item?.criteria.length ? item.criteria.map(c => ({ key: c.id, id: c.id as string | undefined, title: c.title })) : section === 'criteria' ? [blankCondition()] : []);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -35,9 +37,9 @@ export function DeliverableEditor({ project, item, section, onClose }: {
   const change = (key: string, patch: Partial<Row>) => setMaterials(rows => rows.map(r => r.key === key ? { ...r, ...patch } : r));
   const focusNew = (key: string) => requestAnimationFrame(() => list.current?.querySelector<HTMLInputElement>(`[data-row="${key}"]`)?.focus());
 
-  async function pick(row: Row) {
-    const path = await desktopBridge.pickLocalPath(row.kind === 'folder');
-    if (path) change(row.key, { kind: row.kind === 'folder' ? 'folder' : 'file', value: path, name: row.name || materialName(row.kind, path) });
+  async function pick(row: Row, kind: 'file' | 'folder') {
+    const path = await desktopBridge.pickLocalPath(kind === 'folder');
+    if (path) change(row.key, { kind, value: path, name: row.name || materialName(kind, path) });
     else if (!desktopBridge.isDesktop()) setError('浏览器中可填写路径，桌面版可直接选择文件或文件夹。');
   }
   async function save() {
@@ -54,12 +56,21 @@ export function DeliverableEditor({ project, item, section, onClose }: {
       if (!old || title !== old.title) { if (old && latest?.title !== old.title) conflict(); patch.title = title; }
       if (!old || phase !== (old.milestoneId ?? '')) { if (old && latest?.milestoneId !== old.milestoneId) conflict(); patch.milestoneId = phase || null; }
       if (!old || target !== (old.targetDate ?? '')) { if (old && latest?.targetDate !== old.targetDate) conflict(); patch.targetDate = target || null; }
-      const plainMaterials = (items: MaterialInput[]) => items.map(({ id, name, kind, value }) => ({ id, name: name.trim() || materialName(kind, value), kind, value: value.trim() }));
-      const before = JSON.stringify(plainMaterials(initial.materials));
-      const next = plainMaterials(materials);
-      if (JSON.stringify(next) !== before) {
-        if (latest && JSON.stringify(plainMaterials(deliverableMaterials(current, latest))) !== before) conflict();
-        patch.materials = next;
+      const pool = projectMaterials(current);
+      const bindings = materials.map(row => {
+        const { original, id, kind, name, value } = row;
+        const edited = { id, kind, name: name.trim() || materialName(kind, value), value: value.trim() };
+        if (!id || !original) return edited;
+        if (sameFields(row, original) || sameFields(edited, original)) return { id };
+        const live = pool.find(m => m.id === id);
+        if (!live || !sameFields(live, original)) conflict();
+        return edited;
+      });
+      const ids = (d?: Deliverable) => (d?.materialRefs ?? []).map(r => r.id);
+      const before = JSON.stringify(ids(old));
+      if (bindings.some(m => 'kind' in m) || JSON.stringify(bindings.map(m => m.id)) !== before) {
+        if (JSON.stringify(ids(latest)) !== before) conflict();
+        patch.materials = bindings;
       }
       const beforeCriteria = (d?: Deliverable) => (d?.criteria ?? []).map(({ id, title }) => ({ id, title }));
       const nextCriteria = criteria.map(({ id, title }) => ({ id, title: title.trim() }));
@@ -84,18 +95,21 @@ export function DeliverableEditor({ project, item, section, onClose }: {
         <fieldset><legend className="sg-section-title mb-2">交付材料</legend>
           {materials.map((row,i) => <div key={row.key} className="sg-row grid gap-1.5 py-2">
             <div className="flex items-center gap-2">
-              <Select ariaLabel={'材料类型 ' + (i+1)} tabIndex={0} variant="pill" value={row.kind} onChange={(kind: MaterialKind) => change(row.key, { kind, value: '' })}
+              <Select ariaLabel={'材料类型 ' + (i+1)} className="shrink-0" tabIndex={0} variant="pill" value={row.kind} onChange={(kind: MaterialKind) => change(row.key, { kind, value: '' })}
                 options={row.kind === 'path' ? [...kinds, { value: 'path', label: '本地路径' }] : [...kinds]}/>
               <input className={field} data-row={row.key} aria-label={'材料名称 ' + (i+1)} autoFocus={section === 'materials' && i === 0} value={row.name} placeholder="材料名称" onChange={e => change(row.key, { name: e.target.value })}/>
               <button type="button" tabIndex={0} aria-label={'移除材料 ' + (i+1)} onClick={() => setMaterials(rows => rows.filter(r => r.key !== row.key))}><X size={14}/></button></div>
             <div className="flex items-center gap-2"><input className={field} aria-label={'链接或路径 ' + (i+1)} required placeholder={row.kind === 'link' ? 'https://… 或应用链接' : '绝对路径或 ~/…'} value={row.value} onChange={e => change(row.key, { value: e.target.value })}/>
-              {row.kind !== 'link' && <button type="button" tabIndex={0} className={addButton + ' shrink-0'} onClick={() => void pick(row)}><FolderOpen size={14}/>{row.value ? '更换' : '选择'}{row.kind === 'folder' ? '文件夹' : '文件'}</button>}</div>
+              {row.kind === 'path' && <Select ariaLabel="更换本地材料" variant="ghost" className="shrink-0" tabIndex={0} value="" display="更换" align="end"
+                options={[{ value: 'file', label: '选择文件' }, { value: 'folder', label: '选择文件夹' }]}
+                onChange={kind => void pick(row, kind === 'folder' ? 'folder' : 'file')}/>}
+              {(row.kind === 'file' || row.kind === 'folder') && <button type="button" tabIndex={0} className={addButton + ' shrink-0'} onClick={() => void pick(row, row.kind === 'folder' ? 'folder' : 'file')}><FolderOpen size={14}/>{row.value ? '更换' : '选择'}{row.kind === 'folder' ? '文件夹' : '文件'}</button>}</div>
           </div>)}
           <div className="mt-2 flex flex-wrap items-center gap-3"><button type="button" tabIndex={0} className={addButton} onClick={() => {
             const row = blankMaterial(); setMaterials([...materials, row]); focusNew(row.key);
           }}><Plus size={13}/>添加材料</button>
           {choices.length > 0 && <Select ariaLabel="从项目资料选择" placeholder="从项目资料选择" variant="ghost" tabIndex={0} value="" options={choices.map(m => ({ value: m.id, label: m.name, hint: m.value }))}
-            onChange={id => { const m = choices.find(x => x.id === id); if (m) setMaterials([...materials.filter(r => r.name || r.value), { ...m, key: m.id }]); }}/>}</div>
+            onChange={id => { const m = choices.find(x => x.id === id); if (m) setMaterials([...materials.filter(r => r.name || r.value), existingRow(m)]); }}/>}</div>
         </fieldset>
         <fieldset><legend className="sg-section-title mb-2">验收条件</legend>
           {criteria.map((c,i) => <div key={c.key} className="mb-1.5 flex items-center gap-2"><input className={field} data-row={c.key} aria-label={'验收条件 ' + (i+1)} required autoFocus={section === 'criteria' && i === 0} value={c.title} placeholder="写一条可核对的条件" onChange={e => setCriteria(rows => rows.map(r => r.key === c.key ? { ...r, title: e.target.value } : r))}/>

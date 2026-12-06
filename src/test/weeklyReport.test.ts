@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { writeDeliverable } from '../domain/deliverables';
 import { createSeedSnapshot } from '../data/seed';
 import { computeWeeklyReport, weekStartOf, weeklyReportMarkdown } from '../utils/weeklyReport';
 import type { FocusSession, Task } from '../domain/types';
@@ -127,4 +128,18 @@ describe('周报', () => {
       expect.soft(weeklyReportMarkdown(report).split('\n')).toContain('- **阶段1 · 校对**（任务 1/2）');
     });
   });
+});
+
+it('周日交付的无日期报告周一补件或重新打开，上周仍按周日状态列出', () => {
+  const seed = createSeedSnapshot();
+  const p = { ...seed.projects[0], milestones: [], deliverables: [] };
+  const sunday = writeDeliverable(p, [], 'card', { title: '审稿', status: 'delivered' }, ts('2026-11-29')).project;
+  const monday = writeDeliverable(sunday, [], 'card', { materials: [{ kind: 'link', name: '附件', value: 'https://example.test' }], outcomeNote: '周一才签字' }, ts('2026-11-30')).project;
+  const reopened = writeDeliverable(monday, [], 'card', { status: 'review' }, ts('2026-11-30', 13)).project;
+  for (const project of [monday, reopened]) {
+    const report = computeWeeklyReport({ projects: [project], tasks: [], focusSessions: [], notes: [], dailyReviews: [] }, '2026-11-23', '2026-12-01');
+    expect(report.projects[0]?.deliverables).toMatchObject([{ id: 'card', status: 'delivered', outcomeNote: '' }]);
+  }
+  const old = { ...monday, deliverables: monday.deliverables.map(d => ({ ...d, statusHistory: [] })) };
+  expect(computeWeeklyReport({ ...seed, tasks: [], focusSessions: [], notes: [], projects: [old] }, '2026-11-23', '2026-12-01').projects).toEqual([]);
 });

@@ -77,11 +77,11 @@ export function NotesView() {
   const [listWidth, setListWidth] = useLocalPref('sandglass.notes.listWidth', NOTE_LIST_DEFAULT, isNoteListWidth);
   const [listPreview, setListPreview] = useState<number | null>(null);
   const listW = listPreview ?? listWidth;
-  const { notes, projects, addNote, updateNote, deleteNote } = useSandglassStore();
-  const pendingNoteId = useSandglassStore((st) => st.pendingNoteId);
+  const { notes, projects, addNote, updateNote, deleteNote, pendingNoteId, pendingNoteReturn, consumePendingNote, openDeliverable } = useSandglassStore();
+  const serviceButton = useRef<HTMLButtonElement>(null);
   // 选中的笔记、筛选、搜索词、编辑模式换页再回来还在（S3）
   const [filter, setFilter] = useSessionState<'all' | NoteTemplate>('notes.filter', 'all');
-  const [selectedId, setSelectedId] = useSessionState<string | null>('notes.selected', () => pendingNoteId ?? notes[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useSessionState<string | null>('notes.selected', () => pendingNoteReturn?.noteId ?? pendingNoteId ?? notes[0]?.id ?? null);
   const [editorMode, setEditorMode] = useSessionState<'split' | 'edit' | 'preview'>('notes.editorMode', 'split');
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [query, setQuery] = useSessionState('notes.query', '');
@@ -99,14 +99,16 @@ export function NotesView() {
       // 偏好写不进去不影响使用
     }
   };
-  const consumePendingNote = useSandglassStore((st) => st.consumePendingNote);
   useLayoutEffect(() => {
-    if (!pendingNoteId) return;
-    setSelectedId(pendingNoteId);
-    setFilter('all');
-    setQuery('');
+    const id = pendingNoteReturn?.noteId ?? pendingNoteId;
+    if (!id) return;
+    setSelectedId(id);
+    setFilter(pendingNoteReturn?.filter ?? 'all');
+    setQuery(pendingNoteReturn?.query ?? '');
+    if (pendingNoteReturn && selectedId !== id) return;
+    serviceButton.current?.focus();
     consumePendingNote();
-  }, [consumePendingNote, pendingNoteId, setFilter, setQuery, setSelectedId]);
+  }, [consumePendingNote, pendingNoteId, pendingNoteReturn, selectedId, setFilter, setQuery, setSelectedId]);
 
   const projectById = useMemo(() => new Map(projects.map((p, i) => [p.id, { ...p, order: i }])), [projects]);
   const filtered = useMemo(() => {
@@ -365,7 +367,10 @@ export function NotesView() {
               </div>
             </div>
 
-            <NoteRefsBar note={activeNote} />
+            <NoteRefsBar note={activeNote} returnId={pendingNoteReturn?.deliverableId} returnButton={serviceButton}
+              onOpenDeliverable={deliverableId => activeNote.projectId && openDeliverable(activeNote.projectId, deliverableId, {
+                label: activeNote.title || '笔记', noteReturn: { noteId: activeNote.id, deliverableId, filter, query },
+              })} />
 
             {/* Optional Literature Metadata Strip */}
             {activeNote.template === 'literature' && activeNote.literature && (

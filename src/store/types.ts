@@ -30,11 +30,17 @@ import type { AgentAccess } from '../platform/desktop';
 export type ProjectTarget = { kind: 'milestone'; id: string; tab?: 'board' | 'milestones' }
   | { kind: 'deliverable'; id: string; sourceId?: string } | { kind: 'context' }
   | { kind: 'tab'; tab: 'board' | 'milestones' | 'notes' | 'context'; phase: string; sourceId?: string };
+export interface NoteReturn {
+  noteId: string;
+  deliverableId: string;
+  filter: 'all' | NoteTemplate;
+  query: string;
+}
 export interface NavigationOrigin {
   /** 「← 回到」后显示的来源名称 */
   label: string;
   projectTarget?: ProjectTarget;
-  noteId?: string;
+  noteReturn?: NoteReturn;
   taskId?: string;
 }
 
@@ -77,6 +83,7 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   pendingProjectTarget: ProjectTarget | null;
   /** 从 ⌘K 打开某篇笔记 */
   pendingNoteId: string | null;
+  pendingNoteReturn: NoteReturn | null;
   /** 跨页跳转记下的「从哪来」，页头显示「← 回到 …」；只在内存里，侧栏切页时清空 */
   backStack: BackEntry[];
   /** 回到原页后要恢复的滚动位置，新页面挂上后由 App 套用 */
@@ -273,7 +280,7 @@ export interface FocusActions {
   initTimer: () => Promise<() => void>;
   /** 开始新一轮；若上一轮已开始，会先保存它（绝不静默丢弃） */
   startFocus: (taskId: string | null, mode?: FocusMode, customMinutes?: number) => Promise<void>;
-  toggleFocusRunning: () => Promise<void>;
+  toggleFocusRunning: (displayedTaskId?: string | null) => Promise<void>;
   setFocusRunning: (running: boolean) => Promise<void>;
   /** 仅在空闲时切换模式，不会自动开始计时 */
   setTimerMode: (mode: FocusMode) => Promise<void>;
