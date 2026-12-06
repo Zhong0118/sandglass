@@ -68,6 +68,8 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   view: NavView;
   hyperfocusOpen: boolean;
   focusFeedback: CompletedFocus | null;
+  /** 这一轮结束后，用户又明确进入或操作的项目。 */
+  workAfterFocus: { roundId: string; projectId: string | null } | null;
   lastWorkProjectId: string | null;
   lastWorkDeliverableId: string | null;
   rememberWork: (projectId: string | null, deliverableId?: string | null) => void;

@@ -384,6 +384,61 @@ it.each([
   if (save) expect(saved.projects[0]).toMatchObject({ resumeTaskId: null, resumeNoteId: note.id, resumeDeliverableId: report.id });
 });
 
+it('甲结算后进入乙并编辑任务，再开始丙的专注，两次交接重载后分别留在甲和乙', async () => {
+  const s = store.getState();
+  const [paper, dev] = s.projects;
+  const lab = { ...dev, id: 'lab', title: '丙实验', resumeNote: '丙原文' };
+  const [writing] = s.tasks;
+  const build = { ...writing, id: 'build', projectId: dev.id, title: '搭建服务' };
+  const experiment = { ...writing, id: 'experiment', projectId: lab.id };
+  store.setState({
+    projects: [{ ...paper, resumeNote: '甲原文' }, { ...dev, resumeNote: '乙原文' }, lab],
+    tasks: [writing, build, experiment],
+  });
+  await s.startFocus(writing.id, 'stopwatch');
+  vi.setSystemTime(Date.now() + 120_000);
+  await s.updateTask(writing.id, { projectId: dev.id });
+  await s.finishFocusSession();
+
+  s.openProject(dev.id);
+  expect(store.getState().resumePrompt?.projectId).toBe(paper.id);
+  s.editResumeDraft('甲项目的交接');
+  s.resolveResumePrompt(true);
+  await s.updateTask(build.id, { title: '搭建服务（已联调）' });
+  expect(store.getState().focusFeedback?.taskAtStart?.projectId).toBe(paper.id);
+  await s.startFocus(experiment.id);
+  expect.soft(store.getState().resumePrompt?.projectId).toBe(dev.id);
+  s.editResumeDraft('乙项目的交接');
+  s.resolveResumePrompt(true);
+
+  await s.flushPersist(true);
+  store.setState({ projects: [], tasks: [] });
+  await s.hydrate();
+  const saved = store.getState();
+  expect(Object.fromEntries(saved.projects.map(p => [p.id, p.resumeNote]))).toEqual({
+    [paper.id]: '甲项目的交接', [dev.id]: '乙项目的交接', [lab.id]: '丙原文',
+  });
+  expect(saved.tasks.find(t => t.id === build.id)?.title).toBe('搭建服务（已联调）');
+});
+
+it.each([false, true])('结算前查看过丙，续开同一任务时区分结算后是否又在丙工作（%s）', async workedAfter => {
+  const s = store.getState();
+  const [paper, dev] = s.projects;
+  const lab = { ...dev, id: 'lab', title: '丙实验' };
+  store.setState({ projects: [paper, dev, lab] });
+  await s.startFocus('paper', 'stopwatch');
+  await s.updateTask('paper', { projectId: dev.id });
+  s.openProject(lab.id);
+  s.resolveResumePrompt(false);
+  s.setView('today');
+  vi.setSystemTime(Date.now() + 120_000);
+  await s.finishFocusSession();
+  if (workedAfter) s.rememberWork(lab.id); // 例如修改丙的笔记
+  await s.startFocus('paper');
+  expect(store.getState().resumePrompt?.projectId).toBe(workedAfter ? lab.id : paper.id);
+  expect(store.getState().timer.taskAtStart?.projectId).toBe(dev.id);
+});
+
 it.each([true, false])('无项目任务计时后移入项目，按是否有启动快照（%s）决定接续归属', async captured => {
   const s = store.getState();
   const devId = s.projects[1].id;

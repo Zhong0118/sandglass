@@ -6,8 +6,16 @@ import { isoDateOfTs, todayIso } from '../utils/date';
 import type { GetStore, ResumePrompt, SandglassStore, SetStore } from './types';
 
 export const EMPTY_WORK_CONTEXT = {
-  focusFeedback: null, lastWorkProjectId: null, lastWorkDeliverableId: null, resumePrompt: null, endDay: null,
+  focusFeedback: null, workAfterFocus: null, lastWorkProjectId: null, lastWorkDeliverableId: null, resumePrompt: null, endDay: null,
 };
+
+function workAfterFocus(s: SandglassStore, projectId: string | null) {
+  if (!s.focusFeedback) return null;
+  const roundId = s.focusFeedback.id;
+  const previous = s.workAfterFocus;
+  if (previous?.roundId === roundId && previous.projectId === projectId) return previous;
+  return { roundId, projectId };
+}
 
 function promptFor(s: SandglassStore, projectId: string | null, taskId: string | null, reason: ResumePrompt['reason']): ResumePrompt | null {
   const project = s.projects.find(p => p.id === projectId && p.status !== 'done');
@@ -26,7 +34,11 @@ export function switchWorkProject(s: SandglassStore, from: string | null, to: st
 export function enterProject(s: SandglassStore, projectId: string | null, userSwitch = true): Partial<SandglassStore> {
   const timerProject = timerIsActive(s.timer) || s.timer.targetSelected ? focusRoundProjectId(s.timer, s.tasks) : null;
   const previous = s.view === 'projects' ? s.selectedProjectId : s.lastWorkProjectId ?? timerProject;
-  return { ...switchWorkProject(s, userSwitch ? previous : null, projectId), selectedProjectId: projectId };
+  return {
+    ...switchWorkProject(s, userSwitch ? previous : null, projectId),
+    selectedProjectId: projectId,
+    workAfterFocus: userSwitch ? workAfterFocus(s, projectId) : s.workAfterFocus,
+  };
 }
 
 function latestFocusSession(sessions: FocusSession[], date?: string) {
@@ -39,8 +51,11 @@ function latestFocusSession(sessions: FocusSession[], date?: string) {
 }
 
 export function leavingFocusProject(s: SandglassStore): string | null {
-  const round = timerIsActive(s.timer) || s.timer.targetSelected ? s.timer : s.focusFeedback;
-  if (round) return focusRoundProjectId(round, s.tasks);
+  if (timerIsActive(s.timer) || s.timer.targetSelected) return focusRoundProjectId(s.timer, s.tasks);
+  if (s.focusFeedback) {
+    if (s.workAfterFocus?.roundId === s.focusFeedback.id) return s.workAfterFocus.projectId;
+    return focusRoundProjectId(s.focusFeedback, s.tasks);
+  }
   if (s.lastWorkProjectId || !s.timer.taskId) return s.lastWorkProjectId;
   // 另一窗口手动结束后，这里可能只有共享计时器留下的任务 ID 和已入库的轮次。
   const recent = latestFocusSession(s.focusSessions);
@@ -65,10 +80,11 @@ export function createResumeActions(set: SetStore, get: GetStore): ResumeActions
   return {
     rememberWork: (lastWorkProjectId, deliverableId) => {
       const s = get();
+      const afterFocus = workAfterFocus(s, lastWorkProjectId);
       const lastWorkDeliverableId = deliverableId === undefined && s.lastWorkProjectId === lastWorkProjectId
         ? s.lastWorkDeliverableId : deliverableId ?? null;
-      if (s.lastWorkProjectId !== lastWorkProjectId || s.lastWorkDeliverableId !== lastWorkDeliverableId) {
-        set({ lastWorkProjectId, lastWorkDeliverableId });
+      if (s.lastWorkProjectId !== lastWorkProjectId || s.lastWorkDeliverableId !== lastWorkDeliverableId || s.workAfterFocus !== afterFocus) {
+        set({ lastWorkProjectId, lastWorkDeliverableId, workAfterFocus: afterFocus });
       }
     },
     beginEndDay: () => set(s => {
