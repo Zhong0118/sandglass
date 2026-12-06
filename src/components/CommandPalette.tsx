@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { MOTIF_LIST } from '../domain/motifs';
 import { phaseName } from '../domain/phase';
+import { canStartTaskFocus } from '../domain/projectStatus';
 import type { NavView } from '../domain/types';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { useAppearance } from '../hooks/useAppearance';
@@ -228,6 +229,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
 
     for (const t of tasks.filter((x) => !x.personalTodoLane)) {
       const project = t.projectId ? projectById.get(t.projectId) : undefined;
+      const canFocus = canStartTaskFocus(t, project);
       const details = () => {
         close();
         if (onTaskDetails) onTaskDetails(t.id);
@@ -235,17 +237,17 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
       };
       list.push({
         id: `t-${t.id}`,
-        group: t.done ? '已完成任务' : '专注',
+        group: t.done ? '已完成任务' : canFocus ? '专注' : '归档任务',
         label: t.title,
         hint: project?.title,
         archived: project?.status === 'done',
         openDetails: details,
-        icon: t.done ? <ListTodo size={15} /> : <Play size={15} />,
-        run: t.done ? details : () => {
+        icon: canFocus ? <Play size={15} /> : <ListTodo size={15} />,
+        run: canFocus ? () => {
           void startFocus(t.id);
           setView('today');
           close();
-        },
+        } : details,
       });
     }
 
@@ -428,7 +430,13 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
                         {item.note && <NoteMatch raw={item.note.raw} query={query.trim()} />}
                       </span>
                       {item.archived && <span className="shrink-0 text-[11px] text-[var(--ink-muted)]">已归档</span>}
-                      {item.openDetails ? <span className="flex shrink-0 flex-col text-right text-[10px] text-[var(--ink-muted)]">{item.group === '专注' ? <span><kbd>↵</kbd> 专注</span> : <span>已完成</span>}<span><kbd>⌘↵</kbd> 详情</span></span> : <span className="sg-label shrink-0">{item.group}</span>}
+                      {item.openDetails ? (
+                        <span className="flex shrink-0 flex-col text-right text-[10px] text-[var(--ink-muted)]">
+                          {item.group === '已完成任务' && <span>已完成</span>}
+                          {item.group === '专注' && <span><kbd>↵</kbd> 专注</span>}
+                          {item.archived ? <span><kbd>↵</kbd> 打开详情</span> : <span><kbd>⌘↵</kbd> 详情</span>}
+                        </span>
+                      ) : <span className="sg-label shrink-0">{item.group}</span>}
                     </button>
                   );
                 })

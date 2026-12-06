@@ -168,3 +168,25 @@ it('菜单栏跳过启动恢复，只在操作入队成功后确认', async () =
   expect(append).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'focus.record', sessionId: done.id }));
   expect(sandglassRepository.save).not.toHaveBeenCalled();
 });
+
+it('未确认记录恢复区分开始时的项目、明确无项目和旧记录，重复加载只累计一次', async () => {
+  const [paper, dev] = seed.projects;
+  const task = { ...seed.tasks[0], projectId: dev.id, actualMinutes: 0 };
+  stored.tasks = [task];
+  const old = { ...done, id: 'legacy', taskId: task.id };
+  unconfirmed.mockResolvedValue([
+    { ...old, id: 'paper', taskAtStart: { projectId: paper.id, title: task.title } },
+    { ...old, id: 'unassigned', taskAtStart: { projectId: null, title: task.title } },
+    { ...old, id: 'removed', taskId: 'removed-task', taskAtStart: { projectId: paper.id, title: '移除前的任务' } },
+    old, { ...done, id: 'free' },
+  ]);
+  await store().hydrate();
+  await store().flushPersist(true);
+  await store().hydrate();
+  expect(Object.fromEntries(stored.focusSessions.map(r => [r.id, [r.taskId, r.projectId]]))).toEqual({
+    paper: [task.id, paper.id], unassigned: [task.id, null], removed: ['removed-task', paper.id],
+    legacy: [task.id, dev.id], free: [null, null],
+  });
+  expect(stored.focusSessions.find(r => r.id === 'removed')?.taskTitle).toBe('移除前的任务');
+  expect(store().tasks[0].actualMinutes).toBe(3);
+});

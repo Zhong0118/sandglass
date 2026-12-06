@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from '../data/repository';
-import type { CompletedFocus, FocusMode, TimerSnapshot } from '../domain/types';
+import type { CompletedFocus, FocusMode, FocusTaskAtStart, TimerSnapshot } from '../domain/types';
 
 /**
  * 计时器服务：桌面端由 Rust（src-tauri/src/timer.rs）持有唯一状态，
@@ -60,7 +60,7 @@ export function finishedDisplaySeconds(round: CompletedFocus, timer: TimerSnapsh
 
 interface TimerBackend {
   get(): Promise<TimerSnapshot>;
-  start(taskId: string | null, mode: FocusMode, targetSeconds: number): Promise<StartResult>;
+  start(taskId: string | null, mode: FocusMode, targetSeconds: number, taskAtStart?: FocusTaskAtStart): Promise<StartResult>;
   toggle(): Promise<TimerSnapshot>;
   setRunning(running: boolean): Promise<TimerSnapshot>;
   /** undefined 只改模式与时长，传 ID 手选下轮目标，null 解除目标。 */
@@ -78,7 +78,7 @@ interface TimerBackend {
 
 const tauriBackend: TimerBackend = {
   get: () => invoke<TimerSnapshot>('timer_get'),
-  start: (taskId, mode, targetSeconds) => invoke<StartResult>('timer_start', { taskId, mode, targetSeconds }),
+  start: (taskId, mode, targetSeconds, taskAtStart) => invoke<StartResult>('timer_start', { taskId, mode, targetSeconds, taskAtStart }),
   toggle: () => invoke<TimerSnapshot>('timer_toggle'),
   setRunning: (running) => invoke<TimerSnapshot>('timer_toggle', { running }),
   configure: (taskId, mode, targetSeconds) =>
@@ -132,6 +132,7 @@ function createMemoryBackend(): TimerBackend {
     return {
       id: `fs-${startedAt}`,
       taskId: state.taskId,
+      taskAtStart: state.taskAtStart,
       mode: state.mode,
       startedAt,
       endedAt: now,
@@ -144,8 +145,9 @@ function createMemoryBackend(): TimerBackend {
 
   const idleRound = (): Pick<
     TimerSnapshot,
-    'running' | 'accumulatedMs' | 'resumedAt' | 'startedAt' | 'distractions' | 'distractionReasons' | 'targetSelected' | 'finishedFree'
+    'running' | 'accumulatedMs' | 'resumedAt' | 'startedAt' | 'distractions' | 'distractionReasons' | 'targetSelected' | 'finishedFree' | 'taskAtStart'
   > => ({
+    taskAtStart: undefined,
     targetSelected: false,
     finishedFree: false,
     running: false,
@@ -170,13 +172,14 @@ function createMemoryBackend(): TimerBackend {
 
   return {
     get: async () => state,
-    async start(taskId, mode, targetSeconds) {
+    async start(taskId, mode, targetSeconds, taskAtStart) {
       const now = Date.now();
       const previous = closeRound(now, false);
       const next = commit({
         ...state,
         ...idleRound(),
         taskId,
+        taskAtStart: taskId ? taskAtStart : undefined,
         mode,
         targetSeconds: Math.max(60, targetSeconds),
         running: true,

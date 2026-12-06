@@ -124,7 +124,7 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
         break;
       }
     }
-    return { ...d, status, targetDate: fields?.targetDate ?? null, outcomeNote: fields?.outcomeNote ?? '' };
+    return { ...d, title: fields?.title ?? '名称未记录', status, targetDate: fields?.targetDate ?? null, outcomeNote: fields?.outcomeNote ?? '' };
   };
 
   const sections: WeeklyProjectSection[] = [];

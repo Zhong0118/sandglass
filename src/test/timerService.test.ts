@@ -53,3 +53,20 @@ describe('timer service', () => {
     expect((await svc.toggle()).running).toBe(true);
   });
 });
+
+it('桌面 timer_start 命令携带启动时的任务归属', async () => {
+  const invoke = vi.fn().mockResolvedValue({ previous: null });
+  vi.stubGlobal('__TAURI_INTERNALS__', { invoke });
+  vi.resetModules();
+  try {
+    const { timerService: desktopTimer } = await import('../platform/timerService');
+    const taskAtStart = { projectId: 'paper', title: '写论文' };
+    await desktopTimer().start('write', 'stopwatch', 1500, taskAtStart);
+    expect(invoke.mock.calls[0].slice(0, 2)).toEqual(['timer_start', {
+      taskId: 'write', mode: 'stopwatch', targetSeconds: 1500, taskAtStart,
+    }]);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  }
+});

@@ -4,6 +4,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { GripVertical, Play, Plus } from 'lucide-react';
 import { DeliverableChip, MilestoneChip, PriorityMark } from '../../components/EntityChip';
 import { phaseCode, phaseName } from '../../domain/phase';
+import { canStartTaskFocus } from '../../domain/projectStatus';
 import { TASK_BOARD_LABEL, type Project, type Task, type TaskBoardStatus } from '../../domain/types';
 import { WaitingChip } from '../../components/WaitingChip';
 import { useToday } from '../../hooks/useToday';
@@ -27,7 +28,7 @@ function TaskBoardCard({
   deliverableLabel: string | null;
   color: string;
   onEdit: () => void;
-  onFocus: () => void;
+  onFocus?: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: task.id,
@@ -92,7 +93,7 @@ function TaskBoardCard({
           <span>{task.actualMinutes > 0 ? `${task.actualMinutes}m` : `${task.estimatedMinutes}m`}</span>
           {task.dueDate && <span>{task.dueDate.slice(5)}</span>}
         </div>
-        {!task.done && (
+        {onFocus && (
           <button
             type="button"
             onClick={onFocus}
@@ -114,7 +115,7 @@ function TaskBoardColumn({
   tasks,
   milestoneMap,
   deliverableMap,
-  color,
+  project,
   onEdit,
   onFocus,
   onAdd,
@@ -123,7 +124,7 @@ function TaskBoardColumn({
   tasks: Task[];
   milestoneMap: Map<string, string>;
   deliverableMap: Map<string, string>;
-  color: string;
+  project: Project;
   onEdit: (id: string) => void;
   onFocus: (id: string) => void;
   onAdd: () => void;
@@ -171,9 +172,9 @@ function TaskBoardColumn({
           today={today}
           milestoneLabel={t.milestoneId ? milestoneMap.get(t.milestoneId) ?? null : null}
           deliverableLabel={t.deliverableId ? deliverableMap.get(t.deliverableId) ?? null : null}
-          color={color}
+          color={project.color}
           onEdit={() => onEdit(t.id)}
-          onFocus={() => onFocus(t.id)}
+          onFocus={canStartTaskFocus(t, project) ? () => onFocus(t.id) : undefined}
         />
       ))}
 
@@ -255,7 +256,7 @@ export function TaskBoard({
               }
               milestoneMap={milestoneMap}
               deliverableMap={deliverableMap}
-              color={project.color}
+              project={project}
               onEdit={(id) => openTaskDialog({ taskId: id, projectTarget: { kind: 'tab', tab: 'board', phase: milestoneFilter } })}
               onFocus={(id) => {
                 startFocus(id, 'pomodoro');

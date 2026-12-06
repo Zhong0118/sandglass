@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vite
 import { sandglassRepository } from '../data/repository';
 import { createSeedSnapshot } from '../data/seed';
 import { computeTodayStats } from '../domain/telemetry';
+import { computeWeeklyReport } from '../utils/weeklyReport';
 import { PopoverApp } from '../components/PopoverApp';
 import { HyperfocusOverlay } from '../components/HyperfocusOverlay';
 import { timerService } from '../platform/timerService';
@@ -313,4 +314,67 @@ it('开始按钮仍显示旧任务时，先同步另一窗口刚选择的新目�
   expect(chamber.getByRole('heading')).toHaveTextContent(other.title);
   await act(async () => fireEvent.click(chamber.getByRole('button', { name: '开始专注' })));
   expect((await timerService().get())).toMatchObject({ taskId: other.id, running: true });
+});
+
+it.each(['手动结束', '自然到点'])('移动任务后%s，按每轮开始时的项目记时', async ending => {
+  const s = store.getState();
+  const [paper, dev] = s.projects;
+  const initialMinutes = s.tasks[0].actualMinutes;
+  await s.startFocus('paper', ending === '手动结束' ? 'stopwatch' : 'pomodoro', 2);
+  vi.setSystemTime(Date.now() + 2 * 60_000);
+  await s.updateTask('paper', { projectId: dev.id });
+  const moved = store.getState();
+  expect.soft(computeTodayStats(moved.tasks, moved.projects, [], 4, new Date(), moved.timer).strata)
+    .toMatchObject([{ projectId: paper.id, minutes: 2 }]);
+  if (ending === '自然到点') await act(() => vi.advanceTimersByTimeAsync(500));
+  else await s.finishFocusSession();
+  await s.startFocus('paper', 'stopwatch');
+  vi.setSystemTime(Date.now() + 3 * 60_000);
+  await s.finishFocusSession();
+  await s.flushPersist(true);
+  const saved = await sandglassRepository.load();
+  expect.soft(saved.focusSessions.map(r => [r.taskId, r.projectId, r.durationMinutes]))
+    .toEqual([['paper', dev.id, 3], ['paper', paper.id, 2]]);
+  expect(saved.tasks[0].actualMinutes).toBe(initialMinutes + 5);
+  const report = computeWeeklyReport(saved, '2026-11-30', '2026-12-06');
+  expect(report.focusMinutes).toBe(5);
+  expect(report.projects.filter(p => p.minutes).map(p => [p.project.id, p.minutes])).toEqual([[dev.id, 3], [paper.id, 2]]);
+});
+
+it('明确传入已归档、已完成或已删除的任务，正在运行的另一轮完全保留', async () => {
+  const s = store.getState();
+  const [paper, dev] = s.projects;
+  const task = s.tasks[0];
+  const active = { ...task, id: 'dev', projectId: dev.id };
+  const done = { ...active, id: 'done', done: true, boardStatus: 'done' as const };
+  store.setState({ projects: [{ ...paper, status: 'done' }, dev], tasks: [task, active, done] });
+  await s.startFocus(active.id, 'stopwatch');
+  const running = await timerService().get();
+  vi.setSystemTime(Date.now() + 2 * 60_000);
+  for (const id of [task.id, done.id, 'removed']) {
+    await s.startFocus(id, 'pomodoro');
+    expect.soft(await timerService().get()).toEqual(running);
+    expect.soft(store.getState().focusSessions).toHaveLength(0);
+  }
+  await s.finishFocusSession();
+  expect(store.getState().focusSessions).toMatchObject([{ taskId: active.id, projectId: dev.id, durationMinutes: 2 }]);
+});
+
+it('归档前开始的轮次正常结算，另一窗口迟到的暂停不会重新启动归档任务', async () => {
+  const s = store.getState();
+  const svc = timerService();
+  await s.startFocus('paper', 'stopwatch');
+  const running = await svc.get();
+  await s.updateProject(s.projects[0].id, { status: 'done' });
+  vi.setSystemTime(Date.now() + 120_000);
+  await s.finishFocusSession();
+  // 模拟读取共享状态与提交暂停之间，原来的一轮已被结束。
+  const read = vi.spyOn(svc, 'get').mockResolvedValueOnce(running);
+  try {
+    await s.toggleFocusRunning('paper');
+  } finally {
+    read.mockRestore();
+  }
+  expect((await svc.get()).running).toBe(false);
+  expect(store.getState().focusSessions).toMatchObject([{ taskId: 'paper', projectId: s.projects[0].id, durationMinutes: 2 }]);
 });

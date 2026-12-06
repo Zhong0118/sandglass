@@ -48,7 +48,8 @@ export function HyperfocusOverlay() {
   const displayedId = focusTask?.id ?? null;
   const finishedTask = showCompleted ? tasks.find(t => t.id === feedback.taskId) : null;
   const nextChanged = showCompleted && displayedId !== feedback.taskId;
-  const focusProject = focusTask?.projectId ? projects.find((p) => p.id === focusTask.projectId) ?? null : null;
+  const projectId = (timer.taskAtStart ?? focusTask)?.projectId;
+  const focusProject = projects.find(p => p.id === projectId) ?? null;
 
   // Esc 退出，Space 开始 / 暂停（输入框内不拦截）
   useEffect(() => {

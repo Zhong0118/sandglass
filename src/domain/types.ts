@@ -43,7 +43,7 @@ export interface Deliverable {
   criteria: { id: string; title: string; checkedOn: string | null }[];
   statusHistory: { status: DeliverableStatus; date: string }[];
   /** 交付卡跨日更新前，留存上一个编辑日的周报字段。 */
-  reportHistory?: { date: string; status: DeliverableStatus; targetDate: string | null; outcomeNote: string }[];
+  reportHistory?: { date: string; title?: string; status: DeliverableStatus; targetDate: string | null; outcomeNote: string }[];
   updatedAt: number;
 }
 
@@ -246,6 +246,9 @@ export interface SandglassSnapshot {
   settings: AppSettings;
 }
 
+/** 任务移动或移除后，仍能按本轮开始时的归属补写记录。 */
+export type FocusTaskAtStart = Pick<Task, 'projectId' | 'title'>;
+
 /**
  * 计时器唯一事实源（桌面端由 Rust 持有，浏览器预览由前端内存模拟）。
  * 已用时长 = accumulatedMs + (running ? now - resumedAt : 0)，按墙钟推算，不依赖前端定时器。
@@ -258,6 +261,7 @@ export interface TimerSnapshot {
   running: boolean;
   mode: FocusMode;
   taskId: string | null;
+  taskAtStart?: FocusTaskAtStart;
   targetSeconds: number;
   accumulatedMs: number;
   resumedAt: number | null;
@@ -271,6 +275,8 @@ export interface TimerSnapshot {
 export interface CompletedFocus {
   id: string;
   taskId: string | null;
+  /** 旧记录缺此字段。新记录中 projectId 为 null 表示任务开始时未归入项目。 */
+  taskAtStart?: FocusTaskAtStart;
   mode: FocusMode;
   startedAt: number;
   endedAt: number;

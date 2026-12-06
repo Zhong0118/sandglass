@@ -332,3 +332,29 @@ it('自由专注到点后才打开菜单栏，两个窗口的下一轮目标和�
     vi.doUnmock('../platform/timerService');
   }
 });
+
+it('菜单栏结束移动过的任务，主窗口补写并重载后两轮各归开始时的项目', async () => {
+  const [paper, dev] = seed.projects;
+  const task = { ...seed.tasks[0], projectId: paper.id, actualMinutes: 0, done: false };
+  db.snapshot = JSON.stringify({ ...seed, tasks: [task], focusSessions: [] });
+  const main = (await openWindow('main')).store;
+  const menu = (await openWindow('popover')).store;
+  await menu.getState().startFocus(task.id, 'stopwatch');
+  vi.setSystemTime(Date.now() + 120_000);
+  await main.getState().updateTask(task.id, { projectId: dev.id });
+  await settle();
+  expect(menu.getState().tasks[0].projectId).toBe(dev.id);
+  await menu.getState().finishFocusSession();
+  expect(db.outbox.map(row => JSON.parse(row.op).kind)).toEqual(['focus.record']);
+  await settle();
+  await main.getState().startFocus(task.id, 'stopwatch');
+  vi.setSystemTime(Date.now() + 180_000);
+  await main.getState().finishFocusSession();
+  await settle();
+  await main.getState().hydrate();
+  const saved = main.getState();
+  expect(saved.focusSessions.map(r => [r.taskId, r.projectId, r.durationMinutes]))
+    .toEqual([[task.id, dev.id, 3], [task.id, paper.id, 2]]);
+  expect(saved.tasks[0].actualMinutes).toBe(5);
+  expect(db.outbox).toEqual([]);
+});

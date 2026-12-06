@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { writeDeliverable } from '../domain/deliverables';
+import { runAgentRead } from '../domain/agentApi';
 import { createSeedSnapshot } from '../data/seed';
 import { normalizeSnapshot } from '../data/normalize';
 import { computeWeeklyReport, weekStartOf, weeklyReportMarkdown } from '../utils/weeklyReport';
@@ -185,4 +186,30 @@ it('没有字段历史的旧卡只从最后一次已知写入日起保留日期�
   const changed = writeDeliverable({ ...p, deliverables: [noStatusHistory] }, [], legacy.id, { status: 'delivered' }, ts('2026-11-30')).project;
   expect(computeWeeklyReport({ ...input, projects: [changed] }, '2026-11-23', '2026-12-01').upcomingDeliverables[0]?.deliverable)
     .toMatchObject({ status: 'review', targetDate: '2026-12-02' });
+});
+
+it('周一改名后，重载的上周周报两处都用初稿，本周用终稿', () => {
+  const seed = createSeedSnapshot();
+  const sunday = writeDeliverable({ ...seed.projects[0], deliverables: [] }, [], 'paper', {
+    title: '论文初稿', status: 'review', targetDate: '2026-12-02', outcomeNote: '初稿三组数据已核对',
+  }, ts('2026-11-29')).project;
+  const monday = writeDeliverable(sunday, [], 'paper', { title: '论文终稿' }, ts('2026-11-30')).project;
+  const reloaded = normalizeSnapshot(JSON.parse(JSON.stringify({ ...seed, projects: [monday] })));
+  const report = (week: string) => weeklyReportMarkdown(computeWeeklyReport(reloaded, week, '2026-11-30'));
+  for (const [week, name] of [['2026-11-23', '论文初稿'], ['2026-11-30', '论文终稿']]) {
+    const md = report(week);
+    const agent = runAgentRead(reloaded, 'get_report', { kind: 'week', week_start: week }, new Date(ts('2026-11-30')));
+    expect(agent).toMatchObject({ markdown: md });
+    expect.soft(md).toContain(`交付物「${name}」— 待验收 · 目标 12-02：初稿三组数据已核对`);
+    expect.soft(md).toContain(`12-02 交付「${name}」`);
+  }
+  expect(reloaded.projects[0].deliverables[0].title).toBe('论文终稿');
+  const oldCard = reloaded.projects[0].deliverables[0];
+  reloaded.projects[0].deliverables = [{ ...oldCard, reportHistory: oldCard.reportHistory?.map(row => ({
+    date: row.date, status: row.status, targetDate: row.targetDate, outcomeNote: row.outcomeNote,
+  })) }];
+  const legacy = report('2026-11-23');
+  expect(legacy).not.toContain('论文终稿');
+  expect(legacy).toContain('交付物「名称未记录」— 待验收 · 目标 12-02：初稿三组数据已核对');
+  expect(legacy).toContain('12-02 交付「名称未记录」');
 });

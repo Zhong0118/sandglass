@@ -234,7 +234,7 @@ export function writeDeliverable(project: Project, notes: NoteItem[], id: string
     const previousDate = todayIso(new Date(old.updatedAt));
     if (previousDate < date) {
       d.reportHistory = [...(old.reportHistory ?? []), {
-        date: previousDate, status: old.status, targetDate: old.targetDate, outcomeNote: old.outcomeNote,
+        date: previousDate, title: old.title, status: old.status, targetDate: old.targetDate, outcomeNote: old.outcomeNote,
       }];
     }
   }

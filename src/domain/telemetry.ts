@@ -94,7 +94,7 @@ export function computeTodayStats(
 
   const todaySessions = sessions.filter((s) => isoDateOfTs(s.endedAt) === today);
   const liveMinutes = runningFocusMinutes(timer, now.getTime());
-  const liveProjectId = timer?.taskId ? tasks.find((t) => t.id === timer.taskId)?.projectId ?? null : null;
+  const liveTask = timer?.taskAtStart ?? (timer?.taskId ? tasks.find(t => t.id === timer.taskId) : null);
   const focusMinutes = todaySessions.reduce((sum, s) => sum + s.durationMinutes, 0) + liveMinutes;
 
   // 今日投入分层：只看专注记录（含补记）和正在计时的这一轮，不拿预估用时凑
@@ -115,7 +115,7 @@ export function computeTodayStats(
   for (const s of todaySessions) {
     addMinutes(s.projectId, s.durationMinutes);
   }
-  if (liveMinutes > 0) addMinutes(liveProjectId, liveMinutes);
+  if (liveMinutes > 0) addMinutes(liveTask?.projectId ?? null, liveMinutes);
 
   const totalStrataMinutes = [...bucket.values()].reduce((acc, x) => acc + x.minutes, 0) || 1;
   const strata: StrataSegment[] = [...bucket.values()]

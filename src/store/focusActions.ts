@@ -1,4 +1,4 @@
-import { pickFocusTask } from '../domain/projectStatus';
+import { canStartTaskFocus, pickFocusTask } from '../domain/projectStatus';
 import { switchWorkProject } from './projectHandoff';
 import type { CompletedFocus, Project, Task, TimerSnapshot } from '../domain/types';
 import { timerIsActive, timerService } from '../platform/timerService';
@@ -10,8 +10,8 @@ export function focusTarget(tasks: Task[], projects: Project[], timer: TimerSnap
   if (timerIsActive(timer)) return tasks.find(t => t.id === timer.taskId) ?? null;
   if (timer.finishedFree) return null;
   const preferred = tasks.find(t => t.id === timer.taskId);
-  const eligible = preferred && !preferred.done && !projects.some(p => p.id === preferred.projectId && p.status === 'done');
-  return pickFocusTask(tasks, projects, eligible ? preferred.id : null, timer.targetSelected);
+  const project = projects.find(p => p.id === preferred?.projectId);
+  return pickFocusTask(tasks, projects, preferred && canStartTaskFocus(preferred, project) ? preferred.id : null, timer.targetSelected);
 }
 
 export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Persistence['recordFocus']): FocusActions {
@@ -66,10 +66,16 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
     },
 
     startFocus: async (taskId, mode, customMinutes) => {
-      const { settings, timer } = get();
+      const { settings, timer, tasks, projects } = get();
+      const task = tasks.find(t => t.id === taskId);
+      if (taskId !== null && (!task || !canStartTaskFocus(task, projects.find(p => p.id === task.projectId)))) {
+        get().showToast('这项任务已无法开始新的专注');
+        return;
+      }
+      const taskAtStart = task && { projectId: task.projectId, title: task.title };
       const minutes = customMinutes ?? settings.pomodoroMinutes;
       // 上一轮先要记进待确认文件；记不进去时计时不变，提示后可以再试
-      const res = await timerService().start(taskId, mode ?? timer.mode, minutes * 60).catch((err: unknown) => {
+      const res = await timerService().start(taskId, mode ?? timer.mode, minutes * 60, taskAtStart).catch((err: unknown) => {
         get().showToast(`开始专注失败：${err instanceof Error ? err.message : String(err)}`);
         return null;
       });
@@ -93,8 +99,13 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
         await get().startFocus(taskId, timer.mode);
         return;
       }
-      applyTimer(await timerService().toggle());
-      get().syncTrayAndBadge();
+      // 读取状态之后本轮可能已在另一个窗口结束。暂停 / 继续只能作用于正在计时的一轮。
+      try {
+        await get().setFocusRunning(!timer.running);
+      } catch (err) {
+        applyTimer(await timerService().get().catch(() => get().timer));
+        get().showToast(err instanceof Error ? err.message : String(err));
+      }
     },
 
     setFocusRunning: async (running) => {

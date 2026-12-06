@@ -33,6 +33,13 @@ pub enum FocusMode {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct FocusTaskAtStart {
+    pub project_id: Option<String>,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct TimerSnapshot {
     #[serde(default)]
     pub target_selected: bool,
@@ -41,6 +48,8 @@ pub struct TimerSnapshot {
     pub running: bool,
     pub mode: FocusMode,
     pub task_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_at_start: Option<FocusTaskAtStart>,
     pub target_seconds: u64,
     pub accumulated_ms: u64,
     pub resumed_at: Option<u64>,
@@ -58,6 +67,7 @@ impl Default for TimerSnapshot {
             running: false,
             mode: FocusMode::Pomodoro,
             task_id: None,
+            task_at_start: None,
             target_seconds: 25 * 60,
             accumulated_ms: 0,
             resumed_at: None,
@@ -88,6 +98,7 @@ impl TimerSnapshot {
     }
 
     fn reset_round(&mut self) {
+        self.task_at_start = None;
         self.target_selected = false;
         self.finished_free = false;
         self.running = false;
@@ -112,6 +123,7 @@ impl TimerSnapshot {
         let completed = CompletedFocus {
             id: format!("fs-{started_at}"),
             task_id: self.task_id.clone(),
+            task_at_start: self.task_at_start.clone(),
             mode: self.mode,
             started_at,
             ended_at: now.saturating_sub(raw_elapsed - elapsed_ms),
@@ -131,6 +143,8 @@ impl TimerSnapshot {
 pub struct CompletedFocus {
     pub id: String,
     pub task_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_at_start: Option<FocusTaskAtStart>,
     pub mode: FocusMode,
     pub started_at: u64,
     pub ended_at: u64,
@@ -350,8 +364,12 @@ fn mutate<R>(app: &AppHandle, store: &TimerStore, f: impl FnOnce(&mut TimerSnaps
     (state, out)
 }
 
-fn begin_round(state: &mut TimerSnapshot, now: u64, task_id: Option<String>, mode: FocusMode, target_seconds: u64) {
+fn begin_round(
+    state: &mut TimerSnapshot, now: u64, task_id: Option<String>, task_at_start: Option<FocusTaskAtStart>,
+    mode: FocusMode, target_seconds: u64,
+) {
     state.reset_round();
+    state.task_at_start = if task_id.is_some() { task_at_start } else { None };
     state.task_id = task_id;
     state.mode = mode;
     state.target_seconds = target_seconds.max(60);
@@ -396,10 +414,11 @@ pub fn timer_start(
     app: AppHandle,
     store: State<'_, TimerStore>,
     task_id: Option<String>,
+    task_at_start: Option<FocusTaskAtStart>,
     mode: FocusMode,
     target_seconds: u64,
 ) -> Result<StartResult, String> {
-    finish_round(&app, &store, false, |s, now| begin_round(s, now, task_id, mode, target_seconds))
+    finish_round(&app, &store, false, |s, now| begin_round(s, now, task_id, task_at_start, mode, target_seconds))
 }
 
 #[tauri::command]
@@ -511,7 +530,7 @@ mod tests {
 
     fn running_at(start: u64, target: u64) -> TimerSnapshot {
         let mut s = TimerSnapshot::default();
-        begin_round(&mut s, start, Some("t1".into()), FocusMode::Pomodoro, target);
+        begin_round(&mut s, start, Some("t1".into()), None, FocusMode::Pomodoro, target);
         s
     }
 
@@ -531,7 +550,7 @@ mod tests {
         assert!(!snapshot(&store).finished_free);
         {
             let mut timer = store.state.lock().unwrap();
-            begin_round(&mut timer, 1_000, None, FocusMode::Pomodoro, 60);
+            begin_round(&mut timer, 1_000, None, None, FocusMode::Pomodoro, 60);
             assert!(!timer.finished_free);
             let finished = timer.close_round(61_000, true).unwrap();
             assert!(finished.task_id.is_none() && finished.auto);
@@ -578,6 +597,33 @@ mod tests {
         assert_eq!(done.ended_at, now);
         assert!(!done.auto);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn unconfirmed_rounds_keep_the_project_captured_at_each_start() {
+        let dir = journal_test_dir("project-at-start");
+        let path = dir.join("focus-unconfirmed.json");
+        let mut timer = TimerSnapshot::default();
+        for (start, project, seconds, auto) in [(1_000, "paper", 120, false), (121_000, "dev", 180, true)] {
+            let task = FocusTaskAtStart { project_id: Some(project.into()), title: "写论文".into() };
+            begin_round(&mut timer, start, Some("write".into()), Some(task), FocusMode::Pomodoro, seconds);
+            let done = timer.close_round(start + seconds * 1_000, auto).unwrap();
+            assert!(timer.task_at_start.is_none());
+            append_unconfirmed(&path, &done).unwrap();
+        }
+        let records = read_unconfirmed(&path).unwrap();
+        let saved: Vec<_> = records.iter().map(|r| (
+            r.task_id.as_deref(), r.task_at_start.as_ref().unwrap().project_id.as_deref(), r.elapsed_seconds, r.auto,
+        )).collect();
+        assert_eq!(saved, [(Some("write"), Some("paper"), 120, false), (Some("write"), Some("dev"), 180, true)]);
+
+        let mut json = serde_json::to_value(&records[0]).unwrap();
+        assert_eq!(json["taskAtStart"]["projectId"], "paper");
+        json.as_object_mut().unwrap().remove("taskAtStart");
+        let legacy: CompletedFocus = serde_json::from_value(json).unwrap();
+        assert_eq!(legacy.task_id.as_deref(), Some("write"));
+        assert!(legacy.task_at_start.is_none());
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

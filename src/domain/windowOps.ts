@@ -104,12 +104,13 @@ export function applyWindowOp(data: WindowOpData, op: WindowOp): Changed {
       if (focusSessions.some((f) => f.id === op.sessionId)) return same;
       const { focus } = op;
       const minutes = Math.round(focus.elapsedSeconds / 60);
-      const task = focus.taskId ? tasks.find((t) => t.id === focus.taskId) ?? null : null;
+      const task = tasks.find(t => t.id === focus.taskId);
+      const origin = focus.taskId ? focus.taskAtStart ?? task : undefined;
       const session: FocusSession = {
         id: op.sessionId,
-        taskId: task?.id ?? null,
-        projectId: task?.projectId ?? null,
-        taskTitle: task?.title ?? '自由专注',
+        taskId: origin ? focus.taskId : null,
+        projectId: origin?.projectId ?? null,
+        taskTitle: task?.title ?? origin?.title ?? '自由专注',
         mode: focus.mode,
         durationMinutes: minutes,
         distractions: focus.distractions,

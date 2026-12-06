@@ -5,6 +5,7 @@ import { TaskDialog } from '../components/TaskDialog';
 import { createSeedSnapshot } from '../data/seed';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { ProjectsView } from '../views/ProjectsView';
+import { TaskBoard } from '../views/projects/TaskBoard';
 
 const base = useSandglassStore.getState();
 const seed = createSeedSnapshot();
@@ -163,4 +164,18 @@ it('从追加弹窗通过 ⌘K 打开另一项目的阶段，焦点交给目标�
   expect(await screen.findByRole('heading', { name: stage.title })).toHaveFocus();
   expect(restore).not.toHaveBeenCalled();
   expect(append).not.toBeInTheDocument();
+});
+
+it('归档项目的任务板收起专注，搜索提示回车打开详情', async () => {
+  const archivedTask = { ...task, projectId: archived.id, title: '写论文' };
+  useSandglassStore.setState({ tasks: [archivedTask] });
+  render(<><TaskBoard project={archived} projectTasks={[archivedTask]} milestoneFilter="all" /><CommandPalette /><TaskDialog /></>);
+  expect.soft(screen.queryByTitle('开始专注此任务')).not.toBeInTheDocument();
+  const input = search('写论文');
+  const option = screen.getByRole('option', { name: /写论文.*已归档/ });
+  expect.soft(option).toHaveTextContent(/↵\s*打开详情/);
+  expect.soft(option).not.toHaveTextContent(/↵\s*专注/);
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(startFocus).not.toHaveBeenCalled();
+  expect(await screen.findByDisplayValue('写论文')).toBeInTheDocument();
 });

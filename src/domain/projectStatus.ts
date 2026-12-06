@@ -9,6 +9,10 @@ import { isoDateOfTs } from '../utils/date';
 export const onHomeTracks = (status: ProjectStatus) => status === 'active' || status === 'blocked';
 export const isArchived = (p: Pick<Project, 'status'>) => p.status === 'done';
 
+export function canStartTaskFocus(task: Task, project?: Project): boolean {
+  return !task.done && project?.status !== 'done';
+}
+
 export function archivedProjectIds(projects: Project[]): Set<string> {
   return new Set(projects.filter(isArchived).map((p) => p.id));
 }
