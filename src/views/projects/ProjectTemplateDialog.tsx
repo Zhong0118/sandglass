@@ -147,7 +147,7 @@ export function ProjectTemplateDialog({ project, onClose, onCreated }: Props) {
               <span className={labelClass}>阶段模板{!project && <span className="ml-1.5 font-normal text-[var(--ink-muted)]">可选</span>}</span>
               <Select ref={selector} tabIndex={buttonTabIndex} ariaLabel="阶段模板" value={templateId} onChange={(id) => {
                 setTemplateId(id);
-                setTag(undefined);
+                if (id) setTag(undefined);
               }}
                 placeholder="选择模板" options={[...(!project ? [{ value: '', label: '不用模板' }] : []), ...options]} className="h-9 w-full" />
             </div>

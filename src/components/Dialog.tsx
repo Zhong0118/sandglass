@@ -1,6 +1,6 @@
-import { useEffect, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { isImeKey } from '../utils/ime';
+import { useDialogEscape } from '../hooks/useDialogKeyboard';
 
 interface DialogProps {
   open: boolean;
@@ -22,18 +22,7 @@ const SIZE_CLASS: Record<NonNullable<DialogProps['size']>, string> = {
  * hardware-offset shadow, fast mechanical spring, and Escape dismissal.
  */
 export function Dialog({ open, onClose, size = 'md', ariaLabel, children }: DialogProps) {
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (isImeKey(e)) return;
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose, open]);
+  useDialogEscape(open, onClose);
 
   return (
     <AnimatePresence>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   CalendarClock,
@@ -28,6 +28,7 @@ import { useSandglassStore } from '../store/useSandglassStore';
 import { useAppearance } from '../hooks/useAppearance';
 import { MotifIcon } from './MotifIcon';
 import { useGuideStore } from '../hooks/useGuide';
+import { useDialogCancel, useDialogEscape } from '../hooks/useDialogKeyboard';
 import { collapseToOrb } from '../platform/orbActions';
 import { isImeKey } from '../utils/ime';
 
@@ -67,37 +68,37 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setCmdkOpen(false), [setCmdkOpen]);
+  const cancelSearch = useDialogCancel(cmdkOpen, close);
+  useDialogEscape(cmdkOpen, cancelSearch);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (isImeKey(e)) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setCmdkOpen(!cmdkOpen);
+        if (cmdkOpen) cancelSearch();
+        else setCmdkOpen(true);
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'n') {
         e.preventDefault();
-        setCmdkOpen(false);
+        close();
         openTaskDialog();
-      } else if (e.key === 'Escape' && cmdkOpen) {
-        setCmdkOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [cmdkOpen, openTaskDialog, setCmdkOpen]);
+  }, [cancelSearch, close, cmdkOpen, openTaskDialog, setCmdkOpen]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (cmdkOpen) {
       setQuery('');
       setActive(0);
-      const timer = window.setTimeout(() => inputRef.current?.focus(), 40);
-      return () => window.clearTimeout(timer);
+      inputRef.current?.focus();
     }
   }, [cmdkOpen]);
 
   const indexedNotes = useMemo(() => notes.map((note) => ({ note, lower: note.content.toLowerCase() })), [notes]);
   const actions = useMemo<PaletteAction[]>(() => {
-    const close = () => setCmdkOpen(false);
     const go = (view: NavView) => () => {
       setView(view);
       close();
@@ -273,7 +274,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
     openProject,
     openTaskDialog,
     projects,
-    setCmdkOpen,
+    close,
     setHomeMode,
     setHyperfocusOpen,
     setView,
@@ -309,12 +310,12 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
       run: () => {
         void useSandglassStore.getState().applyPersonalTodoAction({ kind: 'add', title });
         useSandglassStore.getState().showToast('已记到临时待办（首页「今天要做」里可以归入项目）');
-        setCmdkOpen(false);
+        close();
       },
     };
     const matches = [...byTitle, ...rest].sort((a, b) => Number(!!a.archived) - Number(!!b.archived));
     return [...matches.slice(0, 30), capture];
-  }, [actions, query, setCmdkOpen]);
+  }, [actions, close, query]);
 
   const activeIndex = Math.min(active, Math.max(0, filtered.length - 1));
 
@@ -331,7 +332,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
-          onClick={() => setCmdkOpen(false)}
+          onClick={cancelSearch}
           className="fixed inset-0 z-50 flex items-start justify-center pt-24 backdrop-blur-[3px]"
           style={{ background: 'color-mix(in srgb, var(--bg-chamber) 30%, transparent)' }}
         >
@@ -339,13 +340,6 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
             role="dialog"
             aria-modal="true"
             aria-label="搜索或命令"
-            onKeyDown={(e) => {
-              if (e.key === 'Escape' && !isImeKey(e.nativeEvent)) {
-                e.preventDefault();
-                e.stopPropagation();
-                setCmdkOpen(false);
-              }
-            }}
             initial={{ opacity: 0, scale: 0.97, y: -8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.98, y: -6 }}

@@ -253,18 +253,25 @@ it('从模板追加的选择器获得初始焦点，首尾循环，Esc 分两层
   expect(opener).toHaveFocus();
 });
 
-it.each([false, true])('换模板时切换分类，最后手选未分类=%s', async (uncategorized) => {
+it.each([
+  { manual: '#学习', next: '不用模板', expected: '学习', uncategorized: false },
+  { manual: '', next: '不用模板', expected: '', uncategorized: false },
+  { manual: '#学习', next: '论文写作与投稿', expected: '论文', uncategorized: false },
+  { manual: '#学习', next: '论文写作与投稿', expected: '', uncategorized: true },
+])('分类从系统开发交付切到 $next，手选「$manual」，最后选未分类=$uncategorized，重载为「$expected」', async ({ manual, next, expected, uncategorized }) => {
+  useSandglassStore.setState({ persist: initial.persist });
   renderStudio();
   fireEvent.click(button('新建项目'));
   change('项目名称', '按最后一次选择保存');
   choose('系统开发交付');
   fireEvent.click(button('分类与日期'));
-  fireEvent.click(button('#学习'));
-  expect(button('#学习')).toHaveAttribute('aria-pressed', 'true');
-  choose('论文写作与投稿');
-  expect(button('#论文')).toHaveAttribute('aria-pressed', 'true');
+  if (manual) fireEvent.click(button(manual));
+  choose(next);
+  if (next === '论文写作与投稿') expect(button('#论文')).toHaveAttribute('aria-pressed', 'true');
   if (uncategorized) fireEvent.click(button('未分类'));
   fireEvent.click(button('创建项目'));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  expect(st().projects[0].tag).toBe(uncategorized ? '' : '论文');
+  await st().flushPersist(true);
+  const saved = (await sandglassRepository.load()).projects.find((p) => p.title === '按最后一次选择保存');
+  expect(saved?.tag).toBe(expected);
 });

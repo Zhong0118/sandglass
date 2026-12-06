@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CommandPalette } from '../components/CommandPalette';
+import { TaskDialog } from '../components/TaskDialog';
 import { createSeedSnapshot } from '../data/seed';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { ProjectsView } from '../views/ProjectsView';
@@ -89,4 +90,77 @@ it('没有详情动作时，输入框和列表按钮的 ⌘↵ 都不执行普�
   const option = screen.getByRole('option');
   expect(fireEvent.keyDown(option, { key: 'Enter', ctrlKey: true })).toBe(false);
   expect(useSandglassStore.getState().tasks).toHaveLength(1);
+});
+
+function openAppendDraft() {
+  useSandglassStore.setState({ cmdkOpen: false });
+  render(<><ProjectsView /><TaskDialog /><CommandPalette /></>);
+  fireEvent.click(screen.getByRole('tab', { name: /阶段与交付/ }));
+  const opener = screen.getByRole('button', { name: '从模板追加' });
+  fireEvent.click(opener);
+  const append = screen.getByRole('dialog', { name: '从模板追加' });
+  const selector = within(append).getByRole('combobox', { name: '阶段模板' });
+  fireEvent.click(selector);
+  fireEvent.click(screen.getByRole('option', { name: /功能迭代/ }));
+  const prefix = within(append).getByRole('textbox', { name: '阶段名称前缀' });
+  prefix.focus();
+  fireEvent.change(prefix, { target: { value: '第二轮' } });
+  return { append, prefix, selector, opener };
+}
+
+it('前缀框里按 ⌘N 后，第一次 Esc 关闭新建任务并恢复草稿焦点，第二次才退出追加', async () => {
+  const { append, prefix, selector, opener } = openAppendDraft();
+  fireEvent.keyDown(prefix, { key: 'n', metaKey: true });
+  const task = screen.getByRole('dialog', { name: '新建任务' });
+  expect(screen.getAllByRole('dialog')).toHaveLength(2);
+  const title = within(task).getByPlaceholderText(/具体执行任务名称/);
+  await waitFor(() => expect(title).toHaveFocus());
+  fireEvent.keyDown(title, { key: 'Escape' });
+  await waitFor(() => expect(task).not.toBeInTheDocument());
+  expect(append).toBeInTheDocument();
+  expect(selector).toHaveTextContent('功能迭代');
+  expect(prefix).toHaveValue('第二轮');
+  expect(prefix).toHaveFocus();
+  fireEvent.keyDown(prefix, { key: 'Escape' });
+  expect(append).not.toBeInTheDocument();
+  expect(opener).toHaveFocus();
+});
+
+it.each([false, true])('取消 ⌘K 搜索将焦点还给追加弹窗，原控件已移除=%s', async (removed) => {
+  const { append, prefix, selector } = openAppendDraft();
+  fireEvent.keyDown(prefix, { key: 'k', metaKey: true });
+  const palette = screen.getByRole('dialog', { name: '搜索或命令' });
+  expect(screen.getAllByRole('dialog')).toHaveLength(2);
+  const input = within(palette).getByRole('combobox');
+  await waitFor(() => expect(input).toHaveFocus());
+  if (removed) prefix.remove();
+  fireEvent.keyDown(input, { key: 'Escape' });
+  await waitFor(() => expect(palette).not.toBeInTheDocument());
+  expect(append).toBeInTheDocument();
+  expect(removed ? selector : prefix).toHaveFocus();
+  if (!removed) {
+    fireEvent.change(document.activeElement!, { target: { value: '第二轮续写' } });
+    expect(prefix).toHaveValue('第二轮续写');
+  }
+  const confirm = within(append).getByRole('button', { name: '确认追加' });
+  const close = within(append).getByRole('button', { name: '关闭弹窗' });
+  confirm.focus();
+  fireEvent.keyDown(confirm, { key: 'Tab' });
+  expect(close).toHaveFocus();
+  fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+  expect(confirm).toHaveFocus();
+});
+
+it('从追加弹窗通过 ⌘K 打开另一项目的阶段，焦点交给目标标题', async () => {
+  const stage = { ...archived.milestones[0], title: '准备交接的阶段' };
+  useSandglassStore.setState({ projects: [{ ...archived, milestones: [stage] }, project] });
+  const { append, prefix } = openAppendDraft();
+  fireEvent.keyDown(prefix, { key: 'k', metaKey: true });
+  const input = search(stage.title);
+  await waitFor(() => expect(input).toHaveFocus());
+  const restore = vi.spyOn(prefix, 'focus');
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(await screen.findByRole('heading', { name: stage.title })).toHaveFocus();
+  expect(restore).not.toHaveBeenCalled();
+  expect(append).not.toBeInTheDocument();
 });

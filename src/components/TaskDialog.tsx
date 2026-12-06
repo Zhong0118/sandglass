@@ -26,6 +26,7 @@ import {
 import { useSandglassStore, uid } from '../store/useSandglassStore';
 import { shiftIso, todayIso } from '../utils/date';
 import { Dialog } from './Dialog';
+import { useDialogCancel } from '../hooks/useDialogKeyboard';
 import { TimeField } from './TimeField';
 import { phaseCode, phaseName } from '../domain/phase';
 import { RelatedNotes } from './RelatedNotes';
@@ -62,6 +63,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     addNote,
     openNote,
   } = useSandglassStore();
+  const cancelTask = useDialogCancel(taskDialog.open, closeTaskDialog);
   const linkedNotes = useMemo(
     () => (taskDialog.taskId ? notesLinkedTo(allNotes, { kind: 'task', id: taskDialog.taskId }) : []),
     [allNotes, taskDialog.taskId],
@@ -135,8 +137,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     setFollowUpDate(initial.followUpDate ?? '');
     setSubtasks(initial.subtasks);
 
-    const timer = window.setTimeout(() => titleInputRef.current?.focus(), 40);
-    return () => window.clearTimeout(timer);
+    titleInputRef.current?.focus();
   }, [
     taskDialog.taskId,
     taskDialog.defaultDeliverableId,
@@ -272,7 +273,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
   return (
     <Dialog
       open={taskDialog.open}
-      onClose={closeTaskDialog}
+      onClose={cancelTask}
       size="lg"
       ariaLabel={taskDialog.taskId ? '编辑任务' : '新建任务'}
     >
@@ -305,7 +306,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
           </div>
           <button
             type="button"
-            onClick={closeTaskDialog}
+            onClick={cancelTask}
             aria-label="关闭弹窗"
             className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] transition-colors hover:bg-[var(--bg-hover)]"
             style={{ color: 'var(--ink-muted)' }}
@@ -906,7 +907,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
             </span>
             <button
               type="button"
-              onClick={closeTaskDialog}
+              onClick={cancelTask}
               className="rounded-[var(--radius-sm)] px-3.5 py-1.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
               style={{ color: 'var(--ink-secondary)' }}
             >
