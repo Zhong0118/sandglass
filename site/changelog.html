@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>更新日志 · 流沙 Sandglass</title>
-  <meta name="description" content="流沙 · Sandglass 每个版本的新增、改进与修复。最新版本 v2.8.1（2026-12-05）。">
+  <meta name="description" content="流沙 · Sandglass 每个版本的新增、改进与修复。最新版本 v2.8.2（2026-12-06）。">
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="stylesheet" href="style.css?v=3">
 </head>
@@ -27,6 +27,7 @@
     <aside class="g-toc cl-toc">
       <div class="eyebrow">版本</div>
       <ol>
+          <li><a href="#v2-8-2"><span>v2.8.2</span><time>2026-12-06</time></a></li>
           <li><a href="#v2-8-1"><span>v2.8.1</span><time>2026-12-05</time></a></li>
           <li><a href="#v2-8-0"><span>v2.8.0</span><time>2026-12-02</time></a></li>
           <li><a href="#v2-7-4"><span>v2.7.4</span><time>2026-11-30</time></a></li>
@@ -48,8 +49,24 @@
     <article class="g-body">
       <h1 class="g-title">更新日志</h1>
       <p class="sub">每个版本的新增、改进与修复。已安装的流沙可以在「设置 › 关于与更新」里检查更新；安装包在 <a href="https://github.com/Zhong0118/sandglass/releases/latest">GitHub Releases</a> 下载。</p>
+        <section class="g-sec cl-sec" id="v2-8-2">
+          <h2><a href="https://github.com/Zhong0118/sandglass/releases/tag/v2.8.2">v2.8.2</a> <span class="cl-latest">最新</span></h2>
+          <div class="cl-meta"><time>2026-12-06</time></div>
+          <h3>新增与改进</h3>
+<ul>
+<li>横排项目名旁可直接新建项目，只填名称即可创建。项目截止日期可留空、补填或清除。甘特图按实际日期画阶段条，阶段跨过项目截止日时会提示相差几天。</li>
+<li>科研、论文、开发、自媒体、学习五类共有八个内置模板。应用和本地 Agent 按同一规则生成阶段及到期交付物。升级保留既有分类、自定义模板和修改过的旧模板。</li>
+<li>「阶段与交付」支持从模板追加。可调整起始日和阶段名称前缀，确认前能看到每项交付物的名称和日期。「存为模板」也会保留各阶段的交付物名称。</li>
+</ul>
+<h3>修复</h3>
+<ul>
+<li>追加阶段时，后台 Agent 创建其他项目会保留当前草稿。按 ⌘N 或 ⌘K 临时打开新建任务或搜索，按 Esc 返回后可以接着输入。</li>
+<li>新建项目时改选「不用模板」，会保留手动选择的分类。</li>
+<li>项目和阶段的起止日期填反时会提示。覆盖整个闰年的阶段存为模板后，会保留完整的 366 天。</li>
+</ul>
+        </section>
         <section class="g-sec cl-sec" id="v2-8-1">
-          <h2><a href="https://github.com/Zhong0118/sandglass/releases/tag/v2.8.1">v2.8.1</a> <span class="cl-latest">最新</span></h2>
+          <h2><a href="https://github.com/Zhong0118/sandglass/releases/tag/v2.8.1">v2.8.1</a></h2>
           <div class="cl-meta"><time>2026-12-05</time></div>
           <p>收工时可以安排明天的任务和下一次跟进，在当天的复盘里查看各项目的实际投入。设置里可以随时保存一份工作台备份。</p>
 <h3>新增</h3>

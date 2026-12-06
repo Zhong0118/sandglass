@@ -2,11 +2,19 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [未发布]
+## [2.8.2] - 2026-12-06
+
+### 新增与改进
 
 - 横排项目名旁可直接新建项目，只填名称即可创建。项目截止日期可留空、补填或清除。甘特图按实际日期画阶段条，阶段跨过项目截止日时会提示相差几天。
 - 科研、论文、开发、自媒体、学习五类共有八个内置模板。应用和本地 Agent 按同一规则生成阶段及到期交付物。升级保留既有分类、自定义模板和修改过的旧模板。
 - 「阶段与交付」支持从模板追加。可调整起始日和阶段名称前缀，确认前能看到每项交付物的名称和日期。「存为模板」也会保留各阶段的交付物名称。
+
+### 修复
+
+- 追加阶段时，后台 Agent 创建其他项目会保留当前草稿。按 ⌘N 或 ⌘K 临时打开新建任务或搜索，按 Esc 返回后可以接着输入。
+- 新建项目时改选「不用模板」，会保留手动选择的分类。
+- 项目和阶段的起止日期填反时会提示。覆盖整个闰年的阶段存为模板后，会保留完整的 366 天。
 
 ## [2.8.1] - 2026-12-05
 
@@ -296,6 +304,7 @@
 
 在 [Layman-art/Research-Workbench](https://github.com/Layman-art/Research-Workbench) 的基础上增加 Tauri macOS 支持、月历视图、合并笔记与项目工作台，发布于原 fork 仓库（v1.0.1）。
 
+[2.8.2]: https://github.com/Zhong0118/sandglass/releases/tag/v2.8.2
 [2.8.1]: https://github.com/Zhong0118/sandglass/releases/tag/v2.8.1
 [2.7.4]: https://github.com/Zhong0118/sandglass/releases/tag/v2.7.4
 [2.7.3]: https://github.com/Zhong0118/sandglass/releases/tag/v2.7.3
