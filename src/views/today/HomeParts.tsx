@@ -36,6 +36,9 @@ export function HomeHero({ m, size }: { m: HomeModel; size: number | string }) {
 export function HomeTimer({ m, dotSize }: { m: HomeModel; dotSize: number }) {
   return (
     <motion.div layoutId="home-timer" transition={m.motion.layout} className="shrink-0">
+      {m.finishedProjectLabel && (
+        <div className="sg-label mb-1 w-0 min-w-full truncate" title={m.finishedProjectLabel}>本轮 · {m.finishedProjectLabel}</div>
+      )}
       <PixelClock
         value={formatTimerMMSS(m.feedback ? finishedDisplaySeconds(m.feedback, m.clock.timer) : m.clock.displaySeconds)}
         dotSize={dotSize}

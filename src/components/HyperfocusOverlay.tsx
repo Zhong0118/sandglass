@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertCircle, Check, Pause, Play, Square, Volume2, VolumeX, X } from 'lucide-react';
+import { focusFeedbackContext } from '../domain/focusRound';
 import { MOTIFS } from '../domain/motifs';
 import { SOUND_OPTIONS } from '../domain/types';
 import { focusTarget } from '../store/focusActions';
@@ -47,7 +48,7 @@ export function HyperfocusOverlay() {
   const focusTask = focusTarget(tasks, projects, timer);
   const displayedId = focusTask?.id ?? null;
   const finishedTask = showCompleted ? tasks.find(t => t.id === feedback.taskId) : null;
-  const nextChanged = showCompleted && displayedId !== feedback.taskId;
+  const { nextChanged, finishedProjectLabel } = focusFeedbackContext(showCompleted ? feedback : null, focusTask, tasks, projects);
   const projectId = (timer.taskAtStart ?? focusTask)?.projectId;
   const focusProject = projects.find(p => p.id === projectId) ?? null;
 
@@ -119,7 +120,9 @@ export function HyperfocusOverlay() {
             </motion.div>
 
             <motion.p variants={tm.item} className="sg-kicker mt-2 text-[13px]" style={{ color: 'var(--ink-on-dark-muted)' }}>
-              {chamberKicker}{nextChanged && finishedTask ? ' · ' + finishedTask.title : ''}
+              {chamberKicker}
+              {nextChanged && finishedTask && ' · ' + finishedTask.title}
+              {finishedProjectLabel && ' · ' + finishedProjectLabel}
             </motion.p>
 
             <motion.div variants={tm.item} className="mt-5">
@@ -136,7 +139,8 @@ export function HyperfocusOverlay() {
             </motion.div>
 
             <motion.h2 variants={tm.item} className="sg-display mt-5 max-w-xl text-lg">
-              {nextChanged && <span className="sg-label mr-2">下一轮</span>}{focusTask ? focusTask.title : '自由专注'}
+              {nextChanged && <span className="sg-label mr-2" style={{ color: 'var(--ink-on-dark-muted)' }}>下一轮</span>}
+              {focusTask ? focusTask.title : '自由专注'}
             </motion.h2>
             {focusProject && (
               <motion.p variants={tm.item} className="mt-1 text-xs" style={{ color: 'var(--ink-on-dark-muted)' }}>

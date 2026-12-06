@@ -1,4 +1,6 @@
+import { focusRoundProjectId } from '../domain/focusRound';
 import { captureResumeLinks } from '../domain/resume';
+import type { FocusSession } from '../domain/types';
 import { timerIsActive } from '../platform/timerService';
 import { isoDateOfTs, todayIso } from '../utils/date';
 import type { GetStore, ResumePrompt, SandglassStore, SetStore } from './types';
@@ -22,24 +24,38 @@ export function switchWorkProject(s: SandglassStore, from: string | null, to: st
 }
 
 export function enterProject(s: SandglassStore, projectId: string | null, userSwitch = true): Partial<SandglassStore> {
-  const timerProject = timerIsActive(s.timer) || s.timer.targetSelected ? s.tasks.find(t => t.id === s.timer.taskId)?.projectId : null;
-  const previous = s.view === 'projects' ? s.selectedProjectId : s.lastWorkProjectId ?? timerProject ?? null;
+  const timerProject = timerIsActive(s.timer) || s.timer.targetSelected ? focusRoundProjectId(s.timer, s.tasks) : null;
+  const previous = s.view === 'projects' ? s.selectedProjectId : s.lastWorkProjectId ?? timerProject;
   return { ...switchWorkProject(s, userSwitch ? previous : null, projectId), selectedProjectId: projectId };
+}
+
+function latestFocusSession(sessions: FocusSession[], date?: string) {
+  let recent = null;
+  for (const session of sessions) {
+    if (session.source || (date && isoDateOfTs(session.endedAt) !== date)) continue;
+    if (!recent || session.endedAt > recent.endedAt) recent = session;
+  }
+  return recent;
+}
+
+export function leavingFocusProject(s: SandglassStore): string | null {
+  const round = timerIsActive(s.timer) || s.timer.targetSelected ? s.timer : s.focusFeedback;
+  if (round) return focusRoundProjectId(round, s.tasks);
+  if (s.lastWorkProjectId || !s.timer.taskId) return s.lastWorkProjectId;
+  // 另一窗口手动结束后，这里可能只有共享计时器留下的任务 ID 和已入库的轮次。
+  const recent = latestFocusSession(s.focusSessions);
+  return recent?.taskId === s.timer.taskId ? recent.projectId : null;
 }
 
 function endDayPrompt(s: SandglassStore): ResumePrompt | null {
   if (timerIsActive(s.timer) || s.timer.targetSelected) {
-    const task = s.tasks.find(t => t.id === s.timer.taskId);
-    return promptFor(s, task?.projectId ?? null, s.timer.taskId, 'end-day');
+    return promptFor(s, focusRoundProjectId(s.timer, s.tasks), s.timer.taskId, 'end-day');
   }
   const today = todayIso();
-  let recent = null;
-  for (const session of s.focusSessions) {
-    if (!session.source && isoDateOfTs(session.endedAt) === today && (!recent || session.endedAt > recent.endedAt)) recent = session;
-  }
+  const recent = latestFocusSession(s.focusSessions, today);
   const feedback = s.focusFeedback && isoDateOfTs(s.focusFeedback.endedAt) === today ? s.focusFeedback : null;
   const taskId = feedback ? feedback.taskId : recent?.taskId ?? null;
-  const projectId = s.lastWorkProjectId ?? (feedback ? s.tasks.find(t => t.id === taskId)?.projectId : recent?.projectId);
+  const projectId = s.lastWorkProjectId ?? (feedback ? focusRoundProjectId(feedback, s.tasks) : recent?.projectId);
   return promptFor(s, projectId ?? null, taskId, 'end-day');
 }
 

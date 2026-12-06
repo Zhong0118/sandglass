@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { Variants } from 'framer-motion';
+import { focusFeedbackContext } from '../../domain/focusRound';
 import { MOTIFS } from '../../domain/motifs';
 import { computeProjectHealth, computeWeeklyTelemetry } from '../../domain/telemetry';
 import { focusDeliveryLine, todayPickCount } from '../../domain/attention';
@@ -34,7 +35,8 @@ export function useHomeModel() {
 
   const focusTask: Task | null = focusTarget(tasks, projects, timer);
   const label = focusTask?.title ?? '自由专注';
-  const focusTitle = feedback && feedback.taskId !== (focusTask?.id ?? null) ? '下一轮 · ' + label : label;
+  const { nextChanged, finishedProjectLabel } = focusFeedbackContext(feedback, focusTask, tasks, projects);
+  const focusTitle = nextChanged ? '下一轮 · ' + label : label;
   const projectId = (timer.taskAtStart ?? focusTask)?.projectId;
   const focusProject: Project | null = projects.find(p => p.id === projectId) ?? null;
   const focusMilestone: Milestone | null =
@@ -69,6 +71,7 @@ export function useHomeModel() {
     tasks,
     focusTask,
     focusTitle,
+    finishedProjectLabel,
     focusProject,
     focusMilestone,
     pick,

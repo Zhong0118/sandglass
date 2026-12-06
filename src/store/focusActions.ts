@@ -1,5 +1,6 @@
+import { focusRoundProjectId } from '../domain/focusRound';
 import { canStartTaskFocus, pickFocusTask } from '../domain/projectStatus';
-import { switchWorkProject } from './projectHandoff';
+import { leavingFocusProject, switchWorkProject } from './projectHandoff';
 import type { CompletedFocus, Project, Task, TimerSnapshot } from '../domain/types';
 import { timerIsActive, timerService } from '../platform/timerService';
 import type { FocusActions, GetStore, SetStore } from './types';
@@ -21,12 +22,10 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
     if (timer.revision < s.timer.revision) return;
     const changed = timer.taskId !== s.timer.taskId;
     const started = timer.startedAt !== null && timer.startedAt !== s.timer.startedAt;
+    const selected = timer.targetSelected && !s.timer.targetSelected;
     let work = {};
-    if (watchSwitch && (changed || started) && (timerIsActive(timer) || timer.targetSelected)) {
-      const prev = s.tasks.find(t => t.id === s.timer.taskId);
-      const from = (timerIsActive(s.timer) || s.timer.targetSelected || s.focusFeedback) ? prev?.projectId : s.lastWorkProjectId;
-      const next = s.tasks.find(t => t.id === timer.taskId);
-      work = switchWorkProject(s, from ?? null, next?.projectId ?? null);
+    if (watchSwitch && (changed || started || selected) && (timerIsActive(timer) || timer.targetSelected)) {
+      work = switchWorkProject(s, leavingFocusProject(s), focusRoundProjectId(timer, s.tasks));
     }
     const configured = timer.mode !== s.timer.mode || timer.targetSeconds !== s.timer.targetSeconds;
     set({ ...work, timer, focusFeedback: changed || started || configured || timer.targetSelected ? null : s.focusFeedback });
