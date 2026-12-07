@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { CalendarDays, Check, X } from 'lucide-react';
+import { DatePickButton } from './DateField';
 import { TriageTaskRow } from './TriageTaskRow';
 import { Dialog } from './Dialog';
 import { isOverdue, liveTasks } from '../domain/projectStatus';
@@ -17,7 +18,6 @@ export function OverdueTriageDialog() {
   const tasks = useSandglassStore((s) => s.tasks);
   const projects = useSandglassStore((s) => s.projects);
   const rescheduleTasks = useSandglassStore((s) => s.rescheduleTasks);
-  const [pickFor, setPickFor] = useState<string | 'all' | null>(null);
   const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
 
   const today = todayIso();
@@ -58,31 +58,15 @@ export function OverdueTriageDialog() {
   };
 
   const close = () => {
-    setPickFor(null);
     setVisibleLimit(PAGE_SIZE);
     setOpen(false);
   };
 
   const move = (ids: string[], due: string | null) => {
     void rescheduleTasks(ids, due);
-    setPickFor(null);
   };
 
   const quick = 'rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-medium hover:bg-[var(--bg-hover)]';
-
-  // 手动键入年份时会先出现残缺的日期，早于今天的值一律忽略
-  const datePick = (ids: string[]) => (
-    <input
-      type="date"
-      autoFocus
-      min={today}
-      aria-label="选择新的截止日期"
-      onChange={(e) => e.target.value >= today && move(ids, e.target.value)}
-      onBlur={() => setPickFor(null)}
-      className="font-mono-num rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px] outline-none"
-      style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
-    />
-  );
 
   return (
     <Dialog open={open} onClose={close} size="lg" ariaLabel="整理逾期任务">
@@ -105,14 +89,10 @@ export function OverdueTriageDialog() {
             <button type="button" className={quick} style={{ background: 'var(--badge-bg)' }} onClick={() => move(allIds, targets.today)}>今天</button>
             <button type="button" className={quick} style={{ background: 'var(--badge-bg)' }} onClick={() => move(allIds, targets.tomorrow)}>明天</button>
             <button type="button" className={quick} style={{ background: 'var(--badge-bg)' }} onClick={() => move(allIds, targets.nextMonday)}>下周一</button>
-            {pickFor === 'all' ? (
-              datePick(allIds)
-            ) : (
-              <button type="button" className={`${quick} flex items-center gap-1`} style={{ background: 'var(--badge-bg)' }} onClick={() => setPickFor('all')}>
-                <CalendarDays size={11} />
-                某天
-              </button>
-            )}
+            <DatePickButton label="全部改到某天" min={today} onPick={(d) => move(allIds, d)} className={`${quick} flex items-center gap-1 bg-[var(--badge-bg)]`}>
+              <CalendarDays size={11} aria-hidden="true" />
+              某天
+            </DatePickButton>
           </div>
         )}
 
@@ -138,13 +118,9 @@ export function OverdueTriageDialog() {
                       <button type="button" className={quick} onClick={() => move([t.id], targets.today)}>今天</button>
                       <button type="button" className={quick} onClick={() => move([t.id], targets.tomorrow)}>明天</button>
                       <button type="button" className={quick} onClick={() => move([t.id], targets.nextMonday)}>下周一</button>
-                      {pickFor === t.id ? (
-                        datePick([t.id])
-                      ) : (
-                        <button type="button" className={quick} onClick={() => setPickFor(t.id)} aria-label={`改到某天：${t.title}`} title="改到某天">
-                          <CalendarDays size={12} />
-                        </button>
-                      )}
+                      <DatePickButton label={`改到某天：${t.title}`} min={today} onPick={(d) => move([t.id], d)} className={quick}>
+                        <CalendarDays size={12} aria-hidden="true" />
+                      </DatePickButton>
                       <button type="button" className={quick} style={{ color: 'var(--ink-muted)' }} onClick={() => move([t.id], null)} title={t.scheduledDate === today ? '去掉截止日，保留今天的排期' : '去掉截止日，它就离开「今天要做」'}>
                         去掉截止
                       </button>

@@ -21,6 +21,7 @@ function normalizeMilestone(m: Partial<Milestone>): Milestone {
     startDate: m.startDate || shiftIso(endDate, -7),
     date: endDate,
     done: Boolean(m.done),
+    goal: m.goal ?? '',
     summary: m.summary ?? '',
   };
 }

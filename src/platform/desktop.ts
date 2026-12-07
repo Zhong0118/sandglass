@@ -72,7 +72,8 @@ export const desktopBridge = {
     await invoke('open_data_directory');
   },
 
-  async openLocalPath(path: string): Promise<{ ok: boolean; message: string }> {
+  /** missing：本机找不到这个路径（被移走、改名或删除） */
+  async openLocalPath(path: string): Promise<{ ok: boolean; message: string; missing?: boolean }> {
     const trimmed = path.trim();
     if (!trimmed) return { ok: false, message: '路径为空' };
     if (isTauriRuntime()) {
@@ -80,7 +81,8 @@ export const desktopBridge = {
         await invoke('open_local_path_cmd', { path: trimmed });
         return { ok: true, message: `已打开 ${trimmed}` };
       } catch (err) {
-        return { ok: false, message: err instanceof Error ? err.message : String(err) };
+        const message = err instanceof Error ? err.message : String(err);
+        return { ok: false, message, missing: message.startsWith('本机未找到该路径') };
       }
     }
     try {

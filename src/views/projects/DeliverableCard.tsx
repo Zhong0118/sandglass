@@ -5,7 +5,7 @@ import { DELIVERABLE_OPTIONS } from '../../components/statusOptions';
 import { deliverableMaterials, deliverableNotes, isNoteEvidence, type DeliverableInput } from '../../domain/deliverables';
 import type { Deliverable, Project, Task } from '../../domain/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
-import { openMaterial } from './shared';
+import { displayUrl, openMaterial } from './shared';
 
 const iconButton = 'shrink-0 rounded-[var(--radius-sm)] p-1 text-[var(--ink-muted)] hover:bg-[var(--bg-hover)]';
 const item = 'flex min-w-0 items-center gap-2 py-1 text-[12.5px]';
@@ -97,11 +97,12 @@ export function DeliverableCard({ project, item: d, tasks, target, edit }: {
           <Part label="交付材料" action={editLink('materials', !materials.length)}>
             {materials.map(m => (
               <div key={m.id} className={item}>
-                <button type="button" className={itemButton} title={m.value} onClick={() => void openMaterial(m)}>
+                <button type="button" className={itemButton} title={m.value} onClick={() => void openMaterial(project.id, m)}>
                   <span className="shrink-0 text-[var(--ink-muted)]">
                     {m.kind === 'link' ? <Link2 size={14} /> : m.kind === 'folder' ? <FolderOpen size={14} /> : <FileText size={14} />}
                   </span>
                   <span className="min-w-0 truncate">{m.name}</span>
+                  {m.kind === 'link' && <span className="font-mono-num min-w-0 truncate text-[11px] text-[var(--ink-muted)]">{displayUrl(m.value)}</span>}
                 </button>
                 {m.evidence && <EvidenceTag />}
               </div>

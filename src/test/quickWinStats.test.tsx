@@ -50,6 +50,7 @@ describe('R4 补记成果不再伪造专注时长', () => {
     render(<TodayView />);
     const before = today();
 
+    fireEvent.click(screen.getByRole('button', { name: '补记已完成' }));
     const input = screen.getByPlaceholderText('补记一条计划外产出，回车入账') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '帮同组排查显存溢出' } });
     // 这一行有两个输入框：要有提交按钮，回车才会提交（jsdom 不模拟回车提交，这里点它代替）

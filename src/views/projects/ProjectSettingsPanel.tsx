@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { FolderOpen, Link2, Trash2, X } from 'lucide-react';
+import { FolderOpen, Link2, Trash2 } from 'lucide-react';
+import { DateRangeField } from '../../components/DateField';
 import { ProjectTagMenu } from '../../components/ProjectTagPicker';
 import { projectDateError } from '../../domain/projectDates';
 import { LINK_KIND_LABEL, type Project, type ProjectLink } from '../../domain/types';
 import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
-import { COLOR_PRESETS, openLocalPath } from './shared';
+import { COLOR_PRESETS } from './shared';
+import { ResourceList } from './ResourceList';
 import { DeliverableResources } from './DeliverableResources';
 import { externalUrl, LINK_HINT } from '../../domain/deliverables';
 
@@ -15,9 +17,7 @@ export function ProjectSettingsPanel({ project }: { project: Project }) {
     updateProject,
     deleteProject,
     addProjectLink,
-    removeProjectLink,
     addLocalResource,
-    removeLocalResource,
     showToast,
   } = useSandglassStore();
 
@@ -32,20 +32,14 @@ export function ProjectSettingsPanel({ project }: { project: Project }) {
   const deadline = dateDraft.deadline ?? project.deadline ?? '';
   const dateError = projectDateError(startDate, deadline);
 
-  function editDate(field: 'startDate' | 'deadline', value: string) {
-    const next = { ...dateDraft, [field]: value };
-    const nextStart = next.startDate ?? project.startDate;
-    const nextDeadline = (next.deadline ?? project.deadline) || null;
-    if (projectDateError(nextStart, nextDeadline)) {
-      setDateDraft(next);
-      if (field === 'deadline' && !value) void updateProject(project.id, { deadline: null });
+  function editDates(nextStart: string, nextDeadline: string) {
+    if (projectDateError(nextStart, nextDeadline || null)) {
+      setDateDraft({ startDate: nextStart, deadline: nextDeadline });
       return;
     }
     setDateDraft({});
-    void updateProject(project.id, { startDate: nextStart, deadline: nextDeadline });
+    void updateProject(project.id, { startDate: nextStart, deadline: nextDeadline || null });
   }
-
-  const handleOpenLocalPath = openLocalPath;
 
   const handlePickNativePath = async (directory: boolean) => {
     const picked = await desktopBridge.pickLocalPath(directory);
@@ -123,43 +117,16 @@ export function ProjectSettingsPanel({ project }: { project: Project }) {
               style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
             />
           </div>
-          <div className="grid grid-cols-2 gap-3 scheme-light [[data-theme=dark]_&]:scheme-dark">
-            <div>
-              <label htmlFor="project-start" className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
-                起始日期
-              </label>
-              <input
-                type="date"
-                id="project-start"
-                required
-                value={startDate}
-                aria-invalid={!!dateError && dateDraft.startDate !== undefined}
-                aria-describedby={dateError ? 'project-date-error' : undefined}
-                onChange={(e) => editDate('startDate', e.target.value)}
-                className="font-mono-num w-full rounded-[var(--radius-md)] px-2.5 py-2 text-xs outline-none"
-                style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
-              />
+          <div className="max-w-[440px]">
+            <div className="mb-1 flex items-baseline justify-between gap-2">
+              <span className="font-medium text-[var(--ink-muted)]">
+                起止日期 <span aria-hidden="true" className="font-normal">截止可留空</span>
+              </span>
+              {(deadline || project.deadline) && <button type="button" aria-label="清除截止日" onClick={() => editDates(startDate, '')}
+                className="shrink-0 text-xs text-[var(--accent-ink)] hover:underline">清除截止</button>}
             </div>
-            <div>
-              <div className="mb-1 flex items-baseline justify-between gap-2">
-                <label htmlFor="project-deadline" className="font-medium text-[var(--ink-muted)]">
-                  项目截止日期 <span aria-hidden="true" className="font-normal">可留空</span>
-                </label>
-                {(deadline || project.deadline) && <button type="button" aria-label="清除截止日" onClick={() => editDate('deadline', '')}
-                  className="shrink-0 text-xs text-[var(--accent-ink)] hover:underline">清除</button>}
-              </div>
-              <input
-                id="project-deadline"
-                aria-label="项目截止日期"
-                type="date"
-                value={deadline}
-                aria-invalid={!!dateError && dateDraft.deadline !== undefined}
-                aria-describedby={dateError ? 'project-date-error' : undefined}
-                onChange={(e) => { if (!e.target.validity.badInput) editDate('deadline', e.target.value); }}
-                className="font-mono-num w-full rounded-[var(--radius-md)] px-2.5 py-2 text-xs outline-none"
-                style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
-              />
-            </div>
+            <DateRangeField from={startDate} to={deadline} labels={['起始日期', '项目截止日期']} endOptional onChange={editDates}
+              invalid={!!dateError} describedBy={dateError ? 'project-date-error' : undefined} />
           </div>
           {dateError && <p id="project-date-error" role="alert" className="text-xs text-[var(--danger)]">{dateError}</p>}
           <div>
@@ -227,35 +194,7 @@ export function ProjectSettingsPanel({ project }: { project: Project }) {
             </div>
           </div>
 
-          <div className="mb-3 flex flex-col gap-1.5">
-            {project.localPaths.filter(lp => !lp.deliverableOnly).map((lp) => (
-              <div
-                key={lp.id}
-                className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] px-3 py-2 text-xs"
-                style={{ background: 'var(--badge-bg)' }}
-              >
-                <button
-                  type="button"
-                  onClick={() => void handleOpenLocalPath(lp.path)}
-                  className="min-w-0 flex-1 text-left hover:text-[var(--accent-ink)]"
-                >
-                  <div className="font-semibold">{lp.label}</div>
-                  <div className="font-mono-num truncate text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                    {lp.path}
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void removeLocalResource(project.id, lp.id)}
-                  className="rounded p-1 hover:bg-[var(--danger-soft)]"
-                  style={{ color: 'var(--danger)' }}
-                  aria-label="解绑路径"
-                >
-                  <X size={13} />
-                </button>
-              </div>
-            ))}
-          </div>
+          <ResourceList project={project} kind="localPaths" />
 
           <form
             onSubmit={(e) => {
@@ -310,38 +249,7 @@ export function ProjectSettingsPanel({ project }: { project: Project }) {
             关联外部链接
           </h3>
 
-          <div className="mb-3 flex flex-col gap-1.5">
-            {project.links.filter(l => !l.deliverableOnly).map((lnk) => (
-              <div
-                key={lnk.id}
-                className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] px-3 py-2 text-xs"
-                style={{ background: 'var(--badge-bg)' }}
-              >
-                <button
-                  type="button"
-                  onClick={() => void desktopBridge.openExternal(lnk.url)}
-                  className="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-[var(--accent-ink)]"
-                >
-                  <span
-                    className="shrink-0 rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px] font-semibold"
-                    style={{ background: 'var(--accent-soft)', color: 'var(--accent-ink)' }}
-                  >
-                    {LINK_KIND_LABEL[lnk.kind]}
-                  </span>
-                  <span className="truncate font-semibold">{lnk.label}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void removeProjectLink(project.id, lnk.id)}
-                  className="rounded p-1 hover:bg-[var(--danger-soft)]"
-                  style={{ color: 'var(--danger)' }}
-                  aria-label="删除链接"
-                >
-                  <X size={13} />
-                </button>
-              </div>
-            ))}
-          </div>
+          <ResourceList project={project} kind="links" />
 
           <form
             onSubmit={(e) => {

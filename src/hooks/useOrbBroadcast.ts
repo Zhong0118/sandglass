@@ -2,15 +2,15 @@ import { useEffect, useRef } from 'react';
 import { orbBridge, type OrbStats } from '../platform/orb';
 import { showMainContent } from '../platform/orbActions';
 
-/** 主窗口把今天的专注时长和主题广播给悬浮小条；小条刚加载好时再补发一次。窗口从小条展开后把内容淡入 */
+/** 主窗口把今天的专注时长、主题和时长单位广播给悬浮小条；小条刚加载好时再补发一次。窗口从小条展开后把内容淡入 */
 export function useOrbBroadcast(enabled: boolean, stats: OrbStats) {
   const latest = useRef(stats);
   latest.current = stats;
-  const { focusMinutes, motif, themeMode } = stats;
+  const { focusMinutes, motif, themeMode, unit } = stats;
 
   useEffect(() => {
-    if (enabled) void orbBridge.broadcast({ focusMinutes, motif, themeMode });
-  }, [enabled, focusMinutes, motif, themeMode]);
+    if (enabled) void orbBridge.broadcast({ focusMinutes, motif, themeMode, unit });
+  }, [enabled, focusMinutes, motif, themeMode, unit]);
 
   useEffect(() => {
     if (!enabled) return;

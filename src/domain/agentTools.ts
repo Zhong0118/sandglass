@@ -215,7 +215,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     write: true,
     description: `给项目加一个阶段${RUNNING}。`,
     inputSchema: obj(
-      { project_id: s('项目 id 或名称'), title: s('阶段名称'), start_date: s('开始日 YYYY-MM-DD'), end_date: s('截止日 YYYY-MM-DD'), summary: s('阶段结论，可省略') },
+      { project_id: s('项目 id 或名称'), title: s('阶段名称'), start_date: s('开始日 YYYY-MM-DD'), end_date: s('截止日 YYYY-MM-DD'), goal: s('阶段目标、背景和范围，可省略'), summary: s('阶段结论，可省略') },
       ['project_id', 'title', 'start_date', 'end_date'],
     ),
   },
@@ -223,7 +223,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     name: 'update_phase',
     write: true,
     description:
-      `改阶段。推迟 end_date 默认级联后续未完成阶段，并在超出项目截止日时顺延项目；提前 end_date 默认只改这一段。done=true 收尾，默认把未完成任务移到改期后的下一个未完成阶段，也可指定未完成阶段或用 "stay" 保留。组合调整先按原顺序计算级联，再按最终顺序收尾。也能改名称、开始日和阶段结论。先把方案给用户确认${RUNNING}。`,
+      `改阶段。推迟 end_date 默认级联后续未完成阶段，并在超出项目截止日时顺延项目；提前 end_date 默认只改这一段。done=true 收尾，默认把未完成任务移到改期后的下一个未完成阶段，也可指定未完成阶段或用 "stay" 保留。组合调整先按原顺序计算级联，再按最终顺序收尾。也能改名称、开始日、阶段目标和阶段结论。先把方案给用户确认${RUNNING}。`,
     inputSchema: obj(
       {
         project_id: s('项目 id 或名称'),
@@ -233,6 +233,7 @@ export const AGENT_TOOLS: AgentTool[] = [
         end_date: s('新的截止日 YYYY-MM-DD'),
         shift_later: b('后面未完成的阶段是否一起移动，推迟截止时默认 true'),
         extend_deadline: b('超出项目截止日时是否一并顺延，推迟截止时默认 true'),
+        goal: s('阶段目标、背景和范围'),
         summary: s('阶段结论'),
         done: b('true = 收尾标完成；false = 重新打开'),
         move_open_tasks_to: s('收尾时剩下的任务移到哪个未完成阶段（id 或名称），"stay" = 留在原地；默认下一个没完成的阶段'),

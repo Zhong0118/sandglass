@@ -64,14 +64,15 @@ export function buildProjectPhaseReportMarkdown(
     `- **任务闭环**：${doneTasks.length} / ${projTasks.length} 项 · 累计投入 ${formatHoursShort(projMinutes)}`,
   ];
 
+  // 先写目标再写结论
+  if (targetMilestone?.goal) lines.push('', '## 阶段目标', targetMilestone.goal);
   if (targetMilestone?.summary) {
     lines.push('', '## 阶段性总结', targetMilestone.summary);
-  } else if (!targetMilestone && project.milestones.some((m) => m.summary)) {
+  } else if (!targetMilestone && project.milestones.some((m) => m.goal || m.summary)) {
     lines.push('', '## 各阶段总结');
     for (const ms of project.milestones) {
-      if (ms.summary) {
-        lines.push(`- **${ms.title}**（${ms.startDate} ~ ${ms.date}）：${ms.summary}`);
-      }
+      const text = ms.goal ? [`目标：${ms.goal}`, ms.summary && `结论：${ms.summary}`].filter(Boolean).join('；') : ms.summary;
+      if (text) lines.push(`- **${ms.title}**（${ms.startDate} ~ ${ms.date}）：${text}`);
     }
   }
 

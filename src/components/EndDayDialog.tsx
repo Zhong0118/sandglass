@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Scissors, X } from 'lucide-react';
-import { isTodayTodo, liveTasks, needsFollowUp } from '../domain/projectStatus';
+import { endDayPending } from '../domain/projectStatus';
 import { useToday } from '../hooks/useToday';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { Dialog } from './Dialog';
@@ -13,7 +13,7 @@ export function EndDayDialog({ onClose }: { onClose: () => void }) {
   const today = useToday();
   const { tasks, projects, arrangeEndDay, openTaskDialog, jumpTo, setReviewTab, taskDialog } = useSandglassStore();
   const [handled, setHandled] = useState<Set<string>>(() => new Set());
-  const pending = liveTasks(tasks, projects).filter((t) => isTodayTodo(t, today) && (!t.waitingFor || needsFollowUp(t.followUpDate, today)) && !handled.has(t.id));
+  const pending = endDayPending(tasks, projects, today).filter((t) => !handled.has(t.id));
   const split = tasks.filter((t) => handled.has(t.id) && !t.waitingFor && t.deferCount >= 3 && !t.done);
 
   function handle(ids: string[], action: 'tomorrow' | 'clear' | 'keep') {

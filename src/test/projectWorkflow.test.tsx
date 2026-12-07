@@ -16,7 +16,12 @@ const st = useSandglassStore.getState;
 const initial = st();
 const header = document.createElement('div');
 const button = (name: string) => screen.getByRole('button', { name });
-const change = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
+const change = (name: string, value: string) => {
+  const field = screen.getByLabelText(name);
+  fireEvent.change(field, { target: { value } });
+  // 日期框失焦时才解析、交出去
+  fireEvent.blur(field);
+};
 function choose(name: string) {
   fireEvent.click(screen.getByRole('combobox', { name: '阶段模板' }));
   fireEvent.click(screen.getByRole('option', { name: new RegExp(name) }));
@@ -190,7 +195,7 @@ it('新建和设置双向校验项目日期；清空起始日不入库，明确�
   expect(screen.getByRole('alert')).toHaveTextContent(message!);
   expect(await stored()).toMatchObject({ startDate: p.startDate, deadline: p.deadline });
   change('起始日期', '');
-  expect(screen.getByRole('alert')).toHaveTextContent(/起始/);
+  expect(screen.getByText('起始日期：请填日期')).toHaveAttribute('role', 'alert');
   expect(st().projects[0].startDate).toBe(p.startDate);
   await act(async () => { await st().updateProject(p.id, { startDate: '' }); });
   expect(await stored()).toMatchObject({ startDate: p.startDate, deadline: p.deadline });

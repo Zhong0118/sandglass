@@ -180,9 +180,9 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
 
     /* ---------- 阶段 ---------- */
     case 'add_phase': {
-      const { project, title, start, end, summary } = parseAddPhase(snap, args);
+      const { project, title, start, end, goal, summary } = parseAddPhase(snap, args);
       const before = new Set(project.milestones.map((m) => m.id));
-      await store().addMilestone(project.id, title, end, start, summary);
+      await store().addMilestone(project.id, title, end, start, summary, goal);
       const added = store().projects.find((x) => x.id === project.id)!.milestones.find((m) => !before.has(m.id))!;
       say(`给「${project.title}」加了阶段「${title}」`);
       return phaseResult(project.id, added.id);

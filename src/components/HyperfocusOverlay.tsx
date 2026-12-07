@@ -31,6 +31,7 @@ export function HyperfocusOverlay() {
   const finishFocusSession = useSandglassStore((s) => s.finishFocusSession);
   const logDistraction = useSandglassStore((s) => s.logDistraction);
   const setSoundMode = useSandglassStore((s) => s.setSoundMode);
+  const openTaskSwitch = useSandglassStore((s) => s.openTaskSwitch);
 
   const { timer, displaySeconds, active, progress, progressAt } = useTimerClock();
   const { satellites } = useHeroData();
@@ -141,9 +142,15 @@ export function HyperfocusOverlay() {
               {nextChanged && <span className="sg-label mr-2" style={{ color: 'var(--ink-on-dark-muted)' }}>下一轮</span>}
               {focusTask ? focusTask.title : '自由专注'}
             </motion.h2>
-            {focusProject && (
-              <motion.p variants={tm.item} className="mt-1 text-xs" style={{ color: 'var(--ink-on-dark-muted)' }}>
-                {focusProject.title}
+            {(focusProject || active) && (
+              <motion.p variants={tm.item} className="mt-1 flex items-center gap-2 text-xs" style={{ color: 'var(--ink-on-dark-muted)' }}>
+                {focusProject?.title}
+                {active && (
+                  <button type="button" onClick={openTaskSwitch} className={quietBtn + ' -my-1'} style={{ color: 'var(--ink-on-dark)' }}
+                    title="已专注的时间记给当前任务，新任务从头计时">
+                    换任务
+                  </button>
+                )}
               </motion.p>
             )}
 

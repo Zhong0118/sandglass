@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent }
 import { ChevronDown, X } from 'lucide-react';
 import { Dialog } from '../../components/Dialog';
 import { ProjectTagChips } from '../../components/ProjectTagPicker';
+import { DateField } from '../../components/DateField';
 import { Select } from '../../components/Select';
 import { projectDateError } from '../../domain/projectDates';
 import { nextPhaseStart, phasesFromTemplate, templateDays } from '../../domain/projectTemplates';
@@ -119,10 +120,10 @@ export function ProjectTemplateDialog({ project, onClose, onCreated }: Props) {
   }
 
   const startField = (
-    <label className="min-w-0">
+    <div className="min-w-0">
       <span className={labelClass}>起始日</span>
-      <input type="date" required={needsStart} value={start} onChange={(e) => setStart(e.target.value)} className={`font-mono-num ${fieldClass}`} />
-    </label>
+      <DateField label="起始日" required={needsStart} value={start} onChange={setStart} className="w-full" />
+    </div>
   );
 
   return (
@@ -182,10 +183,10 @@ export function ProjectTemplateDialog({ project, onClose, onCreated }: Props) {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 {!template && startField}
-                <label className="min-w-0">
+                <div className="min-w-0">
                   <span className={labelClass}>项目截止日期 <span aria-hidden="true" className="font-normal text-[var(--ink-muted)]">可留空</span></span>
-                  <input type="date" aria-label="项目截止日期" min={startDate} value={deadline} onChange={(e) => setDeadline(e.target.value)} className={`font-mono-num ${fieldClass}`} />
-                </label>
+                  <DateField label="项目截止日期" value={deadline} onChange={setDeadline} className="w-full" />
+                </div>
               </div>
             </div>}
             {dateError && <p role="alert" className="mt-2 text-xs text-[var(--danger)]">{dateError}</p>}

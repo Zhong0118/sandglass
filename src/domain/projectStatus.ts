@@ -39,6 +39,10 @@ export const needsFollowUp = (date: string | null | undefined, today: string) =>
 export const isTodayTodo = (t: Pick<Task, 'done' | 'dueDate' | 'scheduledDate' | 'personalTodoLane' | 'isFocus' | 'waitingFor' | 'followUpDate'>, today: string) =>
   !t.personalTodoLane && !t.done && (t.isFocus || (!!t.dueDate && t.dueDate <= today) || t.scheduledDate === today || (!!t.waitingFor && needsFollowUp(t.followUpDate, today)));
 
+/** 收工要安排的：今天要做里没完成的，在等的只算到了跟进日的（首页「收工」旁的计数和收工弹窗共用） */
+export const endDayPending = (tasks: Task[], projects: Project[], today: string) =>
+  liveTasks(tasks, projects).filter((t) => isTodayTodo(t, today) && (!t.waitingFor || needsFollowUp(t.followUpDate, today)));
+
 /**
  * 临时待办：随手记下、还没归入项目的事（菜单栏面板「记待办」、首页「今天要做」里都能记）。
  * 不进项目统计；完成的当天还看得见，14 天后读取时清掉。

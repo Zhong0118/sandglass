@@ -296,7 +296,7 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
       return true;
     },
 
-    addMilestone: async (projectId, title, date, startDate, summary = '') => {
+    addMilestone: async (projectId, title, date, startDate, summary = '', goal = '') => {
       const trimmed = title.trim();
       if (!trimmed) return;
       const msStart = startDate || shiftIso(date, -7);
@@ -307,7 +307,7 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
                 ...p,
                 milestones: sortPhases([
                   ...p.milestones,
-                  { id: uid('ms'), title: trimmed, startDate: msStart, date, done: false, summary },
+                  { id: uid('ms'), title: trimmed, startDate: msStart, date, done: false, goal, summary },
                 ]),
                 updatedAt: Date.now(),
               }

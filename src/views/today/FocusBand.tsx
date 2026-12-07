@@ -18,6 +18,7 @@ export function FocusBand({ m }: { m: HomeModel }) {
   const logDistraction = useSandglassStore((s) => s.logDistraction);
   const setHyperfocusOpen = useSandglassStore((s) => s.setHyperfocusOpen);
   const setHomeMode = useSandglassStore((s) => s.setHomeMode);
+  const openTaskSwitch = useSandglassStore((s) => s.openTaskSwitch);
   const timerActive = clock.active;
 
   const iconBtn =
@@ -85,17 +86,24 @@ export function FocusBand({ m }: { m: HomeModel }) {
           </div>
         </motion.div>
 
-        <motion.button
-          layoutId="home-title"
-          transition={tm.layout}
-          type="button"
-          title={focusTask ? undefined : '新建任务'}
-          onClick={() => (focusTask ? openTaskDialog({ taskId: focusTask.id }) : openTaskDialog())}
-          className="sg-display mt-1.5 block max-w-full text-left text-[16px] leading-snug hover:text-[var(--accent-ink)]"
-          style={{ color: 'var(--ink-primary)' }}
-        >
-          {m.focusTitle}
-        </motion.button>
+        <div className="mt-1.5 flex items-baseline gap-2.5">
+          <motion.button
+            layoutId="home-title"
+            transition={tm.layout}
+            type="button"
+            title={focusTask ? undefined : '新建任务'}
+            onClick={() => (focusTask ? openTaskDialog({ taskId: focusTask.id }) : openTaskDialog())}
+            className="sg-display block min-w-0 max-w-full text-left text-[16px] leading-snug hover:text-[var(--accent-ink)]"
+            style={{ color: 'var(--ink-primary)' }}
+          >
+            {m.focusTitle}
+          </motion.button>
+          {timerActive && (
+            <button type="button" onClick={openTaskSwitch} className="sg-link shrink-0 text-xs" title="已专注的时间记给当前任务，新任务从头计时">
+              换任务
+            </button>
+          )}
+        </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-3">
           <HomeTimer m={m} dotSize={4.4} />

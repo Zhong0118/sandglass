@@ -59,6 +59,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     ...EMPTY_WORK_CONTEXT,
     homeModeSwitchedAt: 0,
     cmdkOpen: false,
+    cmdkSwitch: false,
     selectedProjectId: null,
     pendingProjectTarget: null,
     pendingNoteId: null,
@@ -126,7 +127,8 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     },
     consumeScroll: () => set({ pendingScroll: null }),
     setHyperfocusOpen: (open) => set({ hyperfocusOpen: open }),
-    setCmdkOpen: (open) => set({ cmdkOpen: open }),
+    setCmdkOpen: (open) => set({ cmdkOpen: open, cmdkSwitch: false }),
+    openTaskSwitch: () => set({ cmdkOpen: true, cmdkSwitch: true }),
     setSelectedProjectId: (id) => set({ selectedProjectId: id }),
     openProject: (projectId, milestoneId = null, tab = 'board') =>
       set((s) => ({

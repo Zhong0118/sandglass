@@ -65,6 +65,11 @@ export function projectMaterials(project: Resources): Material[] {
     ...project.localPaths.map(l => ({ id: l.id, name: l.label, value: l.path, kind: l.kind, evidence: false })),
   ];
 }
+/** 项目里另一条指向同一目标的资料：改路径或网址时不能撞上，否则重开后两条会并成一条 */
+export function sameTargetMaterial(project: Resources, id: string, kind: MaterialKind, value: string) {
+  const target = materialKey(kind, value);
+  return projectMaterials(project).find(m => m.id !== id && materialKey(m.kind, m.value) === target);
+}
 export function projectMaterialCount(project: Resources) {
   return new Set(projectMaterials(project).map(m => materialKey(m.kind, m.value))).size;
 }

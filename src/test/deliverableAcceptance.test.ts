@@ -17,7 +17,7 @@ const pr = 'https://crm.example.test/pull/128';
 const pdf = '/tmp/crm-test/验收报告.pdf';
 function crm() {
   const seed = createSeedSnapshot(now);
-  const phase = { id: 'release', title: '上线验收', done: false, startDate: '2026-12-01', date: '2026-12-08', summary: '' };
+  const phase = { id: 'release', title: '上线验收', done: false, startDate: '2026-12-01', date: '2026-12-08', goal: '', summary: '' };
   const card = { id: 'report', title: '上线验收报告', milestoneId: phase.id, status: 'review' as const, targetDate: phase.date, updatedAt: +now, outcomeNote: '', linkUrl: pr, localPath: pdf };
   const project = { ...seed.projects[0], id: 'crm', title: 'CRM', milestones: [phase], deliverables: [card], links: [], localPaths: [] };
   const note = { ...seed.notes[0], id: 'regression', title: '上线回归测试记录', projectId: 'crm', refs: [{ kind: 'deliverable' as const, id: card.id }] };

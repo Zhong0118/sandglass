@@ -4,6 +4,7 @@ import { Dialog } from './Dialog';
 import { phaseCode, phaseName, phaseOverdueDays } from '../domain/phase';
 import { planPhaseSlip } from '../domain/reschedule';
 import type { Milestone, Project } from '../domain/types';
+import { DateField } from './DateField';
 import { Select } from './Select';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { shiftIso, todayIso } from '../utils/date';
@@ -78,18 +79,10 @@ function SlipBody({ project, ms, onDone }: { project: Project; ms: Milestone; on
             <CalendarClock size={14} style={{ color: 'var(--accent)' }} />
             还没做完：延期
           </div>
-          <label className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
             <span style={{ color: 'var(--ink-muted)' }}>新的截止日</span>
-            <input
-              type="date"
-              required
-              value={newEnd}
-              min={minEnd}
-              onChange={(e) => setNewEnd(e.target.value)}
-              className="font-mono-num rounded-[var(--radius-sm)] px-2 py-1 outline-none"
-              style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
-            />
-          </label>
+            <DateField label="新的截止日" required value={newEnd} onChange={setNewEnd} />
+          </div>
           {project.milestones.slice(idx + 1).some((m) => !m.done) && (
             <label className="flex cursor-pointer items-start gap-1.5">
               <input type="checkbox" checked={cascade} onChange={(e) => setCascade(e.target.checked)} className="mt-0.5" />

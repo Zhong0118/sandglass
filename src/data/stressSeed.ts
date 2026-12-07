@@ -39,7 +39,7 @@ export function createStressSnapshot(now = new Date()): SandglassSnapshot {
       startDate: shiftIso(today, j * 10 - 20 + i),
       date: shiftIso(today, j * 10 - 11 + i),
       done: j === 0,
-      summary: '',
+      goal: '', summary: '',
     }));
     snap.projects.push({
       ...base,

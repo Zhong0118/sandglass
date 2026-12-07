@@ -6,6 +6,7 @@ import { computeTodayStats } from '../domain/telemetry';
 import { computeWeeklyReport } from '../utils/weeklyReport';
 import { PopoverApp } from '../components/PopoverApp';
 import { HyperfocusOverlay } from '../components/HyperfocusOverlay';
+import { CommandPalette } from '../components/CommandPalette';
 import { timerService } from '../platform/timerService';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { TodayView } from '../views/TodayView';
@@ -476,4 +477,25 @@ it('归档前开始的轮次正常结算，另一窗口迟到的暂停不会重�
   }
   expect((await svc.get()).running).toBe(false);
   expect(store.getState().focusSessions).toMatchObject([{ taskId: 'paper', projectId: s.projects[0].id, durationMinutes: 2 }]);
+});
+
+it.each(['全屏专注', '首页焦点带'])('2.9.1 在%s点「换任务」：已专注的时间记给原任务，新任务从头计时', async (where) => {
+  const s = store.getState();
+  const other = { ...s.tasks[0], id: 'slides', title: '做组会幻灯片', isFocus: false };
+  const finished = { ...s.tasks[0], id: 'old', title: '已经做完的事', done: true, boardStatus: 'done' as const };
+  store.setState({ tasks: [...s.tasks, other, finished], hyperfocusOpen: where === '全屏专注' });
+  render(<>{where === '全屏专注' ? <HyperfocusOverlay /> : <TodayView />}<CommandPalette /></>);
+  await act(() => s.startFocus('paper', 'pomodoro'));
+  vi.setSystemTime(Date.now() + 10 * 60_000);
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '换任务' })));
+
+  const picker = within(screen.getByRole('dialog', { name: '换任务' }));
+  expect(picker.getAllByRole('option').map(o => o.textContent)).toEqual([expect.stringContaining('做组会幻灯片')]);
+  expect(picker.getByText('已专注的时间记给原任务，新任务从头计时')).toBeInTheDocument();
+  await act(async () => fireEvent.click(picker.getByRole('option')));
+
+  const after = store.getState();
+  expect(after.focusSessions).toMatchObject([{ taskId: 'paper', durationMinutes: 10 }]);
+  expect(after.timer).toMatchObject({ taskId: 'slides', mode: 'pomodoro', running: true, accumulatedMs: 0, resumedAt: Date.now() });
+  expect(after.cmdkOpen).toBe(false);
 });

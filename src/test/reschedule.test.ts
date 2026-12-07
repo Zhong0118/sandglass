@@ -16,7 +16,7 @@ function projectWith(phases: Array<Pick<Milestone, 'startDate' | 'date' | 'done'
   return {
     ...base,
     deadline: '2026-12-31',
-    milestones: phases.map((p, i) => ({ id: `m${i}`, title: `阶段${i + 1}：x`, summary: '', ...p })),
+    milestones: phases.map((p, i) => ({ id: `m${i}`, title: `阶段${i + 1}：x`, goal: '', summary: '', ...p })),
   };
 }
 

@@ -51,6 +51,8 @@ export interface Milestone {
   startDate: string; // YYYY-MM-DD
   date: string; // YYYY-MM-DD (phase target / end date)
   done: boolean;
+  /** 阶段开始时写的目标、背景和范围 */
+  goal: string;
   summary: string; // 阶段性总结与结论
 }
 
@@ -208,6 +210,8 @@ export interface AppSettings {
   /** 是否已走过首次启动引导 */
   onboarded: boolean;
   pomodoroMinutes: number;
+  /** 悬浮小条的时长单位：自动（不到 1 小时写分钟，之后写小时和分钟）、分钟、小时 */
+  orbUnit: 'auto' | 'minutes' | 'hours';
   /** 系统通知总开关（也管专注结束的通知） */
   notificationsEnabled: boolean;
   reviewReminderEnabled: boolean;

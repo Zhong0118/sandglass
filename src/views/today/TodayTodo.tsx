@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Plus, CalendarCheck, Star } from 'lucide-react';
+import { CalendarCheck, Star } from 'lucide-react';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { WaitingChip } from '../../components/WaitingChip';
 import { useToday } from '../../hooks/useToday';
@@ -16,7 +16,6 @@ export function TodayTodo({ m }: { m: HomeModel }) {
   const projects = useSandglassStore((s) => s.projects);
   const toggleTaskDone = useSandglassStore((s) => s.toggleTaskDone);
   const openTaskDialog = useSandglassStore((s) => s.openTaskDialog);
-  const applyPersonalTodoAction = useSandglassStore((s) => s.applyPersonalTodoAction);
   const tm = m.motion;
   const today = useToday();
   const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
@@ -41,8 +40,6 @@ export function TodayTodo({ m }: { m: HomeModel }) {
     return [...rows, ...personal];
   }, [projects, tasks, today]);
   const [expanded, setExpanded] = useState(false);
-  const [capture, setCapture] = useState('');
-  const beginEndDay = useSandglassStore(s => s.beginEndDay);
   const waiting = list.filter(({ t }) => t.waitingFor && !t.personalTodoLane);
   const regular = list.filter(({ t, personal }) => !t.waitingFor || personal);
   const dueToFollow = waiting.filter(({ t }) => needsFollowUp(t.followUpDate, today)).length;
@@ -110,7 +107,7 @@ export function TodayTodo({ m }: { m: HomeModel }) {
   };
 
   return (
-    <div className="mb-6">
+    <div>
       <div className="mb-1 flex items-baseline justify-between">
         <motion.h2 variants={tm.item} className="sg-section-title flex items-baseline gap-1.5">
           今天要做
@@ -156,27 +153,6 @@ export function TodayTodo({ m }: { m: HomeModel }) {
             {waiting.map(renderRow)}
           </details>
         )}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const title = capture.trim();
-            if (!title) return;
-            void applyPersonalTodoAction({ kind: 'add', title });
-            setCapture('');
-          }}
-          className="mt-2 flex items-center gap-2 rounded-[var(--radius-sm)] px-0.5 py-1"
-        >
-          <Plus size={13} style={{ color: 'var(--ink-muted)' }} aria-hidden="true" />
-          <input
-            value={capture}
-            onChange={(e) => setCapture(e.target.value)}
-            aria-label="记一条临时待办"
-            placeholder="记一条临时待办，回车保存；之后可以归入项目"
-            className="flex-1 bg-transparent text-xs outline-none"
-            style={{ color: 'var(--ink-primary)' }}
-          />
-        </form>
-        <div className="mt-2 flex justify-end"><button type="button" className="sg-link" onClick={beginEndDay}>收工</button></div>
       </motion.div>
     </div>
   );

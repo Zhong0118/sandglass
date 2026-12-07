@@ -10,7 +10,8 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
   return {
     addTask: async (input) => {
       const task = buildTask(input, uid('task'), Date.now());
-      set((s) => ({ tasks: [task, ...s.tasks] }));
+      // 追加到末尾：任务板各列从上往下就是录入顺序
+      set((s) => ({ tasks: [...s.tasks, task] }));
       await get().persist();
       return task;
     },

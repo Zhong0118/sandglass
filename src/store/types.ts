@@ -78,6 +78,8 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   editResumeDraft: (value: string) => void;
   resolveResumePrompt: (save: boolean) => void;
   cmdkOpen: boolean;
+  /** ⌘K 只列可专注的任务，选中后换到那项任务（专注中「换任务」） */
+  cmdkSwitch: boolean;
   selectedProjectId: string | null;
   /** 跨页面打开项目时要选中的阶段、交付物或资料与设置 */
   pendingProjectTarget: ProjectTarget | null;
@@ -125,6 +127,7 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   consumeScroll: () => void;
   setHyperfocusOpen: (open: boolean) => void;
   setCmdkOpen: (open: boolean) => void;
+  openTaskSwitch: () => void;
   setSelectedProjectId: (id: string | null) => void;
   openProject: (projectId: string, milestoneId?: string | null, tab?: 'board' | 'milestones') => void;
   openProjectContext: (projectId: string) => void;
@@ -250,6 +253,7 @@ export interface ProjectActions {
     date: string,
     startDate?: string,
     summary?: string,
+    goal?: string,
   ) => Promise<void>;
   updateMilestone: (
     projectId: string,

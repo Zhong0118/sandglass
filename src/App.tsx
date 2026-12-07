@@ -340,6 +340,7 @@ export default function App() {
     focusMinutes: todayStats.focusMinutes,
     motif: settings.motif,
     themeMode: settings.themeMode,
+    unit: settings.orbUnit,
   });
   const weekly = useMemo(
     () => computeWeeklyTelemetry(tasks, focusSessions, projects),

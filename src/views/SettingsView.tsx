@@ -4,7 +4,7 @@ import { Bell, Check, Download, FolderOpen, RotateCcw, Trash2, Upload } from 'lu
 import { MOTIF_LIST, type MotifCopy } from '../domain/motifs';
 import { buildElasticStatusBarText } from '../domain/telemetry';
 import { useTodayStats } from '../hooks/useTodayStats';
-import { isDeliverableLookaheadDays, MAX_DELIVERABLE_LOOKAHEAD_DAYS, SOUND_LABEL, SOUND_OPTIONS, type MotionMode, type SoundMode, type ThemeMode } from '../domain/types';
+import { isDeliverableLookaheadDays, MAX_DELIVERABLE_LOOKAHEAD_DAYS, SOUND_LABEL, SOUND_OPTIONS, type AppSettings, type MotionMode, type SoundMode, type ThemeMode } from '../domain/types';
 import { soundEngine } from '../utils/soundEngine';
 import { desktopBridge } from '../platform/desktop';
 import { buildReminderPlan } from '../domain/reminders';
@@ -427,6 +427,13 @@ export function SettingsView() {
             min={1}
             max={14}
             onChange={(v) => void updateSettings({ dailyGoalHours: v })}
+          />
+        </Row>
+        <Row label="小条时长单位" hint="自动：不到 1 小时写分钟，满 1 小时写几小时几分">
+          <Segmented<AppSettings['orbUnit']>
+            value={settings.orbUnit}
+            onChange={(v) => void updateSettings({ orbUnit: v })}
+            options={[{ key: 'auto', label: '自动' }, { key: 'minutes', label: '分钟' }, { key: 'hours', label: '小时' }]}
           />
         </Row>
         <Row label="白噪音" hint="真实录音，只在计时进行中播放；点「试听」可以先听 8 秒">

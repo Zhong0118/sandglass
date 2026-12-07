@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { computeProjectDailyPulse, computeProjectHealth, phaseTaskCounts } from '../domain/telemetry';
 import type { Milestone } from '../domain/types';
-import { desktopBridge } from '../platform/desktop';
+import { openLocalResource } from './projects/shared';
 import { useSessionState } from '../hooks/useSessionState';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { PhaseReportButton } from '../components/PhaseReportButton';
@@ -711,11 +711,7 @@ export function CalendarView() {
                   {projectPath && (
                     <button
                       type="button"
-                      onClick={() =>
-                        void desktopBridge
-                          .openLocalPath(projectPath.path)
-                          .then((r) => showToast(r.message))
-                      }
+                      onClick={() => void openLocalResource(inspectedProject.id, projectPath)}
                       className="flex h-7 items-center gap-1 rounded-[var(--radius-sm)] px-2.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
                       style={{ color: 'var(--ink-secondary)' }}
                     >

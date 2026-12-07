@@ -24,6 +24,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   homeMode: 'calm',
   onboarded: false,
   pomodoroMinutes: 25,
+  orbUnit: 'auto',
   notificationsEnabled: true,
   reviewReminderEnabled: true,
   reviewReminderTime: '21:30',
@@ -94,6 +95,7 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
           startDate: shiftIso(today, -14),
           date: shiftIso(today, -4),
           done: true,
+          goal: '',
           summary: '完成 Rectified Flow、SD3 与 LCM 3 篇核心论文精读，在 2×A100 上跑通 512/1024 分辨率评测脚本，基线 FID 与原论文误差 < 0.2。',
         },
         {
@@ -102,6 +104,7 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
           startDate: shiftIso(today, -3),
           date: shiftIso(today, 5),
           done: false,
+          goal: '',
           summary: '4-step 蒸馏组吞吐提升 2.4×，正在排查高 CFG 下细节过饱和问题。',
         },
         {
@@ -110,6 +113,7 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
           startDate: shiftIso(today, 6),
           date: shiftIso(today, 12),
           done: false,
+          goal: '',
           summary: '',
         },
       ],
@@ -184,6 +188,7 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
           startDate: shiftIso(today, -18),
           date: shiftIso(today, -6),
           done: true,
+          goal: '',
           summary: '确定分层 Coordinator-Worker 冲突仲裁机制，在 3 个多步推理基准上任务成功率较基线提升 9.4%。',
         },
         {
@@ -192,6 +197,7 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
           startDate: shiftIso(today, -5),
           date: shiftIso(today, 8),
           done: false,
+          goal: '',
           summary: '完成 Introduction 与 Related Work 初稿；正在收尾 Method 3.2 节与 SWE/WebArena 子集对比。',
         },
         {
@@ -200,6 +206,7 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
           startDate: shiftIso(today, 9),
           date: shiftIso(today, 18),
           done: false,
+          goal: '',
           summary: '',
         },
       ],
@@ -275,6 +282,7 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
           startDate: shiftIso(today, -12),
           date: shiftIso(today, -2),
           done: true,
+          goal: '',
           summary: '完成 Excel 批量导入、手机号/企业税号自动判重与公海领取规则，客户销售主管已确认第一期功能演示通过。',
         },
         {
@@ -283,6 +291,7 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
           startDate: shiftIso(today, -1),
           date: shiftIso(today, 5),
           done: false,
+          goal: '',
           summary: '后端行级权限中间件已合入，正在联调商机阶段流转审批与前端看板。',
         },
         {
@@ -291,6 +300,7 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
           startDate: shiftIso(today, 6),
           date: shiftIso(today, 10),
           done: false,
+          goal: '',
           summary: '',
         },
       ],
@@ -374,6 +384,7 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
           startDate: shiftIso(today, -20),
           date: shiftIso(today, -8),
           done: true,
+          goal: '',
           summary: '完成异常退出自动重试与飞书通知，夜间实验失败率明显下降。',
         },
         {
@@ -382,6 +393,7 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
           startDate: shiftIso(today, -4),
           date: shiftIso(today, 24),
           done: false,
+          goal: '',
           summary: '',
         },
       ],

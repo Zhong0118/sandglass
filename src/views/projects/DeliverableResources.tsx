@@ -3,7 +3,7 @@ import { deliverableMaterials } from '../../domain/deliverables';
 import type { Project } from '../../domain/types';
 import type { NavigationOrigin } from '../../store/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
-import { openMaterial } from './shared';
+import { displayUrl, openMaterial } from './shared';
 
 /** 两个资料入口都直接读交付卡的引用。点组名回卡片，点材料名打开原件。 */
 export function DeliverableResources({ project, origin, onChoose }: { project: Project; origin?: NavigationOrigin; onChoose?: () => void }) {
@@ -16,9 +16,10 @@ export function DeliverableResources({ project, origin, onChoose }: { project: P
         onClick={() => { onChoose?.(); openDeliverable(project.id, d.id, origin); }}
         className="sg-link flex max-w-full items-center gap-1 px-2 text-xs font-semibold"><span className="truncate">{d.title}</span><ChevronRight size={12}/></button>
       {materials.map(m => <button key={m.id} type="button" role={onChoose ? 'menuitem' : undefined} tabIndex={0} title={m.value}
-        onClick={() => { onChoose?.(); void openMaterial(m); }} className="sg-menu-item flex w-full items-center gap-2 px-2 text-left text-xs">
+        onClick={() => { onChoose?.(); void openMaterial(project.id, m); }} className="sg-menu-item flex w-full items-center gap-2 px-2 text-left text-xs">
         {m.kind === 'link' ? <Link2 size={13}/> : m.kind === 'folder' ? <FolderOpen size={13}/> : <FileText size={13}/>}
-        <span className="min-w-0 truncate">{m.name}</span>
+        <span className="min-w-0 flex-1 truncate">{m.name}</span>
+        {m.kind === 'link' && <span className="font-mono-num max-w-[45%] shrink-0 truncate text-[10.5px] text-[var(--ink-muted)]">{displayUrl(m.value)}</span>}
       </button>)}
     </div>;
   });

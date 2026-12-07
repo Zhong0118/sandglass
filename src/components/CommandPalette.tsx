@@ -16,6 +16,7 @@ import {
   Moon,
   Play,
   Plus,
+  Save,
   Search,
   Settings,
   Sun,
@@ -48,6 +49,7 @@ interface PaletteAction {
 export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string) => void }) {
   const {
     cmdkOpen,
+    cmdkSwitch,
     setCmdkOpen,
     projects,
     tasks,
@@ -62,6 +64,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
     openTaskDialog,
     updateSettings,
     startFocus,
+    timer,
   } = useSandglassStore();
   const appearance = useAppearance();
 
@@ -136,6 +139,21 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
         run: () => {
           close();
           useGuideStore.getState().open();
+        },
+      },
+      {
+        id: 'act-backup',
+        group: '操作',
+        label: '立即备份',
+        hint: '和「设置 › 本地备份」的立即备份相同',
+        icon: <Save size={15} />,
+        run: () => {
+          close();
+          const { createManualBackup, showToast } = useSandglassStore.getState();
+          createManualBackup().then(
+            () => showToast('已保存手动备份'),
+            (err: unknown) => showToast(`手动备份失败：${err instanceof Error ? err.message : String(err)}`),
+          );
         },
       },
       {
@@ -227,7 +245,8 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
       }
     }
 
-    for (const t of tasks.filter((x) => !x.personalTodoLane)) {
+    // 新任务追加在列表末尾，这里按新建时间倒序，空查询时列的才是最近的任务
+    for (const t of tasks.filter((x) => !x.personalTodoLane).sort((a, b) => b.createdAt - a.createdAt)) {
       const project = t.projectId ? projectById.get(t.projectId) : undefined;
       const canFocus = canStartTaskFocus(t, project);
       const details = () => {
@@ -289,6 +308,13 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
+    if (cmdkSwitch) {
+      // 换任务：只列能开始专注的任务，去掉正在专注的这一项
+      return actions
+        .filter((a) => a.group === '专注' && !a.archived && a.id !== `t-${timer.taskId}`)
+        .filter((a) => !q || a.label.toLowerCase().includes(q) || (a.hint?.toLowerCase().includes(q) ?? false))
+        .slice(0, 30);
+    }
     if (!q) {
       // 空查询：常用操作 + 最近未完成任务
       return [...actions.filter((a) => a.group === '操作'), ...actions.filter((a) => a.group === '专注' && !a.archived).slice(0, 5)];
@@ -317,7 +343,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
     };
     const matches = [...byTitle, ...rest].sort((a, b) => Number(!!a.archived) - Number(!!b.archived));
     return [...matches.slice(0, 30), capture];
-  }, [actions, close, query]);
+  }, [actions, close, cmdkSwitch, query, timer.taskId]);
 
   const activeIndex = Math.min(active, Math.max(0, filtered.length - 1));
 
@@ -341,7 +367,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
           <motion.div
             role="dialog"
             aria-modal="true"
-            aria-label="搜索或命令"
+            aria-label={cmdkSwitch ? '换任务' : '搜索或命令'}
             initial={{ opacity: 0, scale: 0.97, y: -8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.98, y: -6 }}
@@ -382,8 +408,8 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
                 aria-expanded="true"
                 aria-controls="cmdk-list"
                 aria-activedescendant={filtered[activeIndex] ? `cmdk-${filtered[activeIndex].id}` : undefined}
-                aria-label="搜索或命令"
-                placeholder="搜索任务、项目、阶段、交付物或笔记…"
+                aria-label={cmdkSwitch ? '换到哪项任务' : '搜索或命令'}
+                placeholder={cmdkSwitch ? '换到哪项任务…' : '搜索任务、项目、阶段、交付物或笔记…'}
                 className="flex-1 bg-transparent text-sm outline-none"
                 style={{ color: 'var(--ink-primary)' }}
               />
@@ -395,7 +421,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
             <div ref={listRef} id="cmdk-list" role="listbox" className="max-h-80 overflow-y-auto p-1.5">
               {filtered.length === 0 ? (
                 <div className="py-10 text-center text-sm" style={{ color: 'var(--ink-muted)' }}>
-                  没有匹配的项目、任务、笔记或命令
+                  {cmdkSwitch ? '没有可以换的任务' : '没有匹配的项目、任务、笔记或命令'}
                 </div>
               ) : (
                 filtered.map((item, idx) => {
@@ -444,8 +470,17 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
             </div>
             <div className="flex gap-3 px-4 py-2 text-[11px]" style={{ borderTop: '1px solid var(--hairline)', color: 'var(--ink-muted)' }}>
               <span>↑↓ 选择</span>
-              <span>↵ 执行</span>
-              <span>⌘N 新建任务</span>
+              {cmdkSwitch ? (
+                <>
+                  <span>↵ 换到这项任务</span>
+                  <span>已专注的时间记给原任务，新任务从头计时</span>
+                </>
+              ) : (
+                <>
+                  <span>↵ 执行</span>
+                  <span>⌘N 新建任务</span>
+                </>
+              )}
             </div>
           </motion.div>
         </motion.div>

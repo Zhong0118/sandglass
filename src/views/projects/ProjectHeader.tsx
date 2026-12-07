@@ -9,6 +9,7 @@ import { Dialog } from '../../components/Dialog';
 import { useToday } from '../../hooks/useToday';
 import { needsFollowUp } from '../../domain/projectStatus';
 import { PinButton } from '../../components/PinButton';
+import { DateField } from '../../components/DateField';
 import { Select } from '../../components/Select';
 import { PROJECT_STATUS_OPTIONS } from '../../components/statusOptions';
 import { phaseCode, phaseName } from '../../domain/phase';
@@ -18,7 +19,7 @@ import type { Project, ProjectStatus } from '../../domain/types';
 import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { formatHoursShort, isoDateOfTs } from '../../utils/date';
-import { openLocalPath } from './shared';
+import { displayUrl, openLocalResource } from './shared';
 import { ResumeRow } from './ResumeRow';
 
 export type StudioTab = 'board' | 'milestones' | 'notes' | 'context';
@@ -33,14 +34,6 @@ const STATUS_HINT: Record<ProjectStatus, string> = {
 const Sep = () => <span style={{ color: 'var(--ink-faint, var(--ink-muted))' }}>·</span>;
 
 /** 链接只显示域名，路径原样 */
-const hostOf = (url: string) => {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return url;
-  }
-};
-
 /** 「资料 N」：本地路径和外部链接收进一个下拉，点一项直接打开 */
 export function ResourceMenu({ project, onBind, origin }: { project: Project; onBind: () => void; origin?: NavigationOrigin }) {
   const [open, setOpen] = useState(false);
@@ -90,7 +83,7 @@ export function ResourceMenu({ project, onBind, origin }: { project: Project; on
                   key={lp.id}
                   type="button"
                   role="menuitem"
-                  onClick={() => run(() => void openLocalPath(lp.path))}
+                  onClick={() => run(() => void openLocalResource(project.id, lp))}
                   title={`点击打开：${lp.path}`}
                   className="sg-menu-item flex w-full items-center gap-2 text-left"
                 >
@@ -114,7 +107,7 @@ export function ResourceMenu({ project, onBind, origin }: { project: Project; on
                 >
                   <ExternalLink size={13} className="shrink-0" style={{ color: 'var(--accent)' }} />
                   <span className="min-w-0 flex-1 truncate">{lnk.label}</span>
-                  <span className="font-mono-num max-w-[45%] shrink-0 truncate text-[10.5px] text-[var(--ink-muted)]">{hostOf(lnk.url)}</span>
+                  <span className="font-mono-num max-w-[45%] shrink-0 truncate text-[10.5px] text-[var(--ink-muted)]">{displayUrl(lnk.url)}</span>
                 </button>
               ))}
               <DeliverableResources project={project} origin={origin} onChoose={() => setOpen(false)} />
@@ -251,9 +244,9 @@ export function ProjectHeader({ health, onOpenContext, resourceOrigin }: { healt
               className="w-full rounded-[var(--radius-md)] px-3 py-2 text-sm outline-none"
               style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
             />
-            <label className="flex items-center justify-between gap-2 text-[var(--ink-secondary)]">哪天再问
-              <input type="date" value={blockDraft?.followUp ?? ''} onChange={(e) => setBlockDraft((d) => d && { ...d, followUp: e.target.value })} className="rounded-[var(--radius-md)] border border-[var(--hairline)] px-2 py-1" />
-            </label>
+            <div className="flex items-center justify-between gap-2 text-[var(--ink-secondary)]">哪天再问
+              <DateField label="哪天再问" value={blockDraft?.followUp ?? ''} onChange={(v) => setBlockDraft((d) => d && { ...d, followUp: v })} />
+            </div>
           </div>
           <div
             className="flex justify-end gap-2 px-6 py-3.5"

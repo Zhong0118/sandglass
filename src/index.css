@@ -204,6 +204,81 @@ button {
   letter-spacing: var(--label-track, 0.04em);
 }
 
+/* 日期控件的日历（react-day-picker）：颜色、圆角、字号跟主题。加 .sg-calendar 一层，盖过它自带的样式表 */
+.rdp-root.sg-calendar {
+  --rdp-accent-color: var(--accent);
+  --rdp-accent-background-color: var(--accent-soft);
+  --rdp-day-height: 30px;
+  --rdp-day-width: 33px;
+  --rdp-day_button-height: 30px;
+  --rdp-day_button-width: 33px;
+  --rdp-day_button-border-radius: var(--radius-sm);
+  --rdp-day_button-border: 0;
+  --rdp-selected-border: 0;
+  --rdp-today-color: var(--accent-ink);
+  --rdp-nav-height: 28px;
+  --rdp-nav_button-height: 26px;
+  --rdp-nav_button-width: 26px;
+  --rdp-range_start-color: var(--on-accent);
+  --rdp-range_end-color: var(--on-accent);
+  --rdp-weekday-opacity: 1;
+  --rdp-weekday-padding: 2px 0 4px;
+  --rdp-animation_duration: 0s;
+  font-size: 12px;
+  color: var(--ink-primary);
+}
+.sg-calendar .rdp-month_caption {
+  padding-left: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.sg-calendar .rdp-weekday {
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+.sg-calendar .rdp-day_button {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.sg-calendar .rdp-day_button:hover {
+  background: var(--bg-hover);
+}
+.sg-calendar .rdp-today:not(.rdp-selected) .rdp-day_button {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.sg-calendar .rdp-selected {
+  font-size: inherit;
+  font-weight: 600;
+}
+.sg-calendar .rdp-selected:not(.rdp-range_middle) .rdp-day_button {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.sg-calendar .rdp-selected.rdp-range_middle {
+  font-weight: 400;
+}
+.sg-calendar .rdp-range_middle .rdp-day_button:hover {
+  background: var(--accent-soft-hover);
+}
+.sg-calendar .rdp-disabled .rdp-day_button:hover {
+  background: none;
+}
+.sg-calendar .rdp-chevron {
+  width: 14px;
+  height: 14px;
+  fill: var(--ink-muted);
+}
+.sg-calendar .rdp-button_previous:hover,
+.sg-calendar .rdp-button_next:hover {
+  border-radius: var(--radius-sm);
+  background: var(--bg-hover);
+}
+.sg-calendar .rdp-day_button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 /*
  * 竖向滚动条：原生的宽度设为 0、不占布局，由 platform/overlayScrollbar.ts 画浮层细条。
  * 接鼠标的 macOS 上 WKWebView 的 scrollbar-gutter 按原生 17px 预留、却画 6px 自定义条，

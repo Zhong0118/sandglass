@@ -130,7 +130,7 @@ export function instantiateTemplate(template: ProjectTemplate, startDate: string
         statusHistory: [{ status: 'not_started', date: todayIso() }], updatedAt: Date.now(),
       });
     }
-    return { id, title: p.title, startDate: p.startDate, date: p.date, done: false, summary: '' };
+    return { id, title: p.title, startDate: p.startDate, date: p.date, done: false, goal: '', summary: '' };
   });
   return { milestones, deliverables };
 }

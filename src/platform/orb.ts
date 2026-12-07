@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from '../data/repository';
-import type { MotifKey, ThemeMode } from '../domain/types';
+import type { AppSettings, MotifKey, ThemeMode } from '../domain/types';
 
 /**
  * 悬浮小条（2.7.7 U7）。小条窗口只读：计时状态自己订阅 Rust 的计时器事件，
@@ -11,6 +11,7 @@ export interface OrbStats {
   focusMinutes: number;
   motif: MotifKey;
   themeMode: ThemeMode;
+  unit: AppSettings['orbUnit'];
 }
 
 /** 「流沙」标记在主窗口里的位置（CSS 像素，原点在窗口左上角） */

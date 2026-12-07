@@ -1,8 +1,24 @@
-import { useRef } from 'react';
+import { Fragment, useRef } from 'react';
 import { Pause } from 'lucide-react';
 import { MotifIcon } from '../components/MotifIcon';
 import type { MotifKey } from '../domain/types';
-import { ORB_DRAG_THRESHOLD, type OrbFace } from './orbFace';
+import { ORB_DRAG_THRESHOLD, type DurationParts, type OrbFace } from './orbFace';
+
+/** 数字和单位同一行，不折行；单位用小号灰字 */
+function Duration({ parts, color }: { parts: DurationParts; color?: string }) {
+  return (
+    <span className="font-mono-num shrink-0 whitespace-nowrap font-semibold" style={{ color: color ?? 'var(--ink-primary)' }}>
+      {parts.map(([value, unit]) => (
+        <Fragment key={unit}>
+          {value}
+          <span className="ml-px mr-0.5 text-[10px] font-medium last:mr-0" style={{ color: 'var(--ink-muted)' }}>
+            {unit}
+          </span>
+        </Fragment>
+      ))}
+    </span>
+  );
+}
 
 /**
  * 悬浮小条（2.7.7 U7）：工作台收起后留在「流沙」标记处（拖过就在拖到的地方），系统毛玻璃底 + 主题色淡淡一层，鼠标移上去更实。
@@ -69,13 +85,11 @@ export function OrbView({
       )}
       {focus ? (
         <>
-          <span className="font-mono-num text-[13px] font-semibold" style={{ color: muted ?? 'var(--ink-primary)' }}>
-            {focus.minutes}
-            <span className="ml-0.5 text-[10px] font-medium" style={{ color: 'var(--ink-muted)' }}>
-              分
-            </span>
+          <span className="text-[13px]">
+            <Duration parts={focus.parts} color={muted} />
           </span>
-          <span className="ml-auto h-[3px] w-[28px] overflow-hidden rounded-full" style={{ background: 'var(--hairline-strong)' }} aria-hidden>
+          {/* 进度条占剩下的宽度，时长长了它就短一些 */}
+          <span className="ml-auto h-[3px] min-w-[8px] max-w-[28px] flex-1 overflow-hidden rounded-full" style={{ background: 'var(--hairline-strong)' }} aria-hidden>
             <span
               className="block h-full rounded-full"
               style={{ width: `${Math.round(focus.progress * 100)}%`, background: muted ?? 'var(--accent)', transition: 'width 600ms linear' }}
@@ -83,11 +97,9 @@ export function OrbView({
           </span>
         </>
       ) : (
-        <span className="text-[12px] font-medium" style={{ color: 'var(--ink-secondary)' }}>
+        <span className="flex items-baseline gap-1 whitespace-nowrap text-[12px] font-medium" style={{ color: 'var(--ink-secondary)' }}>
           今天
-          <span className="font-mono-num ml-1 font-semibold" style={{ color: 'var(--ink-primary)' }}>
-            {face.kind === 'idle' ? face.text : ''}
-          </span>
+          <Duration parts={face.parts} />
         </span>
       )}
     </div>

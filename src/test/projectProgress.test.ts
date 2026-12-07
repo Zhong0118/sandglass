@@ -17,9 +17,9 @@ function project(over: Partial<Project> = {}): Project {
     blockedReason: '',
     completedAt: null,
     milestones: [
-      { id: 'm1', title: '调研', startDate: '2026-11-01', date: '2026-11-07', done: true, summary: '' },
-      { id: 'm2', title: '实现', startDate: '2026-11-08', date: '2026-11-20', done: false, summary: '' },
-      { id: 'm3', title: '交付', startDate: '2026-11-21', date: '2026-11-30', done: false, summary: '' },
+      { id: 'm1', title: '调研', startDate: '2026-11-01', date: '2026-11-07', done: true, goal: '', summary: '' },
+      { id: 'm2', title: '实现', startDate: '2026-11-08', date: '2026-11-20', done: false, goal: '', summary: '' },
+      { id: 'm3', title: '交付', startDate: '2026-11-21', date: '2026-11-30', done: false, goal: '', summary: '' },
     ],
     ...over,
   };

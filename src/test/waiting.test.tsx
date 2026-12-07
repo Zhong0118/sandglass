@@ -62,6 +62,7 @@ it('从任务弹窗保存等待原因和跟进日，再打开后可以一并清�
   openFields();
   fireEvent.change(screen.getByLabelText('在等什么'), { target: { value: '审稿回复' } });
   const date = screen.getByLabelText('哪天再问');
+  date.focus();
   fireEvent.change(date, { target: { value: '2026-12-10' } });
   await act(async () => { fireEvent.keyDown(date, { key: 'Enter', metaKey: true }); });
   expect(useSandglassStore.getState().tasks[0]).toMatchObject({ waitingFor: '审稿回复', followUpDate: '2026-12-10' });

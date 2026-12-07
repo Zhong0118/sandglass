@@ -11,7 +11,7 @@ const resolveTheme = (mode: OrbStats['themeMode']) =>
 /** 小条窗口：只读。计时器订阅 Rust 事件，今天的时长和主题等主窗口广播 */
 export function OrbApp() {
   const [timer, setTimer] = useState<TimerSnapshot>(IDLE_TIMER);
-  const [stats, setStats] = useState<OrbStats>({ focusMinutes: 0, motif: 'sandglass', themeMode: 'light' });
+  const [stats, setStats] = useState<OrbStats>({ focusMinutes: 0, motif: 'sandglass', themeMode: 'light', unit: 'auto' });
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -64,7 +64,7 @@ export function OrbApp() {
 
   return (
     <OrbView
-      face={orbFace(timer, stats.focusMinutes, now)}
+      face={orbFace(timer, stats.focusMinutes, stats.unit, now)}
       motif={stats.motif}
       onRestore={() => void orbBridge.restore()}
       onDragStart={() => void orbBridge.startDragging()}

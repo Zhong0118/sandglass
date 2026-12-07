@@ -27,6 +27,27 @@ export function shiftIso(iso: string, deltaDays: number): string {
   return formatIsoDate(d);
 }
 
+/**
+ * 日期框里手打的写法：2026-12-08、2026/12/8、20261208、12-8、12/8、1208（今年）、今天、明天、+3（几天后）。
+ * 全角数字和斜杠也认。认不出或没有这一天时给出原因；空串表示清空。
+ */
+export function parseDateInput(raw: string, today: string): { value: string } | { error: string } {
+  const text = raw.normalize('NFKC').trim();
+  if (!text) return { value: '' };
+  if (text === '今天') return { value: today };
+  if (text === '明天') return { value: shiftIso(today, 1) };
+  const later = /^\+(\d{1,3})$/.exec(text);
+  if (later) return { value: shiftIso(today, Number(later[1])) };
+  const full = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(text) ?? /^(\d{4})(\d{2})(\d{2})$/.exec(text);
+  const short = full ? null : (/^(\d{1,2})[-/.](\d{1,2})$/.exec(text) ?? /^(\d{2})(\d{2})$/.exec(text));
+  if (!full && !short) return { error: '没认出这个日期，可以打 12-8、2026-12-08 或「明天」' };
+  const [y, m, d] = full ? full.slice(1).map(Number) : [Number(today.slice(0, 4)), ...short!.slice(1).map(Number)];
+  if (m < 1 || m > 12) return { error: `没有 ${m} 月` };
+  const date = new Date(y, m - 1, d);
+  if (date.getMonth() !== m - 1 || date.getDate() !== d) return { error: `${m} 月没有 ${d} 日` };
+  return { value: formatIsoDate(date) };
+}
+
 /** 按自然月平移，月末自动夹到目标月最后一天（1/31 + 1 月 → 2/28 或 2/29） */
 export function shiftMonthIso(iso: string, deltaMonths: number): string {
   const [y, m, d] = iso.split('-').map(Number);

@@ -140,6 +140,7 @@ function phaseInfo(p: Project, tasks: Task[], today: string, phases: Project['mi
       current: m === current || undefined,
       overdueDays: phaseOverdueDays(m, today) || undefined,
       tasks: `${c.done}/${c.total}`,
+      goal: m.goal || undefined,
       summary: m.summary || undefined,
     };
   });

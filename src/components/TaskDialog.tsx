@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import {
   X,
@@ -27,6 +27,7 @@ import { useSandglassStore, uid } from '../store/useSandglassStore';
 import { shiftIso, todayIso } from '../utils/date';
 import { Dialog } from './Dialog';
 import { useDialogCancel } from '../hooks/useDialogKeyboard';
+import { DateField } from './DateField';
 import { TimeField } from './TimeField';
 import { phaseCode, phaseName } from '../domain/phase';
 import { RelatedNotes } from './RelatedNotes';
@@ -48,6 +49,7 @@ const RECURRENCES: Array<{ key: RecurrenceRule; label: string }> = [
   { key: 'monthly', label: '每月' },
 ];
 const ESTIMATE_PRESETS = [15, 30, 45, 60, 90];
+const clampEstimate = (minutes: number) => Math.min(480, Math.max(5, minutes));
 
 /** 只提交弹窗内的增删和勾选，后台改过的步骤沿用最新值。 */
 function mergeSubtasks(initial: Subtask[], draft: Subtask[], latest: Subtask[]): Subtask[] {
@@ -98,6 +100,8 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     : null;
 
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const notesRef = useRef<HTMLTextAreaElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const initialTaskRef = useRef<Task | null>(null);
   const pendingSaveId = useRef<string | null>(null);
 
@@ -113,6 +117,8 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
   const [scheduledStart, setScheduledStart] = useState<string>('');
   const [scheduledEnd, setScheduledEnd] = useState<string>('');
   const [estimatedMinutes, setEstimatedMinutes] = useState<number>(45);
+  /** 自填分钟框正在输入的原文；不在输入时为 null */
+  const [estimateDraft, setEstimateDraft] = useState<string | null>(null);
   const [recurrence, setRecurrence] = useState<RecurrenceRule>('none');
   const [waitingFor, setWaitingFor] = useState('');
   const [followUpDate, setFollowUpDate] = useState('');
@@ -151,6 +157,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     setScheduledStart(initial.scheduledStart ?? '');
     setScheduledEnd(initial.scheduledEnd ?? '');
     setEstimatedMinutes(initial.estimatedMinutes);
+    setEstimateDraft(null);
     setRecurrence(initial.recurrence);
     setIsFocus(initial.isFocus);
     setWaitingFor(initial.waitingFor ?? '');
@@ -166,6 +173,15 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     taskDialog.defaultScheduledDate,
     taskDialog.open,
   ]);
+
+  // 备注框随内容增高，到上限（约 12 行）后在框内滚动
+  useLayoutEffect(() => {
+    const el = notesRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    // 高度含上下边框，只用 scrollHeight 会差 2px，多出一条滚动条
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+  }, [notes, taskDialog.open]);
 
   const selectedProject = projectId ? projects.find((p) => p.id === projectId) ?? null : null;
   const selectedMilestone =
@@ -203,6 +219,12 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
   }
 
   const handleSave = async (beforeSwitch = false) => {
+    // 日期打错时停在那一格，不拿旧日期保存
+    const badDate = bodyRef.current?.querySelector<HTMLInputElement>('[data-date-field]:invalid');
+    if (badDate) {
+      badDate.focus();
+      return false;
+    }
     const taskId = taskDialog.taskId ?? pendingSaveId.current;
     const latest = taskId ? useSandglassStore.getState().tasks.find(t => t.id === taskId) : null;
     if (taskId && !latest) {
@@ -306,11 +328,12 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
       ariaLabel={taskDialog.taskId ? '编辑任务' : '新建任务'}
     >
       <div
+        ref={bodyRef}
         onKeyDownCapture={(e) => {
           if (isImeKey(e.nativeEvent) || e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return;
           const field = e.target;
-          if (field instanceof HTMLInputElement && field.inputMode === 'numeric') {
-            // 先提交时间框的失焦规范化，冒泡阶段的保存才能读到本次输入。
+          if (field instanceof HTMLInputElement && (field.inputMode === 'numeric' || field.dataset.dateField !== undefined)) {
+            // 先提交时间框、日期框的失焦规范化，冒泡阶段的保存才能读到本次输入。
             flushSync(() => field.blur());
           }
         }}
@@ -369,11 +392,12 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
           </button>}
 
           <textarea
+            ref={notesRef}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={4}
             placeholder="补充参数设置、接口约束或验收备注…"
-            className="mt-2.5 min-h-[88px] w-full resize-y rounded-[var(--radius-md)] bg-[var(--badge-bg)] px-3 py-2 text-[13.5px] leading-relaxed outline-none focus-visible:outline-none"
+            className="mt-2.5 max-h-[280px] min-h-[88px] w-full resize-none overflow-y-auto rounded-[var(--radius-md)] bg-[var(--badge-bg)] px-3 py-2 text-[13.5px] leading-relaxed outline-none focus-visible:outline-none"
             style={{ color: 'var(--ink-secondary)' }}
           />
 
@@ -605,13 +629,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
                 <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
                   排期日期
                 </label>
-                <input
-                  type="date"
-                  value={scheduledDate}
-                  onChange={(e) => setScheduledDate(e.target.value)}
-                  className="font-mono-num w-full rounded-[var(--radius-sm)] px-2 py-1 text-xs outline-none"
-                  style={{ background: 'var(--bg-surface)', color: 'var(--ink-primary)' }}
-                />
+                <DateField label="排期日期" value={scheduledDate} onChange={setScheduledDate} className="w-full" />
               </div>
               <div>
                 <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
@@ -661,7 +679,6 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
                   { label: '今天', val: today },
                   { label: '明天', val: tomorrow },
                   { label: '一周后', val: nextWeek },
-                  { label: '无截止', val: '' },
                 ].map((opt) => (
                   <button
                     key={opt.label}
@@ -676,14 +693,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
                     {opt.label}
                   </button>
                 ))}
-                <input
-                  type="date"
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                  aria-label="自定义截止日期"
-                  className="font-mono-num rounded-[var(--radius-sm)] px-2 py-1 text-xs outline-none"
-                  style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
-                />
+                <DateField label="截止日期" value={dueDate} onChange={setDueDate} />
               </div>
             </div>
 
@@ -739,9 +749,9 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
                       className="min-w-0 flex-1 rounded-[var(--radius-md)] border border-[var(--hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5" />
                     {waitingFor && <button type="button" className="sg-link" onClick={() => { setWaitingFor(''); setFollowUpDate(''); }}>不等了</button>}
                   </div>
-                  {waitingFor.trim() && <label className="flex flex-wrap items-center gap-2 text-xs text-[var(--ink-secondary)]">哪天再问
-                    <input type="date" value={followUpDate} onChange={(e) => setFollowUpDate(e.target.value)} className="rounded-[var(--radius-md)] border border-[var(--hairline)] bg-[var(--bg-surface)] px-2 py-1" />
-                  </label>}
+                  {waitingFor.trim() && <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ink-secondary)]">哪天再问
+                    <DateField label="哪天再问" value={followUpDate} onChange={setFollowUpDate} />
+                  </div>}
                 </div>
             {/* Board Column Status */}
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -787,6 +797,28 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
                     {m}m
                   </button>
                 ))}
+                <label
+                  className="flex items-center rounded-[var(--radius-sm)] px-2 py-1 font-medium"
+                  style={ESTIMATE_PRESETS.includes(estimatedMinutes)
+                    ? { background: 'var(--badge-bg)', color: 'var(--ink-secondary)' }
+                    : { background: 'var(--accent-soft)', color: 'var(--accent-ink)' }}
+                >
+                  <input
+                    value={estimateDraft ?? (ESTIMATE_PRESETS.includes(estimatedMinutes) ? '' : String(estimatedMinutes))}
+                    onChange={(e) => {
+                      const value = e.target.value.replace(/\D/g, '').slice(0, 3);
+                      setEstimateDraft(value);
+                      if (value) setEstimatedMinutes(clampEstimate(Number(value)));
+                    }}
+                    onBlur={() => setEstimateDraft(null)}
+                    inputMode="numeric"
+                    placeholder="自填"
+                    aria-label="自填预估分钟，5 到 480"
+                    title="5 到 480 分钟"
+                    className="w-7 bg-transparent text-right outline-none placeholder:text-[var(--ink-muted)]"
+                  />
+                  m
+                </label>
               </div>
             </div>
 

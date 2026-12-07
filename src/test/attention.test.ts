@@ -10,7 +10,7 @@ const seed = createSeedSnapshot(now);
 const project = (patch: Partial<Project> = {}): Project => ({
   ...seed.projects[0], id: 'p', status: 'active', updatedAt: +now, milestones: [], deliverables: [], ...patch,
 });
-const phase = (id: string, date = today, done = false): Milestone => ({ id, date, done, title: id, startDate: today, summary: '' });
+const phase = (id: string, date = today, done = false): Milestone => ({ id, date, done, title: id, startDate: today, goal: '', summary: '' });
 const delivery = (id: string, targetDate: string | null, status: Deliverable['status'] = 'in_progress', milestoneId: string | null = 'stage'): Deliverable =>
   ({ id, title: id, status, milestoneId, targetDate, outcomeNote: '', materialRefs: [], criteria: [], statusHistory: [], updatedAt: +now });
 const task = (patch: Partial<Task> = {}): Task =>

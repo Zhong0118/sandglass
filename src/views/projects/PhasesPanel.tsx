@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Flag, Layers, PackageCheck, Pencil, Trash2, X, Milestone, Package } from 'lucide-react';
+import { DateRangeField } from '../../components/DateField';
 import { Dialog } from '../../components/Dialog';
 import { MilestoneChip } from '../../components/EntityChip';
 import { PixelMeter } from '../../components/PixelMeter';
@@ -19,7 +20,7 @@ import { nextPhaseStart } from '../../domain/projectTemplates';
 import { ProjectTemplateDialog } from './ProjectTemplateDialog';
 import { PhaseDeadlineNotice } from './PhaseDeadlineNotice';
 
-/** 「阶段与交付」：每个阶段的起止、交付物、阶段结论与相关笔记；新增 / 编辑阶段和交付物的弹窗 */
+/** 「阶段与交付」：每个阶段的起止、交付物、阶段目标和结论、相关笔记；新增 / 编辑阶段和交付物的弹窗 */
 export function PhasesPanel({ project, projectTasks, focusedTarget }: { project: Project; projectTasks: Task[]; focusedTarget: { kind: 'milestone' | 'deliverable'; id: string; sourceId?: string } | null }) {
   const {
     tasks,
@@ -266,11 +267,18 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
                   )}
                 </div>
 
-                {/* Phase Summary Editor */}
+                {/* 阶段目标在上，收尾时写的结论在下；都是边写边存 */}
                 <div>
-                  <div className="sg-label mb-2">
-                    阶段结论 · 自动保存
-                  </div>
+                  <div className="sg-label mb-2">阶段目标</div>
+                  <textarea
+                    value={ms.goal}
+                    onChange={(e) => void updateMilestone(project.id, ms.id, { goal: e.target.value })}
+                    rows={2}
+                    placeholder="这个阶段要达成什么，背景和范围…"
+                    className="mb-3 w-full rounded-[var(--radius-md)] p-3 text-xs leading-relaxed outline-none"
+                    style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline)', color: 'var(--ink-primary)' }}
+                  />
+                  <div className="sg-label mb-2">阶段结论</div>
                   <textarea
                     value={ms.summary}
                     onChange={(e) =>
@@ -363,33 +371,14 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
               className="w-full rounded-[var(--radius-md)] px-3 py-2 text-sm font-semibold outline-none"
               style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
             />
-            <div className="grid grid-cols-2 gap-3 scheme-light [[data-theme=dark]_&]:scheme-dark">
-              <div>
-                <label htmlFor="phase-start" className="mb-1 block" style={{ color: 'var(--ink-muted)' }}>阶段开始</label>
-                <input
-                  id="phase-start"
-                  type="date"
-                  required
-                  value={msStart}
-                  onChange={(e) => setMsStart(e.target.value)}
-                  className="font-mono-num w-full rounded-[var(--radius-sm)] px-2.5 py-1.5 outline-none"
-                  style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
-                />
-              </div>
-              <div>
-                <label htmlFor="phase-end" className="mb-1 block" style={{ color: 'var(--ink-muted)' }}>阶段截止</label>
-                <input
-                  id="phase-end"
-                  type="date"
-                  required
-                  value={msEnd}
-                  aria-invalid={reversedDates}
-                  aria-describedby={reversedDates ? 'phase-date-error' : undefined}
-                  onChange={(e) => setMsEnd(e.target.value)}
-                  className="font-mono-num w-full rounded-[var(--radius-sm)] px-2.5 py-1.5 outline-none"
-                  style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
-                />
-              </div>
+            <div>
+              <span className="mb-1 block" style={{ color: 'var(--ink-muted)' }}>阶段起止</span>
+              <DateRangeField from={msStart} to={msEnd} labels={['阶段开始', '阶段截止']}
+                onChange={(from, to) => {
+                  setMsStart(from);
+                  setMsEnd(to);
+                }}
+                invalid={reversedDates} describedBy={reversedDates ? 'phase-date-error' : undefined} />
             </div>
             {reversedDates ? <p id="phase-date-error" role="alert" className="text-[var(--danger)]">阶段截止日期须等于或晚于开始日期</p>
               : msStart && <PhaseDeadlineNotice end={msEnd} deadline={project.deadline} />}

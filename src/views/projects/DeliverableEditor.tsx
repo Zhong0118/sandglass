@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { FolderOpen, Plus, X } from 'lucide-react';
+import { DateField } from '../../components/DateField';
 import { Dialog } from '../../components/Dialog';
 import { Select } from '../../components/Select';
 import { deliverableMaterials, materialName, projectMaterials, type DeliverableInput, type MaterialInput, type MaterialKind } from '../../domain/deliverables';
@@ -74,7 +75,7 @@ export function DeliverableEditor({ project, item, section, onClose }: {
         <label className="block">交付物名称<input className={field} value={title} required autoFocus={section === 'title'} onChange={e => setTitle(e.target.value)} /></label>
         <div className="grid gap-3 sm:grid-cols-2"><div><span className="block">归属阶段</span>
           <Select ariaLabel="归属阶段" value={phase} tabIndex={0} onChange={setPhase} options={[{ value: '', label: '不归属阶段' }, ...project.milestones.map((m,i) => ({ value: m.id, label: phaseCode(i) + ' · ' + phaseName(m.title) }))]}/></div>
-          <label>预计交付日期<input className={field} type="date" value={target} onChange={e => setTarget(e.target.value)} /></label></div>
+          <div><span className="block">预计交付日期</span><DateField label="预计交付日期" value={target} onChange={setTarget} className="w-full" /></div></div>
         <fieldset><legend className="sg-section-title mb-2">交付材料</legend>
           {materials.map((row,i) => <div key={row.key} className="sg-row grid gap-1.5 py-2">
             <div className="flex items-center gap-2">

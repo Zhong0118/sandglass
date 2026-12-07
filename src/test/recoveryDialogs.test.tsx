@@ -13,8 +13,8 @@ const snapshot = createSeedSnapshot(now);
 const project = {
   ...snapshot.projects[0],
   milestones: [
-    { id: 'first', title: '调研', startDate: '2026-11-18', date: '2026-11-25', done: false, summary: '' },
-    { id: 'next', title: '实验', startDate: '2026-11-27', date: '2026-12-07', done: false, summary: '' },
+    { id: 'first', title: '调研', startDate: '2026-11-18', date: '2026-11-25', done: false, goal: '', summary: '' },
+    { id: 'next', title: '实验', startDate: '2026-11-27', date: '2026-12-07', done: false, goal: '', summary: '' },
   ],
 };
 const overdue = {
@@ -80,12 +80,14 @@ describe('超期阶段', () => {
 
     for (const value of ['2026-11-23', '2026-11-25', '2026-11-27']) {
       fireEvent.change(date, { target: { value } });
+      fireEvent.blur(date);
       fireEvent.submit(submit.form!);
       expect(useSandglassStore.getState().projects[0].milestones).toEqual(project.milestones);
       expect(submit).toBeDisabled();
     }
 
     fireEvent.change(date, { target: { value: '2026-11-28' } });
+    fireEvent.blur(date);
     fireEvent.click(submit);
     expect(useSandglassStore.getState().projects[0].milestones).toMatchObject([
       { startDate: '2026-11-18', date: '2026-11-28' },

@@ -217,18 +217,22 @@ export function parseAddPhase(s: SandglassSnapshot, a: Args) {
   const end = date(a.end_date, 'end_date');
   if (!start || !end) throw new AgentInputError('新阶段要给 start_date 和 end_date');
   if (end < start) throw new AgentInputError('end_date 不能早于 start_date');
-  return { project: p, title: str(a.title, 'title', { required: true, max: 120 })!, start, end, summary: str(a.summary, 'summary', { max: 4000 }) ?? '' };
+  return {
+    project: p, title: str(a.title, 'title', { required: true, max: 120 })!, start, end,
+    goal: str(a.goal, 'goal', { max: 4000 }) ?? '', summary: str(a.summary, 'summary', { max: 4000 }) ?? '',
+  };
 }
 
 /**
- * 改阶段：名称 / 开始日 / 阶段结论；改截止日（默认后面没完成的阶段一起顺延，超出项目截止日时一并顺延）；
+ * 改阶段：名称 / 开始日 / 阶段目标 / 阶段结论；改截止日（默认后面没完成的阶段一起顺延，超出项目截止日时一并顺延）；
  * done=true 收尾（没做完的任务默认移到下一个没完成的阶段，move_open_tasks_to="stay" 留在原地）；done=false 重新打开。
  */
 export function parseUpdatePhase(s: SandglassSnapshot, a: Args) {
   const p = writableProject(s, a.project_id);
   const ms = findPhase(p, str(a.phase_id, 'phase_id', { required: true, max: 200 })!);
-  const patch: { title?: string; startDate?: string; summary?: string } = {};
+  const patch: { title?: string; startDate?: string; goal?: string; summary?: string } = {};
   if (given(a, 'title')) patch.title = str(a.title, 'title', { required: true, max: 120 })!;
+  if (given(a, 'goal')) patch.goal = cleared(a.goal) ? '' : str(a.goal, 'goal', { max: 4000 })!;
   if (given(a, 'summary')) patch.summary = cleared(a.summary) ? '' : str(a.summary, 'summary', { max: 4000 })!;
   if (given(a, 'start_date')) {
     const start = date(a.start_date, 'start_date');
@@ -239,7 +243,7 @@ export function parseUpdatePhase(s: SandglassSnapshot, a: Args) {
   if ((patch.startDate ?? ms.startDate) > (end ?? ms.date)) throw new AgentInputError('开始日不能晚于截止日');
   const done = bool(a.done, 'done');
   if (!Object.keys(patch).length && !end && done === undefined)
-    throw new AgentInputError('至少改一项：title / start_date / end_date / summary / done');
+    throw new AgentInputError('至少改一项：title / start_date / end_date / goal / summary / done');
   const later = !!end && end > ms.date;
   const shiftLater = bool(a.shift_later, 'shift_later') ?? later;
   const extendDeadline = bool(a.extend_deadline, 'extend_deadline') ?? later;
