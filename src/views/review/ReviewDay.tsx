@@ -10,6 +10,7 @@ import { useSandglassStore } from '../../store/useSandglassStore';
 import { buildMarkdownDailyReport, renderDailyArtifactPng } from '../../utils/artifactExport';
 import { formatFriendlyDate } from '../../utils/date';
 import { ReviewExportMenu } from './ReviewExportMenu';
+import { GradeBadge, GradeTerms, REST_NOTE } from '../../components/Grade';
 
 const fields = [
   { key: 'winNote', label: '收获', placeholder: '今天推进了什么？' },
@@ -74,10 +75,13 @@ export function ReviewDay() {
               <h2 className="sg-display text-lg">{motif.artifactTitle}</h2>
               <span className="font-mono-num text-[11px] text-[var(--ink-on-dark-accent)]">{today}</span>
             </div>
-            <details className="my-3 text-xs text-[var(--ink-on-dark-accent)]">
-              <summary className="w-fit cursor-pointer"><b className="num mr-2 inline-block rounded-[var(--radius-sm)] bg-[color-mix(in_srgb,var(--ink-on-dark-accent)_15%,transparent)] px-2 py-1 text-lg">{card.grade}</b>推进评级</summary>
-              <p className="mt-2 leading-relaxed">按每日专注目标达成度（55%）和今日任务完成率（45%）计算</p>
-            </details>
+            <div className="mb-4 mt-3">
+              <div className="mb-3 flex items-center gap-2 text-xs text-[var(--ink-on-dark-accent)]">
+                <GradeBadge g={card.grade} onDark size="lg" />
+                <span>推进评级{card.grade.grade && ` · ${card.grade.score} 分`}</span>
+              </div>
+              {card.grade.grade ? <GradeTerms g={card.grade} onDark /> : <p className="text-[11.5px] leading-relaxed text-[var(--ink-on-dark-muted)]">{REST_NOTE}</p>}
+            </div>
             <p className="sg-display mb-4 break-words text-[15px] leading-relaxed">{card.summary}</p>
             <div className="flex items-baseline justify-between text-xs text-[var(--ink-on-dark-muted)]"><span>今日投入</span><span className="num">目标 {card.goalMinutes} 分钟</span></div>
             <div className="my-2 flex h-3 overflow-hidden rounded-[var(--radius-sm)] bg-[color-mix(in_srgb,var(--ink-on-dark)_12%,transparent)]" aria-hidden="true">

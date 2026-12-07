@@ -2,6 +2,7 @@ import type { StoreApi } from 'zustand';
 import type { NewTaskInput } from '../domain/taskPatch';
 import type { DeliverableInput } from '../domain/deliverables';
 import type {
+  DayGrade,
   AppSettings,
   CompletedFocus,
   DailyReview,
@@ -59,6 +60,7 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   tasks: Task[];
   focusSessions: FocusSession[];
   dailyReviews: DailyReview[];
+  dayGrades: DayGrade[];
   notes: NoteItem[];
   settings: AppSettings;
   agentAccess: AgentAccess | null;

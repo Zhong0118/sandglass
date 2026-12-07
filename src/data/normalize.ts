@@ -157,6 +157,7 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
         })
       : [],
     dailyReviews: Array.isArray(snapshot.dailyReviews) ? snapshot.dailyReviews : [],
+    dayGrades: Array.isArray(snapshot.dayGrades) ? snapshot.dayGrades : [],
     notes: Array.isArray(snapshot.notes) ? snapshot.notes.map(normalizeNote) : [],
     settings: {
       ...DEFAULT_SETTINGS,

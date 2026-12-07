@@ -1,7 +1,9 @@
 import {
   DELIVERABLE_STATUS_LABEL,
   type DailyReview,
+  type DayGrade,
   type Deliverable,
+  type GradeLetter,
   type FocusSession,
   type NoteItem,
   type Project,
@@ -19,6 +21,7 @@ export interface WeeklyReportInput {
   focusSessions: FocusSession[];
   notes: NoteItem[];
   dailyReviews: DailyReview[];
+  dayGrades: DayGrade[];
 }
 
 export interface WeeklyProjectSection {
@@ -47,6 +50,8 @@ export interface WeeklyReport {
   onTimeRate: number | null;
   activeDays: number;
   reviewDays: number;
+  /** 本周各档评级的天数（读日结，休息为 null）；没有日结的日子不算 */
+  gradeDays: Array<{ grade: GradeLetter | null; days: number }>;
   projects: WeeklyProjectSection[];
   /** 不属于任何项目的已完成事项（含计划外产出） */
   otherCompleted: Task[];
@@ -66,7 +71,7 @@ const reviewHasText = (r: DailyReview) => [r.winNote, r.blockerNote, r.nextStepN
 export const weekStartOf = (iso: string) => getWeekDates(iso)[0];
 
 export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string, today = todayIso()): WeeklyReport {
-  const { projects, tasks, focusSessions, notes, dailyReviews } = input;
+  const { projects, tasks, focusSessions, notes, dailyReviews, dayGrades } = input;
   const weekEnd = shiftIso(weekStart, 6);
   const prevStart = shiftIso(weekStart, -7);
   const prevEnd = shiftIso(weekStart, -1);
@@ -181,6 +186,9 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
     onTimeRate,
     activeDays: activeDates.size,
     reviewDays: reviews.length,
+    gradeDays: (['S', 'A', 'B', 'C', null] as const)
+      .map((grade) => ({ grade, days: dayGrades.filter((g) => g.grade === grade && inWeek(g.date, weekStart, weekEnd)).length }))
+      .filter((x) => x.days > 0),
     projects: sections,
     otherCompleted: completed.filter((t) => !t.projectId || !projects.some((p) => p.id === t.projectId)),
     upcomingDeliverables,
@@ -193,6 +201,9 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
     asOf,
   };
 }
+
+/** 例如「S 1 天 · A 3 天 · 休息 1 天」 */
+export const gradeDaysText = (r: Pick<WeeklyReport, 'gradeDays'>) => r.gradeDays.map(({ grade, days }) => `${grade ?? '休息'} ${days} 天`).join(' · ');
 
 const md = (s: string) => s.replace(/\s+/g, ' ').trim();
 /** 拼接成一句时去掉每段末尾的句号，避免「。；」 */
@@ -210,6 +221,7 @@ export function weeklyReportMarkdown(r: WeeklyReport): string {
     `- **完成任务**：${r.completedCount} 项${r.onTimeRate === null ? '' : `，按时 ${r.onTimeRate}%`}`,
     `- **活跃天数**：${r.activeDays} / 7 天 · 写复盘 ${r.reviewDays} 天`,
   ];
+  if (r.gradeDays.length) lines.push(`- **推进评级**：${gradeDaysText(r)}`);
 
   if (r.projects.length > 0) {
     lines.push('', '## 各项目进展');

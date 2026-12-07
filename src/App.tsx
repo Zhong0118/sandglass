@@ -47,6 +47,7 @@ import { useGuideStore } from './hooks/useGuide';
 import { useToday } from './hooks/useToday';
 import { useLocalPref } from './hooks/useLocalPref';
 import { ResizeHandle } from './components/ResizeHandle';
+import { GradeButton } from './components/Grade';
 import { clampWidth, isWidthIn, resolveSidebarDrag, type SidebarSize } from './utils/resizable';
 
 // 页面按需加载：状态栏弹窗窗口只需要 PopoverApp，不再下载整套工作台（看板拖拽、Markdown 等）
@@ -351,6 +352,12 @@ export default function App() {
   useEffect(() => {
     if (phase === 'ready') useSandglassStore.getState().syncTrayAndBadge();
   }, [phase, today, todayStats.focusMinutes]);
+  // 打开过的日子都记日结：只看不改的一天（包括休息日）也要进周报，保存时会补上今天那条
+  useEffect(() => {
+    if (isPopoverWindow || phase !== 'ready') return;
+    const s = useSandglassStore.getState();
+    if (!s.dayGrades.some((g) => g.date === today)) void s.persist();
+  }, [isPopoverWindow, phase, today]);
 
   useEffect(() => {
     if (phase === 'loading' || isMainRevealed()) return;
@@ -664,7 +671,7 @@ export default function App() {
                 </div>
                 <div className="font-mono-num flex items-center justify-between text-[11px]" style={{ color: 'var(--ink-muted)' }}>
                   <span>STREAK {weekly.streakDays}D</span>
-                  <span>GRADE {todayStats.grade}</span>
+                  <GradeButton g={todayStats.grade} label="GRADE" size="sm" className="-my-0.5 -mr-1 py-0.5 pl-1 pr-0.5" />
                 </div>
               </div>
             </>

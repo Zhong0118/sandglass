@@ -1010,6 +1010,7 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
     tasks,
     focusSessions,
     dailyReviews,
+    dayGrades: [],
     notes,
     settings: { ...DEFAULT_SETTINGS, projectTemplates: DEFAULT_SETTINGS.projectTemplates.map(cloneProjectTemplate) },
   };

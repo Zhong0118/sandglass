@@ -1,9 +1,11 @@
+import { gradeTerms } from '../domain/grade';
 import { MOTIFS } from '../domain/motifs';
 import type { dailyLayer } from '../domain/dailyLayer';
 import type { TodayStats } from '../domain/telemetry';
 import {
   DELIVERABLE_STATUS_LABEL,
   type DailyReview,
+  type DayGrade,
   type FocusSession,
   type MotifKey,
   type NoteItem,
@@ -130,6 +132,15 @@ export function buildProjectPhaseReportMarkdown(
   return lines.join('\n');
 }
 
+/** 日报里的评级：总分一行，下面三项各一行 */
+function gradeMarkdown(g: DayGrade): string[] {
+  if (!g.grade) return ['- **推进评级**：休息（没有安排、专注和推进）'];
+  return [
+    `- **推进评级**：${g.grade} · ${g.score} 分`,
+    ...gradeTerms(g).map((t) => `  - ${t.label}${t.weight === null ? '' : `（${t.weight}%）`}：${t.text}${t.detail ? `，${t.detail}` : ''}`),
+  ];
+}
+
 export function buildMarkdownDailyReport(
   todayStats: TodayStats,
   projects: Project[],
@@ -141,7 +152,7 @@ export function buildMarkdownDailyReport(
   const lines: string[] = [
     `# ${m.name} · 每日沉淀报告 (${todayStats.todayDate})`,
     '',
-    `- **推进评级**：${todayStats.grade}`,
+    ...gradeMarkdown(todayStats.grade),
     `- **有效专注**：${formatHoursShort(todayStats.focusMinutes)}${todayStats.manualMinutes > 0 ? `（含补记 ${formatHoursShort(todayStats.manualMinutes)}）` : ''}`,
     `- **完成任务**：${todayStats.doneCount} / ${todayStats.totalCount} (${todayStats.completionRate}%)`,
     '',
@@ -205,7 +216,10 @@ export function renderDailyArtifactPng(
 ): string {
   const m = MOTIFS[motif];
   const width = 880;
-  const height = 830 + card.strata.length * 42;
+  // 有评级时在评级下面写三项怎么算
+  const terms = card.grade.grade ? gradeTerms(card.grade) : [];
+  const shift = terms.length ? terms.length * 36 + 14 : 0;
+  const height = 830 + shift + card.strata.length * 42;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -267,23 +281,55 @@ export function renderDailyArtifactPng(
   ctx.textAlign = 'right';
   label(card.date, width - pad, 74, `22px ${mono}`, inkAccent);
   ctx.textAlign = 'left';
-  ctx.fillStyle = withAlpha(accent, 0.3);
+  // 和沙层卡上的徽章同一套深浅：S 实底，A、B 浅底，C 只描边
+  const badge = {
+    S: { fill: inkAccent, text: bgColor },
+    A: { fill: withAlpha(inkAccent, 0.26), text: inkAccent },
+    B: { fill: withAlpha(ink, 0.12), text: ink },
+    C: { fill: null, text: inkMuted },
+  }[card.grade.grade ?? 'B'];
+  const badgeText = card.grade.grade ? badge.text : inkMuted;
   roundRect(ctx, pad, 115, 68, 58, radius);
-  ctx.fill();
-  label(card.grade, pad + 20, 156, `700 36px ${mono}`, inkAccent);
-  label('推进评级', pad + 88, 151, `24px ${sans}`, inkAccent);
-  label(card.summary, pad, 221, `500 28px ${displayFont}`, ink);
-  label('今日投入', pad, 290, `22px ${sans}`, inkMuted);
+  if (badge.fill) {
+    ctx.fillStyle = card.grade.grade ? badge.fill : withAlpha(ink, 0.1);
+    ctx.fill();
+  } else {
+    ctx.strokeStyle = withAlpha(ink, 0.28);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+  if (card.grade.grade) {
+    label(card.grade.grade, pad + 20, 156, `700 36px ${mono}`, badgeText);
+    label(`推进评级 · ${card.grade.score} 分`, pad + 88, 151, `24px ${sans}`, inkAccent);
+  } else {
+    label('休息', pad + 10, 152, `600 24px ${sans}`, badgeText);
+    label('推进评级', pad + 88, 151, `24px ${sans}`, inkAccent);
+  }
+  terms.forEach((t, i) => {
+    const ty = 212 + i * 36;
+    label(`${t.label}${t.weight === null ? '' : ` ${t.weight}%`}`, pad, ty, `22px ${sans}`, inkMuted);
+    // 卡片只写当天的数字（补记要写，折算规则不写）；太长就截断加省略号，不压扁字
+    ctx.font = `22px ${sans}`;
+    let text = t.text + (t.key === 'effort' && t.detail ? ` · ${t.detail}` : '');
+    if (ctx.measureText(text).width > inner - 110) {
+      while (text && ctx.measureText(text + '…').width > inner - 110) text = text.slice(0, -1);
+      text += '…';
+    }
+    label(text, pad + 110, ty, `22px ${sans}`, ink);
+  });
+  const top = 221 + shift;
+  label(card.summary, pad, top, `500 28px ${displayFont}`, ink);
+  label('今日投入', pad, top + 69, `22px ${sans}`, inkMuted);
   ctx.textAlign = 'right';
-  label(`目标 ${card.goalMinutes} 分钟`, width - pad, 290, `22px ${sans}`, inkMuted);
+  label(`目标 ${card.goalMinutes} 分钟`, width - pad, top + 69, `22px ${sans}`, inkMuted);
   ctx.textAlign = 'left';
   ctx.fillStyle = withAlpha(ink, 0.12);
-  ctx.fillRect(pad, 310, inner, 22);
+  ctx.fillRect(pad, top + 89, inner, 22);
   let x = pad;
-  let y = 370;
+  let y = top + 149;
   for (const seg of card.strata) {
     ctx.fillStyle = resolveCssColor(seg.color);
-    ctx.fillRect(x, 310, inner * seg.width, 22);
+    ctx.fillRect(x, top + 89, inner * seg.width, 22);
     x += inner * seg.width;
     ctx.fillRect(pad, y - 14, 14, 14);
     label(seg.label, pad + 26, y, `22px ${sans}`, inkMuted, inner - 180);

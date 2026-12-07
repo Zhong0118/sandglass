@@ -55,9 +55,10 @@ describe('交付物验收', () => {
     await expect(write({ title: '不应保存', status: 'delivered' })).rejects.toThrow(/未勾选/);
     expect(card().title).toBe('上线验收报告');
     await write({ status: 'delivered', confirm_incomplete: true });
-    expect(card().statusHistory).toEqual([{ status: 'delivered', date: todayIso() }]);
+    // 旧卡没有状态记录：第一次改状态时先记下改之前的状态
+    expect(card().statusHistory).toEqual([{ status: 'review', date: todayIso() }, { status: 'delivered', date: todayIso() }]);
     await st().updateDeliverable('crm', 'report', { status: 'delivered', outcomeNote: '已签收' });
-    expect(card().statusHistory).toHaveLength(1);
+    expect(card().statusHistory).toHaveLength(2);
     const detail = await handleAgentRequest('get_project', { project_id: 'crm' }) as { deliverables: unknown[] };
     expect(detail.deliverables[0]).toMatchObject({ materials, criteria: card().criteria, evidenceNoteIds: ['regression'] });
     const markdown = buildProjectPhaseReportMarkdown(project(), [], [], 'release', st().notes);
@@ -99,7 +100,7 @@ describe('交付物验收', () => {
     const done = change(reopen.project, 7, { status: 'delivered', criteria: [{ id, title: '回滚复核', checked: true }] });
     expect(done.deliverable.criteria[0].checkedOn).toBe('2026-12-07');
     expect(done.deliverable.statusHistory.map(h => [h.status, h.date])).toEqual([
-      ['in_progress', '2026-12-04'], ['review', '2026-12-05'], ['delivered', '2026-12-07'],
+      ['review', '2026-12-04'], ['in_progress', '2026-12-04'], ['review', '2026-12-05'], ['delivered', '2026-12-07'],
     ]);
   });
 

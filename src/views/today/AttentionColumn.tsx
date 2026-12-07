@@ -9,6 +9,7 @@ import { resumeTaskOf } from '../../domain/resume';
 import type { ProjectHealthItem, TodayStats } from '../../domain/telemetry';
 import type { Task } from '../../domain/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
+import { GradeButton } from '../../components/Grade';
 
 const borderTop = '1px solid var(--hairline)';
 const actionClass = 'px-btn flex h-7 items-center rounded-[var(--radius-btn)] px-2.5 text-xs font-medium';
@@ -135,7 +136,7 @@ export function AttentionColumn({ health, tasks, todayStats, lookaheadDays, vari
             {pinnedLinks}
             <span className="ml-auto flex shrink-0 gap-4">
               <span>完成 <b className="font-mono-num" style={{ color: 'var(--ink-primary)' }}>{todayStats.doneCount}</b></span>
-              <span>评级 <b className="font-mono-num" style={{ color: 'var(--ink-primary)' }}>{todayStats.grade}</b></span>
+              <GradeButton g={todayStats.grade} label="评级" hint className="-my-1 px-1 py-0.5" />
             </span>
           </div>
         ) : (

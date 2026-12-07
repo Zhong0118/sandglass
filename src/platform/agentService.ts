@@ -40,6 +40,7 @@ function snapshot(): SandglassSnapshot {
     tasks: s.tasks,
     focusSessions: s.focusSessions,
     dailyReviews: s.dailyReviews,
+    dayGrades: s.dayGrades,
     notes: s.notes,
     settings: s.settings,
   };

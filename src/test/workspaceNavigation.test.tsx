@@ -4,7 +4,7 @@ import App from '../App';
 import { desktopBridge } from '../platform/desktop';
 import { sandglassRepository } from '../data/repository';
 import { createSeedSnapshot } from '../data/seed';
-import type { Deliverable, Project } from '../domain/types';
+import type { DayGrade, Deliverable, Project } from '../domain/types';
 import { useSandglassStore } from '../store/useSandglassStore';
 
 vi.mock('../components/hero/HeroScene', () => ({ HeroScene: () => null }));
@@ -52,6 +52,19 @@ afterEach(() => {
 });
 
 describe('首页与项目工作台导航', () => {
+  it('当天还没有日结时保存一次，只看不改的日子也记下评级', async () => {
+    const persist = vi.fn(async () => {});
+    useSandglassStore.setState({ persist, dayGrades: [] });
+    render(<App />);
+    await waitFor(() => expect(persist).toHaveBeenCalledTimes(1));
+    cleanup();
+    persist.mockClear();
+    useSandglassStore.setState({ dayGrades: [{ date: '2026-11-28' } as DayGrade] });
+    render(<App />);
+    await screen.findByRole('heading', { name: '今天' });
+    expect(persist).not.toHaveBeenCalled();
+  });
+
   it('用首页标记入口，页头显示今天与日期', async () => {
     render(<App />);
     expect(await screen.findByRole('button', { name: /^首页/ })).toBeInTheDocument();

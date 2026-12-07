@@ -47,7 +47,7 @@ describe('周报', () => {
         tasks: [task('a', '2026-11-24', '2026-11-25'), task('b', '2026-11-26', '2026-11-25'), task('c', '2026-11-20', null)],
         focusSessions: [session('s1', '2026-11-24', 90), session('s2', '2026-11-29', 30), session('s3', '2026-11-18', 60)],
         notes: [],
-        dailyReviews: [],
+        dailyReviews: [], dayGrades: [],
       },
       '2026-11-23',
       '2026-11-27',
@@ -80,7 +80,7 @@ describe('周报', () => {
     const seed = createSeedSnapshot(new Date(ts(today)));
     const project = seed.projects[0];
     const task = { ...seed.tasks[0], createdAt: ts('2026-11-18'), dueDate: '2026-11-20' };
-    const input = { projects: [project], tasks: [], focusSessions: [], notes: [], dailyReviews: [] };
+    const input = { projects: [project], tasks: [], focusSessions: [], notes: [], dailyReviews: [], dayGrades: [] };
 
     it('周末之后创建的逾期任务只出现在当周周报', () => {
       const late = { ...task, createdAt: ts('2026-11-30') };
@@ -137,7 +137,7 @@ it('周日交付的无日期报告周一补件或重新打开，上周仍按周�
   const monday = writeDeliverable(sunday, [], 'card', { materials: [{ kind: 'link', name: '附件', value: 'https://example.test' }], outcomeNote: '周一才签字' }, ts('2026-11-30')).project;
   const reopened = writeDeliverable(monday, [], 'card', { status: 'review' }, ts('2026-11-30', 13)).project;
   for (const project of [monday, reopened]) {
-    const report = computeWeeklyReport({ projects: [project], tasks: [], focusSessions: [], notes: [], dailyReviews: [] }, '2026-11-23', '2026-12-01');
+    const report = computeWeeklyReport({ projects: [project], tasks: [], focusSessions: [], notes: [], dailyReviews: [], dayGrades: [] }, '2026-11-23', '2026-12-01');
     expect(report.projects[0]?.deliverables).toMatchObject([{ id: 'card', status: 'delivered', outcomeNote: '' }]);
   }
   const old = { ...monday, deliverables: monday.deliverables.map(d => ({ ...d, statusHistory: [] })) };
@@ -150,7 +150,7 @@ it('上周之后又改过的交付卡：状态取上周日前最后一条状态�
   const sunday = writeDeliverable(p, [], 'report', { title: '验收报告', status: 'review',
     targetDate: '2026-12-02', outcomeNote: '三组数据已核对' }, ts('2026-11-29')).project;
   const monday = writeDeliverable(sunday, [], 'report', { title: '验收报告终稿', status: 'delivered', outcomeNote: '本周补验' }, ts('2026-11-30')).project;
-  const data = { projects: [monday], tasks: [], notes: [], dailyReviews: [], focusSessions: [] };
+  const data = { projects: [monday], tasks: [], notes: [], dailyReviews: [], dayGrades: [], focusSessions: [] };
   const last = computeWeeklyReport(data, '2026-11-23', '2026-12-01');
   expect(last.projects[0]?.deliverables).toMatchObject([{ title: '验收报告终稿', status: 'review', targetDate: null, outcomeNote: '' }]);
   expect(last.upcomingDeliverables).toEqual([]);
@@ -161,7 +161,7 @@ it('上周之后又改过的交付卡：状态取上周日前最后一条状态�
 it('本周改了目标日、新建了交付卡：上周周报不写新日期、不判逾期，新卡只在本周出现', () => {
   const seed = createSeedSnapshot();
   const p = { ...seed.projects[0], milestones: [], deliverables: [] };
-  const data = (project: Project) => ({ projects: [project], tasks: [], notes: [], dailyReviews: [], focusSessions: [] });
+  const data = (project: Project) => ({ projects: [project], tasks: [], notes: [], dailyReviews: [], dayGrades: [], focusSessions: [] });
   const due = writeDeliverable(p, [], 'due', { title: '验收报告', status: 'review', targetDate: '2026-12-04' }, ts('2026-12-01')).project;
   expect(weeklyReportMarkdown(computeWeeklyReport(data(due), '2026-11-30', '2026-12-07'))).toContain('- 12-04 交付「验收报告」（已逾期）');
   const moved = writeDeliverable(due, [], 'due', { targetDate: '2026-12-11' }, ts('2026-12-07')).project;

@@ -48,6 +48,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     tasks: [],
     focusSessions: [],
     dailyReviews: [],
+    dayGrades: [],
     notes: [],
     settings: DEFAULT_SETTINGS,
     agentAccess: null,

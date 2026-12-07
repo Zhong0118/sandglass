@@ -8,11 +8,13 @@ import {
   shiftIso,
   todayIso,
 } from '../utils/date';
+import { gradeDay } from './grade';
 import { MOTIFS } from './motifs';
 import { archivedProjectIds, inArchivedProject, isArchived, isOverdue, isTodayTodo, onHomeTracks } from './projectStatus';
 import type { TrayContext } from '../platform/timerService';
 import type {
   AppSettings,
+  DayGrade,
   TimerSnapshot,
   FocusSession,
   Project,
@@ -56,7 +58,8 @@ export interface TodayStats {
   focusMinutes: number;
   /** focusMinutes 里补记的部分 */
   manualMinutes: number;
-  grade: 'S' | 'A' | 'B' | 'C';
+  /** 推进评级和怎么算的（含正在计时的这一轮） */
+  grade: DayGrade;
   strata: StrataSegment[];
   nextEvent: { task: Task; minutesUntil: number } | null;
   completedToday: Task[];
@@ -132,10 +135,16 @@ export function computeTodayStats(
     .filter((item) => item.minutesUntil >= -10)
     .sort((a, b) => a.minutesUntil - b.minutesUntil);
 
-  const goalMinutes = Math.max(60, dailyGoalHours * 60);
-  const score = (focusMinutes / goalMinutes) * 0.55 + (completionRate / 100) * 0.45;
-  const grade: 'S' | 'A' | 'B' | 'C' =
-    score >= 0.85 ? 'S' : score >= 0.6 ? 'A' : score >= 0.35 ? 'B' : 'C';
+  const manualMinutes = manualMinutesOf(todaySessions);
+  const grade = gradeDay({
+    date: today,
+    done: completedToday,
+    open: activeToday,
+    projects,
+    focusMinutes,
+    manualMinutes,
+    goalMinutes: Math.max(60, dailyGoalHours * 60),
+  });
 
   return {
     todayDate: today,
@@ -143,7 +152,7 @@ export function computeTodayStats(
     totalCount,
     completionRate,
     focusMinutes,
-    manualMinutes: manualMinutesOf(todaySessions),
+    manualMinutes,
     grade,
     strata,
     nextEvent: upcomingScheduled[0] ?? null,

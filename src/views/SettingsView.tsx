@@ -296,6 +296,7 @@ export function SettingsView() {
     tasks,
     focusSessions,
     dailyReviews,
+    dayGrades,
     notes,
     settings,
     agentAccessBusy,
@@ -322,7 +323,7 @@ export function SettingsView() {
   );
 
   const handleExportJson = async () => {
-    const payload = JSON.stringify({ projects, tasks, focusSessions, dailyReviews, notes, settings }, null, 2);
+    const payload = JSON.stringify({ projects, tasks, focusSessions, dailyReviews, dayGrades, notes, settings }, null, 2);
     const saved = await desktopBridge.saveTextFile(`sandglass-backup-${todayIso()}.json`, payload);
     if (saved) showToast(`已导出完整备份：${saved}`);
   };

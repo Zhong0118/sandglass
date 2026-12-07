@@ -215,7 +215,9 @@ export function writeDeliverable(project: Project, notes: NoteItem[], id: string
   if (old?.status !== d.status) {
     if (d.status === 'delivered' && d.criteria.some(c => !c.checkedOn) && !input.confirmIncomplete)
       throw new Error('还有未勾选的验收条件。确认仍要交付时，请设置 confirm_incomplete 为 true');
-    d.statusHistory = [...d.statusHistory, { status: d.status, date }];
+    // 2.9.0 以前的交付物没有状态记录：先记下改之前的状态，评级才知道这一步是往前还是往后
+    const before = old && !old.statusHistory.length ? [{ status: old.status, date }] : [];
+    d.statusHistory = [...d.statusHistory, ...before, { status: d.status, date }];
   }
   const pool = { links: project.links, localPaths: project.localPaths };
   if (input.materials) {

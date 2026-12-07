@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Copy, Download, Eye, EyeOff, NotebookText, C
 import { desktopBridge } from '../platform/desktop';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { formatHoursShort, shiftIso } from '../utils/date';
-import { computeWeeklyReport, weekStartOf, weeklyReportMarkdown } from '../utils/weeklyReport';
+import { computeWeeklyReport, gradeDaysText, weekStartOf, weeklyReportMarkdown } from '../utils/weeklyReport';
 import { useToday } from '../hooks/useToday';
 import { needsFollowUp } from '../domain/projectStatus';
 import { EmptyState } from './EmptyState';
@@ -15,6 +15,7 @@ export function WeeklyReportPanel() {
   const focusSessions = useSandglassStore((s) => s.focusSessions);
   const notes = useSandglassStore((s) => s.notes);
   const dailyReviews = useSandglassStore((s) => s.dailyReviews);
+  const dayGrades = useSandglassStore((s) => s.dayGrades);
   const showToast = useSandglassStore((s) => s.showToast);
   const today = useToday();
   const thisWeek = weekStartOf(today);
@@ -22,8 +23,8 @@ export function WeeklyReportPanel() {
   const [preview, setPreview] = useState(false);
 
   const report = useMemo(
-    () => computeWeeklyReport({ projects, tasks, focusSessions, notes, dailyReviews }, weekStart, today),
-    [dailyReviews, focusSessions, notes, projects, tasks, today, weekStart],
+    () => computeWeeklyReport({ projects, tasks, focusSessions, notes, dailyReviews, dayGrades }, weekStart, today),
+    [dailyReviews, dayGrades, focusSessions, notes, projects, tasks, today, weekStart],
   );
   const markdown = useMemo(() => weeklyReportMarkdown(report), [report]);
   const isThisWeek = weekStart === thisWeek;
@@ -97,7 +98,11 @@ export function WeeklyReportPanel() {
             value: `${report.completedCount} 项`,
             sub: report.onTimeRate === null ? '无截止日' : `按时 ${report.onTimeRate}%`,
           },
-          { label: '活跃', value: `${report.activeDays}/7 天`, sub: `复盘 ${report.reviewDays} 天` },
+          {
+            label: '活跃',
+            value: `${report.activeDays}/7 天`,
+            sub: [`复盘 ${report.reviewDays} 天`, report.gradeDays.length ? `评级 ${gradeDaysText(report)}` : ''].filter(Boolean).join('\n'),
+          },
         ].map((k) => (
           <div key={k.label} className="rounded-[var(--radius-md)] px-2.5 py-2" style={{ background: 'var(--badge-bg)' }}>
             <div className="sg-label">{k.label}</div>

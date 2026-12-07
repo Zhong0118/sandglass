@@ -239,11 +239,36 @@ export const MAX_DELIVERABLE_LOOKAHEAD_DAYS = 365;
 export const isDeliverableLookaheadDays = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_DELIVERABLE_LOOKAHEAD_DAYS;
 
+export type GradeLetter = 'S' | 'A' | 'B' | 'C';
+
+/** 一天的推进评级和算它用到的数字。今天的每次保存时更新，过了这天就不再变（日结） */
+export interface DayGrade {
+  date: string;
+  /** null = 休息：没有安排、专注和推进，不评级 */
+  grade: GradeLetter | null;
+  /** 0–100 */
+  score: number;
+  focusMinutes: number;
+  /** focusMinutes 里补记的部分 */
+  manualMinutes: number;
+  goalMinutes: number;
+  /** 今天要做的项目任务（含今天完成的）和其中完成的项数 */
+  planned: number;
+  done: number;
+  /** 按优先级折算：高 2、中 1、低 0.5；应做不足 3 按 3 */
+  plannedWeight: number;
+  doneWeight: number;
+  progress: 0 | 0.5 | 1;
+  /** 推进写在拆解里的那一条 */
+  progressNote: string;
+}
+
 export interface SandglassSnapshot {
   projects: Project[];
   tasks: Task[];
   focusSessions: FocusSession[];
   dailyReviews: DailyReview[];
+  dayGrades: DayGrade[];
   notes: NoteItem[];
   settings: AppSettings;
 }
