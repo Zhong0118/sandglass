@@ -2,7 +2,11 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [未发布]
+## [2.9.0] - 2026-12-08
+
+交付物可以挂多份材料、逐条验收，标为「已交付」时确认验收依据。换项目或收工时会请你更新「上次停在」。日期框、首页右栏、专注中换任务和项目资料也一起改顺手了。
+
+### 新增与改进
 
 - 交付卡可以挂多份链接、文件和文件夹，也能直接选项目里已有的资料。旧的链接和路径会一起迁入，项目「资料」里同一份材料只算一次。
 - 交付卡展开后可以逐条勾验收条件，打开相关任务和笔记，点「← 回到」回到原卡。
@@ -321,6 +325,7 @@
 
 在 [Layman-art/Research-Workbench](https://github.com/Layman-art/Research-Workbench) 的基础上增加 Tauri macOS 支持、月历视图、合并笔记与项目工作台，发布于原 fork 仓库（v1.0.1）。
 
+[2.9.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.9.0
 [2.8.2]: https://github.com/Zhong0118/sandglass/releases/tag/v2.8.2
 [2.8.1]: https://github.com/Zhong0118/sandglass/releases/tag/v2.8.1
 [2.7.4]: https://github.com/Zhong0118/sandglass/releases/tag/v2.7.4

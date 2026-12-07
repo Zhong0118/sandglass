@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>更新日志 · 流沙 Sandglass</title>
-  <meta name="description" content="流沙 · Sandglass 每个版本的新增、改进与修复。最新版本 v2.8.2（2026-12-06）。">
+  <meta name="description" content="流沙 · Sandglass 每个版本的新增、改进与修复。最新版本 v2.9.0（2026-12-08）。">
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="stylesheet" href="style.css?v=3">
 </head>
@@ -27,6 +27,7 @@
     <aside class="g-toc cl-toc">
       <div class="eyebrow">版本</div>
       <ol>
+          <li><a href="#v2-9-0"><span>v2.9.0</span><time>2026-12-08</time></a></li>
           <li><a href="#v2-8-2"><span>v2.8.2</span><time>2026-12-06</time></a></li>
           <li><a href="#v2-8-1"><span>v2.8.1</span><time>2026-12-05</time></a></li>
           <li><a href="#v2-8-0"><span>v2.8.0</span><time>2026-12-02</time></a></li>
@@ -49,8 +50,30 @@
     <article class="g-body">
       <h1 class="g-title">更新日志</h1>
       <p class="sub">每个版本的新增、改进与修复。已安装的流沙可以在「设置 › 关于与更新」里检查更新；安装包在 <a href="https://github.com/Zhong0118/sandglass/releases/latest">GitHub Releases</a> 下载。</p>
+        <section class="g-sec cl-sec" id="v2-9-0">
+          <h2><a href="https://github.com/Zhong0118/sandglass/releases/tag/v2.9.0">v2.9.0</a> <span class="cl-latest">最新</span></h2>
+          <div class="cl-meta"><time>2026-12-08</time></div>
+          <p>交付物可以挂多份材料、逐条验收，标为「已交付」时确认验收依据。换项目或收工时会请你更新「上次停在」。日期框、首页右栏、专注中换任务和项目资料也一起改顺手了。</p>
+<h3>新增与改进</h3>
+<ul>
+<li>交付卡可以挂多份链接、文件和文件夹，也能直接选项目里已有的资料。旧的链接和路径会一起迁入，项目「资料」里同一份材料只算一次。</li>
+<li>交付卡展开后可以逐条勾验收条件，打开相关任务和笔记，点「← 回到」回到原卡。</li>
+<li>把交付物改成「已交付」时会弹出「确认交付」：列出还没勾的条件，勾出这次核对用到的材料和笔记作为验收依据。交付后可以在卡片底部修改依据。</li>
+<li>阶段汇报附验收条件和验收依据，可选带上网页链接。本地 Agent 也能读写材料、条件和验收依据。</li>
+<li>开始新一轮专注时换了项目，或点「收工」时，会请你更新上一轮项目的「上次停在」，输入框里是原来的内容。回到项目时，项目头可以打开当时的任务、笔记和交付物。</li>
+<li>首页和全屏的「结束专注」只结算时长，标记任务完成和开始下一轮分开点。开始下一轮前能看到要计时的任务和项目。</li>
+<li>日期框统一：可以直接打 12-8、明天、+3，也可以点日历选，选填的日期点 × 清空。打错时框变红并写明原因，改对之前不保存。阶段和项目的起止合成一个框，在日历上先点开始再点截止。整理逾期的「某天」直接弹出日历。</li>
+<li>首页右栏的临时待办和补记合成一个输入框，左边切换「记待办」和「补记已完成」。「收工」改成按钮，旁边写还有几项待安排。</li>
+<li>计时中可以在首页焦点带和全屏专注点「换任务」。已专注的时间记给原任务，新任务从头计时。</li>
+<li>悬浮小条的时长和单位始终在一行。「设置 › 专注」可以选自动、分钟或小时。</li>
+<li>预估时长可以自填 5–480 分钟。任务备注随内容增高，超过约 12 行后在框里滚动。新建的任务排在任务板各列末尾。</li>
+<li>阶段可以写「阶段目标」，放在阶段结论上面，阶段汇报先写目标。本地 Agent 的 <code>update_phase</code> 也能写。</li>
+<li>「资料与设置」里的本地路径和链接可以拖动排序、原地修改，改成项目里已有的位置或网址时会提示。资料下拉和交付卡同时显示名称和网址。本地文件找不到时可以重新选择位置，用到它的交付卡一起更新。</li>
+<li>⌘K 可以「立即备份」。</li>
+</ul>
+        </section>
         <section class="g-sec cl-sec" id="v2-8-2">
-          <h2><a href="https://github.com/Zhong0118/sandglass/releases/tag/v2.8.2">v2.8.2</a> <span class="cl-latest">最新</span></h2>
+          <h2><a href="https://github.com/Zhong0118/sandglass/releases/tag/v2.8.2">v2.8.2</a></h2>
           <div class="cl-meta"><time>2026-12-06</time></div>
           <h3>新增与改进</h3>
 <ul>
