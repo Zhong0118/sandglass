@@ -10,7 +10,7 @@ import { IDLE_TIMER, timerService } from '../platform/timerService';
 import { todayIso } from '../utils/date';
 import { createFocusActions } from './focusActions';
 import { createPersistence } from './persistence';
-import { createResumeActions, EMPTY_WORK_CONTEXT, enterProject } from './projectHandoff';
+import { createResumeActions, EMPTY_WORK_CONTEXT } from './projectHandoff';
 import { createProjectActions } from './projectActions';
 import { createTaskActions } from './taskActions';
 import type { BackEntry, NavigationOrigin, SandglassStore } from './types';
@@ -69,6 +69,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     reviewTab: 'day',
     setReviewTab: (reviewTab) => set({ reviewTab }),
     phaseSlip: null,
+    deliveryCheck: null,
     taskDialog: {
       open: false,
       taskId: null,
@@ -126,25 +127,24 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     consumeScroll: () => set({ pendingScroll: null }),
     setHyperfocusOpen: (open) => set({ hyperfocusOpen: open }),
     setCmdkOpen: (open) => set({ cmdkOpen: open }),
-    setSelectedProjectId: (id, userSwitch = true) => set(s => enterProject(s, id, userSwitch)),
+    setSelectedProjectId: (id) => set({ selectedProjectId: id }),
     openProject: (projectId, milestoneId = null, tab = 'board') =>
       set((s) => ({
-        ...enterProject(s, projectId),
+        selectedProjectId: projectId,
         pendingProjectTarget: milestoneId ? { kind: 'milestone', id: milestoneId, tab } : null,
         view: 'projects',
         backStack: pushBack(s, 'projects'),
       })),
     openProjectContext: (projectId) =>
       set((s) => ({
-        ...enterProject(s, projectId),
+        selectedProjectId: projectId,
         pendingProjectTarget: { kind: 'context' },
         view: 'projects',
         backStack: pushBack(s, 'projects'),
       })),
     openDeliverable: (projectId, deliverableId, origin) =>
       set((s) => ({
-        ...enterProject(s, projectId),
-        lastWorkDeliverableId: deliverableId,
+        selectedProjectId: projectId,
         pendingProjectTarget: { kind: 'deliverable', id: deliverableId },
         view: 'projects',
         backStack: pushBack(s, 'projects', origin),
@@ -164,7 +164,6 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
           open: true,
           fromCard: !!opts?.origin || (s.taskDialog.open && s.taskDialog.fromCard),
           projectTarget: opts?.origin?.projectTarget ?? opts?.projectTarget ?? (s.taskDialog.open ? s.taskDialog.projectTarget : undefined),
-          boardProjectId: opts?.boardProjectId,
           taskId: opts?.taskId ?? null,
           defaultProjectId: opts?.defaultProjectId ?? null,
           defaultMilestoneId: opts?.defaultMilestoneId ?? null,

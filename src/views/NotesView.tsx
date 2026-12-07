@@ -140,7 +140,6 @@ export function NotesView() {
   const editActive = (patch: Partial<NoteItem>) => {
     if (!activeNote) return;
     if (activeNote.id !== selectedId) setSelectedId(activeNote.id);
-    useSandglassStore.getState().rememberWork(patch.projectId === undefined ? activeNote.projectId : patch.projectId);
     void updateNote(activeNote.id, patch);
   };
 

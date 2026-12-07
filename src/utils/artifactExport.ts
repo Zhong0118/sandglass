@@ -85,7 +85,7 @@ export function buildProjectPhaseReportMarkdown(
         ...deliverableMaterials(project, d).filter(m => m.evidence).map(m => reportMaterial(m, includeLinks)),
         ...deliverableNotes(notes, project.id, d.id).filter(n => isNoteEvidence(n, d.id)).map(n => `笔记《${n.title || '未命名笔记'}》`),
       ];
-      if (evidence.length) lines.push('  - 验收证据', ...evidence.map(label => '    - ' + label));
+      if (evidence.length) lines.push('  - 验收依据', ...evidence.map(label => '    - ' + label));
     }
   }
 

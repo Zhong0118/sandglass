@@ -42,8 +42,6 @@ export interface Deliverable {
   materialRefs: { id: string; evidence: boolean }[];
   criteria: { id: string; title: string; checkedOn: string | null }[];
   statusHistory: { status: DeliverableStatus; date: string }[];
-  /** 交付卡跨日更新前，留存上一个编辑日的周报字段。 */
-  reportHistory?: { date: string; title?: string; status: DeliverableStatus; targetDate: string | null; outcomeNote: string }[];
   updatedAt: number;
 }
 

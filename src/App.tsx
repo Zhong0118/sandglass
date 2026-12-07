@@ -36,6 +36,7 @@ import { StatusBarPreviewPill } from './components/StatusBarPreviewPill';
 import { TaskDialog } from './components/TaskDialog';
 import { OverdueTriageDialog } from './components/OverdueTriageDialog';
 import { PhaseSlipDialog } from './components/PhaseSlipDialog';
+import { DeliveryCheckDialog } from './components/DeliveryCheckDialog';
 import { PopoverApp } from './components/PopoverApp';
 import { useAutoBackup } from './hooks/useAutoBackup';
 import { useReminderSync } from './hooks/useReminderSync';
@@ -835,6 +836,7 @@ export default function App() {
       <TaskDialog detailsRef={taskDetailsRef} />
       <OverdueTriageDialog />
       <PhaseSlipDialog />
+      <DeliveryCheckDialog />
 
       {/* Full-Screen Focus Overlay */}
       <HyperfocusOverlay />

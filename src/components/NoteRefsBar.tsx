@@ -135,7 +135,7 @@ export function NoteRefsBar({ note, onOpenDeliverable, returnId, returnButton }:
           ) : ref.kind === 'deliverable' ? (
             <button type="button" tabIndex={0} className="inline-flex min-w-0 items-center gap-1 text-xs text-[var(--accent-ink)]"
               ref={returnId === ref.id ? returnButton : undefined} onClick={() => onOpenDeliverable(ref.id)}>
-              服务于 <DeliverableChip label={label} />{ref.evidence && <span className="shrink-0">· 验收证据</span>}
+              服务于 <DeliverableChip label={label} />{ref.evidence && <span className="shrink-0">· 验收依据</span>}
             </button>
           ) : (
             <TaskChip label={label} />

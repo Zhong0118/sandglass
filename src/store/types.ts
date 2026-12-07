@@ -47,7 +47,8 @@ export interface NavigationOrigin {
 export interface ResumePrompt extends ResumeLinks {
   projectId: string;
   reason: 'switch' | 'end-day';
-  draft: string;
+  /** null：还没动过输入框，显示并保存项目此刻的「上次停在」 */
+  draft: string | null;
 }
 
 export interface SandglassStore extends TaskActions, ProjectActions, FocusActions, PersistenceActions {
@@ -68,13 +69,10 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   view: NavView;
   hyperfocusOpen: boolean;
   focusFeedback: CompletedFocus | null;
-  /** 这一轮结束后，用户又明确进入或操作的项目。 */
-  workAfterFocus: { roundId: string; projectId: string | null } | null;
-  lastWorkProjectId: string | null;
-  lastWorkDeliverableId: string | null;
-  rememberWork: (projectId: string | null, deliverableId?: string | null) => void;
+  /** 「更新上次停在」：新一轮换了项目或主动收工时，问上一轮专注的项目 */
   resumePrompt: ResumePrompt | null;
-  endDay: { afterDraft: ResumePrompt | null } | null;
+  /** 收工中：先处理 resumePrompt，再打开整理弹窗 */
+  endDay: boolean;
   beginEndDay: () => void;
   closeEndDay: () => void;
   editResumeDraft: (value: string) => void;
@@ -96,12 +94,12 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   setReviewTab: (tab: SandglassStore['reviewTab']) => void;
   /** 阶段超期处理弹窗 */
   phaseSlip: { projectId: string; milestoneId: string } | null;
+  /** 确认交付 / 修改验收依据的弹窗 */
+  deliveryCheck: { projectId: string; deliverableId: string } | null;
   taskDialog: {
     open: boolean;
     fromCard?: boolean;
     projectTarget?: ProjectTarget;
-    /** 打开弹窗的任务板。修改任务归属不会切换工作项目。 */
-    boardProjectId?: string;
     taskId: string | null;
     defaultProjectId: string | null;
     defaultMilestoneId: string | null;
@@ -127,7 +125,7 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   consumeScroll: () => void;
   setHyperfocusOpen: (open: boolean) => void;
   setCmdkOpen: (open: boolean) => void;
-  setSelectedProjectId: (id: string | null, userSwitch?: boolean) => void;
+  setSelectedProjectId: (id: string | null) => void;
   openProject: (projectId: string, milestoneId?: string | null, tab?: 'board' | 'milestones') => void;
   openProjectContext: (projectId: string) => void;
   openDeliverable: (projectId: string, deliverableId: string, origin?: NavigationOrigin) => void;
@@ -140,7 +138,6 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   openTaskDialog: (opts?: {
     origin?: NavigationOrigin;
     projectTarget?: ProjectTarget;
-    boardProjectId?: string;
     taskId?: string | null;
     defaultProjectId?: string | null;
     defaultMilestoneId?: string | null;
@@ -190,7 +187,7 @@ export interface TaskActions {
   /** 补记计划外产出：时长可以不填，不填只记成果，不记专注（R4） */
   logQuickWin: (title: string, projectId?: string | null, minutes?: number | null) => Promise<void>;
   toggleTaskDone: (id: string) => Promise<void>;
-  moveTaskBoardStatus: (id: string, boardStatus: TaskBoardStatus, boardProjectId?: string) => Promise<void>;
+  moveTaskBoardStatus: (id: string, boardStatus: TaskBoardStatus) => Promise<void>;
   toggleTaskFocus: (id: string) => Promise<void>;
   deferTask: (id: string, days?: number) => Promise<void>;
   updateTask: (id: string, patch: Partial<Task>) => Promise<void>;
@@ -272,6 +269,8 @@ export interface ProjectActions {
     patch: DeliverableInput,
   ) => Promise<void>;
   chooseDeliverableStatus: (projectId: string, id: string, status: Deliverable['status']) => Promise<void>;
+  openDeliveryCheck: (projectId: string, deliverableId: string) => void;
+  closeDeliveryCheck: () => void;
   cycleDeliverableStatus: (projectId: string, deliverableId: string) => Promise<void>;
   deleteDeliverable: (projectId: string, deliverableId: string) => Promise<boolean>;
 
@@ -285,7 +284,7 @@ export interface FocusActions {
   initTimer: () => Promise<() => void>;
   /** 开始新一轮；若上一轮已开始，会先保存它（绝不静默丢弃） */
   startFocus: (taskId: string | null, mode?: FocusMode, customMinutes?: number) => Promise<void>;
-  toggleFocusRunning: (displayedTaskId?: string | null) => Promise<void>;
+  toggleFocusRunning: () => Promise<void>;
   setFocusRunning: (running: boolean) => Promise<void>;
   /** 仅在空闲时切换模式，不会自动开始计时 */
   setTimerMode: (mode: FocusMode) => Promise<void>;

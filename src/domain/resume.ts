@@ -27,7 +27,7 @@ export const EMPTY_RESUME_LINKS: ResumeLinks = {
 
 /** 在离开时固定对象，回来查看时按 ID 读取最新标题。 */
 export function captureResumeLinks(
-  project: Project, data: Pick<SandglassSnapshot, 'tasks' | 'notes' | 'focusSessions'>, focus: ResumeFocus | null, viewedDeliverableId: string | null = null,
+  project: Project, data: Pick<SandglassSnapshot, 'tasks' | 'notes' | 'focusSessions'>, focus: ResumeFocus | null,
 ): ResumeLinks {
   const current = focus?.projectId === project.id
     ? data.tasks.find(t => t.id === focus.taskId && t.projectId === project.id) : undefined;
@@ -37,8 +37,7 @@ export function captureResumeLinks(
   for (const item of data.notes) {
     if (item.projectId === project.id && (!note || item.updatedAt > note.updatedAt)) note = item;
   }
-  const delivery = project.deliverables.find(d => d.id === viewedDeliverableId)
-    ?? project.deliverables.find(d => d.id === task?.deliverableId)
+  const delivery = project.deliverables.find(d => d.id === task?.deliverableId)
     ?? note?.refs.find(ref => ref.kind === 'deliverable' && project.deliverables.some(d => d.id === ref.id));
   return { resumeTaskId: taskId, resumeNoteId: note?.id ?? null, resumeDeliverableId: delivery?.id ?? null };
 }

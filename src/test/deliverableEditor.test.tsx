@@ -49,18 +49,6 @@ it('甲绑定乙的原稿，MCP 签发后才保存甲，重载两卡共用签发
   ]));
 });
 
-it('甲明确改过刚选材料的字段，乙已签发时保留甲的草稿并拒绝覆盖', async () => {
-  const closed = editor();
-  bindOriginal();
-  fireEvent.change(screen.getByLabelText('材料名称 1'), { target: { value: '手改原稿' } });
-  await sign();
-  fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('发生了变化');
-  expect(screen.getByLabelText('材料名称 1')).toHaveValue('手改原稿');
-  expect(closed).not.toHaveBeenCalled();
-  expect(store.getState().projects[0].links[0].label).toBe('签发稿');
-});
-
 it.each([['文件', false, 'file'], ['文件夹', true, 'folder']] as const)('旧路径直接更换为%s，取消保留原绑定，选定后保存实际类型', async (label, directory, kind) => {
   const p = writeDeliverable(project, [], 'a', { materials: [{ kind: 'path', name: '验收资料', value: '~/Documents/验收' }] }).project;
   store.setState({ projects: [p] });

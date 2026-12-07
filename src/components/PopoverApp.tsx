@@ -160,7 +160,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
             {formatTimerMMSS(displaySec)}
           </span>
           <button
-            onClick={() => void toggleFocusRunning(focusTask?.id ?? null)}
+            onClick={() => void toggleFocusRunning()}
             className="px-btn-primary flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-[var(--on-accent)]"
             style={{ background: 'var(--accent)' }}
             aria-label={timer.running ? '暂停专注' : '开始专注'}

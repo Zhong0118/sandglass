@@ -204,9 +204,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
 
   const handleSave = async (beforeSwitch = false) => {
     const taskId = taskDialog.taskId ?? pendingSaveId.current;
-    const { tasks, focusFeedback } = useSandglassStore.getState();
-    const shouldRememberWork = taskDialog.boardProjectId !== undefined || focusFeedback !== null;
-    const latest = taskId ? tasks.find(t => t.id === taskId) : null;
+    const latest = taskId ? useSandglassStore.getState().tasks.find(t => t.id === taskId) : null;
     if (taskId && !latest) {
       showToast('这条任务已经被删除了');
       if (!beforeSwitch) closeTaskDialog();
@@ -224,21 +222,18 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     if (newSubText.trim()) {
       fields.subtasks = [...subtasks, { id: uid('sub'), title: newSubText.trim(), done: false }];
     }
-    let editedTaskId = pendingSaveId.current;
     try {
       if (latest) {
         const patch = changedFields(fields);
         if (patch.subtasks && initialTaskRef.current) {
           patch.subtasks = mergeSubtasks(initialTaskRef.current.subtasks, patch.subtasks, latest.subtasks);
         }
-        if (Object.keys(patch).length) {
-          await updateTask(latest.id, patch);
-          editedTaskId = latest.id;
-        }
+        if (Object.keys(patch).length) await updateTask(latest.id, patch);
+        if (beforeSwitch) pendingSaveId.current = latest.id;
       } else {
-        editedTaskId = (await addTask(fields)).id;
+        const created = await addTask(fields);
+        if (beforeSwitch) pendingSaveId.current = created.id;
       }
-      if (beforeSwitch || (shouldRememberWork && editedTaskId)) pendingSaveId.current = editedTaskId ?? taskId;
       if (pendingSaveId.current) {
         // 已写入内存。落盘失败后，继续编辑要相对于这次提交计算差异。
         if (initialTaskRef.current) initialTaskRef.current = { ...initialTaskRef.current, ...fields };
@@ -252,11 +247,6 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     } catch (err) {
       showToast(`保存任务失败：${err instanceof Error ? err.message : String(err)}`);
       return false;
-    }
-    const s = useSandglassStore.getState();
-    if (editedTaskId && shouldRememberWork && s.focusFeedback?.id === focusFeedback?.id) {
-      const saved = s.tasks.find(t => t.id === editedTaskId);
-      if (saved) s.rememberWork(taskDialog.boardProjectId ?? saved.projectId);
     }
     showToast(taskId ? '已更新任务' : '已创建任务');
     if (!beforeSwitch) closeTaskDialog();

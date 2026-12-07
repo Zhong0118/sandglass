@@ -1,4 +1,4 @@
-import { externalUrl, LINK_HINT, materialKey, pruneMaterials, writeDeliverable } from '../domain/deliverables';
+import { externalUrl, LINK_HINT, materialKey, needsDeliveryCheck, pruneMaterials, writeDeliverable } from '../domain/deliverables';
 import { countsForProgress } from '../domain/telemetry';
 import { projectDateError } from '../domain/projectDates';
 import { cleanTagInput, instantiateTemplate, projectTagUsage, templateFromProject } from '../domain/projectTemplates';
@@ -397,28 +397,20 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
     },
 
     chooseDeliverableStatus: async (projectId, id, status) => {
-      const current = () => get().projects.find(p => p.id === projectId)?.deliverables.find(d => d.id === id);
-      let card = current();
-      if (!card || card.status === status) return;
-      let confirmed = false;
-      if (status === 'delivered' && card.criteria.some(c => !c.checkedOn)) {
-        while (true) {
-          const remaining = card.criteria.filter(c => !c.checkedOn);
-          confirmed = await get().requestConfirm({
-            title: remaining.length ? '还有验收条件未勾选' : '验收条件已全部勾选',
-            message: remaining.map(c => '· ' + c.title).join('\n'),
-            confirmLabel: remaining.length ? '仍然交付' : '确认交付', cancelLabel: '返回核对',
-          });
-          if (!confirmed) return;
-          card = current();
-          if (!card || card.status === status) return;
-          const latest = card.criteria.filter(c => !c.checkedOn);
-          if (latest.length === remaining.length && latest.every((c, i) => c.id === remaining[i].id && c.title === remaining[i].title)) break;
-        }
+      const project = get().projects.find(p => p.id === projectId);
+      const card = project?.deliverables.find(d => d.id === id);
+      if (!project || !card || card.status === status) return;
+      // 确认交付时一次选出验收依据；没有条件、材料和笔记可核对时直接交付
+      if (status === 'delivered' && needsDeliveryCheck(project, get().notes, card)) {
+        set({ deliveryCheck: { projectId, deliverableId: id } });
+        return;
       }
-      try { await get().updateDeliverable(projectId, id, { status, confirmIncomplete: confirmed }); }
-      catch (err) { get().showToast(String(err)); }
+      try { await get().updateDeliverable(projectId, id, { status }); }
+      catch (err) { get().showToast(err instanceof Error ? err.message : String(err)); }
     },
+
+    openDeliveryCheck: (projectId, deliverableId) => set({ deliveryCheck: { projectId, deliverableId } }),
+    closeDeliveryCheck: () => set({ deliveryCheck: null }),
 
     cycleDeliverableStatus: async (projectId, deliverableId) => {
       const proj = get().projects.find((p) => p.id === projectId);

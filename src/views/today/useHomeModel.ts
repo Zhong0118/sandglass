@@ -112,7 +112,7 @@ export function usePrimaryActions(m: HomeModel, immersive = false) {
     onPrimary: () => {
       // 意境态是首页的安静落地页；真正开始（或继续）一轮就进入全屏专注，两者不再重复
       const starting = !timer.running;
-      void toggleFocusRunning(m.focusTask?.id ?? null);
+      void toggleFocusRunning();
       if (immersive && starting) setHyperfocusOpen(true);
     },
     secondaryLabel: active ? '结束专注' : taskToComplete && !taskToComplete.done ? (m.feedback ? '标记任务完成' : '完成任务') : null,

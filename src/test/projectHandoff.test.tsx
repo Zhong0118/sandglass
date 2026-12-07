@@ -1,47 +1,65 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { createSeedSnapshot } from '../data/seed';
 import { normalizeSnapshot } from '../data/normalize';
+import { timerService } from '../platform/timerService';
 import { useSandglassStore } from '../store/useSandglassStore';
-import { NotesView } from '../views/NotesView';
 import { ProjectsView } from '../views/ProjectsView';
 
 const store = useSandglassStore;
 const initial = store.getState();
 const seed = createSeedSnapshot();
 const [paper, crm] = seed.projects;
+const lab = { ...crm, id: 'lab', title: '丙实验', resumeNote: '丙原文' };
 const report = paper.deliverables[0];
-const task = { ...seed.tasks[0], projectId: paper.id, deliverableId: report.id, title: '写论文' };
+const task = { ...seed.tasks[0], id: 'write', projectId: paper.id, deliverableId: report.id, title: '写论文', done: false };
+const build = { ...task, id: 'build', projectId: crm.id, deliverableId: null, title: '搭建服务' };
+const experiment = { ...task, id: 'experiment', projectId: lab.id, deliverableId: null, title: '跑实验' };
 const note = { ...seed.notes[0], projectId: paper.id, title: '实验笔记', updatedAt: 1 };
-const field = () => screen.getByRole('textbox', { name: /下次从哪继续/ });
+const field = () => screen.getByRole('textbox', { name: /· 上次停在$/ });
+const noPrompt = () => expect(screen.queryByRole('textbox', { name: /· 上次停在$/ })).toBeNull();
+// 每轮专注以开始时刻区分，测试里两轮之间要让时间往前走。
+const start = (id: string) => { vi.setSystemTime(Date.now() + 60_000); return store.getState().startFocus(id); };
+let unsubscribe: () => void;
 
-beforeEach(() => {
+beforeAll(() => vi.useFakeTimers());
+afterAll(() => vi.useRealTimers());
+beforeEach(async () => {
+  vi.setSystemTime(new Date(2026, 11, 7, 9));
   HTMLElement.prototype.scrollIntoView = vi.fn();
   store.setState({
     ...seed, phase: 'ready', settings: { ...seed.settings, motion: 'reduce' },
-    projects: [paper, crm], tasks: [task], notes: [note], focusSessions: [],
-    view: 'projects', selectedProjectId: paper.id, timer: { ...initial.timer, taskId: task.id, running: true },
+    projects: [paper, crm, lab], tasks: [task, build, experiment], notes: [note], focusSessions: [],
+    view: 'projects', selectedProjectId: paper.id,
   });
+  await timerService().reset();
+  unsubscribe = await store.getState().initTimer();
 });
-afterEach(() => { cleanup(); store.setState(initial, true); });
+afterEach(async () => {
+  cleanup();
+  unsubscribe();
+  await timerService().reset();
+  store.setState(initial, true);
+});
 
-it('切换后保存到离开的项目，锁定当时的三个关联，重载仍能回到现场', async () => {
+it('新一轮换了项目才问上一轮的项目，保存时锁定当时的关联，重载后能回到现场', async () => {
   render(<ProjectsView />);
-  act(() => store.getState().openProject(crm.id));
-  expect(store.getState().selectedProjectId).toBe(crm.id);
+  await act(() => start(task.id));
+  noPrompt();
+  await act(() => start(build.id));
+  expect(field()).toHaveAccessibleName(paper.title + ' · 上次停在');
+  expect(field()).toHaveValue(paper.resumeNote);
   fireEvent.change(field(), { target: { value: '先核对图二' } });
   act(() => store.setState({ notes: [...store.getState().notes, { ...note, id: 'later', updatedAt: 2 }] }));
   fireEvent.keyDown(field(), { key: 'Enter', isComposing: true });
   expect(field()).toHaveValue('先核对图二');
-  fireEvent.click(screen.getByRole('button', { name: '保存接续说明' }));
+  fireEvent.click(screen.getByRole('button', { name: '保存上次停在' }));
+  noPrompt();
   await store.getState().flushPersist(true);
   const saved = normalizeSnapshot(JSON.parse(localStorage.getItem('sandglass.snapshot.v3')!));
-  expect(saved.projects.find(p => p.id === paper.id)).toMatchObject({
-    resumeNote: '先核对图二', resumeTaskId: task.id, resumeNoteId: note.id, resumeDeliverableId: report.id,
-  });
-  expect(saved.projects.find(p => p.id === crm.id)?.resumeNote).toBe(crm.resumeNote);
+  expect(saved.projects.map(p => p.resumeNote)).toEqual(['先核对图二', crm.resumeNote, '丙原文']);
+  expect(saved.projects[0]).toMatchObject({ resumeTaskId: task.id, resumeNoteId: note.id, resumeDeliverableId: report.id });
   act(() => { store.setState(saved); store.getState().openProject(paper.id); });
-  fireEvent.click(screen.getByRole('button', { name: '跳过' }));
   for (const [label, check] of [
     ['任务：写论文', () => expect(store.getState().taskDialog.taskId).toBe(task.id)],
     ['笔记：实验笔记', () => expect(store.getState().pendingNoteId).toBe(note.id)],
@@ -51,91 +69,46 @@ it('切换后保存到离开的项目，锁定当时的三个关联，重载仍�
     check();
     act(() => { const s = store.getState(); if (s.taskDialog.open) s.closeTaskDialog(); else s.goBack(); });
     expect(store.getState().selectedProjectId).toBe(paper.id);
-    expect(screen.getByTitle('先核对图二')).toBeVisible();
   }
 });
 
-it('同项目切视角不提问，切走可以跳过，保存新一句会覆盖旧的一句', () => {
+it('停在乙的页面用 ⌘K 开始甲的任务：提示写明问的是上一轮的丙并预填丙的原文，保存只改丙，换页不问', async () => {
   render(<ProjectsView />);
-  act(() => store.getState().openProjectContext(paper.id));
-  expect(screen.queryByRole('textbox', { name: /下次从哪继续/ })).toBeNull();
+  await act(() => start(experiment.id));
   act(() => store.getState().openProject(crm.id));
-  fireEvent.change(field(), { target: { value: '草稿' } });
-  fireEvent.keyDown(field(), { key: 'Escape' });
-  expect(store.getState().projects[0].resumeNote).toBe(paper.resumeNote);
-  act(() => store.getState().openProject(paper.id));
-  fireEvent.click(screen.getByRole('button', { name: '跳过' }));
-  act(() => store.getState().openProject(crm.id));
-  fireEvent.change(field(), { target: { value: '新的下一步' } });
+  await act(() => store.getState().moveTaskBoardStatus(build.id, 'review'));
+  noPrompt();
+  await act(() => start(task.id));
+  expect(field()).toHaveAccessibleName('丙实验 · 上次停在');
+  expect(field()).toHaveValue('丙原文');
+  fireEvent.change(field(), { target: { value: '第二组 seed 还没看' } });
   fireEvent.keyDown(field(), { key: 'Enter' });
-  expect(store.getState().projects[0].resumeNote).toBe('新的下一步');
+  expect(store.getState().projects.map(p => p.resumeNote)).toEqual([paper.resumeNote, crm.resumeNote, '第二组 seed 还没看']);
+  act(() => store.getState().openProject(lab.id));
+  noPrompt();
 });
 
-it('从交付卡停手，没有专注任务或笔记也能回到刚打开的交付物', () => {
-  store.setState({ timer: initial.timer, tasks: [], notes: [] });
-  render(<ProjectsView />);
-  fireEvent.click(screen.getByRole('tab', { name: /阶段与交付/ }));
-  fireEvent.click(screen.getByRole('button', { name: report.title }));
-  act(() => store.getState().openProject(crm.id));
-  fireEvent.change(field(), { target: { value: '先复核验收条件' } });
-  fireEvent.click(screen.getByRole('button', { name: '保存接续说明' }));
-  expect(store.getState().projects[0]).toMatchObject({
-    resumeNote: '先复核验收条件', resumeTaskId: null, resumeNoteId: null, resumeDeliverableId: report.id,
-  });
-});
-
-it('另一窗口结算了移进乙的任务，乙收工或编辑停手现场仍关联乙自己的专注记录', () => {
-  const moved = { ...task, projectId: crm.id };
-  const build = { ...moved, id: 'build', title: '搭建服务' };
-  const recent = { ...seed.focusSessions[0], taskId: moved.id, projectId: paper.id, endedAt: Date.now() };
-  store.setState({
-    selectedProjectId: crm.id, lastWorkProjectId: crm.id, timer: { ...initial.timer, taskId: moved.id },
-    tasks: [moved, build], focusSessions: [recent, { ...recent, id: 'previous', taskId: build.id, projectId: crm.id, endedAt: recent.endedAt - 120_000 }],
-  });
-  const s = store.getState();
-  s.beginEndDay();
-  expect(store.getState().resumePrompt).toMatchObject({ projectId: crm.id, resumeTaskId: build.id });
-  s.resolveResumePrompt(false);
-  s.closeEndDay();
+it('在项目头直接改上次停在，关联今天在这个项目最近一轮的任务', async () => {
+  await start(build.id);
+  store.getState().openProject(crm.id);
   render(<ProjectsView />);
   fireEvent.click(screen.getByRole('button', { name: '编辑停手现场' }));
   const input = screen.getByRole('textbox', { name: '停手现场' });
   fireEvent.change(input, { target: { value: '继续搭建服务' } });
   fireEvent.keyDown(input, { key: 'Enter' });
-  expect(store.getState().projects.find(p => p.id === crm.id)).toMatchObject({ resumeNote: '继续搭建服务', resumeTaskId: build.id });
+  expect(store.getState().projects[1]).toMatchObject({ resumeNote: '继续搭建服务', resumeTaskId: build.id });
 });
 
-it('对象移动、删除或归档后不会出现失效入口，已有说明可以保留', () => {
+it('上一轮的项目已归档时不问；关联对象移走或删除后不显示失效入口', async () => {
   const saved = { ...paper, resumeTaskId: task.id, resumeNoteId: note.id, resumeDeliverableId: report.id, deliverables: [] };
-  store.setState({ projects: [saved, crm], tasks: [{ ...task, projectId: crm.id }], notes: [{ ...note, projectId: crm.id }] });
+  store.setState({ projects: [saved, crm, lab], tasks: [{ ...task, projectId: crm.id }, build, experiment], notes: [{ ...note, projectId: crm.id }] });
   render(<ProjectsView />);
   expect(screen.getByTitle(saved.resumeNote)).toBeVisible();
   for (const name of ['任务：写论文', '笔记：实验笔记', '交付物：' + report.title]) {
     expect(screen.queryByRole('button', { name })).toBeNull();
   }
-  act(() => store.setState({ projects: [{ ...saved, status: 'done' }, crm] }));
-  act(() => store.getState().openProject(crm.id));
-  expect(screen.queryByRole('textbox', { name: /下次从哪继续/ })).toBeNull();
-});
-
-it('在甲查看交付再编辑无关联笔记，保存现场后重载只在甲找回两者', async () => {
-  store.setState({ tasks: [], timer: initial.timer, notes: [{ ...note, refs: [] }],
-    projects: [paper, { ...crm, resumeDeliverableId: null, resumeNoteId: null }] });
-  const ui = render(<ProjectsView/>);
-  fireEvent.click(screen.getByRole('tab', { name: /阶段与交付/ }));
-  fireEvent.click(screen.getByRole('button', { name: report.title }));
-  act(() => store.getState().openNote(note.id));
-  ui.rerender(<NotesView/>);
-  fireEvent.change(screen.getByRole('textbox', { name: '笔记标题' }), { target: { value: '甲刚编辑的笔记' } });
-  act(() => store.getState().openProject(crm.id));
-  ui.rerender(<ProjectsView/>);
-  fireEvent.change(field(), { target: { value: '继续验收' } });
-  fireEvent.click(screen.getByRole('button', { name: '保存接续说明' }));
-  await store.getState().flushPersist(true);
-  const saved = normalizeSnapshot(JSON.parse(localStorage.getItem('sandglass.snapshot.v3')!));
-  expect(saved.projects[0]).toMatchObject({ resumeDeliverableId: report.id, resumeNoteId: note.id });
-  expect(saved.projects[1]).toMatchObject({ resumeDeliverableId: null, resumeNoteId: null });
-  act(() => { store.setState(saved); store.getState().openProject(paper.id); });
-  expect(screen.getByRole('button', { name: '笔记：甲刚编辑的笔记' })).toBeVisible();
-  expect(screen.getByRole('button', { name: '交付物：' + report.title })).toBeVisible();
+  await act(() => start(experiment.id));
+  act(() => store.setState({ projects: [saved, crm, { ...lab, status: 'done' }] }));
+  await act(() => start(build.id));
+  expect(store.getState().resumePrompt).toBeNull();
 });

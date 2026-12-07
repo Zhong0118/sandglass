@@ -6,13 +6,10 @@ import { computeTodayStats } from '../domain/telemetry';
 import { computeWeeklyReport } from '../utils/weeklyReport';
 import { PopoverApp } from '../components/PopoverApp';
 import { HyperfocusOverlay } from '../components/HyperfocusOverlay';
-import { TaskDialog } from '../components/TaskDialog';
 import { timerService } from '../platform/timerService';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { TodayView } from '../views/TodayView';
-import { ProjectsView } from '../views/ProjectsView';
 import { TelemetryView } from '../views/TelemetryView';
-import { ResumeRow } from '../views/projects/ResumeRow';
 import { setCompletionPlaying } from '../theme/completionMotion';
 
 vi.mock('../components/hero/HeroScene', () => ({ HeroScene: () => null }));
@@ -91,14 +88,15 @@ it('首页手动结束暂停的轮次只记时，主动收工等动画结束后�
   await act(async () => fireEvent.click(screen.getByRole('button', { name: '暂停' })));
   await act(async () => fireEvent.click(screen.getByRole('button', { name: '结束专注' })));
   review(0, 2, 1);
-  expect(screen.queryByRole('textbox', { name: /下次从哪继续/ })).toBeNull();
+  expect(screen.queryByRole('textbox', { name: /上次停在/ })).toBeNull();
   const canvas = document.createElement('canvas');
   act(() => setCompletionPlaying(canvas, true));
   fireEvent.click(screen.getByRole('button', { name: '收工' }));
-  expect(screen.queryByRole('textbox', { name: /下次从哪继续/ })).toBeNull();
+  expect(screen.queryByRole('textbox', { name: /上次停在/ })).toBeNull();
   act(() => setCompletionPlaying(canvas, false));
-  const input = screen.getByRole('textbox', { name: '论文，下次从哪继续？' });
+  const input = screen.getByRole('textbox', { name: '论文 · 上次停在' });
   expect(input).toHaveFocus();
+  expect(input).toHaveValue(createSeedSnapshot().projects[0].resumeNote);
   fireEvent.keyDown(input, { key: 'Escape' });
   await act(async () => fireEvent.click(screen.getByRole('button', { name: '全部挪到明天' })));
   fireEvent.click(screen.getByRole('button', { name: '写今天的复盘' }));
@@ -138,45 +136,116 @@ it('全屏手动结束自由专注，沿用自由目标继续，不会误勾推�
   expect(store.getState().resumePrompt).toBeNull();
 });
 
-it('收工优先保留手选的项目；空白工作台和只有补记时直接整理', () => {
+it('收工只问今天最近一轮的项目；只有补记或昨天的记录时直接整理', () => {
   const s = store.getState();
-  const old = { ...createSeedSnapshot().focusSessions[0], projectId: s.projects[0].id, taskId: 'paper' };
-  store.setState({ focusSessions: [{ ...old, endedAt: Date.now(), source: 'manual' }, { ...old, endedAt: Date.now() - 86_400_000 }] });
+  const [paper, dev] = s.projects;
+  const old = { ...createSeedSnapshot().focusSessions[0], projectId: paper.id, taskId: 'paper', source: undefined };
+  store.setState({ focusSessions: [{ ...old, endedAt: Date.now(), source: 'manual' }, { ...old, id: 'yesterday', endedAt: Date.now() - 86_400_000 }] });
   s.beginEndDay();
-  expect(store.getState()).toMatchObject({ endDay: { afterDraft: null }, resumePrompt: null });
+  expect(store.getState()).toMatchObject({ endDay: true, resumePrompt: null });
   s.closeEndDay();
-  s.rememberWork(s.projects[1].id);
+  store.setState({ focusSessions: [...store.getState().focusSessions, { ...old, id: 'today', projectId: dev.id, taskId: null, endedAt: Date.now() - 60_000 }] });
   s.beginEndDay();
-  expect(store.getState().resumePrompt).toMatchObject({ projectId: s.projects[1].id, resumeTaskId: null });
+  expect(store.getState().resumePrompt).toMatchObject({ projectId: dev.id, draft: null, reason: 'end-day' });
   s.editResumeDraft('整理最新笔记');
   s.resolveResumePrompt(true);
+  expect(store.getState()).toMatchObject({ endDay: true, resumePrompt: null });
   expect(store.getState().projects[1].resumeNote).toBe('整理最新笔记');
 });
 
-it('先切项目再切计时只问一次，收工时保留待写草稿和收工当时的关联', async () => {
+it('收工时没改过的换项目提示换成最后一轮的项目，保存只改它；改过的草稿留着', async () => {
   const [a, b] = store.getState().projects;
   const [task] = store.getState().tasks;
-  const second = { ...task, id: 'second', projectId: b.id };
-  const note = { ...createSeedSnapshot().notes[0], id: 'original', projectId: b.id, updatedAt: 1 };
-  store.setState({ view: 'projects', selectedProjectId: a.id, tasks: [task, second], notes: [note] });
+  const second = { ...task, id: 'second', projectId: b.id, isFocus: false };
+  store.setState({ tasks: [task, second] });
+  const s = store.getState();
+  const next = () => vi.setSystemTime(Date.now() + 60_000);
+  await s.startFocus(task.id);
+  next();
+  await s.startFocus(second.id);
+  expect(store.getState().resumePrompt).toMatchObject({ projectId: a.id, reason: 'switch' });
+  next();
+  await s.finishFocusSession();
+  s.beginEndDay();
+  expect(store.getState().resumePrompt).toMatchObject({ projectId: b.id, draft: null, reason: 'end-day' });
+  s.resolveResumePrompt(false);
+  expect(store.getState().projects.map(p => p.resumeNote)).toEqual([a.resumeNote, b.resumeNote]);
+  s.closeEndDay();
+  s.beginEndDay();
+  s.editResumeDraft('乙的说明');
+  s.resolveResumePrompt(true);
+  expect(store.getState().projects.map(p => p.resumeNote)).toEqual([a.resumeNote, '乙的说明']);
+  s.closeEndDay();
+  next();
+  await s.startFocus(task.id);
+  s.editResumeDraft('乙还没写完');
+  next();
+  await s.finishFocusSession();
+  s.beginEndDay();
+  expect(store.getState().resumePrompt).toMatchObject({ projectId: b.id, draft: '乙还没写完' });
+});
+
+it('换项目的提示没动过时，在项目头改了说明：提示跟着显示新文，收工问最后一轮的项目，不写回旧文', async () => {
+  const [a, b] = store.getState().projects;
+  const [task] = store.getState().tasks;
+  store.setState({ tasks: [task, { ...task, id: 'second', projectId: b.id, isFocus: false }] });
+  const s = store.getState();
+  await s.startFocus(task.id);
+  vi.setSystemTime(Date.now() + 60_000);
+  await s.startFocus('second');
+  expect(store.getState().resumePrompt).toMatchObject({ projectId: a.id, draft: null });
+  await s.updateProject(a.id, { resumeNote: '项目头里的新说明' });
+  render(<TodayView />);
+  expect(screen.getByRole('textbox', { name: a.title + ' · 上次停在' })).toHaveValue('项目头里的新说明');
+  cleanup();
+  vi.setSystemTime(Date.now() + 60_000);
+  await s.finishFocusSession();
+  s.beginEndDay();
+  expect(store.getState().resumePrompt).toMatchObject({ projectId: b.id, draft: null });
+  s.resolveResumePrompt(true);
+  expect(store.getState().projects.map(p => p.resumeNote)).toEqual(['项目头里的新说明', b.resumeNote]);
+});
+
+it('收工时把上次停在删空再保存，清掉这句和关联；跳过保留原文', async () => {
+  const [a, b] = store.getState().projects;
+  store.setState({ projects: [{ ...a, resumeNote: '原文', resumeTaskId: 'paper' }, b] });
+  const s = store.getState();
+  await s.startFocus('paper');
+  vi.setSystemTime(Date.now() + 60_000);
+  await s.finishFocusSession();
+  s.beginEndDay();
+  expect(store.getState().resumePrompt).toMatchObject({ projectId: a.id, draft: null });
+  s.editResumeDraft('');
+  s.resolveResumePrompt(false);
+  expect(store.getState().projects[0]).toMatchObject({ resumeNote: '原文', resumeTaskId: 'paper' });
+  s.closeEndDay();
+  s.beginEndDay();
+  s.editResumeDraft('  ');
+  s.resolveResumePrompt(true);
+  expect(store.getState().projects[0]).toMatchObject({ resumeNote: '', resumeTaskId: null, resumeNoteId: null, resumeDeliverableId: null });
+});
+
+it('切换页面和整理任务都不问；新一轮换了项目才问上一轮的项目，改过的草稿不被下一次切换替换', async () => {
+  const [a, b] = store.getState().projects;
+  const [task] = store.getState().tasks;
+  const second = { ...task, id: 'second', projectId: b.id, isFocus: false };
+  store.setState({ view: 'projects', selectedProjectId: a.id, tasks: [task, second] });
   const s = store.getState();
   await s.startFocus(task.id);
   s.openProject(b.id);
-  expect(store.getState().resumePrompt?.projectId).toBe(a.id);
-  s.resolveResumePrompt(false);
-  await s.startFocus(second.id);
+  await s.moveTaskBoardStatus(second.id, 'review');
+  s.openProjectContext(a.id);
   expect(store.getState().resumePrompt).toBeNull();
-  s.openProject(a.id);
+  vi.setSystemTime(Date.now() + 60_000);
+  await s.startFocus(second.id);
+  expect(store.getState().resumePrompt).toMatchObject({ projectId: a.id, draft: null, resumeTaskId: task.id, reason: 'switch' });
   s.editResumeDraft('继续第二段');
+  vi.setSystemTime(Date.now() + 60_000);
   await s.startFocus(task.id);
-  s.setView('today');
-  s.beginEndDay();
-  expect(store.getState().resumePrompt).toMatchObject({ projectId: b.id, draft: '继续第二段' });
-  store.setState({ notes: [...store.getState().notes, { ...note, id: 'late-change', projectId: a.id, updatedAt: 2 }] });
+  expect(store.getState().resumePrompt).toMatchObject({ projectId: a.id, draft: '继续第二段' });
   s.resolveResumePrompt(true);
-  expect(store.getState().resumePrompt).toMatchObject({ projectId: a.id, resumeNoteId: null, resumeTaskId: task.id });
-  s.resolveResumePrompt(false);
-  expect(store.getState().projects[1]).toMatchObject({ resumeNote: '继续第二段', resumeNoteId: note.id });
+  expect(store.getState().projects[0]).toMatchObject({ resumeNote: '继续第二段', resumeTaskId: task.id });
+  expect(store.getState().projects[1].resumeNote).toBe(b.resumeNote);
 });
 
 it('另一窗口先领取到点记录时，全屏仍能完成刚结束那轮的任务', async () => {
@@ -303,22 +372,6 @@ it.each(['主窗口', '菜单栏'])('自由专注自然结束，从%s续开仍�
   expect(store.getState().timer).toMatchObject({ running: true, taskId: 'paper' });
 });
 
-it('开始按钮仍显示旧任务时，先同步另一窗口刚选择的新目标', async () => {
-  const s = store.getState();
-  const other = { ...s.tasks[0], id: 'dev', title: '开发回归', projectId: s.projects[1].id };
-  store.setState({ tasks: [...s.tasks, other], hyperfocusOpen: true });
-  render(<HyperfocusOverlay />);
-  const chamber = within(screen.getByRole('dialog', { name: '全屏专注' }));
-  unsubscribe(); // 模拟计时器已收到另一窗口的选择，但变更事件尚未送达此窗口
-  await timerService().configure(other.id, 'pomodoro', 1500);
-  expect(chamber.getByRole('heading')).toHaveTextContent('写论文');
-  await act(async () => fireEvent.click(chamber.getByRole('button', { name: '开始专注' })));
-  expect((await timerService().get()).running).toBe(false);
-  expect(chamber.getByRole('heading')).toHaveTextContent(other.title);
-  await act(async () => fireEvent.click(chamber.getByRole('button', { name: '开始专注' })));
-  expect((await timerService().get())).toMatchObject({ taskId: other.id, running: true });
-});
-
 it.each(['手动结束', '自然到点'])('移动任务后%s，本轮反馈、下一轮目标与重载后的项目记时一致', async ending => {
   const s = store.getState();
   const [paper, dev] = s.projects;
@@ -387,275 +440,6 @@ it.each([
   if (save) expect(saved.projects[0]).toMatchObject({ resumeTaskId: null, resumeNoteId: note.id, resumeDeliverableId: report.id });
 });
 
-function threeProjects() {
-  const s = store.getState();
-  const [paper, dev] = s.projects;
-  const lab = { ...dev, id: 'lab', title: '丙实验', resumeNote: '丙原文' };
-  const writing = { ...s.tasks[0], actualMinutes: 0 };
-  const build = { ...writing, id: 'build', projectId: dev.id, title: '搭建服务' };
-  const experiment = { ...writing, id: 'experiment', projectId: lab.id };
-  store.setState({
-    projects: [{ ...paper, resumeNote: '甲原文' }, { ...dev, resumeNote: '乙原文' }, lab],
-    tasks: [writing, build, experiment],
-  });
-  return { paper, dev, lab, writing, build, experiment };
-}
-
-async function editTaskNotes(taskId: string) {
-  store.getState().openTaskDialog({ taskId });
-  const ui = render(<TaskDialog />);
-  fireEvent.change(screen.getByPlaceholderText(/补充参数设置/), { target: { value: '服务接口已联调' } });
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '保存修改' })); });
-  expect(store.getState().taskDialog.open).toBe(false);
-  ui.unmount();
-}
-
-async function reloadWorkbench() {
-  await store.getState().flushPersist(true);
-  store.setState({ projects: [], tasks: [], focusSessions: [] });
-  await store.getState().hydrate();
-  return store.getState();
-}
-
-async function dragBuildToDone() {
-  const handle = screen.getByRole('button', { name: '拖动任务 搭建服务' });
-  const card = handle.parentElement!.parentElement!;
-  const column = screen.getByText('已完成', { selector: '.sg-label' }).parentElement!.parentElement!;
-  // jsdom 没有布局。给卡片和目标列尺寸，其余交给看板的指针传感器和碰撞检测。
-  vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 50));
-  vi.spyOn(column, 'getBoundingClientRect').mockReturnValue(new DOMRect(200, 0, 120, 200));
-  const pointer = (type: string, x: number) => Object.assign(
-    new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: 20 }),
-    { isPrimary: true, pointerId: 1 },
-  );
-  fireEvent(handle, pointer('pointerdown', 20));
-  fireEvent(document, pointer('pointermove', 32));
-  fireEvent(document, pointer('pointermove', 240));
-  fireEvent(document, pointer('pointerup', 240));
-  await act(() => vi.advanceTimersByTimeAsync(50));
-  expect(within(column).getByRole('button', { name: '搭建服务' })).toBeVisible();
-}
-
-it('甲的番茄在乙看板自然到点，拖完搭建服务再专注丙，重载后只更新乙的接续说明', async () => {
-  const s = store.getState();
-  const { paper, dev, lab, writing, build, experiment } = threeProjects();
-  await s.startFocus(writing.id, 'pomodoro');
-  s.openProject(dev.id);
-  expect(store.getState().resumePrompt?.projectId).toBe(paper.id);
-  s.editResumeDraft('甲项目的交接');
-  s.resolveResumePrompt(true);
-  const ui = render(<ProjectsView />);
-  await expire();
-  await s.moveTaskBoardStatus(build.id, build.boardStatus, dev.id);
-  expect(store.getState().workAfterFocus).toBeNull();
-  await dragBuildToDone();
-  ui.unmount();
-
-  await s.startFocus(experiment.id);
-  expect.soft(store.getState().resumePrompt?.projectId).toBe(dev.id);
-  s.editResumeDraft('乙项目的交接');
-  s.resolveResumePrompt(true);
-  const saved = await reloadWorkbench();
-  expect(saved.projects.map(p => [p.id, p.resumeNote])).toEqual([
-    [paper.id, '甲项目的交接'], [dev.id, '乙项目的交接'], [lab.id, '丙原文'],
-  ]);
-  expect(saved.tasks.find(t => t.id === build.id)).toMatchObject({ projectId: dev.id, boardStatus: 'done', done: true });
-});
-
-it('拖起的任务已移交给丙时，乙看板迟到的放下事件不会改动丙的任务', async () => {
-  const s = store.getState();
-  const { dev, lab, build } = threeProjects();
-  s.openProject(dev.id);
-  await s.updateTask(build.id, { projectId: lab.id });
-  await s.moveTaskBoardStatus(build.id, 'done', dev.id);
-  expect(store.getState().tasks.find(t => t.id === build.id)).toMatchObject({ projectId: lab.id, done: false, boardStatus: build.boardStatus });
-  expect(store.getState().lastWorkProjectId).toBe(dev.id);
-});
-
-it.each(['移交给丙', '只改备注'])('在乙看板将任务%s，打开丙时询问乙一次，重载保留说明和任务归属', async change => {
-  const s = store.getState();
-  const { paper, dev, lab, writing, build, experiment } = threeProjects();
-  await s.startFocus(writing.id, 'stopwatch');
-  vi.setSystemTime(Date.now() + 120_000);
-  await s.finishFocusSession();
-  s.openProject(dev.id);
-  expect(store.getState().resumePrompt?.projectId).toBe(paper.id);
-  s.editResumeDraft('甲项目的交接');
-  s.resolveResumePrompt(true);
-  const ui = render(<><ProjectsView /><TaskDialog /></>);
-  fireEvent.click(screen.getByRole('button', { name: build.title }));
-  const dialog = within(screen.getByRole('dialog', { name: '编辑任务' }));
-  if (change === '移交给丙') {
-    fireEvent.click(dialog.getByRole('button', { name: dev.title }));
-    fireEvent.click(dialog.getByRole('button', { name: lab.title }));
-  } else {
-    fireEvent.change(dialog.getByPlaceholderText(/补充参数设置/), { target: { value: '服务接口已联调' } });
-  }
-  await act(async () => { fireEvent.click(dialog.getByRole('button', { name: '保存修改' })); });
-  expect(store.getState()).toMatchObject({ selectedProjectId: dev.id, taskDialog: { open: false }, resumePrompt: null });
-
-  act(() => s.openProject(lab.id));
-  const prompt = screen.getByRole('textbox', { name: dev.title + '，下次从哪继续？' });
-  fireEvent.change(prompt, { target: { value: '乙项目的交接' } });
-  fireEvent.click(screen.getByRole('button', { name: '保存接续说明' }));
-  ui.unmount();
-  await s.startFocus(experiment.id);
-  expect(store.getState().resumePrompt).toBeNull();
-  const saved = await reloadWorkbench();
-  expect(saved.projects.map(p => p.resumeNote)).toEqual(['甲项目的交接', '乙项目的交接', '丙原文']);
-  expect(saved.tasks.find(t => t.id === build.id)).toMatchObject(change === '移交给丙'
-    ? { projectId: lab.id } : { projectId: dev.id, notes: '服务接口已联调' });
-});
-
-it.each(['甲的番茄在乙自然到点', '甲手动结算后打开乙'])('%s，在乙保存任务再开始丙的专注，两次交接分别留在甲和乙', async entry => {
-  const s = store.getState();
-  const { paper, dev, lab, writing, build, experiment } = threeProjects();
-  if (entry === '甲的番茄在乙自然到点') {
-    await s.startFocus(writing.id, 'pomodoro');
-  } else {
-    await s.startFocus(writing.id, 'stopwatch');
-    vi.setSystemTime(Date.now() + 120_000);
-    await s.updateTask(writing.id, { projectId: dev.id });
-    await s.finishFocusSession();
-  }
-  s.openProject(dev.id);
-  expect(store.getState().resumePrompt?.projectId).toBe(paper.id);
-  s.editResumeDraft('甲项目的交接');
-  s.resolveResumePrompt(true);
-  if (entry === '甲的番茄在乙自然到点') await expire();
-  await editTaskNotes(build.id);
-  expect(store.getState().focusFeedback?.taskAtStart?.projectId).toBe(paper.id);
-  await s.startFocus(experiment.id);
-  expect.soft(store.getState().resumePrompt).toMatchObject({ projectId: dev.id, resumeTaskId: null });
-  s.editResumeDraft('乙项目的交接');
-  s.resolveResumePrompt(true);
-
-  const saved = await reloadWorkbench();
-  expect(Object.fromEntries(saved.projects.map(p => [p.id, p.resumeNote]))).toEqual({
-    [paper.id]: '甲项目的交接', [dev.id]: '乙项目的交接', [lab.id]: '丙原文',
-  });
-  expect(saved.tasks.find(t => t.id === build.id)?.notes).toBe('服务接口已联调');
-});
-
-it('任务从甲移到乙后，重载乙的接续说明并点击接着做，只给乙原来专注的任务再记一分钟', async () => {
-  const s = store.getState();
-  const { paper, dev, lab, writing, build } = threeProjects();
-  await s.startFocus(build.id, 'stopwatch');
-  vi.setSystemTime(Date.now() + 60_000);
-  await s.finishFocusSession();
-  await s.startFocus(writing.id, 'stopwatch');
-  s.resolveResumePrompt(false);
-  await s.updateTask(writing.id, { projectId: dev.id });
-  vi.setSystemTime(Date.now() + 120_000);
-  await s.finishFocusSession();
-
-  s.openProject(dev.id);
-  s.editResumeDraft('甲的论文交接');
-  s.resolveResumePrompt(true);
-  await editTaskNotes(build.id);
-  s.openProject(lab.id);
-  expect(store.getState().resumePrompt?.projectId).toBe(dev.id);
-  s.editResumeDraft('下次继续搭建服务');
-  s.resolveResumePrompt(true);
-  const saved = await reloadWorkbench();
-  const project = saved.projects.find(p => p.id === dev.id)!;
-  expect(project).toMatchObject({ resumeNote: '下次继续搭建服务', resumeTaskId: build.id });
-  const ui = render(<ResumeRow project={project} />);
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '接着做：搭建服务' })); });
-  expect(store.getState().timer).toMatchObject({ running: true, taskId: build.id, taskAtStart: { projectId: dev.id } });
-  ui.unmount();
-  vi.setSystemTime(Date.now() + 60_000);
-  await s.finishFocusSession();
-
-  const final = await reloadWorkbench();
-  expect(final.focusSessions.map(r => [r.taskId, r.projectId, r.durationMinutes])).toEqual([
-    [build.id, dev.id, 1], [writing.id, paper.id, 2], [build.id, dev.id, 1],
-  ]);
-  expect(final.tasks.find(t => t.id === build.id)?.actualMinutes).toBe(2);
-  expect(final.tasks.find(t => t.id === writing.id)?.actualMinutes).toBe(2);
-});
-
-it('到点后在乙保存失败时保留草稿，重试成功才把这次编辑记作在乙工作', async () => {
-  const s = store.getState();
-  const { dev, writing, build } = threeProjects();
-  await s.startFocus(writing.id, 'pomodoro');
-  s.openProject(dev.id);
-  s.resolveResumePrompt(false);
-  await expire();
-  s.openTaskDialog({ taskId: build.id });
-  render(<TaskDialog />);
-  const notes = screen.getByPlaceholderText(/补充参数设置/);
-  fireEvent.change(notes, { target: { value: '服务接口已联调' } });
-  const save = screen.getByRole('button', { name: '保存修改' });
-  const write = vi.spyOn(sandglassRepository, 'save').mockRejectedValueOnce(new Error('磁盘写入失败'));
-  try {
-    await act(async () => { fireEvent.click(save); });
-    expect(notes).toHaveValue('服务接口已联调');
-    expect(store.getState()).toMatchObject({ workAfterFocus: null, taskDialog: { open: true } });
-    await act(async () => { fireEvent.click(save); });
-    expect(store.getState()).toMatchObject({ workAfterFocus: { projectId: dev.id }, taskDialog: { open: false } });
-  } finally { write.mockRestore(); }
-});
-
-it.each([false, true])('结算前查看过丙，续开同一任务时区分结算后是否又在丙工作（%s）', async workedAfter => {
-  const s = store.getState();
-  const [paper, dev] = s.projects;
-  const lab = { ...dev, id: 'lab', title: '丙实验' };
-  store.setState({ projects: [paper, dev, lab] });
-  await s.startFocus('paper', 'stopwatch');
-  await s.updateTask('paper', { projectId: dev.id });
-  s.openProject(lab.id);
-  s.resolveResumePrompt(false);
-  s.setView('today');
-  vi.setSystemTime(Date.now() + 120_000);
-  await s.finishFocusSession();
-  if (workedAfter) s.rememberWork(lab.id); // 例如修改丙的笔记
-  await s.startFocus('paper');
-  expect(store.getState().resumePrompt?.projectId).toBe(workedAfter ? lab.id : paper.id);
-  expect(store.getState().timer.taskAtStart?.projectId).toBe(dev.id);
-});
-
-it.each([true, false])('无项目任务计时后移入项目，按是否有启动快照（%s）决定接续归属', async captured => {
-  const s = store.getState();
-  const devId = s.projects[1].id;
-  await s.updateTask('paper', { projectId: null });
-  if (captured) await s.startFocus('paper', 'stopwatch');
-  else await timerService().start('paper', 'stopwatch', 1500); // 旧计时器缺少启动快照
-  await s.updateTask('paper', { projectId: devId });
-  vi.setSystemTime(Date.now() + 120_000);
-  for (const finished of [false, true]) {
-    if (finished) await s.finishFocusSession();
-    s.beginEndDay();
-    expect.soft(store.getState().resumePrompt?.projectId ?? null).toBe(captured ? null : devId);
-    if (!captured) expect(store.getState().resumePrompt?.resumeTaskId).toBe('paper');
-    s.resolveResumePrompt(false);
-    s.closeEndDay();
-  }
-  const another = { ...s.tasks[0], id: 'another', projectId: s.projects[0].id };
-  store.setState({ tasks: [...store.getState().tasks, another] });
-  await s.startFocus(another.id);
-  expect(store.getState().resumePrompt?.projectId ?? null).toBe(captured ? null : devId);
-});
-
-it('另一窗口结算后，即使跨过午夜也能从刚落盘的一轮识别原项目，重新选同一任务只问一次', async () => {
-  const s = store.getState();
-  const [paper, dev] = s.projects;
-  vi.setSystemTime(new Date(2026, 11, 6, 23, 57));
-  await s.startFocus('paper', 'stopwatch');
-  await s.updateTask('paper', { projectId: dev.id });
-  vi.setSystemTime(Date.now() + 120_000);
-  await s.finishFocusSession();
-  // 这个窗口只有共享计时器和结算记录，没有发起结束操作的窗口所持的反馈。
-  store.setState({ focusFeedback: null, lastWorkProjectId: null });
-  vi.setSystemTime(Date.now() + 60_000);
-  await s.setFocusTarget('paper');
-  expect.soft(store.getState().resumePrompt).toMatchObject({ projectId: paper.id, reason: 'switch' });
-  s.resolveResumePrompt(false);
-  await s.startFocus('paper');
-  expect(store.getState().timer.taskAtStart?.projectId).toBe(dev.id);
-  expect(store.getState().resumePrompt).toBeNull();
-});
-
 it('明确传入已归档、已完成或已删除的任务，正在运行的另一轮完全保留', async () => {
   const s = store.getState();
   const [paper, dev] = s.projects;
@@ -686,7 +470,7 @@ it('归档前开始的轮次正常结算，另一窗口迟到的暂停不会重�
   // 模拟读取共享状态与提交暂停之间，原来的一轮已被结束。
   const read = vi.spyOn(svc, 'get').mockResolvedValueOnce(running);
   try {
-    await s.toggleFocusRunning('paper');
+    await s.toggleFocusRunning();
   } finally {
     read.mockRestore();
   }

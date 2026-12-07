@@ -1,126 +1,74 @@
 import { focusRoundProjectId } from '../domain/focusRound';
-import { captureResumeLinks, type ResumeFocus } from '../domain/resume';
-import type { FocusSession, TimerSnapshot } from '../domain/types';
+import { captureResumeLinks, EMPTY_RESUME_LINKS, type ResumeFocus } from '../domain/resume';
+import type { FocusSession } from '../domain/types';
 import { timerIsActive } from '../platform/timerService';
 import { isoDateOfTs, todayIso } from '../utils/date';
 import type { GetStore, ResumePrompt, SandglassStore, SetStore } from './types';
 
-export const EMPTY_WORK_CONTEXT = {
-  focusFeedback: null, workAfterFocus: null, lastWorkProjectId: null, lastWorkDeliverableId: null, resumePrompt: null, endDay: null,
-};
+// 「更新上次停在」只在两个时刻出现：新一轮专注换了项目，或者主动收工。
+// 问的都是上一轮专注所在的项目，输入框显示它此刻的「上次停在」（在项目头改了也跟着变）。在页面之间切换项目不问。
 
-function workAfterFocus(s: SandglassStore, projectId: string | null) {
-  if (!s.focusFeedback) return null;
-  const roundId = s.focusFeedback.id;
-  const previous = s.workAfterFocus;
-  if (previous?.roundId === roundId && previous.projectId === projectId) return previous;
-  return { roundId, projectId };
-}
+export const EMPTY_WORK_CONTEXT = { focusFeedback: null, resumePrompt: null, endDay: false };
 
-function roundFocus(s: SandglassStore, round: Pick<TimerSnapshot, 'taskId' | 'taskAtStart'>): ResumeFocus {
-  return { taskId: round.taskId, projectId: focusRoundProjectId(round, s.tasks) };
-}
-
-export function focusForHandoff(s: SandglassStore): ResumeFocus | null {
-  if (timerIsActive(s.timer) || s.timer.targetSelected) return roundFocus(s, s.timer);
-  if (s.focusFeedback) return roundFocus(s, s.focusFeedback);
-  const recent = latestFocusSession(s.focusSessions);
-  if (recent) return recent.taskId === s.timer.taskId ? recent : null;
-  return roundFocus(s, s.timer); // 旧计时器可能只保留了所选任务。
-}
-
-function promptFor(s: SandglassStore, projectId: string | null, focus: ResumeFocus | null, reason: ResumePrompt['reason']): ResumePrompt | null {
-  const project = s.projects.find(p => p.id === projectId && p.status !== 'done');
-  if (!project) return null;
-  const viewed = s.lastWorkProjectId === projectId ? s.lastWorkDeliverableId : null;
-  return { projectId: project.id, reason, draft: '', ...captureResumeLinks(project, s, focus, viewed) };
-}
-
-export function switchWorkProject(s: SandglassStore, from: string | null, to: string | null): Partial<SandglassStore> {
-  const next = { lastWorkProjectId: to, lastWorkDeliverableId: s.lastWorkProjectId === to ? s.lastWorkDeliverableId : null };
-  // 先切工作台、再把计时切到同一项目，属于同一次离开。
-  if (!from || !to || from === to || s.lastWorkProjectId === to || s.resumePrompt?.draft.trim() || s.endDay) return next;
-  return { ...next, resumePrompt: promptFor(s, from, focusForHandoff(s), 'switch') };
-}
-
-export function enterProject(s: SandglassStore, projectId: string | null, userSwitch = true): Partial<SandglassStore> {
-  const timerProject = timerIsActive(s.timer) || s.timer.targetSelected ? focusRoundProjectId(s.timer, s.tasks) : null;
-  const previous = s.view === 'projects' ? s.selectedProjectId : s.lastWorkProjectId ?? timerProject;
-  return {
-    ...switchWorkProject(s, userSwitch ? previous : null, projectId),
-    selectedProjectId: projectId,
-    workAfterFocus: userSwitch ? workAfterFocus(s, projectId) : s.workAfterFocus,
-  };
-}
-
-function latestFocusSession(sessions: FocusSession[], date?: string) {
-  let recent = null;
-  for (const session of sessions) {
-    if (session.source || (date && isoDateOfTs(session.endedAt) !== date)) continue;
-    if (!recent || session.endedAt > recent.endedAt) recent = session;
-  }
-  return recent;
-}
-
-export function leavingFocusProject(s: SandglassStore): string | null {
-  if (timerIsActive(s.timer) || s.timer.targetSelected) return focusRoundProjectId(s.timer, s.tasks);
-  if (s.focusFeedback) {
-    if (s.workAfterFocus?.roundId === s.focusFeedback.id) return s.workAfterFocus.projectId;
-    return focusRoundProjectId(s.focusFeedback, s.tasks);
-  }
-  if (s.lastWorkProjectId || !s.timer.taskId) return s.lastWorkProjectId;
-  // 另一窗口手动结束后，这里可能只有共享计时器留下的任务 ID 和已入库的轮次。
-  const recent = latestFocusSession(s.focusSessions);
-  return recent?.taskId === s.timer.taskId ? recent.projectId : null;
-}
-
-function endDayPrompt(s: SandglassStore): ResumePrompt | null {
-  if (timerIsActive(s.timer) || s.timer.targetSelected) {
-    const focus = roundFocus(s, s.timer);
-    return promptFor(s, focus.projectId, focus, 'end-day');
-  }
+/** 今天最近的一轮：正在计时的、刚结束的，或今天最后一条计时记录（补记不算）。 */
+export function lastRound(s: SandglassStore): ResumeFocus | null {
+  if (timerIsActive(s.timer)) return { taskId: s.timer.taskId, projectId: focusRoundProjectId(s.timer, s.tasks) };
   const today = todayIso();
-  const focus = s.focusFeedback && isoDateOfTs(s.focusFeedback.endedAt) === today
-    ? roundFocus(s, s.focusFeedback) : latestFocusSession(s.focusSessions, today);
-  return promptFor(s, s.lastWorkProjectId ?? focus?.projectId ?? null, focus, 'end-day');
+  const feedback = s.focusFeedback;
+  if (feedback && isoDateOfTs(feedback.endedAt) === today) {
+    return { taskId: feedback.taskId, projectId: focusRoundProjectId(feedback, s.tasks) };
+  }
+  let latest: FocusSession | null = null;
+  for (const session of s.focusSessions) {
+    if (session.source || isoDateOfTs(session.endedAt) !== today) continue;
+    if (!latest || session.endedAt > latest.endedAt) latest = session;
+  }
+  return latest && { taskId: latest.taskId, projectId: latest.projectId };
 }
 
-type ResumeActions = Pick<SandglassStore, 'beginEndDay' | 'closeEndDay' | 'editResumeDraft' | 'resolveResumePrompt' | 'rememberWork'>;
+function promptFor(s: SandglassStore, round: ResumeFocus | null, reason: ResumePrompt['reason']): ResumePrompt | null {
+  const project = s.projects.find(p => p.id === round?.projectId && p.status !== 'done');
+  if (!project) return null;
+  return { projectId: project.id, reason, draft: null, ...captureResumeLinks(project, s, round) };
+}
+
+function edited(s: SandglassStore) {
+  return s.resumePrompt?.draft != null;
+}
+
+/** 新一轮开始时：换了项目就问上一轮的项目。返回 undefined 表示不动当前提示。 */
+export function promptOnRoundStart(s: SandglassStore, nextProjectId: string | null): ResumePrompt | null | undefined {
+  if (edited(s)) return undefined;
+  const round = lastRound(s);
+  if (!round?.projectId || round.projectId === nextProjectId) return undefined;
+  return promptFor(s, round, 'switch');
+}
+
+type ResumeActions = Pick<SandglassStore, 'beginEndDay' | 'closeEndDay' | 'editResumeDraft' | 'resolveResumePrompt'>;
 
 export function createResumeActions(set: SetStore, get: GetStore): ResumeActions {
   return {
-    rememberWork: (lastWorkProjectId, deliverableId) => {
-      const s = get();
-      const afterFocus = workAfterFocus(s, lastWorkProjectId);
-      const lastWorkDeliverableId = deliverableId === undefined && s.lastWorkProjectId === lastWorkProjectId
-        ? s.lastWorkDeliverableId : deliverableId ?? null;
-      if (s.lastWorkProjectId !== lastWorkProjectId || s.lastWorkDeliverableId !== lastWorkDeliverableId || s.workAfterFocus !== afterFocus) {
-        set({ lastWorkProjectId, lastWorkDeliverableId, workAfterFocus: afterFocus });
-      }
-    },
     beginEndDay: () => set(s => {
       if (s.endDay) return s;
-      const current = endDayPrompt(s);
-      const draft = s.resumePrompt;
-      if (draft?.draft.trim()) {
-        // 先处理原项目的草稿；本次收工的关联仍取点「收工」时的现场。
-        const afterDraft = current?.projectId === draft.projectId ? null : current;
-        return { endDay: { afterDraft }, resumePrompt: { ...draft, reason: 'end-day' } };
-      }
-      return { endDay: { afterDraft: null }, resumePrompt: current };
+      // 改过还没保存的提示留着；没改过的换成最后一轮的项目
+      const kept = edited(s) ? s.resumePrompt : null;
+      const resumePrompt = kept ? { ...kept, reason: 'end-day' as const } : promptFor(s, lastRound(s), 'end-day');
+      return { endDay: true, resumePrompt };
     }),
-    closeEndDay: () => set({ endDay: null }),
+    closeEndDay: () => set({ endDay: false }),
     editResumeDraft: draft => set(s => ({ resumePrompt: s.resumePrompt && { ...s.resumePrompt, draft } })),
     resolveResumePrompt: save => {
       const s = get();
-      if (!s.resumePrompt) return;
-      const { projectId, draft, resumeTaskId, resumeNoteId, resumeDeliverableId } = s.resumePrompt;
-      const resumeNote = draft.trim();
-      if (save && !resumeNote) return;
-      if (save && s.projects.some(p => p.id === projectId && p.status !== 'done')) {
-        void s.updateProject(projectId, { resumeNote, resumeTaskId, resumeNoteId, resumeDeliverableId });
+      const prompt = s.resumePrompt;
+      if (!prompt) return;
+      if (save) {
+        // 删空后保存就清掉这句和关联，和项目头的原地编辑一样
+        const resumeNote = (prompt.draft ?? s.projects.find(p => p.id === prompt.projectId)?.resumeNote ?? '').trim();
+        const { projectId, resumeTaskId, resumeNoteId, resumeDeliverableId } = prompt;
+        const links = resumeNote ? { resumeTaskId, resumeNoteId, resumeDeliverableId } : EMPTY_RESUME_LINKS;
+        void s.updateProject(projectId, { resumeNote, ...links });
       }
-      set({ resumePrompt: s.endDay?.afterDraft ?? null, endDay: s.endDay && { afterDraft: null } });
+      set({ resumePrompt: null });
     },
   };
 }

@@ -73,7 +73,7 @@ export function ProjectsView() {
   const activeProject = activeHealth?.project ?? null;
   const activeId = activeProject?.id;
   useLayoutEffect(() => {
-    if (activeId) setSelectedProjectId(activeId, false);
+    if (activeId) setSelectedProjectId(activeId);
   }, [activeId, setSelectedProjectId]);
 
   const projectTasks = useMemo(
@@ -186,7 +186,7 @@ export function ProjectsView() {
           </h1>
           {!sidebarMode && (
             <button type="button" onClick={() => setShowCreateProject(true)}
-              className="px-btn flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-btn)] px-2 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]">
+              className="flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-btn)] px-2 text-xs text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)]">
               <Plus size={13} />新建项目
             </button>
           )}

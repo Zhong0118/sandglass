@@ -238,7 +238,7 @@ export function TaskBoard({
   const handleDragEnd = (event: DragEndEvent) => {
     const overId = String(event.over?.id ?? '');
     if (!overId.startsWith('board:')) return;
-    void moveTaskBoardStatus(String(event.active.id), overId.slice(6) as TaskBoardStatus, project.id);
+    void moveTaskBoardStatus(String(event.active.id), overId.slice(6) as TaskBoardStatus);
   };
 
   return (
@@ -257,17 +257,13 @@ export function TaskBoard({
               milestoneMap={milestoneMap}
               deliverableMap={deliverableMap}
               project={project}
-              onEdit={(id) => openTaskDialog({
-                taskId: id, boardProjectId: project.id,
-                projectTarget: { kind: 'tab', tab: 'board', phase: milestoneFilter },
-              })}
+              onEdit={(id) => openTaskDialog({ taskId: id, projectTarget: { kind: 'tab', tab: 'board', phase: milestoneFilter } })}
               onFocus={(id) => {
                 startFocus(id, 'pomodoro');
                 jumpTo('today');
               }}
               onAdd={() =>
                 openTaskDialog({
-                  boardProjectId: project.id,
                   defaultProjectId: project.id,
                   defaultMilestoneId:
                     milestoneFilter !== 'all'

@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { writeDeliverable } from '../domain/deliverables';
-import { runAgentRead } from '../domain/agentApi';
 import { createSeedSnapshot } from '../data/seed';
-import { normalizeSnapshot } from '../data/normalize';
 import { computeWeeklyReport, weekStartOf, weeklyReportMarkdown } from '../utils/weeklyReport';
-import type { FocusSession, Task } from '../domain/types';
+import type { FocusSession, Project, Task } from '../domain/types';
 
 const ts = (iso: string, h = 10) => {
   const [y, m, d] = iso.split('-').map(Number);
@@ -102,7 +100,7 @@ describe('周报', () => {
       expect(weeklyReportMarkdown(report)).not.toContain('项目已完成');
     });
 
-    it('交付物只显示周末已知的状态，并按周末判断逾期', () => {
+    it('交付物只显示周末已知的状态，并按周末判断逾期；周末后又改过的卡不写目标日', () => {
       const draft = { ...project.deliverables[1], title: '初稿', updatedAt: ts('2026-11-19'), targetDate: '2026-11-20' };
       const next = { ...draft, id: 'next', title: '定稿', targetDate: '2026-11-27' };
       const later = { ...project.deliverables[0], title: '附件', updatedAt: ts('2026-11-26'), targetDate: next.targetDate };
@@ -142,74 +140,37 @@ it('周日交付的无日期报告周一补件或重新打开，上周仍按周�
     const report = computeWeeklyReport({ projects: [project], tasks: [], focusSessions: [], notes: [], dailyReviews: [] }, '2026-11-23', '2026-12-01');
     expect(report.projects[0]?.deliverables).toMatchObject([{ id: 'card', status: 'delivered', outcomeNote: '' }]);
   }
-  const old = { ...monday, deliverables: monday.deliverables.map(d => ({ ...d, statusHistory: [], reportHistory: undefined })) };
+  const old = { ...monday, deliverables: monday.deliverables.map(d => ({ ...d, statusHistory: [] })) };
   expect(computeWeeklyReport({ ...seed, tasks: [], focusSessions: [], notes: [], projects: [old] }, '2026-11-23', '2026-12-01').projects).toEqual([]);
 });
 
-it('周日的成果说明、目标日和下周关注不随周一补件改期而变', () => {
+it('上周之后又改过的交付卡：状态取上周日前最后一条状态记录，目标日和成果说明不写，本周照常', () => {
   const seed = createSeedSnapshot();
   const p = { ...seed.projects[0], milestones: [], deliverables: [] };
-  const data = { projects: [p], tasks: [], notes: [], dailyReviews: [], focusSessions: [] };
   const sunday = writeDeliverable(p, [], 'report', { title: '验收报告', status: 'review',
     targetDate: '2026-12-02', outcomeNote: '三组数据已核对' }, ts('2026-11-29')).project;
-  const monday = writeDeliverable(sunday, [], 'report', { materials: [
-    { kind: 'link', name: '附件', value: 'https://example.test/report' },
-  ] }, ts('2026-11-30')).project;
-  const postponed = writeDeliverable(monday, [], 'report', { targetDate: '2027-01-05' }, ts('2026-11-30', 11)).project;
-  const revised = writeDeliverable(postponed, [], 'report', { outcomeNote: '本周补验' }, ts('2026-11-30', 12)).project;
-  for (const project of [sunday, monday, postponed, revised]) {
-    const reloaded = normalizeSnapshot(JSON.parse(JSON.stringify({ ...data, projects: [project] })));
-    const report = computeWeeklyReport(reloaded, '2026-11-23', '2026-12-01');
-    expect.soft(report.projects[0]?.deliverables).toMatchObject([{ targetDate: '2026-12-02', outcomeNote: '三组数据已核对', status: 'review' }]);
-    expect.soft(report.upcomingDeliverables.map(x => x.deliverable.targetDate)).toEqual(['2026-12-02']);
-  }
-  expect(revised.deliverables[0]).toMatchObject({ targetDate: '2027-01-05', outcomeNote: '本周补验' });
-  const current = computeWeeklyReport({ ...data, projects: [revised] }, '2026-11-30', '2026-12-01');
-  expect(current.projects[0]?.deliverables[0]).toMatchObject({ targetDate: '2027-01-05', outcomeNote: '本周补验' });
+  const monday = writeDeliverable(sunday, [], 'report', { title: '验收报告终稿', status: 'delivered', outcomeNote: '本周补验' }, ts('2026-11-30')).project;
+  const data = { projects: [monday], tasks: [], notes: [], dailyReviews: [], focusSessions: [] };
+  const last = computeWeeklyReport(data, '2026-11-23', '2026-12-01');
+  expect(last.projects[0]?.deliverables).toMatchObject([{ title: '验收报告终稿', status: 'review', targetDate: null, outcomeNote: '' }]);
+  expect(last.upcomingDeliverables).toEqual([]);
+  const current = computeWeeklyReport(data, '2026-11-30', '2026-12-01');
+  expect(current.projects[0]?.deliverables[0]).toMatchObject({ status: 'delivered', outcomeNote: '本周补验' });
 });
 
-it('没有字段历史的旧卡只从最后一次已知写入日起保留日期和说明', () => {
+it('本周改了目标日、新建了交付卡：上周周报不写新日期、不判逾期，新卡只在本周出现', () => {
   const seed = createSeedSnapshot();
-  const p = seed.projects[0];
-  const legacy = { ...p.deliverables[0], status: 'review' as const, statusHistory: [{ status: 'review' as const, date: '2026-11-22' }],
-    targetDate: '2026-12-02', outcomeNote: '周日核对', updatedAt: ts('2026-11-29') };
-  const updated = writeDeliverable({ ...p, deliverables: [legacy] }, [], legacy.id,
-    { targetDate: '2027-01-05', outcomeNote: '周一改写' }, ts('2026-11-30')).project;
-  const input = { projects: [updated], tasks: [], notes: [], dailyReviews: [], focusSessions: [] };
-  const known = computeWeeklyReport(input, '2026-11-23', '2026-12-01');
-  expect.soft(known.upcomingDeliverables.map(x => x.deliverable.targetDate)).toEqual(['2026-12-02']);
-  expect.soft(known.projects[0]?.deliverables[0]?.outcomeNote).toBe('周日核对');
-  const unknown = computeWeeklyReport(input, '2026-11-16', '2026-12-01');
-  expect(unknown.projects[0]?.deliverables[0]).toMatchObject({ targetDate: null, outcomeNote: '', status: 'review' });
-  expect(unknown.upcomingDeliverables).toHaveLength(0);
-  const noStatusHistory = { ...legacy, statusHistory: [] };
-  const changed = writeDeliverable({ ...p, deliverables: [noStatusHistory] }, [], legacy.id, { status: 'delivered' }, ts('2026-11-30')).project;
-  expect(computeWeeklyReport({ ...input, projects: [changed] }, '2026-11-23', '2026-12-01').upcomingDeliverables[0]?.deliverable)
-    .toMatchObject({ status: 'review', targetDate: '2026-12-02' });
-});
-
-it('周一改名后，重载的上周周报两处都用初稿，本周用终稿', () => {
-  const seed = createSeedSnapshot();
-  const sunday = writeDeliverable({ ...seed.projects[0], deliverables: [] }, [], 'paper', {
-    title: '论文初稿', status: 'review', targetDate: '2026-12-02', outcomeNote: '初稿三组数据已核对',
-  }, ts('2026-11-29')).project;
-  const monday = writeDeliverable(sunday, [], 'paper', { title: '论文终稿' }, ts('2026-11-30')).project;
-  const reloaded = normalizeSnapshot(JSON.parse(JSON.stringify({ ...seed, projects: [monday] })));
-  const report = (week: string) => weeklyReportMarkdown(computeWeeklyReport(reloaded, week, '2026-11-30'));
-  for (const [week, name] of [['2026-11-23', '论文初稿'], ['2026-11-30', '论文终稿']]) {
-    const md = report(week);
-    const agent = runAgentRead(reloaded, 'get_report', { kind: 'week', week_start: week }, new Date(ts('2026-11-30')));
-    expect(agent).toMatchObject({ markdown: md });
-    expect.soft(md).toContain(`交付物「${name}」— 待验收 · 目标 12-02：初稿三组数据已核对`);
-    expect.soft(md).toContain(`12-02 交付「${name}」`);
-  }
-  expect(reloaded.projects[0].deliverables[0].title).toBe('论文终稿');
-  const oldCard = reloaded.projects[0].deliverables[0];
-  reloaded.projects[0].deliverables = [{ ...oldCard, reportHistory: oldCard.reportHistory?.map(row => ({
-    date: row.date, status: row.status, targetDate: row.targetDate, outcomeNote: row.outcomeNote,
-  })) }];
-  const legacy = report('2026-11-23');
-  expect(legacy).not.toContain('论文终稿');
-  expect(legacy).toContain('交付物「名称未记录」— 待验收 · 目标 12-02：初稿三组数据已核对');
-  expect(legacy).toContain('12-02 交付「名称未记录」');
+  const p = { ...seed.projects[0], milestones: [], deliverables: [] };
+  const data = (project: Project) => ({ projects: [project], tasks: [], notes: [], dailyReviews: [], focusSessions: [] });
+  const due = writeDeliverable(p, [], 'due', { title: '验收报告', status: 'review', targetDate: '2026-12-04' }, ts('2026-12-01')).project;
+  expect(weeklyReportMarkdown(computeWeeklyReport(data(due), '2026-11-30', '2026-12-07'))).toContain('- 12-04 交付「验收报告」（已逾期）');
+  const moved = writeDeliverable(due, [], 'due', { targetDate: '2026-12-11' }, ts('2026-12-07')).project;
+  const added = writeDeliverable(moved, [], 'new', { title: '周一新增实验', targetDate: '2026-12-11' }, ts('2026-12-07', 11)).project;
+  const last = computeWeeklyReport(data(added), '2026-11-30', '2026-12-07');
+  expect(last.projects[0]?.deliverables).toMatchObject([{ id: 'due', status: 'review', targetDate: null }]);
+  const md = weeklyReportMarkdown(last);
+  expect(md).not.toContain('12-11');
+  expect(md).not.toContain('周一新增实验');
+  const current = computeWeeklyReport(data(added), '2026-12-07', '2026-12-07');
+  expect(current.projects[0]?.deliverables.map(d => [d.id, d.targetDate])).toEqual([['due', '2026-12-11'], ['new', '2026-12-11']]);
 });

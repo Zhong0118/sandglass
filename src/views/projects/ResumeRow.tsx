@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, FileText, Package, Pencil, RotateCcw, SquareCheck } from 'lucide-react';
+import { focusRoundProjectId } from '../../domain/focusRound';
 import { captureResumeLinks, EMPTY_RESUME_LINKS, resumeTaskOf } from '../../domain/resume';
 import type { Project } from '../../domain/types';
-import { focusForHandoff } from '../../store/projectHandoff';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import type { NavigationOrigin } from '../../store/types';
 import { isImeKey } from '../../utils/ime';
@@ -53,7 +53,9 @@ export function ResumeRow({ project, origin }: { project: Project; origin?: Navi
     const resumeNote = value.trim();
     if (resumeNote === before) return;
     const s = store();
-    const links = resumeNote ? captureResumeLinks(project, s, focusForHandoff(s), s.lastWorkProjectId === project.id ? s.lastWorkDeliverableId : null) : EMPTY_RESUME_LINKS;
+    // 关联计时器上正在做或选中的任务；它不在这个项目时，取这个项目最近专注过的任务。
+    const current = { taskId: s.timer.taskId, projectId: focusRoundProjectId(s.timer, s.tasks) };
+    const links = resumeNote ? captureResumeLinks(project, s, current) : EMPTY_RESUME_LINKS;
     void s.updateProject(project.id, { resumeNote, ...links });
   }
 

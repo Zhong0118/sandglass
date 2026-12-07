@@ -109,22 +109,14 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
   const archived = archivedProjectIds(
     ended ? projects.filter((p) => p.completedAt !== null && p.completedAt < weekEndTs) : projects,
   );
-  const deliveryActivity = (d: Pick<Deliverable, 'updatedAt' | 'statusHistory' | 'reportHistory'>) => touchedThisWeek(d.updatedAt)
-    || d.statusHistory.some(change => inWeek(change.date, weekStart, weekEnd))
-    || d.reportHistory?.some(change => inWeek(change.date, weekStart, weekEnd));
+  const deliveryActivity = (d: Pick<Deliverable, 'updatedAt' | 'statusHistory'>) => touchedThisWeek(d.updatedAt)
+    || d.statusHistory.some(change => inWeek(change.date, weekStart, weekEnd));
+  // 已结束的周里，之后又改过的卡：状态取那周末前最后一条状态记录，没有就不写；
+  // 目标日和成果说明不知道当时是什么，都不写（R8）。之后才建的卡因此也不会出现。
   const atWeekEnd = (d: Deliverable) => {
-    if (!ended || (d.updatedAt > 0 && d.updatedAt < weekEndTs)) return d;
-    const fields = d.reportHistory?.slice().reverse().find(entry => entry.date <= weekEnd);
-    let status = fields?.status ?? null;
-    // 同一天可多次改状态，按记录顺序取最后一次。旧卡没有历史时保留未知。
-    for (let i = d.statusHistory.length - 1; i >= 0; i--) {
-      const change = d.statusHistory[i];
-      if (change.date <= weekEnd) {
-        if (!fields || change.date > fields.date) status = change.status;
-        break;
-      }
-    }
-    return { ...d, title: fields?.title ?? '名称未记录', status, targetDate: fields?.targetDate ?? null, outcomeNote: fields?.outcomeNote ?? '' };
+    if (!ended || d.updatedAt < weekEndTs) return d;
+    const before = d.statusHistory.filter(change => change.date <= weekEnd);
+    return { ...d, status: before.length ? before[before.length - 1].status : null, targetDate: null, outcomeNote: '' };
   };
 
   const sections: WeeklyProjectSection[] = [];

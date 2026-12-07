@@ -48,36 +48,19 @@ export function DeliverableEditor({ project, item, section, onClose }: {
     try {
       const store = useSandglassStore.getState();
       const old = initial.d;
-      const current = store.projects.find(p => p.id === project.id);
-      const latest = current?.deliverables.find(d => d.id === old?.id);
-      if (!current || (old && !latest)) throw new Error('项目或交付物已移除');
       const patch: DeliverableInput = {};
-      const conflict = () => { throw new Error('这项内容在编辑期间发生了变化，请关闭后重新核对'); };
-      if (!old || title !== old.title) { if (old && latest?.title !== old.title) conflict(); patch.title = title; }
-      if (!old || phase !== (old.milestoneId ?? '')) { if (old && latest?.milestoneId !== old.milestoneId) conflict(); patch.milestoneId = phase || null; }
-      if (!old || target !== (old.targetDate ?? '')) { if (old && latest?.targetDate !== old.targetDate) conflict(); patch.targetDate = target || null; }
-      const pool = projectMaterials(current);
+      if (!old || title !== old.title) patch.title = title;
+      if (!old || phase !== (old.milestoneId ?? '')) patch.milestoneId = phase || null;
+      if (!old || target !== (old.targetDate ?? '')) patch.targetDate = target || null;
       const bindings = materials.map(row => {
         const { original, id, kind, name, value } = row;
         const edited = { id, kind, name: name.trim() || materialName(kind, value), value: value.trim() };
-        if (!id || !original) return edited;
-        if (sameFields(row, original) || sameFields(edited, original)) return { id };
-        const live = pool.find(m => m.id === id);
-        if (!live || !sameFields(live, original)) conflict();
-        return edited;
+        return id && original && (sameFields(row, original) || sameFields(edited, original)) ? { id } : edited;
       });
-      const ids = (d?: Deliverable) => (d?.materialRefs ?? []).map(r => r.id);
-      const before = JSON.stringify(ids(old));
-      if (bindings.some(m => 'kind' in m) || JSON.stringify(bindings.map(m => m.id)) !== before) {
-        if (JSON.stringify(ids(latest)) !== before) conflict();
-        patch.materials = bindings;
-      }
-      const beforeCriteria = (d?: Deliverable) => (d?.criteria ?? []).map(({ id, title }) => ({ id, title }));
+      const ids = (old?.materialRefs ?? []).map(r => r.id);
+      if (bindings.some(m => 'kind' in m) || JSON.stringify(bindings.map(m => m.id)) !== JSON.stringify(ids)) patch.materials = bindings;
       const nextCriteria = criteria.map(({ id, title }) => ({ id, title: title.trim() }));
-      if (JSON.stringify(nextCriteria) !== JSON.stringify(beforeCriteria(old))) {
-        if (latest && JSON.stringify(beforeCriteria(latest)) !== JSON.stringify(beforeCriteria(old))) conflict();
-        patch.criteria = nextCriteria;
-      }
+      if (JSON.stringify(nextCriteria) !== JSON.stringify((old?.criteria ?? []).map(({ id, title }) => ({ id, title })))) patch.criteria = nextCriteria;
       if (old) { if (Object.keys(patch).length) await store.updateDeliverable(project.id, old.id, patch); onClose(old.id); }
       else onClose((await store.addDeliverable(project.id, { ...patch, title })).id);
     } catch (err) { setError(err instanceof Error ? err.message : String(err)); setBusy(false); }

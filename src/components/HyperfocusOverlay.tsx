@@ -46,7 +46,6 @@ export function HyperfocusOverlay() {
     : settings.motif === 'tide' && !timer.running ? '潮 水 轻 轻 起 伏' : copy.chamberKicker;
   const tm = THEME_MOTION[settings.motif];
   const focusTask = focusTarget(tasks, projects, timer);
-  const displayedId = focusTask?.id ?? null;
   const finishedTask = showCompleted ? tasks.find(t => t.id === feedback.taskId) : null;
   const { nextChanged, finishedProjectLabel } = focusFeedbackContext(showCompleted ? feedback : null, focusTask, tasks, projects);
   const projectId = (timer.taskAtStart ?? focusTask)?.projectId;
@@ -63,12 +62,12 @@ export function HyperfocusOverlay() {
         setHyperfocusOpen(false);
       } else if ((e.key === ' ' || e.code === 'Space') && el?.tagName !== 'BUTTON') {
         e.preventDefault();
-        void toggleFocusRunning(displayedId);
+        void toggleFocusRunning();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [hyperfocusOpen, setHyperfocusOpen, toggleFocusRunning, displayedId]);
+  }, [hyperfocusOpen, setHyperfocusOpen, toggleFocusRunning]);
 
   const quietBtn =
     'rounded-[var(--radius-sm)] px-2.5 py-1 text-xs transition-colors hover:bg-white/10 focus-visible:bg-white/10';
@@ -151,7 +150,7 @@ export function HyperfocusOverlay() {
             <motion.div variants={tm.item} className="mt-7 flex items-center gap-2">
               <button
                 tabIndex={0}
-                onClick={() => void toggleFocusRunning(displayedId)}
+                onClick={() => void toggleFocusRunning()}
                 className="px-btn-primary flex h-11 items-center gap-2 rounded-[var(--radius-btn)] px-6 text-sm font-semibold"
                 style={{ background: 'var(--accent)' }}
               >

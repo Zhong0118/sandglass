@@ -1,6 +1,6 @@
 import { focusRoundProjectId } from '../domain/focusRound';
 import { canStartTaskFocus, pickFocusTask } from '../domain/projectStatus';
-import { leavingFocusProject, switchWorkProject } from './projectHandoff';
+import { promptOnRoundStart } from './projectHandoff';
 import type { CompletedFocus, Project, Task, TimerSnapshot } from '../domain/types';
 import { timerIsActive, timerService } from '../platform/timerService';
 import type { FocusActions, GetStore, SetStore } from './types';
@@ -16,19 +16,18 @@ export function focusTarget(tasks: Task[], projects: Project[], timer: TimerSnap
 }
 
 export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Persistence['recordFocus']): FocusActions {
-  // 主窗口和菜单栏都从计时器的同一次状态变更识别项目切换。
-  function applyTimer(timer: TimerSnapshot, watchSwitch = true) {
+  // 新一轮开始（无论从哪个窗口）时，换了项目就问上一轮的项目「上次停在」。启动时读到的进行中一轮不算新开始。
+  function applyTimer(timer: TimerSnapshot, watchStart = true) {
     const s = get();
     if (timer.revision < s.timer.revision) return;
     const changed = timer.taskId !== s.timer.taskId;
     const started = timer.startedAt !== null && timer.startedAt !== s.timer.startedAt;
-    const selected = timer.targetSelected && !s.timer.targetSelected;
-    let work = {};
-    if (watchSwitch && (changed || started || selected) && (timerIsActive(timer) || timer.targetSelected)) {
-      work = switchWorkProject(s, leavingFocusProject(s), focusRoundProjectId(timer, s.tasks));
-    }
+    const prompt = watchStart && started && timerIsActive(timer) ? promptOnRoundStart(s, focusRoundProjectId(timer, s.tasks)) : undefined;
     const configured = timer.mode !== s.timer.mode || timer.targetSeconds !== s.timer.targetSeconds;
-    set({ ...work, timer, focusFeedback: changed || started || configured || timer.targetSelected ? null : s.focusFeedback });
+    set({
+      ...(prompt !== undefined && { resumePrompt: prompt }),
+      timer, focusFeedback: changed || started || configured || timer.targetSelected ? null : s.focusFeedback,
+    });
   }
 
   function showFeedback(round: CompletedFocus) {
@@ -84,18 +83,11 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
       if (res.previous) await recordFocus(res.previous, '已保存上一轮');
     },
 
-    toggleFocusRunning: async (displayedTaskId) => {
+    toggleFocusRunning: async () => {
       const timer = await timerService().get();
       if (!timerIsActive(timer)) {
         const { tasks, projects } = get();
-        const target = focusTarget(tasks, projects, timer);
-        const taskId = target?.id ?? null;
-        if (displayedTaskId !== undefined && displayedTaskId !== taskId) {
-          applyTimer(timer);
-          get().showToast(`目标已更新为「${target?.title ?? '自由专注'}」，点开始即可计时`);
-          return;
-        }
-        await get().startFocus(taskId, timer.mode);
+        await get().startFocus(focusTarget(tasks, projects, timer)?.id ?? null, timer.mode);
         return;
       }
       // 读取状态之后本轮可能已在另一个窗口结束。暂停 / 继续只能作用于正在计时的一轮。

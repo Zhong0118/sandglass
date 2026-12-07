@@ -182,23 +182,17 @@ describe('交付物验收', () => {
   });
 });
 
-it.each(['新增', '改名', '替换 ID'])('等待交付确认期间 MCP %s未勾条件，须核对最新清单', async (change) => {
+it('选「已交付」时有没勾的条件、材料或相关笔记，先打开确认交付；都没有就直接交付', async () => {
   useSandglassStore.setState(crm());
   await write({ criteria: [{ title: '交稿' }] });
-  const pending = st().chooseDeliverableStatus('crm', 'report', 'delivered');
-  expect(st().confirmDialog?.message).toContain('交稿');
-  const [old] = card().criteria;
-  const criteria = change === '新增' ? [old, { title: '需导师签字' }]
-    : change === '改名' ? [{ ...old, title: '需导师签字' }] : [{ title: '交稿' }];
-  await write({ criteria });
-  st().resolveConfirm(true);
-  await Promise.resolve();
-  const second = st().confirmDialog;
-  const statusBeforeSecondConfirmation = card().status;
-  st().resolveConfirm(true);
-  await pending;
-  expect(statusBeforeSecondConfirmation).toBe('review');
-  expect(second?.message).toContain(change === '替换 ID' ? '交稿' : '需导师签字');
+  await st().chooseDeliverableStatus('crm', 'report', 'delivered');
+  expect(st().deliveryCheck).toEqual({ projectId: 'crm', deliverableId: 'report' });
+  expect(card().status).toBe('review');
+  st().closeDeliveryCheck();
+  useSandglassStore.setState({ notes: [] });
+  await write({ criteria: [], materials: [] });
+  await st().chooseDeliverableStatus('crm', 'report', 'delivered');
+  expect(st().deliveryCheck).toBeNull();
   expect(card().status).toBe('delivered');
 });
 
@@ -247,18 +241,4 @@ it('MCP 可以只用 ID 绑定原件或修改本卡证据，失效 ID 不改原�
   expect(deliverableMaterials(p, p.deliverables.find(d => d.id === other.id)!)).toEqual([{ ...source, name: '签发稿', value: 'https://crm.test/signed', evidence: false }]);
   await expect(write({ materials: [{ id: '已删除' }] })).rejects.toThrow(/已移除/);
   expect(project()).toBe(p);
-});
-
-it('清单变更后取消第二次确认，保留新条件和原交付状态', async () => {
-  useSandglassStore.setState(crm());
-  await write({ criteria: [{ title: '交稿' }] });
-  const pending = st().chooseDeliverableStatus('crm', 'report', 'delivered');
-  await write({ criteria: [{ ...card().criteria[0], checked: true }] });
-  st().resolveConfirm(true);
-  await Promise.resolve();
-  expect(st().confirmDialog?.title).toContain('已全部勾选');
-  st().resolveConfirm(false);
-  await pending;
-  expect(card().status).toBe('review');
-  expect(card().criteria[0].checkedOn).toBe(todayIso());
 });

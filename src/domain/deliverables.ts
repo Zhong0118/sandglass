@@ -78,6 +78,10 @@ export function deliverableMaterials(project: Resources, d: Deliverable): Materi
 export function deliverableNotes(notes: NoteItem[], projectId: string, id: string) {
   return notes.filter(n => n.projectId === projectId && n.refs.some(r => r.kind === 'deliverable' && r.id === id));
 }
+/** 确认交付前有没有可核对的东西：未勾的条件、材料或关联笔记。 */
+export function needsDeliveryCheck(project: Project, notes: NoteItem[], d: Deliverable) {
+  return d.criteria.some(c => !c.checkedOn) || d.materialRefs.length > 0 || deliverableNotes(notes, project.id, d.id).length > 0;
+}
 export function isNoteEvidence(note: NoteItem, id: string) {
   return note.refs.some(ref => ref.kind === 'deliverable' && ref.id === id && ref.evidence);
 }
@@ -221,7 +225,7 @@ export function writeDeliverable(project: Project, notes: NoteItem[], id: string
   if (input.evidenceNoteIds) {
     const selected = new Set(input.evidenceNoteIds);
     if ([...selected].some(key => !notes.some(n => n.id === key && n.projectId === project.id)))
-      throw new Error('验收证据只能选择本项目的笔记');
+      throw new Error('验收依据只能选择本项目的笔记');
     notes = notes.map(n => {
       if (n.projectId !== project.id) return n;
       const ref = n.refs.find(r => r.kind === 'deliverable' && r.id === id);
@@ -229,14 +233,6 @@ export function writeDeliverable(project: Project, notes: NoteItem[], id: string
       if (Boolean(ref?.evidence) === evidence) return n;
       return { ...n, updatedAt: now, refs: [...n.refs.filter(r => r !== ref), { kind: 'deliverable' as const, id, evidence }] };
     });
-  }
-  if (old && old.updatedAt > 0) {
-    const previousDate = todayIso(new Date(old.updatedAt));
-    if (previousDate < date) {
-      d.reportHistory = [...(old.reportHistory ?? []), {
-        date: previousDate, title: old.title, status: old.status, targetDate: old.targetDate, outcomeNote: old.outcomeNote,
-      }];
-    }
   }
   d.updatedAt = now;
   const deliverables = old ? project.deliverables.map(item => item.id === id ? d : item) : [...project.deliverables, d];

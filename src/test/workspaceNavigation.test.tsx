@@ -71,7 +71,7 @@ describe('首页与项目工作台导航', () => {
     expect(await screen.findByRole('heading', { name: /需要注意/ })).toBeInTheDocument();
   });
 
-  it('从交付卡检查任务和证据笔记后，回原卡原控件，未勾条件可取消或确认交付', async () => {
+  it('从交付卡检查任务和笔记后，回原卡原控件；确认交付时可先返回核对，再勾选验收依据交付', async () => {
     const id = 'open-me';
     const card = { ...delivery(id, '上线验收报告', '2026-12-10'), criteria: [{ id: 'check', title: '完成回滚演练', checkedOn: null }] };
     const p = { ...second, deliverables: [card] };
@@ -82,7 +82,7 @@ describe('首页与项目工作台导航', () => {
     fireEvent.click(await screen.findByRole('tab', { name: /阶段与交付/ }));
     fireEvent.click(await screen.findByRole('button', { name: '上线验收报告' }));
     const source = (name: RegExp) => within(screen.getByRole('region', { name: '上线验收报告验收' })).getByRole('button', { name });
-    fireEvent.click(source(/^复核脚本 任务$/));
+    fireEvent.click(source(/^复核脚本$/));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('button', { name: /服务于 上线验收报告/ })).toBeInTheDocument();
     const draft = within(dialog).getByPlaceholderText(/回车添加/);
@@ -93,23 +93,27 @@ describe('首页与项目工作台导航', () => {
     expect(draft).toHaveValue('');
     fireEvent.change(draft, { target: { value: '核对编号' } });
     fireEvent.click(within(dialog).getByRole('button', { name: /回到上线验收报告/ }));
-    await waitFor(() => expect(source(/^复核脚本 任务$/)).toHaveFocus());
+    await waitFor(() => expect(source(/^复核脚本$/)).toHaveFocus());
     expect(useSandglassStore.getState().tasks[0].subtasks.map(x => x.title)).toEqual([...task.subtasks.map(x => x.title), '复核签字', '核对编号']);
-    fireEvent.click(source(/^回归记录 · 用作证据$/));
-    fireEvent.click(source(/^回归记录 笔记$/));
-    expect(await screen.findByRole('button', { name: /服务于.*上线验收报告.*验收证据/ })).toBeInTheDocument();
+    fireEvent.click(source(/^回归记录$/));
+    expect(await screen.findByRole('button', { name: /服务于.*上线验收报告/ })).toBeInTheDocument();
     fireEvent.click(screen.getByTitle('回到上线验收报告'));
-    await waitFor(() => expect(source(/^回归记录 笔记$/)).toHaveFocus());
+    await waitFor(() => expect(source(/^回归记录$/)).toHaveFocus());
     const selectDelivered = async () => {
       fireEvent.click(screen.getByRole('combobox', { name: '交付物验收状态：上线验收报告' }));
       fireEvent.click(await screen.findByRole('option', { name: '已交付' }));
-      return within(await screen.findByRole('alertdialog'));
+      return within(await screen.findByRole('dialog', { name: '确认交付' }));
     };
-    fireEvent.click((await selectDelivered()).getByRole('button', { name: '返回核对' }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    const check = await selectDelivered();
+    expect(check.getByText('完成回滚演练')).toBeInTheDocument();
+    fireEvent.click(check.getByRole('button', { name: '返回核对' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '确认交付' })).not.toBeInTheDocument());
     expect(screen.getByText('交付验收 0/1')).toBeInTheDocument();
-    fireEvent.click((await selectDelivered()).getByRole('button', { name: '仍然交付' }));
-    expect(await screen.findByText('交付验收 1/1')).toBeInTheDocument();
+    const again = await selectDelivered();
+    fireEvent.click(again.getByRole('checkbox', { name: /回归记录/ }));
+    fireEvent.click(again.getByRole('button', { name: '确认交付' }));
+    expect(await screen.findByText(/确认交付 · 验收依据 1 项/)).toBeInTheDocument();
+    expect(screen.getByText('交付验收 1/1')).toBeInTheDocument();
   });
 
   it('默认提前三天，改为零后首页只保留今天到期的提醒', async () => {

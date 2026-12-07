@@ -203,7 +203,7 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
                     className="rounded-[var(--radius-sm)] px-2 py-1 font-medium hover:bg-[var(--bg-hover)]"
                     style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
                   >
-                    + 添小任务
+                    + 添加任务
                   </button>
                   <PhaseReportButton project={project} milestoneId={ms.id}
                     className="flex items-center gap-1 rounded-[var(--radius-sm)] px-2 py-1 font-medium hover:bg-[var(--accent-soft)]"

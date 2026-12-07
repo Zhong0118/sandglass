@@ -35,7 +35,7 @@ export function TodayView() {
   const homeMode = m.settings.homeMode;
   const setHomeMode = useSandglassStore((s) => s.setHomeMode);
   const openTaskDialog = useSandglassStore((s) => s.openTaskDialog);
-  const arranging = useSandglassStore(s => !!s.endDay && !s.resumePrompt);
+  const arranging = useSandglassStore(s => s.endDay && !s.resumePrompt);
   const closeEndDay = useSandglassStore(s => s.closeEndDay);
   const rootRef = useRef<HTMLDivElement>(null);
 
