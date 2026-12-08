@@ -30,8 +30,9 @@ it('周二收工按每项的入列原因处理，保留时段、承诺和星标�
   expect(kept).toEqual(tasks[3]);
   expect(cleared).toMatchObject({ dueDate: null, deferCount: 2 });
   await waitFor(() => expect(screen.getByText(/周二交付.*顺延 3 次/)).toBeVisible());
+  useSandglassStore.getState().openReview('week', '2026-12-01'); // 之前翻到过别的日子
   fireEvent.click(screen.getByRole('button', { name: '写今天的复盘' }));
-  expect(useSandglassStore.getState().view).toBe('telemetry');
+  expect(useSandglassStore.getState()).toMatchObject({ view: 'telemetry', reviewTab: 'day', reviewScope: 'day', reviewDate: null });
 });
 
 it('只剩昨天待跟进的任务时收工能打开它，批量挪动只改跟进日，当天的跟进不入列', async () => {

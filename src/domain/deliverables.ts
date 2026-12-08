@@ -1,6 +1,6 @@
 import type { Deliverable, LocalResource, NoteItem, Project, ProjectLink } from './types';
 import { uid } from './taskPatch';
-import { todayIso } from '../utils/date';
+import { isoDateOfTs, todayIso } from '../utils/date';
 
 export type MaterialKind = LocalResource['kind'] | 'link';
 export interface MaterialInput {
@@ -86,6 +86,15 @@ export function deliverableNotes(notes: NoteItem[], projectId: string, id: strin
 /** 确认交付前有没有可核对的东西：未勾的条件、材料或关联笔记。 */
 export function needsDeliveryCheck(project: Project, notes: NoteItem[], d: Deliverable) {
   return d.criteria.some(c => !c.checkedOn) || d.materialRefs.length > 0 || deliverableNotes(notes, project.id, d.id).length > 0;
+}
+/** 交付物在 a..b 这几天动过：换了状态、勾了验收条件，或者改过 */
+export function deliverableTouched(d: Deliverable, a: string, b: string) {
+  const within = (x: string) => x >= a && x <= b;
+  return d.statusHistory.some(h => within(h.date)) || d.criteria.some(c => c.checkedOn !== null && within(c.checkedOn)) || within(isoDateOfTs(d.updatedAt));
+}
+/** 交付物在 a..b 这几天进入「已交付」。状态记录的第一条是新建时或 2.9.0 以前补记的原状态，不算 */
+export function deliveredWithin(d: Deliverable, a: string, b: string) {
+  return d.statusHistory.some((h, i) => i > 0 && h.status === 'delivered' && h.date >= a && h.date <= b);
 }
 export function isNoteEvidence(note: NoteItem, id: string) {
   return note.refs.some(ref => ref.kind === 'deliverable' && ref.id === id && ref.evidence);

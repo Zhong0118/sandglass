@@ -114,6 +114,10 @@ export function computeDataStats(s: Input, span: DataSpan, today: string, goalHo
   // 到目标比例最低的星期几（并列取靠前的）
   const worst = weekdays.reduce<number | null>((w, v, i) => (v !== null && (w === null || v < weekdays[w]!) ? i : w), null);
   const filled = weekdays.filter((v) => v !== null);
+  // 专注深度：轮数最多的那一档
+  const tiers: Array<[string, number]> = [['30 分钟以上的长段', deep.deepCount], ['15–29 分钟的标准番茄', deep.standardCount], ['15 分钟以内的短段', deep.fragmentCount]];
+  const rounds = deep.deepCount + deep.standardCount + deep.fragmentCount;
+  const [tierLabel, tierCount] = tiers.reduce((a, b) => (b[1] > a[1] ? b : a));
   const notes = {
     polar: polar.peakWindowLabel === '待积累' ? `${r.label}没有实测专注记录` : `${polar.peakWindowLabel} 专注最多，是黄金窗`,
     trend: !focusMinutes ? `${r.label}没有专注记录`
@@ -123,15 +127,16 @@ export function computeDataStats(s: Input, span: DataSpan, today: string, goalHo
       : `「${top.label}」占了 ${Math.round((top.minutes / focusMinutes) * 100)}%，${top.delta === 0 ? `和${r.prev}一样` : `比${r.prev}${top.delta > 0 ? '多' : '少'} ${formatHoursShort(Math.abs(top.delta))}`}`,
     distraction: reasons.length ? `「${reasons[0].reason}」最多，${reasons[0].count} 次` : distractions ? `记了 ${distractions} 次分心，没写原因` : `${r.label}没有记分心`,
     heat: weekly.streakDays ? `连续记录 ${weekly.streakDays} 天` : '最近没有连续记录',
-    deep: !deep.deepCount && !deep.standardCount && !deep.fragmentCount ? `${r.label}没有实测专注记录`
-      : deep.deepPercent >= 80 ? '几乎都是 30 分钟以上的长段'
-      : deep.deepPercent >= 50 ? '多数是 30 分钟以上的长段'
-      : deep.fragmentCount * 2 >= deep.deepCount + deep.standardCount + deep.fragmentCount ? '多是 15 分钟以内的短段' : '长短段都有',
+    deep: !rounds ? `${r.label}没有实测专注记录`
+      : tierCount === rounds ? `都是 ${tierLabel}`
+      : tierCount * 5 >= rounds * 4 ? `几乎都是 ${tierLabel}`
+      : tierCount * 2 > rounds ? `多数是 ${tierLabel}` : '长短段都有',
     completion: !done.length ? `${r.label}没有完成任务`
       : !onTime && !lateCount ? '完成的都没有截止日'
-      : lateCount > onTime ? '多数是过了截止才完成的，截止日可能定得太紧' : '有截止日的多数按时完成',
+      : lateCount > onTime ? '有截止日的多数是过了截止才完成的，截止日可能定得太紧'
+      : lateCount === onTime ? '有截止日的按时和过了截止各一半' : '有截止日的多数按时完成',
     flow: overdueWaits ? `${overdueWaits} 项等验收超过 3 天，可以去催一下` : waiting.length ? `${waiting.length} 项在等验收` : '没有卡在待验收的交付物',
-    plan: !rates.length ? '还没有日结记录'
+    plan: !rates.length ? (s.dayGrades.some((g) => g.date >= planWeeks[0].start) ? '近 8 周的日结里，「今天要做」都是空的' : '还没有日结记录')
       : now === null ? `近 8 周平均 ${Math.round(rates.reduce((a, b) => a + b, 0) / rates.length)}%`
       : rates.length > 1 && now === Math.max(...rates) ? `本周 ${now}%，近 8 周最高`
       : rates.length > 1 && now === Math.min(...rates) ? `本周 ${now}%，近 8 周最低`

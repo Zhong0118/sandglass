@@ -250,8 +250,8 @@ export function ReviewData() {
           </div>
         </DataCard>
 
-        <DataCard title={`${range.label}投入与产出`} sub="柱 = 专注分钟 · 点 = 完成任务" note={stats.notes.trend}
-          how="柱是每天的专注分钟（含补记），点是当天完成的任务数。结论比较最近 3 天和这段时间其他日子的日均专注，差三成以上算明显；日子不够时和前一段比。">
+        <DataCard title={`${range.label}投入与产出`} sub={`柱 = 专注分钟 · ${trend.length <= 31 ? '点' : '折线'} = 完成任务`} note={stats.notes.trend}
+          how={`柱是每天的专注分钟（含补记），${trend.length <= 31 ? '点' : '折线'}是当天完成的任务数。结论比较最近 3 天和这段时间其他日子的日均专注，差三成以上算明显；日子不够时和前一段比。`}>
           <div className="grid grid-cols-[34px_minmax(0,1fr)] items-end gap-2">
             <div className="num flex h-[172px] flex-col justify-between pb-5 text-right text-[11px]" style={{ color: 'var(--ink-muted)' }}>
               <span>{maxTrendMins}m</span>

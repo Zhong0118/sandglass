@@ -20,7 +20,7 @@ import { onWindowSync, useSandglassStore } from './store/useSandglassStore';
 import { soundEngine } from './utils/soundEngine';
 import { attachAgentBridge } from './platform/agentService';
 import { todayTodoCount } from './domain/projectStatus';
-import { formatFriendlyDate, formatHoursShort } from './utils/date';
+import { formatFriendlyDate, formatHoursShort, todayIso } from './utils/date';
 import { MotifIcon } from './components/MotifIcon';
 import { NavIcon } from './components/NavIcon';
 import { useOrbBroadcast } from './hooks/useOrbBroadcast';
@@ -284,7 +284,9 @@ export default function App() {
     void desktopBridge.listenNavigate((route) => {
       if (route === 'hyperfocus') setHyperfocusOpen(true);
       else if (route === 'telemetry') {
+        // 菜单栏「查看今日沙层」：回到今天，不停在之前翻到的日子
         useSandglassStore.getState().setReviewTab('day');
+        useSandglassStore.getState().openReview('day', todayIso());
         setView('telemetry');
       } else if (route === 'today') setView('today');
     }).then((fn) => {

@@ -11,7 +11,7 @@ const quick = 'rounded-[var(--radius-sm)] px-2 py-1 text-xs hover:bg-[var(--bg-h
 
 export function EndDayDialog({ onClose }: { onClose: () => void }) {
   const today = useToday();
-  const { tasks, projects, arrangeEndDay, openTaskDialog, jumpTo, setReviewTab, taskDialog } = useSandglassStore();
+  const { tasks, projects, arrangeEndDay, openTaskDialog, jumpTo, setReviewTab, openReview, taskDialog } = useSandglassStore();
   const [handled, setHandled] = useState<Set<string>>(() => new Set());
   const pending = endDayPending(tasks, projects, today).filter((t) => !handled.has(t.id));
   const split = tasks.filter((t) => handled.has(t.id) && !t.waitingFor && t.deferCount >= 3 && !t.done);
@@ -48,7 +48,7 @@ export function EndDayDialog({ onClose }: { onClose: () => void }) {
         </> : <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm text-[var(--ink-secondary)]">今天的安排已处理完</span>
           <button type="button" className="px-btn-primary rounded-[var(--radius-btn)] bg-[var(--accent)] px-3 py-1.5 text-xs" onClick={() => {
-            setReviewTab('day'); onClose(); jumpTo('telemetry');
+            setReviewTab('day'); openReview('day', today); onClose(); jumpTo('telemetry');
           }}>写今天的复盘</button>
         </div>}
         {split.map((t) => <button type="button" key={t.id} onClick={() => openTaskDialog({ taskId: t.id })}

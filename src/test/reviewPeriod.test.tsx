@@ -9,7 +9,7 @@ import { AgentInputError } from '../domain/agentApi';
 import { dailyLayer } from '../domain/dailyLayer';
 import { reviewRange } from '../domain/reviewRange';
 import { computeTodayStats } from '../domain/telemetry';
-import type { DailyReview, DayGrade, FocusSession, Project, SandglassSnapshot, Task } from '../domain/types';
+import type { DailyReview, DayGrade, Deliverable, FocusSession, Project, SandglassSnapshot, Task } from '../domain/types';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { buildMarkdownDailyReport } from '../utils/artifactExport';
 import { computeWeeklyReport, weeklyReportMarkdown } from '../utils/weeklyReport';
@@ -77,12 +77,28 @@ describe('复盘的数据', () => {
     const card = dailyLayer(past, data.projects, 3, { sessions: data.focusSessions, grade: recordA, today: false });
     expect(card.summary).toBe('推进了 1 个项目、完成 1 项；专注比前 7 天平均多 54 分钟');
     const dec1 = computeTodayStats(data.tasks, data.projects, data.focusSessions, 3, new Date(2026, 11, 1, 23, 59));
-    expect(dailyLayer(dec1, data.projects, 3, { sessions: data.focusSessions, grade: null, today: false }).metrics[3].detail).toBe('最近更新「主表」· 待验收');
+    expect(dailyLayer(dec1, data.projects, 3, { sessions: data.focusSessions, grade: null, today: false }).metrics[3].detail).toBe('「主表」· 待验收');
     const md = buildMarkdownDailyReport(past, data.projects, data.dailyReviews[0], 'sandglass', { grade: recordA });
     expect(md).toContain('- **推进评级**：A · 70 分');
     expect(md).toContain('- **完成任务**：1 项');
     expect(md).toContain('## 当天完成清单');
     expect(md).toContain('- **心情**：较差 · 疲惫');
+  });
+
+  it('勾验收条件算推进，日卡和周卡一致；旧交付物退回返工不算验收；过去的目标按日结画', () => {
+    const checked: Deliverable = { ...project.deliverables[0], status: 'in_progress', statusHistory: [{ status: 'in_progress', date: '2026-11-20' }], criteria: [{ id: 'c', title: '对齐口径', checkedOn: '2026-12-07' }], updatedAt: at(8) };
+    // 2.9.0 以前没有状态记录的旧稿，12-07 退回返工：写入时先补记原状态「已交付」
+    const reworked: Deliverable = { ...project.deliverables[0], id: 'old', title: '旧稿', status: 'rework', statusHistory: [{ status: 'delivered', date: '2026-12-07' }, { status: 'rework', date: '2026-12-07' }], updatedAt: at(7) };
+    const s = { ...data, projects: [{ ...project, deliverables: [checked, reworked] }], tasks: [], focusSessions: [] };
+    const day7 = computeTodayStats([], s.projects, [], 1, new Date(2026, 11, 7, 23, 59));
+    const card = dailyLayer(day7, s.projects, 1, { sessions: [], grade: recordA, today: false });
+    expect(card.goalMinutes).toBe(180); // 那天日结的目标是 3 小时，现在改成了 1 小时
+    expect(card.metrics.slice(2)).toEqual([
+      { label: '推进的项目', value: '1 个', detail: '' },
+      { label: '交付变化', value: '2 项', detail: '「主表」· 推进中，还有 1 项' },
+    ]);
+    const r = reviewRange(s, '2026-12-07', '2026-12-13', { start: '2026-11-30', end: '2026-12-06' }, live);
+    expect(r).toMatchObject({ projectCount: 1, delivered: 0 });
   });
 
   it('周报：心情概况可以关；只选了心情也算写了复盘', () => {

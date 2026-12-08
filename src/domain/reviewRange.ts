@@ -1,3 +1,4 @@
+import { deliverableTouched, deliveredWithin } from './deliverables';
 import { isManualSession, type TodayStats } from './telemetry';
 import type { DayGrade, GradeLetter, SandglassSnapshot } from './types';
 import { isoDateOfTs, shiftIso } from '../utils/date';
@@ -62,14 +63,14 @@ export function reviewRange(s: Input, start: string, end: string, prev: { start:
   const completed = (a: string, b: string) =>
     s.tasks.filter((t) => !t.personalTodoLane && t.done && t.completedAt !== null && inRange(isoDateOfTs(t.completedAt), a, b));
   const delivered = (a: string, b: string) =>
-    s.projects.flatMap((p) => p.deliverables).filter((d) => d.statusHistory.some((h) => h.status === 'delivered' && inRange(h.date, a, b))).length;
+    s.projects.flatMap((p) => p.deliverables).filter((d) => deliveredWithin(d, a, b)).length;
 
   const done = completed(start, end);
   const projects = group(days.flatMap((d) => d.strata.map((x): [string | null, number] => [x.projectId, x.minutes])));
   const touched = new Set([
     ...projects.map((x) => x.projectId),
     ...done.map((t) => t.projectId),
-    ...s.projects.filter((p) => p.deliverables.some((d) => d.statusHistory.some((h) => inRange(h.date, start, end)))).map((p) => p.id),
+    ...s.projects.filter((p) => p.deliverables.some((d) => deliverableTouched(d, start, end))).map((p) => p.id),
   ]);
 
   return {

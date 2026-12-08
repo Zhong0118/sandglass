@@ -54,7 +54,7 @@ describe('数据页的统计', () => {
     expect(s.focusDelta).toBe('+1.5h'); // 上周同期（周一周二）没有专注，12-02 是周三
     expect(s.completionCounts).toEqual({ onTime: 1, late: 1, noDue: 1 });
     expect(s.onTimeRate).toBe(50);
-    expect(s.notes.completion).toBe('有截止日的多数按时完成');
+    expect(s.notes.completion).toBe('有截止日的按时和过了截止各一半');
     expect(s.notes.distraction).toBe('「消息」最多，2 次');
     expect(s.trend).toHaveLength(7); // 画满周一到周日
     expect(s.goalDays.map((d) => d.level)).toEqual(['reached', 'half']);
@@ -82,6 +82,13 @@ describe('数据页的统计', () => {
     expect(s.notes.goal).toBe('周二最常没到目标');
     // 每个星期几都一样（都没到）时不挑哪天
     expect(computeDataStats(input, 'd30', TODAY, 10).notes.goal).toBe('到目标 0 / 30 天');
+  });
+
+  it('专注深度按轮数最多的那档说，计划完成率分清没有日结和没排任务', () => {
+    const two = (a: number, b: number) => computeDataStats({ ...input, focusSessions: [session(7, a), { ...session(8, b), id: 'b' }] }, 'week', TODAY, 1).notes.deep;
+    expect(two(25, 25)).toBe('都是 15–29 分钟的标准番茄');
+    expect(two(10, 30)).toBe('长短段都有');
+    expect(computeDataStats({ ...input, dayGrades: [grade('2026-12-07', 0, 0)] }, 'week', TODAY, 1).notes.plan).toBe('近 8 周的日结里，「今天要做」都是空的');
   });
 
   it('没有记录时每句结论都说清楚是空的', () => {
