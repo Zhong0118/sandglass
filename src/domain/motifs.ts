@@ -124,3 +124,6 @@ export const MOTIFS: Record<MotifKey, MotifCopy> = {
 };
 
 export const MOTIF_LIST: MotifCopy[] = [MOTIFS.sandglass, MOTIFS.tide, MOTIFS.meridian];
+
+/** 沙层卡标题：「今日沙层」换成「当日 / 本周 / 本月沙层」，潮汐、航迹同理 */
+export const layerTitle = (m: MotifCopy, when: '今日' | '当日' | '本周' | '本月') => m.artifactTitle.replace(/^今日/, when);

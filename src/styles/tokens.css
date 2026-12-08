@@ -125,6 +125,13 @@
   --heat-3: #b0602a;
   --heat-4: #5c3315;
 
+  /* 心情 1–5：从红到绿 */
+  --mood-1: #b5432f;
+  --mood-2: #c0782e;
+  --mood-3: #a8892c;
+  --mood-4: #6f8f35;
+  --mood-5: #3f7a45;
+
   --proj-1: #b8612a;
   --proj-2: #5f7f2a;
   --proj-3: #8e4f86;
@@ -185,6 +192,13 @@
   --heat-2: #9b6533;
   --heat-3: #df9450;
   --heat-4: #f6dcb4;
+
+  /* 心情 1–5：从红到绿 */
+  --mood-1: #f29a84;
+  --mood-2: #eaa868;
+  --mood-3: #dcc06c;
+  --mood-4: #b5c97c;
+  --mood-5: #8ccf93;
 
   --proj-1: #e99a55;
   --proj-2: #a8c06a;
@@ -250,6 +264,13 @@
   --heat-3: #13807d;
   --heat-4: #0b4a50;
 
+  /* 心情 1–5：从红到绿 */
+  --mood-1: #b4412a;
+  --mood-2: #b86a22;
+  --mood-3: #9a8320;
+  --mood-4: #4f8a3a;
+  --mood-5: #2f7a3c;
+
   --proj-1: #13807d;
   --proj-2: #3c6fb0;
   --proj-3: #c2703f;
@@ -310,6 +331,13 @@
   --heat-2: #2b8f8a;
   --heat-3: #45cbbf;
   --heat-4: #c6f5ee;
+
+  /* 心情 1–5：从红到绿 */
+  --mood-1: #f2a08a;
+  --mood-2: #f0b070;
+  --mood-3: #e6cf7a;
+  --mood-4: #b0d98a;
+  --mood-5: #8fd6a0;
 
   --proj-1: #45cbbf;
   --proj-2: #7fa8f0;
@@ -377,6 +405,13 @@
   --heat-3: #aab6ff;
   --heat-4: #f3cf86;
 
+  /* 心情 1–5：从红到绿 */
+  --mood-1: #ff9aa8;
+  --mood-2: #f5b07a;
+  --mood-3: #f3cf86;
+  --mood-4: #b8e08f;
+  --mood-5: #7fe0c4;
+
   --proj-1: #aab6ff;
   --proj-2: #f3cf86;
   --proj-3: #7fe0c4;
@@ -439,6 +474,13 @@
   --heat-2: #8c91d8;
   --heat-3: #3b3fb4;
   --heat-4: #151838;
+
+  /* 心情 1–5：从红到绿 */
+  --mood-1: #b3263e;
+  --mood-2: #b8642a;
+  --mood-3: #957a1c;
+  --mood-4: #4f8740;
+  --mood-5: #1f7a5e;
 
   --proj-1: #3b3fb4;
   --proj-2: #9a6512;

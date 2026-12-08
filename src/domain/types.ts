@@ -150,7 +150,9 @@ export interface DailyReview {
   winNote: string;
   blockerNote: string;
   nextStepNote: string;
-  mood: number; // 1..5
+  /** 1..5；没选是 null */
+  mood: number | null;
+  emotions: string[];
   updatedAt: number;
 }
 
@@ -233,6 +235,8 @@ export interface AppSettings {
   projectTemplates: ProjectTemplate[];
   /** 侧栏显示哪些页面、什么顺序 */
   nav: NavPrefs;
+  /** 周报里带上本周的心情概况 */
+  weeklyReportMood: boolean;
 }
 
 export const MAX_DELIVERABLE_LOOKAHEAD_DAYS = 365;

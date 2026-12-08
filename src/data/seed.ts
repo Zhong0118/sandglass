@@ -39,6 +39,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   projectTags: [...DEFAULT_PROJECT_TAGS],
   projectTemplates: DEFAULT_PROJECT_TEMPLATES.map(cloneProjectTemplate),
   nav: { order: [...DEFAULT_NAV.order], hidden: [] },
+  weeklyReportMood: true,
   statusBar: {
     showFocusTimer: true,
     showTodayProgress: true,
@@ -934,6 +935,7 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
       blockerNote: '多项目切换时容易顺手排查小脚本报错，后续遇到超过 15 分钟的环境问题先止损记录。',
       nextStepNote: '启动 4-step 蒸馏 CFG=7.5 对照组，并收尾多 Agent 论文 Method 3.2 伪代码。',
       mood: 4,
+      emotions: ['专注', '满足'],
       updatedAt: nowTs - 1200_000,
     },
   ];

@@ -3,6 +3,8 @@
  * 规则写在 AGENT_INSTRUCTIONS 里，关键的几条也写进对应工具的说明——有的客户端不读 instructions。
  */
 
+import { EMOTIONS, MOOD_LABELS } from './dailyReview';
+
 export interface AgentTool {
   name: string;
   description: string;
@@ -164,8 +166,12 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'write_review',
     write: true,
-    description: `写当天（或指定日期）的复盘：收获、卡点、下一步、心情 1–5。只更新给出的字段${RUNNING}。`,
-    inputSchema: obj({ date: s('日期 YYYY-MM-DD，默认今天'), win: s('今天的收获'), blocker: s('卡点'), next_step: s('下一步'), mood: n('心情 1–5') }),
+    description: `写当天（或指定日期）的复盘：收获、卡点、下一步、心情 1–5、情绪。只更新给出的字段${RUNNING}。`,
+    inputSchema: obj({
+      date: s('日期 YYYY-MM-DD，默认今天'), win: s('今天的收获'), blocker: s('卡点'), next_step: s('下一步'),
+      mood: n(`心情 1–5：${MOOD_LABELS.join(' / ')}`),
+      emotions: { type: 'array', items: e([...EMOTIONS], '情绪'), description: '当天的情绪，可多选；传入即替换，[] 清空' },
+    }),
   },
 
   /* ---------- 写：项目 ---------- */

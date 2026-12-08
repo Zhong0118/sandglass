@@ -1,5 +1,6 @@
 import type { AppSettings, DailyReview, Project } from './types';
 import { shiftIso, todayIso } from '../utils/date';
+import { reviewWritten } from './dailyReview';
 
 /**
  * 一条待发的系统通知。由前端根据数据算好，交给 Rust 后台线程按时发出
@@ -42,8 +43,6 @@ const endOfDay = (iso: string): number => {
   return new Date(y, mo - 1, d, 23, 59, 59).getTime();
 };
 
-const reviewWritten = (r: DailyReview | undefined) =>
-  !!r && [r.winNote, r.blockerNote, r.nextStepNote].some((s) => s.trim().length > 0);
 
 const nameList = (titles: string[]) =>
   titles.length <= NAME_LIMIT

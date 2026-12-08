@@ -96,6 +96,10 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   triageOpen: boolean;
   reviewTab: 'day' | 'data' | 'archive';
   setReviewTab: (tab: SandglassStore['reviewTab']) => void;
+  /** 复盘页签里看日 / 周 / 月，和看的是哪天（null = 今天，跨天时跟着走） */
+  reviewScope: 'day' | 'week' | 'month';
+  reviewDate: string | null;
+  openReview: (scope: SandglassStore['reviewScope'], date: string) => void;
   /** 阶段超期处理弹窗 */
   phaseSlip: { projectId: string; milestoneId: string } | null;
   /** 确认交付 / 修改验收依据的弹窗 */

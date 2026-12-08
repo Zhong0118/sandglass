@@ -12,6 +12,7 @@ import {
 import { phaseCode, phaseName } from '../domain/phase';
 import { archivedProjectIds, inArchivedProject, isOverdue } from '../domain/projectStatus';
 import { isManualSession, phaseTaskCounts } from '../domain/telemetry';
+import { EMOTIONS, MOOD_LABELS, reviewWritten } from '../domain/dailyReview';
 import { formatHoursShort, getWeekDates, isoDateOfTs, isoWeekNumber, parseIsoDate, shiftIso, todayIso } from './date';
 
 /** 周报按自然周（周一到周日）统计 */
@@ -52,6 +53,10 @@ export interface WeeklyReport {
   reviewDays: number;
   /** 本周各档评级的天数（读日结，休息为 null）；没有日结的日子不算 */
   gradeDays: Array<{ grade: GradeLetter | null; days: number }>;
+  /** 本周各档心情的天数，从高到低；没选心情的日子不算 */
+  moodDays: Array<{ mood: number; days: number }>;
+  /** 本周选得最多的情绪，最多 3 个 */
+  emotions: string[];
   projects: WeeklyProjectSection[];
   /** 不属于任何项目的已完成事项（含计划外产出） */
   otherCompleted: Task[];
@@ -95,9 +100,9 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
     ...weekSessions.filter((s) => s.durationMinutes > 0).map((s) => isoDateOfTs(s.endedAt)),
     ...completed.map((t) => isoDateOfTs(t.completedAt!)),
   ]);
-  const reviews = dailyReviews
-    .filter((r) => inWeek(r.date, weekStart, weekEnd) && reviewHasText(r))
-    .sort((a, b) => a.date.localeCompare(b.date));
+  const weekReviews = dailyReviews.filter((r) => inWeek(r.date, weekStart, weekEnd));
+  const reviews = weekReviews.filter(reviewHasText).sort((a, b) => a.date.localeCompare(b.date));
+  const emotionDays = (e: string) => weekReviews.filter((r) => r.emotions.includes(e)).length;
 
   const weekStartTs = parseIsoDate(weekStart).getTime();
   const nextWeekStart = shiftIso(weekEnd, 1);
@@ -185,10 +190,16 @@ export function computeWeeklyReport(input: WeeklyReportInput, weekStart: string,
     completedCount: completed.length,
     onTimeRate,
     activeDays: activeDates.size,
-    reviewDays: reviews.length,
+    reviewDays: weekReviews.filter(reviewWritten).length,
     gradeDays: (['S', 'A', 'B', 'C', null] as const)
       .map((grade) => ({ grade, days: dayGrades.filter((g) => g.grade === grade && inWeek(g.date, weekStart, weekEnd)).length }))
       .filter((x) => x.days > 0),
+    moodDays: [5, 4, 3, 2, 1]
+      .map((mood) => ({ mood, days: weekReviews.filter((r) => r.mood === mood).length }))
+      .filter((x) => x.days > 0),
+    emotions: EMOTIONS.filter((e) => emotionDays(e) > 0)
+      .sort((a, b) => emotionDays(b) - emotionDays(a))
+      .slice(0, 3),
     projects: sections,
     otherCompleted: completed.filter((t) => !t.projectId || !projects.some((p) => p.id === t.projectId)),
     upcomingDeliverables,
@@ -210,7 +221,15 @@ const md = (s: string) => s.replace(/\s+/g, ' ').trim();
 const clause = (s: string) => md(s).replace(/[。．.；;，,]+$/, '');
 const mmdd = (iso: string) => iso.slice(5);
 
-export function weeklyReportMarkdown(r: WeeklyReport): string {
+/** 例如「很好 2 天 · 不错 3 天；常见情绪：专注、疲惫」；没有心情和情绪时为空 */
+export const moodDaysText = (r: Pick<WeeklyReport, 'moodDays' | 'emotions'>) =>
+  [
+    r.moodDays.map(({ mood, days }) => `${MOOD_LABELS[mood - 1]} ${days} 天`).join(' · '),
+    r.emotions.length ? `常见情绪：${r.emotions.join('、')}` : '',
+  ].filter(Boolean).join('；');
+
+/** mood：要不要写心情概况（设置里的 weeklyReportMood） */
+export function weeklyReportMarkdown(r: WeeklyReport, { mood = true }: { mood?: boolean } = {}): string {
   const delta = r.focusMinutes - r.prevFocusMinutes;
   const deltaText =
     r.prevFocusMinutes === 0 ? '' : `（上周 ${formatHoursShort(r.prevFocusMinutes)}，${delta >= 0 ? '+' : '−'}${formatHoursShort(Math.abs(delta))}）`;
@@ -222,6 +241,7 @@ export function weeklyReportMarkdown(r: WeeklyReport): string {
     `- **活跃天数**：${r.activeDays} / 7 天 · 写复盘 ${r.reviewDays} 天`,
   ];
   if (r.gradeDays.length) lines.push(`- **推进评级**：${gradeDaysText(r)}`);
+  if (mood && moodDaysText(r)) lines.push(`- **心情**：${moodDaysText(r)}`);
 
   if (r.projects.length > 0) {
     lines.push('', '## 各项目进展');

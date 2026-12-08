@@ -1,16 +1,18 @@
-import { Copy, Download } from 'lucide-react';
-import { PageAction, PageStatus } from '../../components/PageHeaderSlots';
-import { WeeklyReportPanel } from '../../components/WeeklyReportPanel';
+import { useMemo } from 'react';
+import { Clock, Copy, Download } from 'lucide-react';
+import { PageAction } from '../../components/PageHeaderSlots';
 import { dailyLayer } from '../../domain/dailyLayer';
-import { MOTIFS } from '../../domain/motifs';
-import { useToday } from '../../hooks/useToday';
+import { EMOTIONS, MOOD_LABELS, moodColor } from '../../domain/dailyReview';
+import { layerTitle, MOTIFS } from '../../domain/motifs';
+import { computeTodayStats } from '../../domain/telemetry';
 import { useTodayStats } from '../../hooks/useTodayStats';
 import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { buildMarkdownDailyReport, renderDailyArtifactPng } from '../../utils/artifactExport';
-import { formatFriendlyDate } from '../../utils/date';
+import { parseIsoDate } from '../../utils/date';
 import { ReviewExportMenu } from './ReviewExportMenu';
 import { GradeBadge, GradeTerms, REST_NOTE } from '../../components/Grade';
+import { MoodIcon } from '../../components/Mood';
 
 const fields = [
   { key: 'winNote', label: '收获', placeholder: '今天推进了什么？' },
@@ -18,44 +20,96 @@ const fields = [
   { key: 'nextStepNote', label: '明天第一步', placeholder: '明天准备从哪一步开始？' },
 ] as const;
 
-export function ReviewDay() {
-  const today = useToday();
-  const stats = useTodayStats();
+const endOfDay = (date: string) => {
+  const d = parseIsoDate(date);
+  d.setHours(23, 59, 59);
+  return d;
+};
+
+/** 复盘 · 日：左边当天的复盘（心情、情绪、三个填写框），右边当天的沙层卡 */
+export function ReviewDay({ date, isToday }: { date: string; isToday: boolean }) {
+  const live = useTodayStats();
+  const tasks = useSandglassStore((s) => s.tasks);
   const projects = useSandglassStore((s) => s.projects);
+  const sessions = useSandglassStore((s) => s.focusSessions);
   const settings = useSandglassStore((s) => s.settings);
-  const review = useSandglassStore((s) => s.dailyReviews.find((r) => r.date === today));
+  const dayGrade = useSandglassStore((s) => s.dayGrades.find((g) => g.date === date));
+  const review = useSandglassStore((s) => s.dailyReviews.find((r) => r.date === date));
   const upsert = useSandglassStore((s) => s.upsertDailyReview);
   const toast = useSandglassStore((s) => s.showToast);
   const motif = MOTIFS[settings.motif];
-  const card = dailyLayer(stats, projects, settings.dailyGoalHours);
+  const past = useMemo(
+    () => (isToday ? null : computeTodayStats(tasks, projects, sessions, settings.dailyGoalHours, endOfDay(date))),
+    [date, isToday, projects, sessions, settings.dailyGoalHours, tasks],
+  );
+  const stats = past ?? live;
+  const grade = isToday ? live.grade : dayGrade ?? null;
+  const card = dailyLayer(stats, projects, settings.dailyGoalHours, { sessions, grade, today: isToday });
+  const title = layerTitle(motif, isToday ? '今日' : '当日');
+  const mood = review?.mood ?? null;
+  const emotions = review?.emotions ?? [];
 
   async function exportPng() {
     const png = renderDailyArtifactPng(card, settings.motif);
-    if (png && await desktopBridge.savePngDataUrl(`sandglass-${today}.png`, png)) toast(`已导出${motif.artifactTitle}卡`);
+    if (png && await desktopBridge.savePngDataUrl(`sandglass-${date}.png`, png)) toast(`已导出${title}卡`);
   }
   async function copyMarkdown() {
-    const md = buildMarkdownDailyReport(stats, projects, review, settings.motif);
+    const md = buildMarkdownDailyReport(stats, projects, review, settings.motif, isToday ? undefined : { grade });
     try {
       await navigator.clipboard.writeText(md);
-      toast('已复制今日 Markdown 日报到剪贴板');
+      toast(`已复制${isToday ? '今日' : '当天'} Markdown 日报到剪贴板`);
     } catch {
-      if (await desktopBridge.saveTextFile(`sandglass-report-${today}.md`, md)) toast('已保存 Markdown 日报');
+      if (await desktopBridge.saveTextFile(`sandglass-report-${date}.md`, md)) toast('已保存 Markdown 日报');
     }
   }
 
   return (
     <>
-      <PageStatus>{formatFriendlyDate(today)}</PageStatus>
       <PageAction><ReviewExportMenu items={[
-        { icon: Download, label: `导出${motif.artifactTitle}卡（PNG）`, run: () => void exportPng() },
-        { icon: Copy, label: '复制今日日报（Markdown）', run: () => void copyMarkdown() },
+        { icon: Download, label: `导出${title}卡（PNG）`, run: () => void exportPng() },
+        { icon: Copy, label: `复制${isToday ? '今日' : '当天'}日报（Markdown）`, run: () => void copyMarkdown() },
       ]} /></PageAction>
       <div className="@container">
         <div className="grid items-start gap-4 @min-[640px]:grid-cols-[minmax(0,1fr)_minmax(270px,32%)]">
-          <section className="sg-l1 min-w-0 p-5" aria-label="晚间复盘">
+          <section className="sg-l1 min-w-0 p-5" aria-label="当天的复盘">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="sg-section-title">晚间复盘</h2>
-              <span className="text-xs text-[var(--ink-muted)]">自动保存</span>
+              <h2 className="sg-section-title">当天的复盘</h2>
+              <span className="flex items-center gap-1 text-xs text-[var(--ink-muted)]"><Clock size={12} aria-hidden="true" />自动保存</span>
+            </div>
+            <div className="mb-4 flex flex-wrap items-start gap-x-7 gap-y-4 border-b border-dashed border-[var(--hairline-strong)] pb-4">
+              <div>
+                <div className="sg-label mb-1.5">心情</div>
+                <div role="group" aria-label="心情" className="flex gap-1.5">
+                  {MOOD_LABELS.map((label, i) => {
+                    const n = i + 1;
+                    const on = mood === n;
+                    return (
+                      <button key={label} type="button" aria-pressed={on} onClick={() => void upsert(date, { mood: on ? null : n })}
+                        className={`grid w-[50px] justify-items-center gap-1 rounded-[var(--radius-md)] border px-1 pb-1.5 pt-2 text-[11px] transition-[background-color,border-color,transform] duration-150 active:scale-[0.96] ${on ? 'font-semibold' : 'border-[var(--hairline-strong)] bg-[var(--bg-surface)] text-[var(--ink-muted)] hover:bg-[var(--bg-hover)]'}`}
+                        style={on ? { borderColor: moodColor(n), color: moodColor(n), background: `color-mix(in srgb, ${moodColor(n)} 12%, var(--bg-surface))` } : undefined}>
+                        <MoodIcon mood={n} size={18} named={false} />
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="sg-label mb-1.5">情绪（可多选）</div>
+                <div role="group" aria-label="情绪" className="flex flex-wrap gap-1.5">
+                  {EMOTIONS.map((e) => {
+                    const on = emotions.includes(e);
+                    return (
+                      <button key={e} type="button" aria-pressed={on}
+                        onClick={() => void upsert(date, { emotions: on ? emotions.filter((x) => x !== e) : EMOTIONS.filter((x) => x === e || emotions.includes(x)) })}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-[background-color,transform] duration-150 active:scale-[0.96] ${on ? 'border-[color-mix(in_srgb,var(--accent)_40%,transparent)] bg-[var(--accent-soft)] font-semibold text-[var(--accent-ink)]' : 'border-transparent bg-[var(--badge-bg)] text-[var(--ink-muted)] hover:bg-[var(--bg-hover)]'}`}>
+                        {on && <i aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />}
+                        {e}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
             <div className="grid gap-4">
               {fields.map(({ key, label, placeholder }) => (
@@ -63,27 +117,32 @@ export function ReviewDay() {
                   <label htmlFor={`review-${key}`} className="sg-label mb-1.5 block">{label}</label>
                   <span className="grid rounded-[var(--radius-md)] border border-[var(--hairline-strong)] bg-[var(--bg-elevated)] focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent-soft)]">
                     <span aria-hidden="true" className="invisible col-start-1 row-start-1 whitespace-pre-wrap [overflow-wrap:anywhere] px-3 py-2 text-[13px] leading-relaxed">{(review?.[key] ?? '') + ' '}</span>
-                    <textarea id={`review-${key}`} rows={2} value={review?.[key] ?? ''} onChange={(e) => void upsert(today, { [key]: e.target.value })}
-                      placeholder={placeholder} className="col-start-1 row-start-1 min-w-0 resize-none overflow-hidden bg-transparent px-3 py-2 text-[13px] leading-relaxed text-[var(--ink-primary)] outline-none" />
+                    <textarea id={`review-${key}`} rows={2} value={review?.[key] ?? ''} onChange={(e) => void upsert(date, { [key]: e.target.value })}
+                      placeholder={isToday ? placeholder : placeholder.replace('今天', '这天')} className="col-start-1 row-start-1 min-w-0 resize-none overflow-hidden bg-transparent px-3 py-2 text-[13px] leading-relaxed text-[var(--ink-primary)] outline-none" />
                   </span>
                 </div>
               ))}
             </div>
           </section>
-          <aside aria-label={motif.artifactTitle} className="min-w-0 rounded-[var(--radius-lg)] bg-[var(--bg-chamber)] px-5 py-4 text-[var(--ink-on-dark)] shadow-[var(--shadow-chamber)]">
+          <aside aria-label={title} className="min-w-0 rounded-[var(--radius-lg)] bg-[var(--bg-chamber)] px-5 py-4 text-[var(--ink-on-dark)] shadow-[var(--shadow-chamber)]">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="sg-display text-lg">{motif.artifactTitle}</h2>
-              <span className="font-mono-num text-[11px] text-[var(--ink-on-dark-accent)]">{today}</span>
+              <h2 className="sg-display text-lg">{title}</h2>
+              <span className="font-mono-num text-[11px] text-[var(--ink-on-dark-accent)]">{date}</span>
             </div>
             <div className="mb-4 mt-3">
-              <div className="mb-3 flex items-center gap-2 text-xs text-[var(--ink-on-dark-accent)]">
-                <GradeBadge g={card.grade} onDark size="lg" />
-                <span>推进评级{card.grade.grade && ` · ${card.grade.score} 分`}</span>
-              </div>
-              {card.grade.grade ? <GradeTerms g={card.grade} onDark /> : <p className="text-[11.5px] leading-relaxed text-[var(--ink-on-dark-muted)]">{REST_NOTE}</p>}
+              {grade ? (
+                <>
+                  <div className="mb-3 flex items-center gap-2 text-xs text-[var(--ink-on-dark-accent)]">
+                    <GradeBadge g={grade} onDark size="lg" />
+                    <span>推进评级{grade.grade && ` · ${grade.score} 分`}</span>
+                  </div>
+                  {grade.grade ? <GradeTerms g={grade} onDark />
+                    : <p className="text-[11.5px] leading-relaxed text-[var(--ink-on-dark-muted)]">{isToday ? REST_NOTE : '这天没有安排，也没有专注和推进，不评级'}</p>}
+                </>
+              ) : <p className="text-[11.5px] text-[var(--ink-on-dark-muted)]">这天没有评级记录</p>}
             </div>
             <p className="sg-display mb-4 break-words text-[15px] leading-relaxed">{card.summary}</p>
-            <div className="flex items-baseline justify-between text-xs text-[var(--ink-on-dark-muted)]"><span>今日投入</span><span className="num">目标 {card.goalMinutes} 分钟</span></div>
+            <div className="flex items-baseline justify-between text-xs text-[var(--ink-on-dark-muted)]"><span>{isToday ? '今日投入' : '当天投入'}</span><span className="num">目标 {card.goalMinutes} 分钟</span></div>
             <div className="my-2 flex h-3 overflow-hidden rounded-[var(--radius-sm)] bg-[color-mix(in_srgb,var(--ink-on-dark)_12%,transparent)]" aria-hidden="true">
               {card.strata.map((s) => <span key={s.projectId ?? 'general'} style={{ width: `${s.width * 100}%`, background: s.color }} />)}
             </div>
@@ -105,7 +164,6 @@ export function ReviewDay() {
           </aside>
         </div>
       </div>
-      <WeeklyReportPanel />
     </>
   );
 }

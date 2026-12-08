@@ -23,7 +23,8 @@ const review = (date: string, winNote = '推进了实验'): DailyReview => ({
   winNote,
   blockerNote: '',
   nextStepNote: '',
-  mood: 3,
+  mood: null,
+  emotions: [],
   updatedAt: 0,
 });
 
@@ -79,6 +80,13 @@ describe('提醒排程', () => {
       at(2026, 11, 27, 10),
     );
     expect(plan.map((r) => r.id)).toContain('review:2026-11-27');
+  });
+
+  it('只选了心情或情绪、没写字，也算写过', () => {
+    const now = at(2026, 11, 27, 10);
+    const ids = (r: DailyReview) => buildReminderPlan({ projects: [], dailyReviews: [r], settings }, now).map((x) => x.id);
+    expect(ids({ ...review('2026-11-27', ''), mood: 2 })).not.toContain('review:2026-11-27');
+    expect(ids({ ...review('2026-11-27', ''), emotions: ['疲惫'] })).not.toContain('review:2026-11-27');
   });
 
   it('已发过的不再排；总开关或单项关闭时不排', () => {

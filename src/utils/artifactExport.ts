@@ -1,5 +1,6 @@
 import { gradeTerms } from '../domain/grade';
-import { MOTIFS } from '../domain/motifs';
+import { layerTitle, MOTIFS } from '../domain/motifs';
+import { MOOD_LABELS, reviewWritten } from '../domain/dailyReview';
 import type { dailyLayer } from '../domain/dailyLayer';
 import type { TodayStats } from '../domain/telemetry';
 import {
@@ -141,26 +142,29 @@ function gradeMarkdown(g: DayGrade): string[] {
   ];
 }
 
+/** past：过去的某天，评级取日结（没有为 null），那天排了几项已经算不回来，完成只写项数 */
 export function buildMarkdownDailyReport(
   todayStats: TodayStats,
   projects: Project[],
   review: DailyReview | undefined,
   motif: MotifKey,
+  past?: { grade: DayGrade | null },
 ): string {
   const m = MOTIFS[motif];
   const projMap = new Map(projects.map((p) => [p.id, p.title]));
+  const grade = past ? past.grade : todayStats.grade;
   const lines: string[] = [
     `# ${m.name} · 每日沉淀报告 (${todayStats.todayDate})`,
     '',
-    ...gradeMarkdown(todayStats.grade),
+    ...(grade ? gradeMarkdown(grade) : []),
     `- **有效专注**：${formatHoursShort(todayStats.focusMinutes)}${todayStats.manualMinutes > 0 ? `（含补记 ${formatHoursShort(todayStats.manualMinutes)}）` : ''}`,
-    `- **完成任务**：${todayStats.doneCount} / ${todayStats.totalCount} (${todayStats.completionRate}%)`,
+    `- **完成任务**：${past ? `${todayStats.doneCount} 项` : `${todayStats.doneCount} / ${todayStats.totalCount} (${todayStats.completionRate}%)`}`,
     '',
-    '## 今日完成清单',
+    past ? '## 当天完成清单' : '## 今日完成清单',
   ];
 
   if (todayStats.completedToday.length === 0) {
-    lines.push('- 今日暂无已完成任务');
+    lines.push(past ? '- 当天没有完成的任务' : '- 今日暂无已完成任务');
   } else {
     for (const task of todayStats.completedToday) {
       const time = task.completedAt ? formatTimeHHMM(task.completedAt) : '--:--';
@@ -169,8 +173,10 @@ export function buildMarkdownDailyReport(
     }
   }
 
-  if (review && (review.winNote || review.blockerNote || review.nextStepNote)) {
+  if (reviewWritten(review)) {
+    const feeling = [review.mood && MOOD_LABELS[review.mood - 1], review.emotions.join('、')].filter(Boolean).join(' · ');
     lines.push('', '## 晚间复盘');
+    if (feeling) lines.push(`- **心情**：${feeling}`);
     if (review.winNote) lines.push(`- **最有进展**：${review.winNote}`);
     if (review.blockerNote) lines.push(`- **卡点复盘**：${review.blockerNote}`);
     if (review.nextStepNote) lines.push(`- **明日首步**：${review.nextStepNote}`);
@@ -216,8 +222,9 @@ export function renderDailyArtifactPng(
 ): string {
   const m = MOTIFS[motif];
   const width = 880;
+  const g = card.grade;
   // 有评级时在评级下面写三项怎么算
-  const terms = card.grade.grade ? gradeTerms(card.grade) : [];
+  const terms = g?.grade ? gradeTerms(g) : [];
   const shift = terms.length ? terms.length * 36 + 14 : 0;
   const height = 830 + shift + card.strata.length * 42;
   const canvas = document.createElement('canvas');
@@ -277,7 +284,7 @@ export function renderDailyArtifactPng(
     ctx.fillStyle = color;
     ctx.fillText(text, x, y, maxWidth);
   };
-  label(m.artifactTitle, pad, 80, `600 40px ${displayFont}`, ink);
+  label(layerTitle(m, card.today ? '今日' : '当日'), pad, 80, `600 40px ${displayFont}`, ink);
   ctx.textAlign = 'right';
   label(card.date, width - pad, 74, `22px ${mono}`, inkAccent);
   ctx.textAlign = 'left';
@@ -287,23 +294,23 @@ export function renderDailyArtifactPng(
     A: { fill: withAlpha(inkAccent, 0.26), text: inkAccent },
     B: { fill: withAlpha(ink, 0.12), text: ink },
     C: { fill: null, text: inkMuted },
-  }[card.grade.grade ?? 'B'];
-  const badgeText = card.grade.grade ? badge.text : inkMuted;
+  }[g?.grade ?? 'B'];
+  const badgeText = g?.grade ? badge.text : inkMuted;
   roundRect(ctx, pad, 115, 68, 58, radius);
   if (badge.fill) {
-    ctx.fillStyle = card.grade.grade ? badge.fill : withAlpha(ink, 0.1);
+    ctx.fillStyle = g?.grade ? badge.fill : withAlpha(ink, 0.1);
     ctx.fill();
   } else {
     ctx.strokeStyle = withAlpha(ink, 0.28);
     ctx.lineWidth = 2;
     ctx.stroke();
   }
-  if (card.grade.grade) {
-    label(card.grade.grade, pad + 20, 156, `700 36px ${mono}`, badgeText);
-    label(`推进评级 · ${card.grade.score} 分`, pad + 88, 151, `24px ${sans}`, inkAccent);
+  if (g?.grade) {
+    label(g.grade, pad + 20, 156, `700 36px ${mono}`, badgeText);
+    label(`推进评级 · ${g.score} 分`, pad + 88, 151, `24px ${sans}`, inkAccent);
   } else {
-    label('休息', pad + 10, 152, `600 24px ${sans}`, badgeText);
-    label('推进评级', pad + 88, 151, `24px ${sans}`, inkAccent);
+    label(g ? '休息' : '—', g ? pad + 10 : pad + 24, 152, `600 24px ${sans}`, badgeText);
+    label(g ? '推进评级' : '推进评级 · 这天没有评级记录', pad + 88, 151, `24px ${sans}`, inkAccent);
   }
   terms.forEach((t, i) => {
     const ty = 212 + i * 36;
@@ -319,7 +326,7 @@ export function renderDailyArtifactPng(
   });
   const top = 221 + shift;
   label(card.summary, pad, top, `500 28px ${displayFont}`, ink);
-  label('今日投入', pad, top + 69, `22px ${sans}`, inkMuted);
+  label(card.today ? '今日投入' : '当天投入', pad, top + 69, `22px ${sans}`, inkMuted);
   ctx.textAlign = 'right';
   label(`目标 ${card.goalMinutes} 分钟`, width - pad, top + 69, `22px ${sans}`, inkMuted);
   ctx.textAlign = 'left';

@@ -156,7 +156,10 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
             : s;
         })
       : [],
-    dailyReviews: Array.isArray(snapshot.dailyReviews) ? snapshot.dailyReviews : [],
+    // 没有 emotions 的是 2.10.0 以前的复盘：那时没有选心情的地方，心情都是自动填的 4，清掉
+    dailyReviews: Array.isArray(snapshot.dailyReviews)
+      ? snapshot.dailyReviews.map((r) => (Array.isArray(r.emotions) ? r : { ...r, mood: null, emotions: [] }))
+      : [],
     dayGrades: Array.isArray(snapshot.dayGrades) ? snapshot.dayGrades : [],
     notes: Array.isArray(snapshot.notes) ? snapshot.notes.map(normalizeNote) : [],
     settings: {

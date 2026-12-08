@@ -7,7 +7,7 @@ import { AnchoredPopover } from './AnchoredPopover';
 export const REST_NOTE = '今天没有安排，也没有专注和推进，不评级。开始专注或完成一项任务后会算';
 
 /** S / A / B / C，或者「休息」 */
-export function GradeBadge({ g, onDark = false, size }: { g: DayGrade; onDark?: boolean; size?: 'sm' | 'lg' }) {
+export function GradeBadge({ g, onDark = false, size }: { g: Pick<DayGrade, 'grade'>; onDark?: boolean; size?: 'sm' | 'lg' }) {
   const cls = `sg-grade ${size ?? ''} ${onDark ? 'on-dark' : ''}`;
   if (!g.grade) {
     return (
