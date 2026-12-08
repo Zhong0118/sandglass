@@ -176,6 +176,7 @@ F0 定稿（草图用户确认，2026-12-02）。2.8.0 的 S1–S7 按这里落�
 - 本机助手检测（`src-tauri/src/agent_env.rs`）只读有效 MCP 条目，检查启用状态、作用域与准确的桥路径。Rust 选择运行器，「测试连接」启动桥并通过实时 RPC 完成 initialize → tools/list → get_today。端到端验证用 `tauri dev --config /tmp/sg-devtest.json`（独立 identifier，预置数据并打开接口），完了删掉它的数据目录。
 - 本地 Agent 默认关闭。运行时 Rust 只在 127.0.0.1 监听并检查令牌，把请求交给主窗口 store。`agent.json` 以 0600 新建。应用退出后桥可读取已持久化的快照，授权由本机的 `agent-access` 独立记录。关闭时先撤销授权，快照保存失败或恢复旧备份也不会重新授权。
 
+- 性能基线（F20）：`npm run perf:serve` 构建带大数据的 perf 版（`src/data/perfSeed.ts`，只在 `--mode perf` 且地址带 `?perf` 时加载，不保存），`ego-browser nodejs < scripts/perf-baseline.mjs` 量笔记输入、切换项目、⌘K 搜索和连续勾选；结果和对比记在 roadmap 的 F20
 - 评审要用大数据量：开发环境打开 `http://localhost:1430/?stress` 载入压力数据（`src/data/stressSeed.ts`：12 个长名项目、每个 22 个任务、大量逾期与旧完成、40 篇笔记）。这份数据只在内存里，`save()` 不写入，也不碰 localStorage 或真实数据；只用种子数据看不出列表爆掉、长名换行这类问题（用户反馈，2026-11-28）
 
 ## 用户取舍

@@ -25,6 +25,7 @@
     "build:site-hero": "node scripts/build-site-hero.mjs",
     "build:site": "npm run build:guide && npm run build:changelog && npm run build:site-hero && rm -rf _site && mkdir -p _site/assets && cp -R site/. _site/ && cp -R assets/readme _site/assets/",
     "check": "npm run lint && npm run test && npm run build",
+    "perf:serve": "vite build --mode perf --outDir dist-perf && vite preview --outDir dist-perf --port 5182 --strictPort",
     "tauri": "tauri",
     "dev:desktop": "tauri dev",
     "build:desktop": "tauri build --bundles app",

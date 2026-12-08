@@ -20,6 +20,12 @@ export function isStressPreview(): boolean {
     && new URLSearchParams(window.location.search).has('stress');
 }
 
+/** 性能基线（F20）：只在 `vite build --mode perf` 的浏览器预览里、地址带 ?perf 时用大数据，不保存 */
+export function isPerfPreview(): boolean {
+  return import.meta.env.MODE === 'perf' && typeof window !== 'undefined' && !isTauriRuntime()
+    && new URLSearchParams(window.location.search).has('perf');
+}
+
 /** 本地数据存在但无法解析：原文已另存备份，绝不能用演示数据覆盖 */
 export class SnapshotCorruptError extends Error {
   constructor(public readonly backupKey: string, cause: unknown) {
@@ -115,6 +121,11 @@ class SandglassRepository {
       this.ephemeral = true;
       const { createStressSnapshot } = await import('./stressSeed');
       return createStressSnapshot();
+    }
+    if (import.meta.env.MODE === 'perf' && isPerfPreview()) {
+      this.ephemeral = true;
+      const { createPerfSnapshot } = await import('./perfSeed');
+      return createPerfSnapshot();
     }
 
     let raw: string | null = null;
