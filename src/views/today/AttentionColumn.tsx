@@ -88,6 +88,7 @@ export function AttentionColumn({ health, tasks, todayStats, lookaheadDays, vari
   const items = useMemo(() => computeAttention(health, tasks, todayStats.todayDate, lookaheadDays), [health, tasks, todayStats.todayDate, lookaheadDays]);
   const openGantt = () => {
     replaceSessionState('calendar.viewMode', 'week', 'gantt');
+    replaceSessionState('calendar.viewMode', 'month', 'gantt');
     jumpTo('calendar');
   };
   const active = health.filter((h) => onHomeTracks(h.project.status));

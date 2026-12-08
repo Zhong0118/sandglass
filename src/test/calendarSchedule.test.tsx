@@ -1,0 +1,145 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PageHeaderSlotsContext } from '../components/pageHeaderSlotsContext';
+import { createSeedSnapshot } from '../data/seed';
+import type { Task } from '../domain/types';
+import { useSandglassStore } from '../store/useSandglassStore';
+import { CalendarView } from '../views/CalendarView';
+import { ReviewDay } from '../views/review/ReviewDay';
+
+const st = useSandglassStore.getState;
+const seed = createSeedSnapshot(new Date(2026, 11, 8, 10));
+const project = { ...seed.projects[0], id: 'p', title: '论文', status: 'active' as const };
+const task = (id: string, o: Partial<Task>): Task => ({
+  ...seed.tasks[0], id, title: id, projectId: 'p', personalTodoLane: undefined, done: false, completedAt: null,
+  dueDate: null, scheduledDate: null, scheduledStart: null, scheduledEnd: null, estimatedMinutes: 45, ...o,
+});
+const status = document.createElement('div');
+const renderCalendar = () =>
+  render(<PageHeaderSlotsContext.Provider value={{ title: null, status, action: null }}><CalendarView /></PageHeaderSlotsContext.Provider>);
+const block = (title: string) => screen.getByRole('button', { name: new RegExp(`^${title}，`) });
+const press = (key: string) => fireEvent.keyDown(window, { key });
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 11, 8, 10));
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+  document.body.append(status);
+  useSandglassStore.setState({
+    ...seed,
+    phase: 'ready',
+    persist: async () => {},
+    projects: [project],
+    tasks: [
+      task('补跑消融', { scheduledDate: '2026-12-09', scheduledStart: '09:30', scheduledEnd: '11:00', dueDate: '2026-12-10' }),
+      task('回导师邮件', { scheduledDate: '2026-12-08' }),
+      task('组会周报', { dueDate: '2026-12-11' }),
+      task('整理对照组', { scheduledDate: '2026-12-07', scheduledStart: '09:00', scheduledEnd: '10:00', done: true, completedAt: +new Date(2026, 11, 7, 10) }),
+      task('月底写总结', { scheduledDate: '2026-12-29', scheduledStart: '14:00', scheduledEnd: '15:00' }),
+    ],
+  });
+});
+afterEach(() => {
+  cleanup();
+  status.remove();
+  vi.useRealTimers();
+});
+const get = (id: string) => st().tasks.find((t) => t.id === id)!;
+
+describe('日历 · 周', () => {
+  it('时间块、未定时、只有截止日的任务各在各的位置；页头写本周排了几项', () => {
+    renderCalendar();
+    fireEvent.click(screen.getByRole('button', { name: '周' }));
+    expect(status).toHaveTextContent('12-07 → 12-13 · 本周排了 4 项');
+    expect(block('补跑消融')).toHaveAccessibleName('补跑消融，12-09 周三 09:30–11:00');
+    expect(block('回导师邮件')).toHaveAccessibleName('回导师邮件，12-08 周二 未定时');
+    expect(block('组会周报')).toHaveAccessibleName('组会周报，12-11 周五 未定时');
+  });
+
+  it('键盘：空格拿起，→ 一天、↓ 15 分钟，空格放下；时长不变，截止日不动，晚于截止要标出来', () => {
+    renderCalendar();
+    fireEvent.click(screen.getByRole('button', { name: '周' }));
+    fireEvent.keyDown(block('补跑消融'), { key: ' ' });
+    press('ArrowRight');
+    press('ArrowDown');
+    expect(screen.getByText('周四 09:45–11:15')).toBeInTheDocument();
+    expect(screen.queryByText('晚于截止 12-10')).toBeNull(); // 截止那天还不算晚
+    press('ArrowRight');
+    expect(screen.getByText('晚于截止 12-10')).toBeInTheDocument();
+    press(' ');
+    expect(get('补跑消融')).toMatchObject({ scheduledDate: '2026-12-11', scheduledStart: '09:45', scheduledEnd: '11:15', dueDate: '2026-12-10' });
+    expect(st().toast).toBe('「补跑消融」改到 12-11 周五 09:45–11:15');
+  });
+
+  it('Esc 放回原处；已完成的拿不起来', () => {
+    renderCalendar();
+    fireEvent.click(screen.getByRole('button', { name: '周' }));
+    fireEvent.keyDown(block('补跑消融'), { key: ' ' });
+    press('ArrowLeft');
+    press('Escape');
+    expect(get('补跑消融').scheduledDate).toBe('2026-12-09');
+    fireEvent.keyDown(block('整理对照组'), { key: ' ' });
+    press('ArrowRight');
+    press(' ');
+    expect(get('整理对照组').scheduledDate).toBe('2026-12-07');
+  });
+
+  it('只有截止日的任务换一天：设上排期日，截止日不变，仍然未定时', () => {
+    renderCalendar();
+    fireEvent.click(screen.getByRole('button', { name: '周' }));
+    fireEvent.keyDown(block('组会周报'), { key: ' ' });
+    press('ArrowLeft');
+    press('Enter');
+    expect(get('组会周报')).toMatchObject({ scheduledDate: '2026-12-10', dueDate: '2026-12-11', scheduledStart: null });
+  });
+
+  it('挪过周日自动翻到下一周', () => {
+    renderCalendar();
+    fireEvent.click(screen.getByRole('button', { name: '周' }));
+    fireEvent.keyDown(block('补跑消融'), { key: ' ' });
+    for (let i = 0; i < 5; i++) press('ArrowRight');
+    expect(screen.getByText(/12 月 14 日 – 20 日/)).toBeInTheDocument();
+    press(' ');
+    expect(get('补跑消融').scheduledDate).toBe('2026-12-14');
+  });
+});
+
+describe('日历 · 月', () => {
+  it('↓ 一周、保留时段；格子里带着的下月初直接放，再往后翻到下个月', () => {
+    renderCalendar();
+    fireEvent.click(screen.getByRole('button', { name: '月' }));
+    expect(status).toHaveTextContent('2026 年 12 月 · 排了 5 项');
+    fireEvent.keyDown(block('月底写总结'), { key: ' ' });
+    press('ArrowDown');
+    expect(screen.getByText('2026 年 12 月')).toBeInTheDocument();
+    press('ArrowDown');
+    expect(screen.getByText('2027 年 1 月')).toBeInTheDocument();
+    press(' ');
+    expect(get('月底写总结')).toMatchObject({ scheduledDate: '2027-01-12', scheduledStart: '14:00', scheduledEnd: '15:00' });
+  });
+});
+
+describe('当天的安排和复盘互相跳', () => {
+  it('点日期在右边打开那天，「看这天的复盘」打开那天的复盘页，能回来', () => {
+    useSandglassStore.setState({ view: 'calendar', backStack: [] });
+    renderCalendar();
+    fireEvent.click(screen.getByRole('button', { name: '周' }));
+    fireEvent.click(screen.getByRole('button', { name: '12-09 周三，查看这天的安排' }));
+    const panel = screen.getByRole('complementary', { name: '12 月 9 日 周三的安排' });
+    expect(within(panel).getByText('排了 1 项 · 完成 0')).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: '补跑消融' })).toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('button', { name: /看这天的复盘/ }));
+    expect(st()).toMatchObject({ view: 'telemetry', reviewTab: 'day', reviewScope: 'day', reviewDate: '2026-12-09' });
+    expect(st().backStack.at(-1)?.view).toBe('calendar');
+  });
+
+  it('复盘「看这天的安排」打开日历那一周，右边是那天', () => {
+    render(<ReviewDay date="2026-12-09" isToday={false} />);
+    fireEvent.click(screen.getByRole('button', { name: /看这天的安排/ }));
+    expect(st().view).toBe('calendar');
+    cleanup();
+    renderCalendar();
+    expect(screen.getByRole('button', { name: '周' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('complementary', { name: '12 月 9 日 周三的安排' })).toBeInTheDocument();
+  });
+});

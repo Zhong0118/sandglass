@@ -265,11 +265,11 @@ describe('首页与项目工作台导航', () => {
     expect(useSandglassStore.getState().selectedProjectId).toBe(second.id);
   });
 
-  it.each(['甘特时间轴 →', '还有 1 个项目需要注意'])('记住周排期后，从首页「%s」仍打开甘特', async (entry) => {
+  it.each([['甘特时间轴 →', '周'], ['还有 1 个项目需要注意', '月']])('记住周 / 月视图后，从首页「%s」仍打开甘特（停在%s）', async (entry, tab) => {
     const projects = Array.from({ length: 6 }, (_, i) => ({ ...normal, id: String(i), title: '项目' + i, status: 'blocked' as const }));
     useSandglassStore.setState({ view: 'calendar', projects });
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: '本周排期' }));
+    fireEvent.click(await screen.findByRole('button', { name: tab }));
     fireEvent.click(screen.getByRole('button', { name: /^首页/ }));
     fireEvent.click(await screen.findByRole('button', { name: entry }));
     expect(await screen.findByText(/ · 6 个项目需要注意$/)).toBeInTheDocument();

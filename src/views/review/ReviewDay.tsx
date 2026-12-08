@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
-import { Clock, Copy, Download } from 'lucide-react';
+import { ArrowRight, Clock, Copy, Download } from 'lucide-react';
 import { PageAction } from '../../components/PageHeaderSlots';
+import { setSessionState } from '../../hooks/useSessionState';
 import { dailyLayer } from '../../domain/dailyLayer';
 import { EMOTIONS, MOOD_LABELS, moodColor } from '../../domain/dailyReview';
 import { layerTitle, MOTIFS } from '../../domain/motifs';
@@ -37,6 +38,7 @@ export function ReviewDay({ date, isToday }: { date: string; isToday: boolean })
   const review = useSandglassStore((s) => s.dailyReviews.find((r) => r.date === date));
   const upsert = useSandglassStore((s) => s.upsertDailyReview);
   const toast = useSandglassStore((s) => s.showToast);
+  const jumpTo = useSandglassStore((s) => s.jumpTo);
   const motif = MOTIFS[settings.motif];
   const past = useMemo(
     () => (isToday ? null : computeTodayStats(tasks, projects, sessions, settings.dailyGoalHours, endOfDay(date))),
@@ -161,6 +163,20 @@ export function ReviewDay({ date, isToday }: { date: string; isToday: boolean })
                 {detail && <dd className="col-span-2 mt-1 break-words text-right text-[11.5px] text-[var(--ink-on-dark-muted)]">{detail}</dd>}
               </div>
             ))}</dl>
+            {/* 日历管安排、复盘管状态：从这里去日历看那天排了什么，能「← 回到」 */}
+            <button
+              type="button"
+              onClick={() => {
+                setSessionState('calendar.viewMode', 'week');
+                setSessionState('calendar.anchor', date);
+                setSessionState('calendar.day', date);
+                jumpTo('calendar');
+              }}
+              className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[var(--ink-on-dark-accent)] hover:underline"
+            >
+              看这天的安排
+              <ArrowRight size={12} aria-hidden="true" />
+            </button>
           </aside>
         </div>
       </div>
