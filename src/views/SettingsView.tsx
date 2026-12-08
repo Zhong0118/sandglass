@@ -18,6 +18,7 @@ import { buildIcsExport } from '../utils/artifactExport';
 import { todayIso } from '../utils/date';
 import { MotifIcon } from '../components/MotifIcon';
 import { AutoBackupList } from '../components/AutoBackupList';
+import { formatSize } from '../platform/backupService';
 import { ProjectCatalogSettings } from '../components/ProjectCatalogSettings';
 import { AboutLinks, UpdateButton } from '../components/AboutUpdateRows';
 import { AgentApiDetails } from '../components/AgentApiSettings';
@@ -290,8 +291,15 @@ export function SettingsView() {
     [projects, settings, tasks, timer, todayStats],
   );
 
+  const snapshot = useMemo(
+    () => ({ projects, tasks, focusSessions, dailyReviews, dayGrades, notes, dueItems, settings }),
+    [projects, tasks, focusSessions, dailyReviews, dayGrades, notes, dueItems, settings],
+  );
+  // 和每次保存写进数据库的是同一份
+  const dataSize = useMemo(() => formatSize(new TextEncoder().encode(JSON.stringify(snapshot)).length), [snapshot]);
+
   const handleExportJson = async () => {
-    const payload = JSON.stringify({ projects, tasks, focusSessions, dailyReviews, dayGrades, notes, dueItems, settings }, null, 2);
+    const payload = JSON.stringify(snapshot, null, 2);
     const saved = await desktopBridge.saveTextFile(`sandglass-backup-${todayIso()}.json`, payload);
     if (saved) showToast(`已导出完整备份：${saved}`);
   };
@@ -566,6 +574,11 @@ export function SettingsView() {
             <Download size={13} />
             导出 .ics
           </button>
+        </Row>
+        <Row label="数据大小">
+          <span className="font-mono-num text-[13px]" style={{ color: 'var(--ink-secondary)' }}>
+            {dataSize}
+          </span>
         </Row>
         {desktopBridge.isDesktop() && (
           <Row label="数据目录">

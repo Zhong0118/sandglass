@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react';
 import { History, RotateCcw, Archive, Save } from 'lucide-react';
-import { backupService, describeBackup, RESTORE_ACTIVE_TIMER, type BackupEntry } from '../platform/backupService';
+import { backupService, describeBackup, formatSize, RESTORE_ACTIVE_TIMER, type BackupEntry } from '../platform/backupService';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { timerIsActive } from '../platform/timerService';
 import { EmptyState } from './EmptyState';
-
-const formatSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
 /** 设置 › 桌面与数据：手动备份与本地恢复列表 */
 export function AutoBackupList({ buttonClassName }: { buttonClassName: string }) {
