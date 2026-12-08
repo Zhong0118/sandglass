@@ -57,6 +57,7 @@ const VIEW_LOADERS = {
   projects: () => import('./views/ProjectsView').then((m) => ({ default: m.ProjectsView })),
   calendar: () => import('./views/CalendarView').then((m) => ({ default: m.CalendarView })),
   notes: () => import('./views/NotesView').then((m) => ({ default: m.NotesView })),
+  due: () => import('./views/DueView').then((m) => ({ default: m.DueView })),
   settings: () => import('./views/SettingsView').then((m) => ({ default: m.SettingsView })),
 } satisfies Record<NavView, () => Promise<{ default: React.ComponentType }>>;
 const TodayView = lazy(VIEW_LOADERS.today);
@@ -64,6 +65,7 @@ const TelemetryView = lazy(VIEW_LOADERS.telemetry);
 const ProjectsView = lazy(VIEW_LOADERS.projects);
 const CalendarView = lazy(VIEW_LOADERS.calendar);
 const NotesView = lazy(VIEW_LOADERS.notes);
+const DueView = lazy(VIEW_LOADERS.due);
 const SettingsView = lazy(VIEW_LOADERS.settings);
 // 主窗口启动时，首页代码与本地数据并行加载，而不是等数据读完再去下载页面
 if (currentWindowLabel() === 'main') void VIEW_LOADERS.today();
@@ -288,7 +290,7 @@ export default function App() {
         useSandglassStore.getState().setReviewTab('day');
         useSandglassStore.getState().openReview('day', todayIso());
         setView('telemetry');
-      } else if (route === 'today') setView('today');
+      } else if (route === 'today' || route === 'due') setView(route);
     }).then((fn) => {
       unlistenNav = fn;
     });
@@ -358,6 +360,8 @@ export default function App() {
   useEffect(() => {
     if (isPopoverWindow || phase !== 'ready') return;
     const s = useSandglassStore.getState();
+    // 自动续费的过了到期日滚到下一期（F8）
+    s.rollDueItems();
     if (!s.dayGrades.some((g) => g.date === today)) void s.persist();
   }, [isPopoverWindow, phase, today]);
 
@@ -453,6 +457,7 @@ export default function App() {
     calendar: ['甘特时间轴', ''],
     telemetry: ['复盘', ''],
     notes: ['笔记', `${notes.length} 篇`],
+    due: ['到期事项', ''],
     settings: ['设置', ''],
   };
 
@@ -813,6 +818,7 @@ export default function App() {
                   {view === 'projects' && <ProjectsView />}
                   {view === 'calendar' && <CalendarView />}
                   {view === 'notes' && <NotesView />}
+                  {view === 'due' && <DueView />}
                   {view === 'settings' && <SettingsView />}
                   <ScrollRestore />
                 </Suspense>

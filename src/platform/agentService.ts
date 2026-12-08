@@ -42,6 +42,8 @@ function snapshot(): SandglassSnapshot {
     dailyReviews: s.dailyReviews,
     dayGrades: s.dayGrades,
     notes: s.notes,
+    // 到期事项的金额不给本地 Agent
+    dueItems: [],
     settings: s.settings,
   };
 }

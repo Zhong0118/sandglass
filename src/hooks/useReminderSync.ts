@@ -10,6 +10,7 @@ import { useSandglassStore } from '../store/useSandglassStore';
 export function useReminderSync(active: boolean, today: string) {
   const projects = useSandglassStore((s) => s.projects);
   const dailyReviews = useSandglassStore((s) => s.dailyReviews);
+  const dueItems = useSandglassStore((s) => s.dueItems);
   const notificationsEnabled = useSandglassStore((s) => s.settings.notificationsEnabled);
   const reviewReminderEnabled = useSandglassStore((s) => s.settings.reviewReminderEnabled);
   const reviewReminderTime = useSandglassStore((s) => s.settings.reviewReminderTime);
@@ -42,7 +43,7 @@ export function useReminderSync(active: boolean, today: string) {
         deliverableReminderEnabled,
         deliverableReminderTime,
       };
-      const plan = buildReminderPlan({ projects, dailyReviews, settings }, Date.now(), loadFiredReminders());
+      const plan = buildReminderPlan({ projects, dailyReviews, dueItems, settings }, Date.now(), loadFiredReminders());
       void reminderService.sync(notificationsEnabled, plan).catch(() => {});
     }, 600);
     return () => window.clearTimeout(handle);
@@ -52,6 +53,7 @@ export function useReminderSync(active: boolean, today: string) {
     firedTick,
     projects,
     dailyReviews,
+    dueItems,
     notificationsEnabled,
     reviewReminderEnabled,
     reviewReminderTime,

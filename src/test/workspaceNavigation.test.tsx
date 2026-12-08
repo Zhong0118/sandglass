@@ -37,7 +37,7 @@ beforeEach(() => {
   });
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
   useSandglassStore.setState({
-    ...snapshot, projects: [first, second], tasks: [], notes: [otherNote, projectNote], phase: 'ready',
+    ...snapshot, projects: [first, second], tasks: [], notes: [otherNote, projectNote], dueItems: [], phase: 'ready',
     view: 'today', selectedProjectId: first.id, hydrate: async () => {}, initTimer: async () => () => {},
     persist: async () => {}, settings: { ...snapshot.settings, onboarded: true, homeMode: 'detail', autoCheckUpdates: false },
   });

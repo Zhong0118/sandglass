@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, Pause, Play, Volume2, VolumeX, ArrowUpRight, FolderOpen, ListTodo } from 'lucide-react';
+import { Check, Pause, Play, Volume2, VolumeX, ArrowUpRight, CalendarClock, FolderOpen, ListTodo } from 'lucide-react';
 import { listen } from '@tauri-apps/api/event';
 import { AssignToProject } from './AssignToProject';
 import { QuickWinMinutes } from './QuickWinMinutes';
@@ -17,6 +17,11 @@ import { useTodayStats } from '../hooks/useTodayStats';
 import { focusTarget } from '../store/focusActions';
 import { liveTasks, needsFollowUp } from '../domain/projectStatus';
 import { EmptyState } from './EmptyState';
+import { dueDaysLeft, dueRelative, inRemindWindow } from '../domain/dueItems';
+import { DUE_ICON } from '../views/due/dueIcons';
+
+/** 菜单栏「到期」页签最多列几项 */
+const DUE_LIMIT = 6;
 
 /**
  * Lightweight macOS Menu Bar Popover Panel in micro-pixel dot-matrix craft.
@@ -25,6 +30,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
   const {
     tasks,
     projects,
+    dueItems,
     settings,
     sandBurstTick,
     toggleTaskDone,
@@ -39,9 +45,12 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
   const [capture, setCapture] = useState('');
   const [captureKind, setCaptureKind] = useState<'todo' | 'win'>('todo');
   const [winMinutes, setWinMinutes] = useState('');
-  const [tab, setTab] = useState<'next' | 'todo'>('next');
+  const [tab, setTab] = useState<'next' | 'todo' | 'due'>('next');
   const captureInput = useRef<HTMLInputElement>(null);
   const todos = useMemo(() => personalTodos(tasks, todayIso()), [tasks]);
+  // 到期事项只看不改：点一行打开主窗口的到期事项页（F8）
+  const dueList = useMemo(() => dueItems.filter((i) => !i.endedAt).sort((a, b) => a.dueDate.localeCompare(b.dueDate)), [dueItems]);
+  const dueNow = dueList.filter((i) => inRemindWindow(i, todayIso())).length;
 
   // 右键菜单栏图标「记一条临时待办」：打开面板后直接聚焦输入框
   useEffect(() => {
@@ -104,7 +113,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
     setCapture('');
   };
 
-  const openMain = (route: 'today' | 'telemetry') => {
+  const openMain = (route: 'today' | 'telemetry' | 'due') => {
     if (desktopBridge.isDesktop()) {
       void desktopBridge.showMainWindow(route);
     } else {
@@ -184,7 +193,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
       {/* 接下来 / 临时待办 */}
       <div className="mb-1.5 flex items-center justify-between px-0.5 text-xs" style={{ color: 'var(--ink-muted)' }}>
         <div role="tablist" aria-label="面板列表" className="flex rounded-[var(--radius-md)] p-0.5" style={{ background: 'var(--badge-bg)' }}>
-          {([['next', '接下来'], ['todo', '临时待办']] as const).map(([key, label]) => (
+          {([['next', '接下来'], ['todo', '临时待办'], ['due', '到期']] as const).map(([key, label]) => (
             <button
               key={key}
               type="button"
@@ -204,6 +213,11 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
                   {todos.pending.length}
                 </span>
               )}
+              {key === 'due' && dueNow > 0 && (
+                <span className="font-mono-num" style={{ color: tab === key ? 'var(--accent-ink)' : undefined }}>
+                  {dueNow}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -212,8 +226,34 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
         </span>
       </div>
 
-      <div className="mb-3 flex flex-1 flex-col gap-1 overflow-y-auto">
-        {tab === 'todo' ? (
+      <div className="mb-3 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
+        {tab === 'due' ? (
+          dueList.length === 0 ? (
+            <EmptyState icon={CalendarClock} center className="flex-1 justify-center py-6">
+              <p>没有在管的到期事项</p>
+              <p className="text-[11px]">会员、订阅、还款这类，在主窗口的「到期事项」里加</p>
+            </EmptyState>
+          ) : (
+            dueList.slice(0, DUE_LIMIT).map((item) => {
+              const Icon = DUE_ICON[item.category];
+              const left = dueDaysLeft(item, todayIso());
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => openMain('due')}
+                  className="flex w-full items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-hover)]"
+                >
+                  <Icon size={13} className="shrink-0" style={{ color: 'var(--ink-muted)' }} />
+                  <span className="min-w-0 flex-1 truncate text-[13px]">{item.title}</span>
+                  <span className="shrink-0 text-[11.5px]" style={left < 0 ? { color: 'var(--danger)', fontWeight: 600 } : { color: 'var(--ink-muted)' }}>
+                    {dueRelative(left)}{item.autoRenew ? ' · 自动续费' : ''}
+                  </span>
+                </button>
+              );
+            })
+          )
+        ) : tab === 'todo' ? (
           todos.pending.length === 0 && todos.doneToday.length === 0 ? (
             <EmptyState icon={ListTodo} center className="flex-1 justify-center py-6">
               <p>没有临时待办</p>

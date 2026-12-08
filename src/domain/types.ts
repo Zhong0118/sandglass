@@ -4,7 +4,7 @@ export type ThemeMode = 'system' | 'light' | 'dark';
 export type MotifKey = 'sandglass' | 'tide' | 'meridian';
 export type MotionMode = 'system' | 'full' | 'reduce';
 export type SoundMode = 'off' | 'sand' | 'rain' | 'deep';
-export type NavView = 'today' | 'projects' | 'calendar' | 'telemetry' | 'notes' | 'settings';
+export type NavView = 'today' | 'projects' | 'calendar' | 'telemetry' | 'notes' | 'due' | 'settings';
 
 export type ProjectStatus = 'planned' | 'active' | 'blocked' | 'done';
 export type TaskPriority = 'low' | 'medium' | 'high';
@@ -267,6 +267,37 @@ export interface DayGrade {
   progressNote: string;
 }
 
+export type DueCategory = 'member' | 'subscription' | 'loan' | 'bill' | 'insurance' | 'document' | 'other';
+export type DueCycle = 'none' | 'month' | 'quarter' | 'year' | 'days';
+export type Currency = 'CNY' | 'USD' | 'HKD' | 'EUR' | 'GBP' | 'JPY';
+
+/** 到期事项（F8）：会员、订阅、还款这类到某天前要处理的事。不属于项目，不进任务和评级 */
+export interface DueItem {
+  id: string;
+  title: string;
+  category: DueCategory;
+  /** 下次到期日 */
+  dueDate: string;
+  /** 每月几号到期：按月滚动时月底的不会越滚越早 */
+  anchorDay: number;
+  cycle: DueCycle;
+  /** cycle 为 days 时每几天一次 */
+  everyDays: number;
+  /** 提前几天提醒 */
+  remindDays: number;
+  /** 每一期的金额；null = 金额不固定 */
+  amount: number | null;
+  currency: Currency;
+  autoRenew: boolean;
+  url: string;
+  note: string;
+  /** 付款记录：手动点的记当天，自动续费的记到期日 */
+  payments: Array<{ date: string; amount: number }>;
+  /** 不再续或一次性事项处理完的日子；null = 还在管 */
+  endedAt: string | null;
+  createdAt: number;
+}
+
 export interface SandglassSnapshot {
   projects: Project[];
   tasks: Task[];
@@ -274,6 +305,7 @@ export interface SandglassSnapshot {
   dailyReviews: DailyReview[];
   dayGrades: DayGrade[];
   notes: NoteItem[];
+  dueItems: DueItem[];
   settings: AppSettings;
 }
 

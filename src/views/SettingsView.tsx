@@ -265,6 +265,7 @@ export function SettingsView() {
     dailyReviews,
     dayGrades,
     notes,
+    dueItems,
     settings,
     agentAccessBusy,
     configureAgentAccess,
@@ -290,7 +291,7 @@ export function SettingsView() {
   );
 
   const handleExportJson = async () => {
-    const payload = JSON.stringify({ projects, tasks, focusSessions, dailyReviews, dayGrades, notes, settings }, null, 2);
+    const payload = JSON.stringify({ projects, tasks, focusSessions, dailyReviews, dayGrades, notes, dueItems, settings }, null, 2);
     const saved = await desktopBridge.saveTextFile(`sandglass-backup-${todayIso()}.json`, payload);
     if (saved) showToast(`已导出完整备份：${saved}`);
   };
@@ -315,15 +316,15 @@ export function SettingsView() {
   const enabledCount = [sb.showFocusTimer, sb.showTodayProgress, sb.showNextEvent, sb.showPinnedDdl, sb.showTodayHours].filter(Boolean).length;
   const cap = sb.density === 'icon' ? 0 : sb.density === 'compact' ? 2 : 3;
   const nextReminder = useMemo(() => {
-    const plan = buildReminderPlan({ projects, dailyReviews, settings }, Date.now(), loadFiredReminders());
+    const plan = buildReminderPlan({ projects, dailyReviews, dueItems, settings }, Date.now(), loadFiredReminders());
     const first = plan[0];
     if (!first) return null;
     const when = new Date(Math.max(first.fireAt, Date.now()));
     const day = todayIso(when) === todayIso() ? '今天' : '明天';
     const hhmm = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`;
-    const kind = first.id.startsWith('review:') ? '复盘提醒' : `交付提醒：${first.title.replace(/^流沙 · /, '')}`;
+    const kind = first.id.startsWith('review:') ? '复盘提醒' : first.id.startsWith('due:') ? `到期提醒：${first.title}` : `交付提醒：${first.title.replace(/^流沙 · /, '')}`;
     return `下一条：${day} ${hhmm} · ${kind}`;
-  }, [dailyReviews, projects, settings]);
+  }, [dailyReviews, dueItems, projects, settings]);
 
   const handleTestNotification = async () => {
     if (!desktopBridge.isDesktop()) {

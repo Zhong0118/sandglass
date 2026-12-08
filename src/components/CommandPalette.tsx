@@ -225,6 +225,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
       { id: 'nav-calendar', group: '页面', label: '甘特时间轴', icon: <Calendar size={15} />, run: go('calendar') },
       { id: 'nav-telemetry', group: '页面', label: '复盘', icon: <BarChart3 size={15} />, run: go('telemetry') },
       { id: 'nav-notes', group: '页面', label: '笔记', icon: <FileText size={15} />, run: go('notes') },
+      { id: 'nav-due', group: '页面', label: '到期事项', icon: <CalendarClock size={15} />, run: go('due') },
       { id: 'nav-settings', group: '页面', label: '设置', icon: <Settings size={15} />, run: go('settings') },
     ];
 

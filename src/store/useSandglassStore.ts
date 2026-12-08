@@ -13,6 +13,7 @@ import { createPersistence } from './persistence';
 import { createResumeActions, EMPTY_WORK_CONTEXT } from './projectHandoff';
 import { createProjectActions } from './projectActions';
 import { createTaskActions } from './taskActions';
+import { createDueActions } from './dueActions';
 import type { BackEntry, NavigationOrigin, SandglassStore } from './types';
 
 export { applyTaskPatch, nextRecurrenceDate, uid } from '../domain/taskPatch';
@@ -50,6 +51,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     dailyReviews: [],
     dayGrades: [],
     notes: [],
+    dueItems: [],
     settings: DEFAULT_SETTINGS,
     agentAccess: null,
     agentAccessBusy: desktopBridge.isDesktop(),
@@ -92,6 +94,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
 
     ...actions,
     ...createTaskActions(set, get, commitOp),
+    ...createDueActions(set, get),
     ...createProjectActions(set, get),
     ...createResumeActions(set, get),
     ...createFocusActions(set, get, recordFocus),

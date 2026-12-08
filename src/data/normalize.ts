@@ -162,6 +162,7 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
       : [],
     dayGrades: Array.isArray(snapshot.dayGrades) ? snapshot.dayGrades : [],
     notes: Array.isArray(snapshot.notes) ? snapshot.notes.map(normalizeNote) : [],
+    dueItems: Array.isArray(snapshot.dueItems) ? snapshot.dueItems : [],
     settings: {
       ...DEFAULT_SETTINGS,
       ...rawSettings,

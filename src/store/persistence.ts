@@ -23,6 +23,7 @@ function extractSnapshot(s: SandglassStore): SandglassSnapshot {
     dailyReviews: s.dailyReviews,
     dayGrades: s.dayGrades,
     notes: s.notes,
+    dueItems: s.dueItems,
     settings: s.settings,
   };
 }
@@ -241,6 +242,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
           dailyReviews: snap.dailyReviews,
           dayGrades: snap.dayGrades,
           notes: snap.notes,
+          dueItems: snap.dueItems,
           settings: {
             ...snap.settings,
             agentApiEnabled: state.agentAccess?.enabled ?? snap.settings.agentApiEnabled,
@@ -339,6 +341,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
           dailyReviews: Array.isArray(raw.dailyReviews) ? raw.dailyReviews : [],
           dayGrades: Array.isArray(raw.dayGrades) ? raw.dayGrades : [],
           notes: Array.isArray(raw.notes) ? raw.notes : [],
+          dueItems: Array.isArray(raw.dueItems) ? raw.dueItems : [],
           settings: { ...(raw.settings ?? {}), onboarded: true, agentApiEnabled: get().settings.agentApiEnabled },
         });
         set({ ...normalized, selectedProjectId: normalized.projects[0]?.id ?? null });
@@ -382,7 +385,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
           statusBar: startFresh ? { ...s.settings.statusBar, pinnedDdlProjectId: null } : s.settings.statusBar,
         },
         ...(startFresh
-          ? { ...EMPTY_WORK_CONTEXT, projects: [], tasks: [], focusSessions: [], dailyReviews: [], dayGrades: [], notes: [], selectedProjectId: null }
+          ? { ...EMPTY_WORK_CONTEXT, projects: [], tasks: [], focusSessions: [], dailyReviews: [], dayGrades: [], notes: [], dueItems: [], selectedProjectId: null }
           : {}),
       }));
       const saveError = await saveNow();
@@ -408,6 +411,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
           dailyReviews: [],
           dayGrades: [],
           notes: [],
+          dueItems: [],
           selectedProjectId: null,
         });
       });

@@ -7,9 +7,12 @@ import { computeAttention, type AttentionItem } from '../../domain/attention';
 import { onHomeTracks } from '../../domain/projectStatus';
 import { resumeTaskOf } from '../../domain/resume';
 import type { ProjectHealthItem, TodayStats } from '../../domain/telemetry';
-import type { Task } from '../../domain/types';
+import type { DueItem, Task } from '../../domain/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { GradeButton } from '../../components/Grade';
+import { dueDaysLeft, dueRelative, formatMoney, inRemindWindow, priceLabel } from '../../domain/dueItems';
+import { desktopBridge } from '../../platform/desktop';
+import { DueIcon, SettleButton } from '../due/dueUi';
 
 const borderTop = '1px solid var(--hairline)';
 const actionClass = 'px-btn flex h-7 items-center rounded-[var(--radius-btn)] px-2.5 text-xs font-medium';
@@ -74,6 +77,47 @@ function AttentionRow({ item, tasks, first }: { item: AttentionItem; tasks: Task
   );
 }
 
+/** 首页最多列几项快到期的到期事项（F8） */
+const DUE_LIMIT = 3;
+
+function DueAttentionRow({ item, today, first }: { item: DueItem; today: string; first: boolean }) {
+  const jumpTo = useSandglassStore((s) => s.jumpTo);
+  const endDueItem = useSandglassStore((s) => s.endDueItem);
+  const left = dueDaysLeft(item, today);
+  const verb = item.cycle === 'none' ? '处理' : item.category === 'loan' ? '还' : item.category === 'bill' ? '缴' : '续';
+  const head = left < 0 ? `过了 ${-left} 天还没${verb}` : `${dueRelative(left)}${item.autoRenew ? '自动续费' : '到期'}`;
+  const detail = priceLabel(item) ?? item.note;
+  const tail = item.autoRenew
+    ? `${item.amount === null ? '' : ` ${formatMoney(item.amount, item.currency)}`}，不想续记得取消`
+    : detail ? ` · ${detail}` : '';
+  return (
+    <div className="flex items-center gap-3.5 px-4 py-3" style={{ borderTop: first ? undefined : borderTop }}>
+      <span className="-mx-[7px]"><DueIcon category={item.category} size={22} /></span>
+      <div className="min-w-0 flex-1">
+        <button type="button" onClick={() => jumpTo('due')} className="block max-w-full truncate text-left text-[13px] font-semibold hover:text-[var(--accent-ink)]">
+          {item.title}
+        </button>
+        <div className="mt-0.5 truncate text-[12.5px]" style={{ color: 'var(--ink-secondary)' }} title={head + tail}>
+          <span className="font-semibold" style={{ color: left < 0 ? 'var(--danger)' : 'var(--warning)' }}>{head}</span>{tail}
+        </div>
+      </div>
+      {!item.autoRenew ? (
+        <SettleButton item={item} />
+      ) : item.url ? (
+        <button type="button" className={actionClass} onClick={() => void desktopBridge.openExternal(item.url)}
+          style={{ background: 'var(--bg-surface)', borderColor: 'var(--accent)', color: 'var(--accent-ink)' }}>
+          去管理页
+        </button>
+      ) : (
+        <button type="button" className={actionClass} onClick={() => endDueItem(item.id)}
+          style={{ background: 'var(--bg-surface)', borderColor: 'var(--accent)', color: 'var(--accent-ink)' }}>
+          不再续
+        </button>
+      )}
+    </div>
+  );
+}
+
 interface AttentionColumnProps {
   health: ProjectHealthItem[];
   tasks: Task[];
@@ -86,6 +130,11 @@ export function AttentionColumn({ health, tasks, todayStats, lookaheadDays, vari
   const jumpTo = useSandglassStore((s) => s.jumpTo);
   const openProject = useSandglassStore((s) => s.openProject);
   const items = useMemo(() => computeAttention(health, tasks, todayStats.todayDate, lookaheadDays), [health, tasks, todayStats.todayDate, lookaheadDays]);
+  const dueItems = useSandglassStore((s) => s.dueItems);
+  const due = useMemo(
+    () => dueItems.filter((i) => inRemindWindow(i, todayStats.todayDate)).sort((a, b) => a.dueDate.localeCompare(b.dueDate)),
+    [dueItems, todayStats.todayDate],
+  );
   const openGantt = () => {
     replaceSessionState('calendar.viewMode', 'week', 'gantt');
     replaceSessionState('calendar.viewMode', 'month', 'gantt');
@@ -111,12 +160,12 @@ export function AttentionColumn({ health, tasks, todayStats, lookaheadDays, vari
       <motion.div variants={variants} className="mb-1 flex items-baseline justify-between">
         <h2 className="sg-section-title flex items-baseline gap-1.5">
           需要注意
-          {items.length > 0 && <span className="font-mono-num text-[14px]" style={{ color: 'var(--ink-muted)' }}>{items.length}</span>}
+          {items.length + due.length > 0 && <span className="font-mono-num text-[14px]" style={{ color: 'var(--ink-muted)' }}>{items.length + due.length}</span>}
         </h2>
         <button type="button" className="sg-link" onClick={openGantt}>甘特时间轴 →</button>
       </motion.div>
       <motion.div variants={variants}>
-        {items.length > 0 ? (
+        {items.length + due.length > 0 ? (
           <div className="overflow-hidden rounded-[var(--radius-lg)]" style={{ background: 'var(--bg-surface)', border: borderTop }}>
             {items.slice(0, 5).map((item, i) => <AttentionRow key={item.health.project.id} item={item} tasks={tasks} first={i === 0} />)}
             {items.length > 5 && (
@@ -124,8 +173,14 @@ export function AttentionColumn({ health, tasks, todayStats, lookaheadDays, vari
                 还有 {items.length - 5} 个项目需要注意 <ArrowRight size={12} />
               </button>
             )}
+            {due.slice(0, DUE_LIMIT).map((item, i) => <DueAttentionRow key={item.id} item={item} today={todayStats.todayDate} first={items.length === 0 && i === 0} />)}
+            {due.length > DUE_LIMIT && (
+              <button type="button" className="flex w-full items-center gap-1.5 px-4 py-2.5 text-[12.5px]" style={{ borderTop, color: 'var(--accent-ink)' }} onClick={() => jumpTo('due')}>
+                还有 {due.length - DUE_LIMIT} 项快到期 <ArrowRight size={12} />
+              </button>
+            )}
             <div className="flex items-center gap-2 px-4 py-2.5 text-[12.5px]" style={{ borderTop, background: 'var(--bg-elevated)', color: 'var(--ink-muted)' }}>
-              {normalCount > 0 && <><CircleCheck size={13} style={{ color: 'var(--success)' }} />其余 {normalCount} 个项目都在节奏内</>}
+              {normalCount > 0 && <><CircleCheck size={13} style={{ color: 'var(--success)' }} />{items.length > 0 ? '其余 ' : ''}{normalCount} 个项目都在节奏内</>}
               {pinnedLinks}
               <button type="button" className="sg-link ml-auto shrink-0" onClick={() => jumpTo('projects')}>项目工作台 →</button>
             </div>

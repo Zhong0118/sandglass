@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { GradeBadge } from '../../components/Grade';
 import { MoodIcon } from '../../components/Mood';
 import type { RangeStratum, ReviewRange } from '../../domain/reviewRange';
+import { roundCny } from '../../domain/dueItems';
 import { formatHoursShort } from '../../utils/date';
 
 /** 按项目分色的一条；scale 是满格的分钟数 */
@@ -29,8 +30,14 @@ function Row({ label, value, foot, children }: { label: string; value?: ReactNod
 const countDelta = (now: number, before: number, unit: string) =>
   now === before ? `和上${unit}一样` : `比上${unit} ${now > before ? '+' : '−'}${Math.abs(now - before)}`;
 
-/** 复盘 · 周 / 月右侧的深色沙层卡：合计、和上一段比、按项目分色、评级和心情各几天 */
-export function RangeLayerCard({ title, code, range, unit }: { title: string; code: string; range: ReviewRange; unit: '周' | '月' }) {
+/** 复盘 · 周 / 月右侧的深色沙层卡：合计、和上一段比、按项目分色、评级和心情各几天；月卡最后是到期事项实际付了多少（F8） */
+export function RangeLayerCard({ title, code, range, unit, spend }: {
+  title: string;
+  code: string;
+  range: ReviewRange;
+  unit: '周' | '月';
+  spend?: { cny: number; count: number };
+}) {
   const delta = range.focusMinutes - range.prevFocusMinutes;
   return (
     <aside aria-label={title} className="min-w-0 rounded-[var(--radius-lg)] bg-[var(--bg-chamber)] px-5 py-4 text-[var(--ink-on-dark)] shadow-[var(--shadow-chamber)]">
@@ -77,6 +84,7 @@ export function RangeLayerCard({ title, code, range, unit }: { title: string; co
           ))}
         </div>
       </Row>
+      {spend && spend.count > 0 && <Row label="到期支出" value={`约 ${roundCny(spend.cny)}`} foot={`${spend.count} 笔`} />}
     </aside>
   );
 }

@@ -7,6 +7,7 @@ import type {
   CompletedFocus,
   DailyReview,
   Deliverable,
+  DueItem,
   FocusMode,
   FocusSession,
   LocalResource,
@@ -52,7 +53,7 @@ export interface ResumePrompt extends ResumeLinks {
   draft: string | null;
 }
 
-export interface SandglassStore extends TaskActions, ProjectActions, FocusActions, PersistenceActions {
+export interface SandglassStore extends TaskActions, ProjectActions, FocusActions, PersistenceActions, DueActions {
   phase: 'loading' | 'ready' | 'error';
   error: string | null;
 
@@ -62,6 +63,7 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   dailyReviews: DailyReview[];
   dayGrades: DayGrade[];
   notes: NoteItem[];
+  dueItems: DueItem[];
   settings: AppSettings;
   agentAccess: AgentAccess | null;
   agentAccessBusy: boolean;
@@ -305,6 +307,23 @@ export interface FocusActions {
   finishFocusSession: (markTaskDone?: boolean) => Promise<void>;
   completeFocusedTask: (taskId: string) => Promise<void>;
   resetFocusTimer: () => Promise<void>;
+}
+
+/** 新建、编辑到期事项时填的部分 */
+export type DueInput = Omit<DueItem, 'id' | 'anchorDay' | 'payments' | 'endedAt' | 'createdAt'>;
+
+export interface DueActions {
+  addDueItem: (input: DueInput) => void;
+  updateDueItem: (id: string, input: DueInput) => void;
+  /** 已续费 / 已还 / 已处理；amount 不给就用设定金额 */
+  settleDueItem: (id: string, amount?: number | null) => void;
+  /** 不再续：移到已结束 */
+  endDueItem: (id: string) => void;
+  restoreDueItem: (id: string) => void;
+  deleteDueItem: (id: string) => Promise<boolean>;
+  deleteDuePayment: (id: string, index: number) => void;
+  /** 自动续费的过了到期日滚到下一期；只在主窗口调用 */
+  rollDueItems: () => void;
 }
 
 export interface PersistenceActions {

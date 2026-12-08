@@ -1,6 +1,7 @@
-import type { AppSettings, DailyReview, Project } from './types';
+import type { AppSettings, DailyReview, DueItem, Project } from './types';
 import { shiftIso, todayIso } from '../utils/date';
 import { reviewWritten } from './dailyReview';
+import { dueRelative, priceLabel } from './dueItems';
 
 /**
  * 一条待发的系统通知。由前端根据数据算好，交给 Rust 后台线程按时发出
@@ -80,17 +81,36 @@ export function deliverableDigest(projects: Project[], day: string): { title: st
   return { title, body: parts.join('；') };
 }
 
+/** 到期事项：提前 N 天和到期当天各一条，上午 9 点（F8） */
+const DUE_REMIND_TIME = '09:00';
+export function dueReminders(items: DueItem[], day: string): Array<{ id: string; title: string; body: string }> {
+  const out: Array<{ id: string; title: string; body: string }> = [];
+  for (const item of items) {
+    if (item.endedAt) continue;
+    const onDay = item.dueDate === day;
+    if (!onDay && !(item.remindDays > 0 && shiftIso(item.dueDate, -item.remindDays) === day)) continue;
+    const when = dueRelative(onDay ? 0 : item.remindDays);
+    const price = priceLabel(item);
+    out.push({
+      id: `due:${item.id}:${item.dueDate}:${onDay ? 'day' : 'ahead'}`,
+      title: `${item.title}${/^\d/.test(when) ? ' ' : ''}${when}${item.autoRenew ? '自动续费' : '到期'}`,
+      body: item.autoRenew ? `${price ? `${price}。` : ''}不想续，记得去取消` : [price, item.note].filter(Boolean).join(' · '),
+    });
+  }
+  return out;
+}
+
 /**
  * 算出接下来要发的提醒。已发过的（`fired`）与已过期的不再排。
  * - 交付摘要：每天 `deliverableReminderTime`，当天无事则不发；App 晚于该时间才打开时当天补发一次。
  * - 复盘提醒：每天 `reviewReminderTime`，当天复盘已写就不发。
  */
 export function buildReminderPlan(
-  input: { projects: Project[]; dailyReviews: DailyReview[]; settings: ReminderSettings },
+  input: { projects: Project[]; dailyReviews: DailyReview[]; dueItems?: DueItem[]; settings: ReminderSettings },
   now: number = Date.now(),
   fired: ReadonlySet<string> = new Set(),
 ): Reminder[] {
-  const { projects, dailyReviews, settings } = input;
+  const { projects, dailyReviews, dueItems = [], settings } = input;
   if (!settings.notificationsEnabled) return [];
   const today = todayIso(new Date(now));
   const out: Reminder[] = [];
@@ -118,6 +138,9 @@ export function buildReminderPlan(
         });
       }
     }
+
+    const dueAt = atTime(day, DUE_REMIND_TIME)!;
+    for (const r of dueReminders(dueItems, day)) out.push({ ...r, fireAt: dueAt, expiresAt });
   }
 
   return out.filter((r) => !fired.has(r.id) && r.expiresAt > now).sort((a, b) => a.fireAt - b.fireAt);

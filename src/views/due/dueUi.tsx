@@ -1,0 +1,84 @@
+import { useRef, useState } from 'react';
+import { AnchoredPopover } from '../../components/AnchoredPopover';
+import { CURRENCIES } from '../../domain/dueItems';
+import type { DueCategory, DueItem } from '../../domain/types';
+import { useSandglassStore } from '../../store/useSandglassStore';
+import { DUE_ICON } from './dueIcons';
+
+/** 类别图标：浅底小方块，到期页、首页、菜单栏共用 */
+export function DueIcon({ category, size = 26 }: { category: DueCategory; size?: number }) {
+  const Icon = DUE_ICON[category];
+  return (
+    <span
+      aria-hidden="true"
+      className="grid shrink-0 place-items-center rounded-[var(--radius-md)]"
+      style={{ width: size, height: size, background: 'var(--badge-bg)', color: 'var(--ink-secondary)' }}
+    >
+      <Icon size={Math.round(size * 0.54)} />
+    </span>
+  );
+}
+
+const settleLabel = (item: DueItem) =>
+  item.cycle === 'none' ? '已处理' : item.category === 'loan' ? '已还' : item.category === 'bill' ? '已缴' : '已续费';
+
+const buttonClass = 'px-btn flex h-7 shrink-0 items-center rounded-[var(--radius-btn)] px-2.5 text-xs font-medium';
+
+/** 「已续费 / 已还 / 已处理」：金额固定的点了直接滚到下一期；金额不固定的先问这期多少 */
+export function SettleButton({ item, className = '' }: { item: DueItem; className?: string }) {
+  const settle = useSandglassStore((s) => s.settleDueItem);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState('');
+  const label = settleLabel(item);
+  const ask = item.amount === null && item.cycle !== 'none';
+  const submit = () => {
+    const value = Number(draft.replace(/,/g, ''));
+    settle(item.id, draft.trim() && value > 0 ? value : null);
+    setOpen(false);
+    setDraft('');
+  };
+  return (
+    <>
+      <button
+        ref={anchor}
+        type="button"
+        aria-expanded={ask ? open : undefined}
+        onClick={() => (ask ? setOpen(!open) : settle(item.id))}
+        className={`${buttonClass} ${className}`}
+        style={{ background: 'var(--bg-surface)', borderColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+      >
+        {label}
+      </button>
+      {ask && (
+        <AnchoredPopover anchor={anchor} open={open} onClose={() => setOpen(false)} width={240} label={`「${item.title}」这期多少`}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              submit();
+            }}
+          >
+            <div className="mb-1.5 text-xs font-semibold">这期{label === '已还' ? '还' : '付'}了多少</div>
+            <label className="flex h-8 items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--field-border)] bg-[var(--bg-field)] px-2.5 text-[13px] focus-within:border-[var(--accent)]">
+              <span style={{ color: 'var(--ink-muted)' }}>{CURRENCIES[item.currency].symbol}</span>
+              <input
+                autoFocus
+                inputMode="decimal"
+                aria-label="金额"
+                value={draft}
+                onChange={(e) => setDraft(e.target.value.replace(/[^\d.,]/g, ''))}
+                className="font-mono-num min-w-0 flex-1 bg-transparent outline-none"
+              />
+            </label>
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <span className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>不填也行，只滚到下一期</span>
+              <button type="submit" className="px-btn-primary h-7 rounded-[var(--radius-btn)] px-2.5 text-xs font-semibold" style={{ background: 'var(--accent)' }}>
+                记下
+              </button>
+            </div>
+          </form>
+        </AnchoredPopover>
+      )}
+    </>
+  );
+}

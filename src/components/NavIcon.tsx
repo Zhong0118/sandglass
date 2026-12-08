@@ -1,4 +1,4 @@
-import { BarChart3, Calendar, FileText, FolderKanban, Settings } from 'lucide-react';
+import { BarChart3, Calendar, CalendarClock, FileText, FolderKanban, Settings } from 'lucide-react';
 import type { MotifKey, NavView } from '../domain/types';
 import { MotifIcon } from './MotifIcon';
 
@@ -15,6 +15,8 @@ export function NavIcon({ view, motif, size = 16 }: { view: NavView; motif: Moti
       return <BarChart3 size={size} />;
     case 'notes':
       return <FileText size={size} />;
+    case 'due':
+      return <CalendarClock size={size} />;
     case 'settings':
       return <Settings size={size} />;
   }

@@ -3,6 +3,7 @@ import { GradeBadge } from '../../components/Grade';
 import { MoodIcon } from '../../components/Mood';
 import { layerTitle, MOTIFS } from '../../domain/motifs';
 import { reviewRange } from '../../domain/reviewRange';
+import { dueSpend } from '../../domain/dueItems';
 import { useTodayStats } from '../../hooks/useTodayStats';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { formatHoursShort, getMonthGrid, shiftIso, shiftMonthIso } from '../../utils/date';
@@ -22,6 +23,7 @@ export function ReviewMonth({ first, today }: { first: string; today: string }) 
   const dailyReviews = useSandglassStore((s) => s.dailyReviews);
   const dayGrades = useSandglassStore((s) => s.dayGrades);
   const settings = useSandglassStore((s) => s.settings);
+  const dueItems = useSandglassStore((s) => s.dueItems);
   const openReview = useSandglassStore((s) => s.openReview);
   const goal = Math.max(60, Math.round(settings.dailyGoalHours * 60));
   const end = shiftIso(shiftMonthIso(first, 1), -1);
@@ -72,7 +74,7 @@ export function ReviewMonth({ first, today }: { first: string; today: string }) 
             到每日目标
           </div>
         </section>
-        <RangeLayerCard title={layerTitle(MOTIFS[settings.motif], '本月')} code={first.slice(0, 7)} range={range} unit="月" />
+        <RangeLayerCard title={layerTitle(MOTIFS[settings.motif], '本月')} code={first.slice(0, 7)} range={range} unit="月" spend={dueSpend(dueItems, first, end)} />
       </div>
     </div>
   );

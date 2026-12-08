@@ -1,8 +1,9 @@
 import { cloneProjectTemplate, DEFAULT_PROJECT_TAGS, DEFAULT_PROJECT_TEMPLATES, PROJECT_CATALOG_VERSION } from '../domain/projectTemplates';
 import { DEFAULT_NAV } from '../domain/nav';
-import { shiftIso, todayIso } from '../utils/date';
+import { shiftIso, shiftMonthIso, todayIso } from '../utils/date';
 import { migrateDeliverables, type StoredDeliverable } from '../domain/deliverables';
 import type {
+  DueItem,
   AppSettings,
   DailyReview,
   FocusSession,
@@ -1014,6 +1015,40 @@ export function createSeedSnapshot(now = new Date()): SandglassSnapshot {
     dailyReviews,
     dayGrades: [],
     notes,
+    dueItems: seedDueItems(today, nowTs),
     settings: { ...DEFAULT_SETTINGS, projectTemplates: DEFAULT_SETTINGS.projectTemplates.map(cloneProjectTemplate) },
   };
+}
+
+/** 演示用的到期事项：过期一项、几项快到期、几项以后 */
+function seedDueItems(today: string, nowTs: number): DueItem[] {
+  const item = (o: Partial<DueItem> & Pick<DueItem, 'id' | 'title' | 'category' | 'dueDate'>): DueItem => ({
+    anchorDay: Number(o.dueDate.slice(8)),
+    cycle: 'month',
+    everyDays: 30,
+    remindDays: 3,
+    amount: null,
+    currency: 'CNY',
+    autoRenew: false,
+    url: '',
+    note: '',
+    payments: [],
+    endedAt: null,
+    createdAt: nowTs,
+    ...o,
+  });
+  const video = shiftIso(today, 3);
+  return [
+    item({ id: 'due-broadband', title: '宽带', category: 'bill', dueDate: shiftIso(today, -2), amount: 119, note: '联通 300M' }),
+    item({
+      id: 'due-video', title: '视频会员', category: 'member', dueDate: video, amount: 25, autoRenew: true, note: '家庭账号',
+      url: 'https://example.com/vip', payments: [-2, -1].map((m) => ({ date: shiftMonthIso(video, m), amount: 25 })),
+    }),
+    item({ id: 'due-card', title: '信用卡还款', category: 'loan', dueDate: shiftIso(today, 4), remindDays: 5, note: '招行尾号 2041' }),
+    item({ id: 'due-gpt', title: 'ChatGPT Plus', category: 'subscription', dueDate: shiftIso(today, 6), amount: 20, currency: 'USD', autoRenew: true }),
+    item({ id: 'due-loan', title: '助学贷款', category: 'loan', dueDate: shiftIso(today, 12), amount: 860 }),
+    item({ id: 'due-icloud', title: 'iCloud+ 200GB', category: 'subscription', dueDate: shiftIso(today, 15), amount: 21, autoRenew: true }),
+    item({ id: 'due-car', title: '车险', category: 'insurance', dueDate: shiftIso(today, 97), cycle: 'year', amount: 3180, note: '交强 + 商业' }),
+    item({ id: 'due-passport', title: '护照', category: 'document', dueDate: shiftIso(today, 163), cycle: 'none', remindDays: 30 }),
+  ];
 }
