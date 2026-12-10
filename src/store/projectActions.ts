@@ -45,7 +45,7 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
     }
     const previous = p.deliverables.find(d => d.id === id);
     const released = previous && previous.status !== 'delivered' && result.deliverable.status === 'delivered'
-      ? releaseWaiters('deliverable', id, get().tasks) : [];
+      ? releaseWaiters('deliverable', id, get().tasks, p.id) : [];
     set(s => ({
       projects: moveSharedMaterials(s.projects, confirmed).map(item => item.id === p.id ? result.project : item),
       notes: result.notes,
@@ -491,7 +491,7 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
         ),
         notes: s.notes.map(n => n.projectId === projectId && n.refs.some(r => r.kind === 'deliverable' && r.id === deliverableId)
           ? { ...n, refs: n.refs.filter(r => r.kind !== 'deliverable' || r.id !== deliverableId) } : n),
-        tasks: patchWaiters(s.tasks, orphanWaiters('deliverable', deliverableId, s.tasks)).map((t) =>
+        tasks: patchWaiters(s.tasks, orphanWaiters('deliverable', deliverableId, s.tasks, projectId)).map((t) =>
           t.projectId === projectId && t.deliverableId === deliverableId ? { ...t, deliverableId: null } : t,
         ),
       }));

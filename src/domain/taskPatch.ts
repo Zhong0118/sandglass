@@ -143,7 +143,7 @@ export function applyTaskPatch(
     }
   }
   let updated = [...spawned, ...tasks.map(t => t.id === id ? merged : t)];
-  const released = newlyDone ? releaseWaiters('task', id, updated) : [];
+  const released = newlyDone ? releaseWaiters('task', id, updated, merged.projectId ?? undefined) : [];
   updated = patchWaiters(updated, released, now);
   if (merged.projectId !== target.projectId || merged.title !== target.title) {
     updated = updated.map(t => t.waitingOn?.kind === 'task' && t.waitingOn.id === id

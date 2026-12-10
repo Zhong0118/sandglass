@@ -83,7 +83,7 @@ export function parseUpdateTask(s: SandglassSnapshot, a: Args) {
   if (given(a, 'waiting_for')) patch.waitingFor = str(a.waiting_for, 'waiting_for', { max: 300 }) || null;
   if (given(a, 'waiting_for') && t.waitingOn) patch.waitingOn = null;
   if (given(a, 'waiting_on')) {
-    if (a.waiting_on === null) patch.waitingOn = null;
+    if (a.waiting_on === null) { patch.waitingOn = null; patch.waitingFor = null; patch.followUpDate = null; }
     else {
       const on = a.waiting_on;
       if (!on || typeof on !== 'object' || !('kind' in on) || !('id' in on))

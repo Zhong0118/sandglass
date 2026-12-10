@@ -123,7 +123,10 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
         const t = await timerService().configure(null, get().timer.mode, get().timer.targetSeconds).catch(() => null);
         if (t) set({ timer: t });
       }
-      set((s) => ({ tasks: patchWaiters(s.tasks.filter(t => t.id !== id), orphanWaiters('task', id, s.tasks)) }));
+      set((s) => {
+        const deleted = s.tasks.find(t => t.id === id);
+        return { tasks: patchWaiters(s.tasks.filter(t => t.id !== id), orphanWaiters('task', id, s.tasks, deleted?.projectId ?? undefined)) };
+      });
       await get().persist();
       return true;
     },

@@ -161,7 +161,7 @@ export function AllTasksView() {
       });
   }, [live, filter, today, projectMap, activeProjects]);
 
-  const hasActive = filtered.length > 0 || personalPending.length > 0;
+  const hasPersonal = personalPending.length > 0;
 
   const chip = (label: string, active: boolean, onClick: () => void) => (
     <button
@@ -213,7 +213,7 @@ export function AllTasksView() {
       {/* 表格 */}
       <div className="sg-l1 overflow-hidden rounded-[var(--radius-lg)]" style={{ border: '1px solid var(--hairline-strong)' }}>
         <HeaderRow />
-        {filtered.length === 0 && !hasActive ? (
+        {filtered.length === 0 ? (
           <div className="px-4 py-8 text-center text-sm" style={{ color: 'var(--ink-muted)' }}>
             没有符合条件的未完成任务
           </div>
@@ -225,7 +225,7 @@ export function AllTasksView() {
       </div>
 
       {/* 临时待办折叠组 */}
-      {personalPending.length > 0 && (
+      {hasPersonal && (
         <div className="sg-l1 overflow-hidden rounded-[var(--radius-lg)]" style={{ border: '1px solid var(--hairline-strong)' }}>
           <button
             type="button"

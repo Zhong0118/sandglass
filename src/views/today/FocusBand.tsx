@@ -98,7 +98,7 @@ export function FocusBand({ m }: { m: HomeModel }) {
           >
             {m.focusTitle}
           </motion.button>
-          {focusTask !== null && (
+          {(focusTask !== null || timerActive) && (
             <button type="button" onClick={openTaskSwitch} className="sg-link shrink-0 text-xs" title={timerActive ? '已专注的时间记给当前任务，新任务从头计时' : '切换要专注的任务'}>
               换任务
             </button>

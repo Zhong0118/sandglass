@@ -76,6 +76,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
     openTaskDialog,
     updateSettings,
     startFocus,
+    setFocusTarget,
     timer,
   } = useSandglassStore();
   const appearance = useAppearance();
@@ -276,7 +277,11 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
         openDetails: details,
         icon: canFocus ? <Play size={15} /> : <ListTodo size={15} />,
         run: canFocus ? () => {
-          void startFocus(t.id);
+          if (cmdkSwitch) {
+            void setFocusTarget(t.id);
+          } else {
+            void startFocus(t.id);
+          }
           setView('today');
           close();
         } : details,
@@ -339,8 +344,10 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
     settings.homeMode,
     settings.motif,
     startFocus,
+    setFocusTarget,
     tasks,
     updateSettings,
+    cmdkSwitch,
   ]);
 
   const filtered = useMemo(() => {

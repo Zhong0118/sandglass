@@ -40,16 +40,16 @@ export function waitTarget(on: Task['waitingOn'], tasks: Task[], projects: Proje
   return { title: target.title, projectTitle: p.title, projectId: p.id, done: 'done' in target ? target.done : target.status === 'delivered' };
 }
 
-export function waitersOf(kind: Kind, id: string, tasks: Task[]): Task[] {
-  return tasks.filter(t => t.waitingOn?.kind === kind && t.waitingOn.id === id);
+export function waitersOf(kind: Kind, id: string, tasks: Task[], projectId?: string): Task[] {
+  return tasks.filter(t => !t.done && t.waitingOn?.kind === kind && t.waitingOn.id === id && (!projectId || t.waitingOn.projectId === projectId));
 }
 
-export function releaseWaiters(kind: Kind, id: string, tasks: Task[]): Task[] {
-  return waitersOf(kind, id, tasks).map(t => ({ ...t, waitingOn: null, waitingFor: null, followUpDate: null }));
+export function releaseWaiters(kind: Kind, id: string, tasks: Task[], projectId?: string): Task[] {
+  return waitersOf(kind, id, tasks, projectId).map(t => ({ ...t, waitingOn: null, waitingFor: null, followUpDate: null }));
 }
 
-export function orphanWaiters(kind: Kind, id: string, tasks: Task[]) {
-  return waitersOf(kind, id, tasks).map(t => ({ id: t.id, waitingFor: t.waitingFor ?? '', waitingOn: null }));
+export function orphanWaiters(kind: Kind, id: string, tasks: Task[], projectId?: string) {
+  return waitersOf(kind, id, tasks, projectId).map(t => ({ id: t.id, waitingFor: t.waitingFor ?? '', waitingOn: null }));
 }
 
 export function patchWaiters(tasks: Task[], patches: Array<Partial<Task> & { id: string }>, now = Date.now()): Task[] {
