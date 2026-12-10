@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { handleAgentRequest } from '../platform/agentService';
 import { createSeedSnapshot } from '../data/seed';
 import { alsoUsedIn, setMaterialHomeDirectory } from '../domain/deliverables';
 import { useSandglassStore } from '../store/useSandglassStore';
@@ -41,4 +42,23 @@ it('在交付卡编辑网址也能更新另一个项目的资料', async () => {
     materials: [{ kind: 'link', id: link.id, name: '新名称', value: 'https://example.org/v2' }],
   });
   expect(useSandglassStore.getState().projects[1].links[0]).toEqual({ ...b.links[0], url: 'https://example.org/v2' });
+});
+
+it.each(['add_deliverable', 'update_deliverable'])('Agent %s 在共享路径确认前返回，后续读取可以继续', async method => {
+  setMaterialHomeDirectory('/Users/test');
+  useSandglassStore.setState({ projects: [source, other], persist: async () => {}, flushPersist: async () => {} });
+  const store = useSandglassStore.getState;
+  const result = await handleAgentRequest(method, {
+    project_id: source.id, title: '新名称',
+    ...(method === 'update_deliverable' && { deliverable_id: source.deliverables[0].id }),
+    materials: [{ id: 'x', kind: 'file', name: '资料', value: '~/new' }],
+  });
+  try {
+    expect(result).toMatchObject({ pending: true });
+    expect(store().projects[0].localPaths[0].path).toBe('~/work/spec');
+    await handleAgentRequest('get_today', {});
+    expect(store().confirmDialog).toBeTruthy();
+    store().resolveConfirm(true);
+    await vi.waitFor(() => expect(store().projects.map(p => p.localPaths[0].path)).toEqual(['~/new', '~/new']));
+  } finally { store().resolveConfirm(false); }
 });

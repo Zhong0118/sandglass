@@ -27,35 +27,42 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
       const destinations = new Map(move.matches.map(m => [m.projectId, m.projectTitle]));
       const names = [...destinations.values()].join('、');
       if (await get().requestConfirm({
-        title: names + ' 也绑定了原来的位置', message: '要一起改成新路径吗？',
+        title: names + ' 也绑定了原来的位置', message: `「${move.old.name}」从 ${move.old.value} 改为 ${move.next.value}，要一起更新吗？`,
         confirmLabel: '一起改', cancelLabel: '只改这里',
       })) confirmed.push(move);
     }
     return confirmed;
   }
 
-  async function saveDeliverable(p: Project, id: string, patch: DeliverableInput) {
-    let result = writeDeliverable(p, get().notes, id, patch);
-    const moves = patch.materials ? sharedMaterialMoves(get().projects, p, result.project) : [];
-    const confirmed = moves.length ? await confirmMoves(moves) : [];
-    if (moves.length) {
-      const current = get().projects.find(project => project.id === p.id);
-      if (current !== p) throw new Error('确认期间项目资料已变更，请重新保存');
-      result = writeDeliverable(current, get().notes, id, patch);
-    }
-    const previous = p.deliverables.find(d => d.id === id);
-    const released = previous && previous.status !== 'delivered' && result.deliverable.status === 'delivered'
-      ? releaseWaiters('deliverable', id, get().tasks, p.id) : [];
-    set(s => ({
-      projects: moveSharedMaterials(s.projects, confirmed).map(item => item.id === p.id ? result.project : item),
-      notes: result.notes,
-      tasks: patchWaiters(!previous || previous.title === result.deliverable.title ? s.tasks : s.tasks.map(t =>
-        t.waitingOn?.kind === 'deliverable' && t.waitingOn.id === id && t.waitingOn.projectId === p.id ? { ...t, waitingFor: result.deliverable.title } : t), released),
-    }));
-    await get().persist();
-    const message = releasedMessage(result.deliverable.title, '已交付', released);
-    if (message) get().showToast(message);
-    return result.deliverable;
+  function prepareDeliverableSave(projectId: string, deliverableId: string | null, patch: DeliverableInput) {
+    const p = get().projects.find(project => project.id === projectId);
+    if (!p) throw new Error('找不到所属项目');
+    if (deliverableId !== null && !p.deliverables.some(d => d.id === deliverableId)) throw new Error('这项交付物已被移除');
+    const id = deliverableId ?? uid('del');
+    const notes = get().notes;
+    const draft = writeDeliverable(p, notes, id, patch);
+    const moves = patch.materials ? sharedMaterialMoves(get().projects, p, draft.project) : [];
+    const save = async () => {
+      const confirmed = moves.length ? await confirmMoves(moves) : [];
+      if (get().projects.find(project => project.id === projectId) !== p) {
+        throw new Error('项目资料已变更，请重新保存');
+      }
+      const result = moves.length || get().notes !== notes ? writeDeliverable(p, get().notes, id, patch) : draft;
+      const previous = p.deliverables.find(d => d.id === id);
+      const released = previous && previous.status !== 'delivered' && result.deliverable.status === 'delivered'
+        ? releaseWaiters('deliverable', id, get().tasks, projectId) : [];
+      set(s => ({
+        projects: moveSharedMaterials(s.projects, confirmed).map(item => item.id === projectId ? result.project : item),
+        notes: result.notes,
+        tasks: patchWaiters(!previous || previous.title === result.deliverable.title ? s.tasks : s.tasks.map(t =>
+          t.waitingOn?.kind === 'deliverable' && t.waitingOn.id === id && t.waitingOn.projectId === projectId ? { ...t, waitingFor: result.deliverable.title } : t), released),
+      }));
+      await get().persist();
+      const message = releasedMessage(result.deliverable.title, '已交付', released.filter(t => !t.done));
+      if (message) get().showToast(message);
+      return result.deliverable;
+    };
+    return { id, needsConfirmation: moves.length > 0, save };
   }
 
   return {
@@ -431,18 +438,15 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
       return true;
     },
 
+    prepareDeliverableSave,
     addDeliverable: async (projectId, input) => {
-      const p = get().projects.find(p => p.id === projectId);
-      if (!p) throw new Error('找不到所属项目');
-      const deliverable = await saveDeliverable(p, uid('del'), input);
+      const deliverable = await prepareDeliverableSave(projectId, null, input).save();
       get().showToast(`已添加交付物「${deliverable.title}」`);
       return deliverable;
     },
 
-    updateDeliverable: async (projectId, deliverableId, patch) => {
-      const p = get().projects.find(p => p.id === projectId);
-      if (!p?.deliverables.some(d => d.id === deliverableId)) throw new Error('这项交付物已被移除');
-      await saveDeliverable(p, deliverableId, patch);
+    updateDeliverable: async (projectId, id, patch) => {
+      await prepareDeliverableSave(projectId, id, patch).save();
     },
 
     chooseDeliverableStatus: async (projectId, id, status) => {

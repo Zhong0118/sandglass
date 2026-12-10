@@ -1,4 +1,4 @@
-import { orphanWaiters, patchWaiters, releasedMessage } from '../domain/waiting';
+import { currentWaitFields, orphanWaiters, patchWaiters, releasedMessage } from '../domain/waiting';
 import { arrangeEndOfDay, deferCountAfter, rescheduleTaskList } from '../domain/reschedule';
 import { applyTaskPatch, buildTask, uid } from '../domain/taskPatch';
 import type { WindowOpBody } from '../domain/windowOps';
@@ -10,7 +10,8 @@ import type { Persistence } from './persistence';
 export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persistence['commitOp']): TaskActions {
   return {
     addTask: async (input) => {
-      const task = buildTask(input, uid('task'), Date.now());
+      const fields = currentWaitFields(input.waitingOn, get().tasks, get().projects);
+      const task = buildTask({ ...input, ...fields }, uid('task'), Date.now());
       // 追加到末尾：任务板各列从上往下就是录入顺序
       set((s) => ({ tasks: [...s.tasks, task] }));
       await get().persist();
@@ -99,7 +100,7 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
     },
 
     updateTask: async (id, patch) => {
-      const { tasks, newlyDone, released } = applyTaskPatch(get().tasks, id, patch);
+      const { tasks, newlyDone, released } = applyTaskPatch(get().tasks, id, { ...patch, ...currentWaitFields(patch.waitingOn, get().tasks, get().projects) });
       set((s) => ({ tasks, sandBurstTick: newlyDone ? s.sandBurstTick + 1 : s.sandBurstTick,
         celebrateTick: newlyDone ? s.celebrateTick + 1 : s.celebrateTick }));
       if (released.length) get().showToast(releasedMessage(tasks.find(t => t.id === id)!.title, '已完成', released)!);

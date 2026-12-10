@@ -32,6 +32,7 @@ import { useAppearance } from '../hooks/useAppearance';
 import { MotifIcon } from './MotifIcon';
 import { useGuideStore } from '../hooks/useGuide';
 import { useDialogCancel, useDialogEscape } from '../hooks/useDialogKeyboard';
+import { timerIsActive } from '../platform/timerService';
 import { collapseToOrb } from '../platform/orbActions';
 import { isImeKey } from '../utils/ime';
 import { formatFriendlyDate, todayIso } from '../utils/date';
@@ -80,6 +81,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
     timer,
   } = useSandglassStore();
   const appearance = useAppearance();
+  const pickingNext = cmdkSwitch && !timerIsActive(timer);
 
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -223,6 +225,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
       })),
       { id: 'nav-today', group: '页面', label: '首页', icon: <MotifIcon motif={settings.motif} size={15} />, run: go('today') },
       { id: 'nav-projects', group: '页面', label: '项目工作台', icon: <FolderKanban size={15} />, run: go('projects') },
+      { id: 'nav-tasks', group: '页面', label: '任务', icon: <ListTodo size={15} />, run: go('tasks') },
       { id: 'nav-calendar', group: '页面', label: '甘特时间轴', icon: <Calendar size={15} />, run: go('calendar') },
       { id: 'nav-telemetry', group: '页面', label: '复盘', icon: <BarChart3 size={15} />, run: go('telemetry') },
       { id: 'nav-notes', group: '页面', label: '笔记', icon: <FileText size={15} />, run: go('notes') },
@@ -262,6 +265,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
     // 新任务追加在列表末尾，这里按新建时间倒序，空查询时列的才是最近的任务
     for (const t of tasks.filter((x) => !x.personalTodoLane).sort((a, b) => b.createdAt - a.createdAt)) {
       const project = t.projectId ? projectById.get(t.projectId) : undefined;
+      if (pickingNext && project?.status !== 'active') continue;
       const canFocus = canStartTaskFocus(t, project);
       const details = () => {
         close();
@@ -348,6 +352,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
     tasks,
     updateSettings,
     cmdkSwitch,
+    pickingNext,
   ]);
 
   const filtered = useMemo(() => {
@@ -517,7 +522,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
               {cmdkSwitch ? (
                 <>
                   <span>↵ 换到这项任务</span>
-                  <span>已专注的时间记给原任务，新任务从头计时</span>
+                  <span>{pickingNext ? '选择下一轮任务，点开始后计时' : '已专注的时间记给原任务，新任务从头计时'}</span>
                 </>
               ) : (
                 <>

@@ -52,6 +52,18 @@ afterEach(() => {
 });
 
 describe('首页与项目工作台导航', () => {
+  it('任务表的临时待办计入页头，并随状态筛选', async () => {
+    const task = { ...snapshot.tasks[0], title: '临时事项', projectId: null, personalTodoLane: 'today' as const, done: false, boardStatus: 'todo' as const };
+    useSandglassStore.setState({ view: 'tasks', tasks: [task] });
+    render(<App />);
+    expect(await screen.findByText('1 项')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /临时待办/ }));
+    expect(screen.getByRole('button', { name: '临时事项' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '进行中' }));
+    expect(screen.queryByRole('button', { name: '临时事项' })).toBeNull();
+    expect(screen.getByText('0 项')).toBeInTheDocument();
+  });
+
   it('当天还没有日结时保存一次，只看不改的日子也记下评级', async () => {
     const persist = vi.fn(async () => {});
     useSandglassStore.setState({ persist, dayGrades: [] });
@@ -168,7 +180,7 @@ describe('首页与项目工作台导航', () => {
     await waitFor(() => expect(source(/^复核脚本$/)).toHaveFocus());
     expect(useSandglassStore.getState().tasks[0].subtasks.map(x => x.title)).toEqual([...task.subtasks.map(x => x.title), '复核签字', '核对编号']);
     fireEvent.click(source(/^回归记录$/));
-    expect(await screen.findByRole('button', { name: /服务于.*上线验收报告/ })).toBeInTheDocument();
+    expect(await within(screen.getByRole('main')).findByRole('button', { name: /服务于.*上线验收报告/ })).toBeInTheDocument();
     fireEvent.click(screen.getByTitle('回到上线验收报告'));
     await waitFor(() => expect(source(/^回归记录$/)).toHaveFocus());
     const selectDelivered = async () => {

@@ -7,6 +7,7 @@
  * 记目标状态而不是「切换」，新建的东西带固定 id、已存在就跳过。
  */
 import type { AppSettings, CompletedFocus, FocusSession, Project, SoundMode, Task } from './types';
+import { currentWaitFields } from './waiting';
 import { applyTaskPatch, buildTask } from './taskPatch';
 
 export type WindowOpBody =
@@ -41,7 +42,7 @@ export function applyWindowOp(data: WindowOpData, op: WindowOp): Changed {
     }
     case 'todo.add': {
       if (tasks.some((t) => t.id === op.taskId)) return same;
-      return { ...same, tasks: [buildTask({ title: op.title, waitingOn: op.waitingOn, waitingFor: op.waitingFor, personalTodoLane: 'today' }, op.taskId, op.at), ...tasks] };
+      return { ...same, tasks: [buildTask({ title: op.title, waitingOn: op.waitingOn, waitingFor: op.waitingFor, ...currentWaitFields(op.waitingOn, tasks, data.projects), personalTodoLane: 'today' }, op.taskId, op.at), ...tasks] };
     }
     case 'todo.assign': {
       const task = tasks.find((t) => t.id === op.taskId);

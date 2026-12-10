@@ -46,7 +46,7 @@ export function buildTask(input: NewTaskInput, id: string, now: number): Task {
     done,
     // 默认不进入「今日焦点」、不设截止日，避免今日 x/y 的分母随所有新任务膨胀
     isFocus: input.isFocus ?? false,
-    waitingOn: input.waitingOn ?? null,
+    waitingOn: waitingFor ? input.waitingOn ?? null : null,
     waitingFor,
     followUpDate: waitingFor ? input.followUpDate || null : null,
     priority: input.priority ?? 'medium',
@@ -142,34 +142,14 @@ export function applyTaskPatch(
       });
     }
   }
-  // 重新打开任务：若等待目标已完成，解除关联（计时器不会再触发释放事件）
-  if (!merged.done && target.done && merged.waitingOn?.kind === 'task') {
-    const waitedTask = tasks.find(t => t.id === merged.waitingOn!.id);
-    if (waitedTask?.done) merged.waitingOn = null;
-  }
-
-  // 草稿保存时目标可能已在其他窗口完成，拦截任务类型；交付物需调用方在 store 层过滤
-  if (merged.waitingOn?.kind === 'task' && patch.waitingOn != null) {
-    const waitedTask = tasks.find(t => t.id === merged.waitingOn!.id);
-    if (waitedTask?.done) merged.waitingOn = null;
-  }
-
   let updated = [...spawned, ...tasks.map(t => t.id === id ? merged : t)];
-  // 项目变更时，等待者的 waitingOn.projectId 仍指向旧项目，需同时用旧 projectId 释放
-  const released = newlyDone
-    ? [
-        ...releaseWaiters('task', id, updated, merged.projectId ?? undefined),
-        ...(target.projectId && merged.projectId !== target.projectId
-          ? releaseWaiters('task', id, updated, target.projectId)
-          : []),
-      ]
-    : [];
+  const released = newlyDone ? releaseWaiters('task', id, updated, target.projectId ?? undefined) : [];
   updated = patchWaiters(updated, released, now);
   if (merged.projectId !== target.projectId || merged.title !== target.title) {
     updated = updated.map(t => t.waitingOn?.kind === 'task' && t.waitingOn.id === id
       ? { ...t, waitingFor: merged.title, waitingOn: merged.projectId ? { ...t.waitingOn, projectId: merged.projectId } : null, updatedAt: now } : t);
   }
   return {
-    tasks: updated, released, newlyDone,
+    tasks: updated, released: released.filter(t => !t.done), newlyDone,
   };
 }

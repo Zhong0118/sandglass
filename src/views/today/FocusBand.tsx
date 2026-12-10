@@ -20,6 +20,11 @@ export function FocusBand({ m }: { m: HomeModel }) {
   const setHomeMode = useSandglassStore((s) => s.setHomeMode);
   const openTaskSwitch = useSandglassStore((s) => s.openTaskSwitch);
   const timerActive = clock.active;
+  const canPickNext = useSandglassStore(s => {
+    if (timerActive) return true;
+    const active = new Set(s.projects.filter(p => p.status === 'active').map(p => p.id));
+    return s.tasks.some(t => !t.done && !t.personalTodoLane && t.projectId && active.has(t.projectId) && t.id !== s.timer.taskId);
+  });
 
   const iconBtn =
     'flex h-8 w-8 items-center justify-center rounded-[var(--radius-btn)] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-40 disabled:hover:bg-transparent';
@@ -98,7 +103,7 @@ export function FocusBand({ m }: { m: HomeModel }) {
           >
             {m.focusTitle}
           </motion.button>
-          {(focusTask !== null || timerActive || clock.timer.finishedFree) && (
+          {canPickNext && (
             <button type="button" onClick={openTaskSwitch} className="sg-link shrink-0 text-xs" title={timerActive ? '已专注的时间记给当前任务，新任务从头计时' : '切换要专注的任务'}>
               换任务
             </button>

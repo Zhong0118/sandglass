@@ -88,7 +88,10 @@ export function parseUpdateTask(s: SandglassSnapshot, a: Args) {
       const on = a.waiting_on;
       if (!on || typeof on !== 'object' || !('kind' in on) || !('id' in on))
         throw new AgentInputError('waiting_on 需要 kind 和 id');
-      const match = waitCandidates(s.tasks, s.projects, t.projectId, '').find(c => c.kind === on.kind && c.id === on.id);
+      const matches = waitCandidates(s.tasks, s.projects, t.projectId, '').filter(c =>
+        c.kind === on.kind && c.id === on.id && (!('project_id' in on) || c.projectId === on.project_id));
+      if (matches.length > 1) throw new AgentInputError('多个项目有同 ID 的等待对象，请在 waiting_on 中指定 project_id');
+      const [match] = matches;
       if (!match || (match.kind === 'task' && match.id === t.id)) throw new AgentInputError('请选择可等待的任务或交付物');
       patch.waitingOn = { kind: match.kind, id: match.id, projectId: match.projectId };
       patch.waitingFor = match.title;

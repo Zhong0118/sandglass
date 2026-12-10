@@ -7,6 +7,7 @@ import { normalizeProjectColor } from '../domain/projectColors';
 import { DEFAULT_PROJECT_TAGS, PROJECT_CATALOG_VERSION, normalizeTags, normalizeTemplates } from '../domain/projectTemplates';
 import { sortPhases } from '../domain/phase';
 import { normalizeNav } from '../domain/nav';
+import { currentWaitFields } from '../domain/waiting';
 import { migrateDeliverables, type StoredDeliverable } from '../domain/deliverables';
 
 function followUpDate(value: unknown): string | null {
@@ -147,7 +148,7 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
   const quickWinCreatedAt = new Map(tasks.filter((t) => t.isQuickWin).map((t) => [t.id, t.createdAt]));
   return {
     projects,
-    tasks: dropStaleTodos(tasks),
+    tasks: dropStaleTodos(tasks).map(t => t.waitingOn ? { ...t, ...currentWaitFields(t.waitingOn, tasks, projects) } : t),
     focusSessions: Array.isArray(snapshot.focusSessions)
       ? snapshot.focusSessions.map((raw) => {
           const s = normalizeSession(raw);

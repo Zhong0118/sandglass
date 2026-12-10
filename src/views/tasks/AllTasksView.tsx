@@ -141,25 +141,15 @@ export function AllTasksView() {
     [tasks, today],
   );
 
-  // 对临时待办应用优先级和逾期筛选（临时待办无项目/状态维度）
-  const filteredPersonal = useMemo(() => {
-    if (filter.projectId !== 'all') return [];
-    return personalPending
-      .filter(t => filter.priority === 'all' || t.priority === filter.priority)
-      .filter(t => !filter.overdue || isOverdue(t, today))
-      .filter(t => !filter.deferred || t.deferCount >= 3);
-  }, [personalPending, filter, today]);
-
   const live = useMemo(() => liveTasks(tasks, projects), [tasks, projects]);
-
-  const filtered = useMemo(() => {
-    return live
-      .filter((t) => !t.done)
-      .filter((t) => filter.projectId === 'all' || t.projectId === filter.projectId)
-      .filter((t) => filter.status === 'all' || t.boardStatus === filter.status)
-      .filter((t) => filter.priority === 'all' || t.priority === filter.priority)
-      .filter((t) => !filter.overdue || isOverdue(t, today))
-      .filter((t) => !filter.deferred || t.deferCount >= 3)
+  const { filtered, filteredPersonal } = useMemo(() => {
+    const matches = (t: Task) =>
+      !t.done && (filter.projectId === 'all' || t.projectId === filter.projectId)
+      && (filter.status === 'all' || t.boardStatus === filter.status)
+      && (filter.priority === 'all' || t.priority === filter.priority)
+      && (!filter.overdue || isOverdue(t, today))
+      && (!filter.deferred || t.deferCount >= 3);
+    const filtered = live.filter(matches)
       .sort((a, b) => {
         const pa = projectMap.get(a.projectId ?? '') ?? null;
         const pb = projectMap.get(b.projectId ?? '') ?? null;
@@ -168,7 +158,8 @@ export function AllTasksView() {
         const prio = { high: 0, medium: 1, low: 2 } as const;
         return prio[a.priority] - prio[b.priority];
       });
-  }, [live, filter, today, projectMap, activeProjects]);
+    return { filtered, filteredPersonal: personalPending.filter(matches) };
+  }, [live, personalPending, filter, today, projectMap, activeProjects]);
 
   const hasPersonal = filteredPersonal.length > 0;
 
@@ -190,7 +181,7 @@ export function AllTasksView() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageStatus>{`${filtered.length} 项`}</PageStatus>
+      <PageStatus>{`${filtered.length + filteredPersonal.length} 项`}</PageStatus>
 
       {/* 筛选栏 */}
       <div className="sg-l1 flex flex-wrap items-center gap-2 px-4 py-3">
@@ -224,7 +215,7 @@ export function AllTasksView() {
         <HeaderRow />
         {filtered.length === 0 ? (
           <div className="px-4 py-8 text-center text-sm" style={{ color: 'var(--ink-muted)' }}>
-            没有符合条件的未完成任务
+            {hasPersonal ? '没有符合条件的项目任务' : '没有符合条件的未完成任务'}
           </div>
         ) : (
           filtered.map((t) => (

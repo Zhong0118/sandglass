@@ -98,6 +98,7 @@ function Row({ project, item, editing, onEdit, onSave, onCancel, onRemove }: {
           <button
             type="button"
             onClick={() => void (link ? desktopBridge.openExternal(link.url) : openLocalResource(project.id, item as LocalResource))}
+            id={'project-material-' + item.id}
             title={value}
             className="min-w-0 flex-1 text-left hover:text-[var(--accent-ink)]"
           >
@@ -114,7 +115,7 @@ function Row({ project, item, editing, onEdit, onSave, onCancel, onRemove }: {
             </span>
           </button>
           <MaterialReuse projectId={project.id} kind={isLink(item) ? 'link' : item.kind} value={value}
-            origin={{ label: project.title, projectTarget: { kind: 'context' } }} />
+            origin={{ label: project.title, projectTarget: { kind: 'context', sourceId: item.id } }} />
           <button type="button" onClick={onEdit} aria-label={`编辑：${item.label}`} title={link ? '改名称和网址' : '改名称和位置'}
             className={iconBtn + ' hover:bg-[var(--bg-hover)]'} style={{ color: 'var(--ink-muted)' }}>
             <Pencil size={13} />

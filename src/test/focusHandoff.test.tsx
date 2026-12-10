@@ -499,3 +499,18 @@ it.each(['全屏专注', '首页焦点带'])('2.9.1 在%s点「换任务」：�
   expect(after.timer).toMatchObject({ taskId: 'slides', mode: 'pomodoro', running: true, accumulatedMs: 0, resumedAt: Date.now() });
   expect(after.cmdkOpen).toBe(false);
 });
+
+it('自由专注结束后可以预选进行中项目的任务，计时保持空闲', async () => {
+  const s = store.getState();
+  const active = { ...s.projects[0], status: 'active' as const };
+  const planned = { ...s.projects[1], status: 'planned' as const };
+  store.setState({ projects: [active, planned], tasks: [s.tasks[0], { ...s.tasks[0], id: 'future', projectId: planned.id }] });
+  await s.startFocus(null);
+  vi.setSystemTime(Date.now() + 60_000);
+  await s.finishFocusSession();
+  render(<><TodayView /><CommandPalette /></>);
+  fireEvent.click(screen.getByRole('button', { name: '换任务' }));
+  const picker = within(screen.getByRole('dialog', { name: '换任务' }));
+  await act(async () => fireEvent.click(picker.getByRole('option')));
+  expect(store.getState().timer).toMatchObject({ taskId: 'paper', running: false, targetSelected: true });
+});

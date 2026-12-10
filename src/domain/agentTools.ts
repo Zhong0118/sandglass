@@ -132,8 +132,8 @@ export const AGENT_TOOLS: AgentTool[] = [
         estimated_minutes: n('预估分钟数'),
         board_status: e(['todo', 'doing', 'review'], '看板列：待开始 / 进行中 / 待验收任务（完成用 complete_task）'),
         phase_id: s('移到同一项目的哪个阶段（id 或名称）'),
-        waiting_on: { description: '等待的任务或交付物；传 null 时会同时清空在等什么和跟进日，要保留文字先抄进 waiting_for', anyOf: [
-          obj({ kind: e(['task', 'deliverable'], '对象类型'), id: s('对象 id') }, ['kind', 'id']), { type: 'null' },
+        waiting_on: { description: '等待的任务或交付物；传 null 时会同时清空在等什么和跟进日，只想保留文字时单独传 waiting_for', anyOf: [
+          obj({ kind: e(['task', 'deliverable'], '对象类型'), id: s('对象 id'), project_id: s('对象所属项目，同 ID 时必填') }, ['kind', 'id']), { type: 'null' },
         ] },
         waiting_for: s('在等什么；空字符串结束等待，并清空跟进日'),
         follow_up_date: s('哪天再问 YYYY-MM-DD；过了这天提醒，空字符串清空'),
@@ -331,6 +331,6 @@ export const AGENT_INSTRUCTIONS = [
   '5. 阶段超期：要么延期（update_phase 给 end_date），要么收尾（update_phase done=true，剩下的任务移到下一阶段），由用户决定。',
   '6. 写汇报：先 get_report 取 Markdown，只用里面的事实，不编数字、不替用户承诺材料里没有的计划。',
   '7. 停手现场（update_project 的 resume_note）：一两句话，先说停在哪、结论是什么，再说下次回来的第一个具体动作。',
-  '8. 删除任务、把项目标为已完成，流沙会弹确认框让用户点；调用后不要等待、不要重复调用。',
+  '8. 删除任务、归档项目或修改跨项目共享的资料位置时，可能返回 pending；等用户在流沙处理确认框，不要重复提交。',
   '写操作需要流沙正在运行并打开了「本地 Agent 接口」；流沙没开时只能读最近一次保存的数据。',
 ].join('\n');

@@ -87,13 +87,14 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     [allNotes, taskDialog.taskId],
   );
   const navigating = useRef(false);
-  const saveThen = async (go?: () => Promise<void> | void) => {
+  const saveThen = async (go?: (savedId: string) => Promise<void> | void) => {
     if (navigating.current) return;
     navigating.current = true;
     try {
-      if (!(await handleSave(true))) return;
+      const savedId = await handleSave(true);
+      if (!savedId) return;
       closeTaskDialog();
-      await go?.();
+      await go?.(savedId);
     } finally { navigating.current = false; }
   };
 
@@ -230,7 +231,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
       badDate.focus();
       return false;
     }
-    const taskId = taskDialog.taskId ?? pendingSaveId.current;
+    let taskId = taskDialog.taskId ?? pendingSaveId.current;
     const latest = taskId ? useSandglassStore.getState().tasks.find(t => t.id === taskId) : null;
     if (taskId && !latest) {
       showToast('这条任务已经被删除了');
@@ -259,6 +260,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
         if (beforeSwitch) pendingSaveId.current = latest.id;
       } else {
         const created = await addTask(fields);
+        taskId = created.id;
         if (beforeSwitch) pendingSaveId.current = created.id;
       }
       if (pendingSaveId.current) {
@@ -275,9 +277,9 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
       showToast(`保存任务失败：${err instanceof Error ? err.message : String(err)}`);
       return false;
     }
-    if (!(latest && !latest.done && fields.boardStatus === 'done' && waiters.length)) showToast(taskId ? '已更新任务' : '已创建任务');
+    if (!(latest && !latest.done && fields.boardStatus === 'done' && waiters.length)) showToast(latest ? '已更新任务' : '已创建任务');
     if (!beforeSwitch) closeTaskDialog();
-    return true;
+    return taskId;
   };
 
   useImperativeHandle(detailsRef, () => async (id: string) => {
@@ -374,10 +376,13 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
           </button>
         </div>
 
-        {editingTask && waiters.length > 0 && <button type="button" className="px-6 pb-1 text-left text-[12px] text-[var(--ink-muted)]"
-          onClick={() => void saveThen(() => useSandglassStore.getState().openTaskDialog({ taskId: waiters[0].id, origin: { label: title, taskId: editingTask.id } }))}>
-          有 {waiters.length} 项在等它：{waiters.slice(0, 2).map(t => t.title).join('、')}{waiters.length > 2 && '…'}
-        </button>}
+        {editingTask && waiters.length > 0 && <div className="flex flex-wrap gap-x-2 px-6 pb-1 text-[12px] text-[var(--ink-muted)]">
+          有 {waiters.length} 项在等它
+          {waiters.map(t => <button type="button" key={t.id} className="sg-link"
+            onClick={() => void saveThen(() => useSandglassStore.getState().openTaskDialog({
+              taskId: t.id, origin: { label: title, taskId: editingTask.id, projectTarget: taskDialog.projectTarget },
+            }))}>{t.title}</button>)}
+        </div>}
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto px-6 pb-5 pt-1">
           <input
@@ -755,6 +760,14 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
                   <label htmlFor="task-waiting" className="sg-label">在等什么</label>
                   <WaitingField value={waitingFor} waitingOn={waitingOn} tasks={tasks.filter(t => t.id !== taskDialog.taskId)}
                     projects={projects} currentProjectId={projectId} onChange={(text, on) => { setWaitingFor(text); setWaitingOn(on); }}
+                    onOpen={on => void saveThen(savedId => {
+                      const store = useSandglassStore.getState();
+                      const link = store.tasks.find(t => t.id === savedId)?.waitingOn;
+                      if (!link || link.kind !== on.kind || link.id !== on.id) return;
+                      const origin = { label: title, taskId: savedId, projectTarget: taskDialog.projectTarget };
+                      if (link.kind === 'task') store.openTaskDialog({ taskId: link.id, origin });
+                      else store.openDeliverable(link.projectId, link.id, origin);
+                    })}
                     onClear={() => { setWaitingFor(''); setWaitingOn(null); setFollowUpDate(''); }} />
                   {waitingFor.trim() && <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ink-secondary)]">哪天再问
                     <DateField label="哪天再问" value={followUpDate} onChange={setFollowUpDate} />

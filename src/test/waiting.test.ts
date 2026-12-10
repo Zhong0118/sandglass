@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { createSeedSnapshot } from '../data/seed';
+import { parseUpdateTask } from '../domain/agentWrite';
 import { waitCandidates, waitTarget, waitersOf, releaseWaiters, orphanWaiters } from '../domain/waiting';
 import { useSandglassStore } from '../store/useSandglassStore';
 
@@ -44,4 +45,38 @@ it('交付物只在确认交付时解除跨项目等待', async () => {
     expect(store().tasks[0].waitingOn).toBeNull();
     expect(store().tasks[0].waitingFor).toBeNull();
   } finally { useSandglassStore.setState(original, true); }
+});
+
+it('完成目标后重开等待方，等待文字和跟进日也已释放', async () => {
+  const initial = useSandglassStore.getState();
+  try {
+    const store = useSandglassStore.getState;
+    useSandglassStore.setState({ projects, tasks: [task, { ...waiter, followUpDate: '2027-01-01' }], persist: async () => {} });
+    await store().updateTask(waiter.id, { done: true });
+    await store().updateTask(task.id, { projectId: null, done: true });
+    await store().updateTask(waiter.id, { done: false });
+    expect(store().tasks.find(t => t.id === waiter.id)).toMatchObject({ waitingOn: null, waitingFor: null, followUpDate: null });
+  } finally { useSandglassStore.setState(initial, true); }
+});
+
+it('交付后才保存的新建和编辑草稿不能重新进入等待', async () => {
+  const initial = useSandglassStore.getState();
+  try {
+    const store = useSandglassStore.getState;
+    const card = { ...project.deliverables[0], status: 'delivered' as const };
+    const draft = { waitingOn: { kind: 'deliverable' as const, id: card.id, projectId: project.id }, waitingFor: card.title, followUpDate: '2027-01-01' };
+    useSandglassStore.setState({ projects: [{ ...project, deliverables: [card] }], tasks: [task], persist: async () => {} });
+    await store().updateTask(task.id, draft);
+    await store().addTask({ ...draft, title: '新任务' });
+    for (const row of store().tasks) expect(row).toMatchObject({ waitingOn: null, waitingFor: null, followUpDate: null });
+  } finally { useSandglassStore.setState(initial, true); }
+});
+
+it('Agent 指定所属项目后可以区分同 ID 的交付物', () => {
+  const card = { ...project.deliverables[0], status: 'not_started' as const };
+  const snapshot = { ...seed, tasks: [task], projects: [project, other].map(p => ({ ...p, deliverables: [card] })) };
+  const args = { task_id: task.id, waiting_on: { kind: 'deliverable', id: card.id } };
+  expect(() => parseUpdateTask(snapshot, args)).toThrow('project_id');
+  expect(parseUpdateTask(snapshot, { ...args, waiting_on: { ...args.waiting_on, project_id: other.id } }).patch.waitingOn)
+    .toEqual({ kind: 'deliverable', id: card.id, projectId: other.id });
 });

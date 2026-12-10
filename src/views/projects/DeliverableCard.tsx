@@ -68,6 +68,7 @@ export function DeliverableCard({ project, item: d, tasks, target, edit }: {
   );
   const summary = [
     d.criteria.length ? `条件 ${checked}/${d.criteria.length}` : '',
+    waiters.length ? `${waiters.length} 项在等` : '',
     materials.length ? `材料 ${materials.length}` : '',
     d.targetDate ? mmdd(d.targetDate) : '',
   ].filter(Boolean).join(' · ');
@@ -101,7 +102,7 @@ export function DeliverableCard({ project, item: d, tasks, target, edit }: {
           <Part label="交付材料" action={editLink('materials', !materials.length)}>
             {materials.map(m => (
               <div key={m.id} className={item}>
-                <button type="button" className={itemButton} title={m.value} onClick={() => void openMaterial(project.id, m)}>
+                <button type="button" className={itemButton} data-source={m.id} title={m.value} onClick={() => void openMaterial(project.id, m)}>
                   <span className="shrink-0 text-[var(--ink-muted)]">
                     {m.kind === 'link' ? <Link2 size={14} /> : m.kind === 'folder' ? <FolderOpen size={14} /> : <FileText size={14} />}
                   </span>

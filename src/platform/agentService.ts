@@ -203,17 +203,20 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
     }
 
     /* ---------- 交付物 ---------- */
-    case 'add_deliverable': {
-      const { project, input } = parseAddDeliverable(snap, args);
-      const d = await store().addDeliverable(project.id, input);
-      say(`给「${project.title}」加了交付物「${d.title}」`);
-      return savedDeliverable(project.id, d.id);
-    }
+    case 'add_deliverable':
     case 'update_deliverable': {
-      const { project, deliverable, patch } = parseUpdateDeliverable(snap, args);
-      await store().updateDeliverable(project.id, deliverable.id, patch);
-      say(`更新了交付物「${deliverable.title}」`);
-      return savedDeliverable(project.id, deliverable.id);
+      const parsed = method === 'add_deliverable' ? parseAddDeliverable(snap, args) : parseUpdateDeliverable(snap, args);
+      const projectId = parsed.project.id;
+      const change = 'deliverable' in parsed
+        ? store().prepareDeliverableSave(projectId, parsed.deliverable.id, parsed.patch)
+        : store().prepareDeliverableSave(projectId, null, parsed.input);
+      if (change.needsConfirmation) {
+        askUser(async () => { await change.save(); return true; });
+        return { id: change.id, projectId, pending: true, message: '请在流沙确认共享资料的位置变更，不必重复提交。' };
+      }
+      const saved = await change.save();
+      say(`${method === 'add_deliverable' ? '添加' : '更新'}了交付物「${saved.title}」`);
+      return savedDeliverable(projectId, saved.id);
     }
 
     /* ---------- 笔记 ---------- */

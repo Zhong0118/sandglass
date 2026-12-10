@@ -30,7 +30,7 @@ import type { ResumeLinks } from '../domain/resume';
 import type { AgentAccess } from '../platform/desktop';
 
 export type ProjectTarget = { kind: 'milestone'; id: string; tab?: 'board' | 'milestones' }
-  | { kind: 'deliverable'; id: string; sourceId?: string } | { kind: 'context' }
+  | { kind: 'deliverable'; id: string; sourceId?: string } | { kind: 'context'; sourceId?: string }
   | { kind: 'tab'; tab: 'board' | 'milestones' | 'notes' | 'context'; phase: string; sourceId?: string };
 export interface NoteReturn {
   noteId: string;
@@ -138,8 +138,8 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   openTaskSwitch: () => void;
   setSelectedProjectId: (id: string | null) => void;
   openProject: (projectId: string, milestoneId?: string | null, tab?: 'board' | 'milestones') => void;
-  openProjectContext: (projectId: string, origin?: NavigationOrigin) => void;
-  openDeliverable: (projectId: string, deliverableId: string, origin?: NavigationOrigin) => void;
+  openProjectContext: (projectId: string, origin?: NavigationOrigin, sourceId?: string) => void;
+  openDeliverable: (projectId: string, deliverableId: string, origin?: NavigationOrigin, sourceId?: string) => void;
   consumeProjectTarget: () => void;
   openNote: (noteId: string, origin?: NavigationOrigin) => void;
   consumePendingNote: () => void;
@@ -271,6 +271,7 @@ export interface ProjectActions {
   toggleMilestone: (projectId: string, milestoneId: string) => Promise<void>;
   deleteMilestone: (projectId: string, milestoneId: string) => Promise<boolean>;
 
+  prepareDeliverableSave: (projectId: string, id: string | null, input: DeliverableInput) => { id: string; needsConfirmation: boolean; save: () => Promise<Deliverable> };
   addDeliverable: (
     projectId: string,
     input: DeliverableInput & { title: string },

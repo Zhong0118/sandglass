@@ -32,7 +32,7 @@ export function waitCandidates(tasks: Task[], projects: Project[], currentProjec
 }
 
 export function waitTarget(on: Task['waitingOn'], tasks: Task[], projects: Project[]) {
-  if (!on) return null;
+  if (!on || (on.kind !== 'task' && on.kind !== 'deliverable')) return null;
   const p = projects.find(p => p.id === on.projectId);
   if (!p) return null;
   const target = on.kind === 'task' ? tasks.find(t => t.id === on.id && t.projectId === p.id) : p.deliverables.find(d => d.id === on.id);
@@ -40,16 +40,32 @@ export function waitTarget(on: Task['waitingOn'], tasks: Task[], projects: Proje
   return { title: target.title, projectTitle: p.title, projectId: p.id, done: 'done' in target ? target.done : target.status === 'delivered' };
 }
 
+/** 保存草稿和恢复快照时，以当前对象校准关联。目标消失或归档时保留文字。 */
+export function currentWaitFields(on: Task['waitingOn'], tasks: Task[], projects: Project[]): Partial<Pick<Task, 'waitingOn' | 'waitingFor' | 'followUpDate'>> {
+  if (!on) return {};
+  const projectId = on.kind === 'task' ? tasks.find(t => t.id === on.id)?.projectId : on.projectId;
+  if (!projectId || !projects.some(p => p.id === projectId && p.status !== 'done')) return { waitingOn: null };
+  const link = { ...on, projectId };
+  const target = waitTarget(link, tasks, projects);
+  if (!target) return { waitingOn: null };
+  if (target.done) return { waitingOn: null, waitingFor: null, followUpDate: null };
+  return { waitingOn: link, waitingFor: target.title };
+}
+
+function linkedTasks(kind: Kind, id: string, tasks: Task[], projectId?: string): Task[] {
+  return tasks.filter(t => t.waitingOn?.kind === kind && t.waitingOn.id === id && (!projectId || t.waitingOn.projectId === projectId));
+}
+
 export function waitersOf(kind: Kind, id: string, tasks: Task[], projectId?: string): Task[] {
-  return tasks.filter(t => !t.done && t.waitingOn?.kind === kind && t.waitingOn.id === id && (!projectId || t.waitingOn.projectId === projectId));
+  return linkedTasks(kind, id, tasks, projectId).filter(t => !t.done);
 }
 
 export function releaseWaiters(kind: Kind, id: string, tasks: Task[], projectId?: string): Task[] {
-  return waitersOf(kind, id, tasks, projectId).map(t => ({ ...t, waitingOn: null, waitingFor: null, followUpDate: null }));
+  return linkedTasks(kind, id, tasks, projectId).map(t => ({ ...t, waitingOn: null, waitingFor: null, followUpDate: null }));
 }
 
 export function orphanWaiters(kind: Kind, id: string, tasks: Task[], projectId?: string) {
-  return waitersOf(kind, id, tasks, projectId).map(t => ({ id: t.id, waitingFor: t.waitingFor ?? '', waitingOn: null }));
+  return linkedTasks(kind, id, tasks, projectId).map(t => ({ id: t.id, waitingFor: t.waitingFor ?? '', waitingOn: null }));
 }
 
 export function patchWaiters(tasks: Task[], patches: Array<Partial<Task> & { id: string }>, now = Date.now()): Task[] {

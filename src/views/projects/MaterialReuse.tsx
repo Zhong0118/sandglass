@@ -17,7 +17,11 @@ export function MaterialReuse({ projectId, kind, value, origin }: {
   if (!origin) return <span className={style}>也用于 {destinations.size}</span>;
   const go = (id: string) => {
     setOpen(false);
-    useSandglassStore.getState().openProjectContext(id, origin);
+    const match = matches.find(m => m.projectId === id);
+    if (!match) return;
+    const store = useSandglassStore.getState();
+    if (match.deliverableId) store.openDeliverable(id, match.deliverableId, origin, match.materialId);
+    else store.openProjectContext(id, origin, match.materialId);
   };
   return <>
     <button ref={anchor} type="button" className={style + ' hover:text-[var(--accent-ink)]'}

@@ -11,11 +11,12 @@ interface WaitingFieldProps {
   projects: Project[];
   currentProjectId: string | null;
   onChange: (text: string, on: Task['waitingOn']) => void;
+  onOpen: (on: NonNullable<Task['waitingOn']>) => void;
   onClear: () => void;
 }
 
 const field = 'rounded-[var(--radius-md)] border border-[var(--hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5';
-export function WaitingField({ value, waitingOn, tasks, projects, currentProjectId, onChange, onClear }: WaitingFieldProps) {
+export function WaitingField({ value, waitingOn, tasks, projects, currentProjectId, onChange, onOpen, onClear }: WaitingFieldProps) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const listId = useId();
@@ -27,7 +28,7 @@ export function WaitingField({ value, waitingOn, tasks, projects, currentProject
     const card = waitingOn.kind === 'deliverable' && projects.find(p => p.id === waitingOn.projectId)?.deliverables.find(d => d.id === waitingOn.id);
     return <div className={'flex items-center gap-1.5 ' + field}>
       <Icon size={14} className="shrink-0" />
-      <span className={'truncate text-[13px]' + (target?.done ? ' line-through text-[var(--ink-muted)]' : '')}>{target?.title ?? value}</span>
+      <button type="button" disabled={!target} onClick={() => onOpen(waitingOn)} className={'truncate text-left text-[13px]' + (target?.done ? ' line-through text-[var(--ink-muted)]' : '')}>{target?.title ?? value}</button>
       {target && target.projectId !== currentProjectId && <small className="text-[11px] text-[var(--ink-muted)]">· {target.projectTitle}</small>}
       <span className="ml-auto shrink-0 text-xs text-[var(--ink-muted)]">{task ? TASK_BOARD_LABEL[task.boardStatus] : card ? DELIVERABLE_STATUS_LABEL[card.status] : ''}</span>
       {clear}
@@ -65,7 +66,7 @@ export function WaitingField({ value, waitingOn, tasks, projects, currentProject
         {[...items, null].map((item, index) => {
           const Icon = item?.kind === 'task' ? SquareCheck : Layers;
           return <button type="button" tabIndex={-1} role="option" aria-selected={selected === index} id={listId + index}
-            key={item ? item.kind + item.id : 'text'} onMouseDown={e => e.preventDefault()} onClick={() => choose(index)}
+            key={item ? JSON.stringify([item.kind, item.projectId, item.id]) : 'text'} onMouseDown={e => e.preventDefault()} onClick={() => choose(index)}
             className={'flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1 text-left text-[13px] hover:bg-[var(--bg-hover)]' + (selected === index ? ' bg-[var(--bg-hover)]' : '')}>
             {item && <Icon size={14} className="shrink-0" />}<span>{item?.title ?? '只写文字'}
               {item && item.projectId !== currentProjectId && <small className="block text-[11px] text-[var(--ink-muted)]">{item.projectTitle}</small>}

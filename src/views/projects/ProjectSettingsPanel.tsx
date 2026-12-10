@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { FolderOpen, Link2, Trash2 } from 'lucide-react';
 import { DateRangeField } from '../../components/DateField';
 import { ProjectTagMenu } from '../../components/ProjectTagPicker';
@@ -12,7 +12,10 @@ import { DeliverableResources } from './DeliverableResources';
 import { externalUrl, LINK_HINT } from '../../domain/deliverables';
 
 /** 「资料与设置」：名称、颜色、分类、日期、服务对象、说明；本地路径与外部链接；删除项目 */
-export function ProjectSettingsPanel({ project }: { project: Project }) {
+export function ProjectSettingsPanel({ project, focusSource }: { project: Project; focusSource?: { sourceId?: string } | null }) {
+  useLayoutEffect(() => {
+    if (focusSource?.sourceId) document.getElementById('project-material-' + focusSource.sourceId)?.focus();
+  }, [focusSource]);
   const {
     updateProject,
     deleteProject,
