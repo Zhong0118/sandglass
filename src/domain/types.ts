@@ -4,7 +4,7 @@ export type ThemeMode = 'system' | 'light' | 'dark';
 export type MotifKey = 'sandglass' | 'tide' | 'meridian';
 export type MotionMode = 'system' | 'full' | 'reduce';
 export type SoundMode = 'off' | 'sand' | 'rain' | 'deep';
-export type NavView = 'today' | 'projects' | 'calendar' | 'telemetry' | 'notes' | 'due' | 'settings';
+export type NavView = 'today' | 'projects' | 'tasks' | 'calendar' | 'telemetry' | 'notes' | 'due' | 'settings';
 
 export type ProjectStatus = 'planned' | 'active' | 'blocked' | 'done';
 export type TaskPriority = 'low' | 'medium' | 'high';

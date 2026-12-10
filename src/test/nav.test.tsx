@@ -27,9 +27,9 @@ describe('U1 侧栏自定义', () => {
     expect(settings.nav).toEqual(DEFAULT_NAV);
 
     const nav = normalizeNav({ order: ['notes', 'expiry', 'today', 'notes', 'settings'], hidden: ['today', 'settings', 'calendar', 'expiry'] });
-    expect(nav.order).toEqual(['notes', 'today', 'projects', 'calendar', 'telemetry', 'due']);
+    expect(nav.order).toEqual(['notes', 'today', 'projects', 'tasks', 'calendar', 'telemetry', 'due']);
     expect(nav.hidden).toEqual(['calendar']);
-    expect(visibleNav(nav)).toEqual(['notes', 'today', 'projects', 'telemetry', 'due', 'settings']);
+    expect(visibleNav(nav)).toEqual(['notes', 'today', 'projects', 'tasks', 'telemetry', 'due', 'settings']);
   });
 
   it('设置里点眼睛隐藏和恢复，「恢复默认」回到默认顺序', async () => {
