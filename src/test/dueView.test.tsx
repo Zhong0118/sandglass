@@ -140,6 +140,24 @@ describe('到期事项页', () => {
     expect(get(video.id)).toMatchObject({ dueDate: '2026-12-11', payments: [{ date: '2026-10-11', amount: 25 }] });
   });
 
+  it('跨日重复停用后，恢复时仍跳过首次停用期间的账单', () => {
+    const video = get('due-video');
+    st().endDueItem(video.id);
+    vi.setSystemTime(new Date(2027, 0, 12, 10));
+    st().endDueItem(video.id);
+    st().restoreDueItem(video.id);
+    expect(get(video.id)).toMatchObject({ dueDate: '2027-02-11', payments: video.payments });
+  });
+
+  it('旧快照里保存的零元金额，恢复后自动滚期不会新增付款', () => {
+    const video = { ...get('due-video'), amount: 0 };
+    const restored = normalizeSnapshot({ ...seed, dueItems: [video] });
+    useSandglassStore.setState({ dueItems: restored.dueItems });
+    vi.setSystemTime(new Date(2026, 11, 12, 10));
+    st().rollDueItems();
+    expect(get(video.id)).toMatchObject({ amount: null, dueDate: '2027-01-11', payments: video.payments });
+  });
+
   it('沿用原有金额输入：接受分组整数加小数点，零元结清不产生付款记录', () => {
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: '视频会员' }));

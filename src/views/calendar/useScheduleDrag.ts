@@ -172,6 +172,7 @@ export function useScheduleDrag(options: Options) {
   }, [commit, finish, keyboardDrag, place]);
 
   const pickUp = useCallback((task: Task, from: Slot) => {
+    if (movingRef.current) return;
     const m: Moving = { task, via: 'keyboard', from, grabY: 0 };
     movingRef.current = m;
     setMoving(m);

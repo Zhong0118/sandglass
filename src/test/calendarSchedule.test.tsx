@@ -98,7 +98,7 @@ describe('日历 · 周', () => {
     expect(get('日末')).toMatchObject({ scheduledStart: '23:59', scheduledEnd: null });
   });
 
-  it('指针只横移到隔天时，保留手填的非整刻开始时间和空结束时间', () => {
+  it.each([0, 4, -4])('横移到隔天并纵向偏移 %i 像素，保留非整刻开始时间和空结束时间', (dy) => {
     useSandglassStore.setState({ tasks: [task('短会', { scheduledDate: '2026-12-08', scheduledStart: '09:35' })] });
     renderCalendar();
     fireEvent.click(screen.getByRole('button', { name: '周' }));
@@ -111,8 +111,8 @@ describe('日历 · 周', () => {
     Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: () => [grid] });
     try {
       pointer(chip, 'pointerdown', 150, 1, top + 5);
-      pointer(document, 'pointermove', 250, 1, top + 5);
-      pointer(document, 'pointerup', 250, 1, top + 5);
+      pointer(document, 'pointermove', 250, 1, top + 5 + dy);
+      pointer(document, 'pointerup', 250, 1, top + 5 + dy);
       expect(get('短会')).toMatchObject({ scheduledDate: '2026-12-09', scheduledStart: '09:35', scheduledEnd: null });
     } finally {
       act(() => vi.runOnlyPendingTimers());
@@ -161,7 +161,8 @@ describe('日历 · 月', () => {
     { immediate: false, id: 2, cancel: '' },
     { immediate: true, id: 1, cancel: 'Escape' },
     { immediate: false, id: 1, cancel: 'unmount' },
-  ])('按松手位置改期，连续事件=$immediate，指针=$id，取消=$cancel', ({ immediate, id, cancel }) => {
+    { immediate: false, id: 1, cancel: '', spaceWhileDragging: true },
+  ])('按松手位置改期 %j', ({ immediate, id, cancel, spaceWhileDragging }) => {
     const page = renderCalendar();
     fireEvent.click(screen.getByRole('button', { name: '月' }));
     const chip = block('月底写总结');
@@ -173,6 +174,7 @@ describe('日历 · 月', () => {
       pointer(chip, 'pointerdown', 50);
       const drop = () => {
         pointer(document, 'pointermove', 150);
+        if (spaceWhileDragging) fireEvent.keyDown(chip, { key: ' ' });
         if (cancel === 'unmount') {
           pointer(document, 'pointermove', 152);
           page.unmount();

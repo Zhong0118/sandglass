@@ -22,6 +22,7 @@ import { ScheduleToolbar } from './ScheduleToolbar';
 import { dayLabel, hhmm, useScheduleDrag, type DragData, type Slot } from './useScheduleDrag';
 
 const PH = 40; // 每小时多高
+const BLOCK_TOP_INSET = 1; // 时间块和网格线之间的像素间距
 const GUTTER = 48;
 const SCROLL_TO_HOUR = 8; // 打开时从 8:00 看起
 const VISIBLE_HOURS = 14; // 默认看到 8:00–22:00，上下滚能看全天
@@ -97,7 +98,7 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
       const r = grid.getBoundingClientRect();
       const col = Math.min(6, Math.max(0, Math.floor((x - r.left) / (r.width / 7))));
       // 时间块跟着按住的位置走；从「未定时」拖进来的，块顶对着指针
-      const top = y - r.top - (m.from.start === null ? 0 : m.grabY);
+      const top = y - r.top - (m.from.start === null ? 0 : m.grabY + BLOCK_TOP_INSET);
       const minutes = (top / PH) * 60;
       if (m.from.start !== null && Math.abs(minutes - m.from.start) < SNAP_MINUTES / 2) return { date: dates[col], start: m.from.start };
       return { date: dates[col], start: clampSlotStart(snapMinutes(minutes), lengthOf(m.task)) };
@@ -333,7 +334,7 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
                         <div
                           ref={previewRef}
                           className="pointer-events-none absolute left-[3px] right-[3px] z-20"
-                          style={{ top: (timedTarget.start / 60) * PH + 1, height: blockHeight(previewSlot.end - previewSlot.start) }}
+                          style={{ top: (timedTarget.start / 60) * PH + BLOCK_TOP_INSET, height: blockHeight(previewSlot.end - previewSlot.start) }}
                         >
                           <BlockFace
                             task={moving.task}
@@ -434,7 +435,7 @@ function WeekBlock({ task, date, start, end, lane, color, ghost, resizing, onOpe
       onKeyDown={onKeyDown}
       className="group absolute rounded-[var(--radius-sm)] outline-none focus-visible:shadow-[0_0_0_2px_var(--bg-surface),0_0_0_3.5px_var(--accent)]"
       style={{
-        top: (start / 60) * PH + 1,
+        top: (start / 60) * PH + BLOCK_TOP_INSET,
         height,
         left: `calc(${(lane.col / lane.cols) * 100}% + 3px)`,
         width: `calc(${100 / lane.cols}% - 6px)`,

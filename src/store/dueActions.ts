@@ -39,10 +39,11 @@ export function createDueActions(set: SetStore, get: GetStore): DueActions {
     },
 
     endDueItem: (id) => {
-      const today = todayIso();
-      change(id, (item) => ({ ...advanceAutoRenew(item, today), endedAt: today }));
       const item = get().dueItems.find((i) => i.id === id);
-      if (item) get().showToast(`「${item.title}」不再续，移到了已结束`);
+      if (!item || item.endedAt) return;
+      const today = todayIso();
+      change(id, (i) => ({ ...advanceAutoRenew(i, today), endedAt: today }));
+      get().showToast(`「${item.title}」不再续，移到了已结束`);
     },
     restoreDueItem: (id) => change(id, (item) => advanceAutoRenew({ ...item, endedAt: null }, todayIso(), item.endedAt ?? undefined)),
 
