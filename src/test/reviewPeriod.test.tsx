@@ -51,6 +51,8 @@ const past = computeTodayStats(data.tasks, data.projects, data.focusSessions, 3,
 describe('复盘的数据', () => {
   it('2.10.0 以前的复盘心情是自动填的，读进来时清掉；新的原样保留', () => {
     const old = { date: '2026-12-01', winNote: '旧的', blockerNote: '', nextStepNote: '', mood: 4, updatedAt: 1 } as unknown as DailyReview;
+    const agent = { ...old, mood: 2 };
+    expect(normalizeSnapshot({ dailyReviews: [agent] }).dailyReviews).toEqual([{ ...agent, emotions: [] }]);
     const kept = review('2026-12-02', { mood: 5, emotions: ['平静'] });
     expect(normalizeSnapshot({ dailyReviews: [old, kept] }).dailyReviews).toEqual([{ ...old, mood: null, emotions: [] }, kept]);
   });

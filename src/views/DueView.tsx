@@ -67,7 +67,7 @@ export function DueView() {
             <div className="grid grid-cols-3 gap-3.5">
               <Stat
                 label="每月固定"
-                how={`每季的除以 3、每年的除以 12、每 N 天的按一个月 30 天折算，加起来；金额不固定的和不重复的不算。外币按 ${RATES_AS_OF}的大概汇率折成人民币：${RATE_TEXT}`}
+                how={`每季的除以 3、每年的除以 12、每 N 天的按一个月 30.44 天折算，加起来；金额不固定的和不重复的不算。外币按 ${RATES_AS_OF}的大概汇率折成人民币：${RATE_TEXT}`}
                 value={roundCny(stats.monthly)}
                 sub={`一年约 ${roundCny(stats.yearly)}`}
               />

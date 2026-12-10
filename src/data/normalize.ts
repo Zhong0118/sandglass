@@ -156,9 +156,9 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
             : s;
         })
       : [],
-    // 没有 emotions 的是 2.10.0 以前的复盘：那时没有选心情的地方，心情都是自动填的 4，清掉
+    // 旧版默认心情是 4；其他分值是用户通过 Agent 明确填写的
     dailyReviews: Array.isArray(snapshot.dailyReviews)
-      ? snapshot.dailyReviews.map((r) => (Array.isArray(r.emotions) ? r : { ...r, mood: null, emotions: [] }))
+      ? snapshot.dailyReviews.map((r) => (Array.isArray(r.emotions) ? r : { ...r, mood: r.mood === 4 ? null : r.mood ?? null, emotions: [] }))
       : [],
     dayGrades: Array.isArray(snapshot.dayGrades) ? snapshot.dayGrades : [],
     notes: Array.isArray(snapshot.notes) ? snapshot.notes.map(normalizeNote) : [],

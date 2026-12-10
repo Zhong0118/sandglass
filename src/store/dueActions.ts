@@ -1,4 +1,4 @@
-import { formatMoney, nextDueDate, rollAutoRenew, settleDueItem } from '../domain/dueItems';
+import { advanceAutoRenew, formatMoney, nextDueDate, rollAutoRenew, settleDueItem } from '../domain/dueItems';
 import { uid } from '../domain/taskPatch';
 import type { DueItem } from '../domain/types';
 import { todayIso } from '../utils/date';
@@ -20,7 +20,12 @@ export function createDueActions(set: SetStore, get: GetStore): DueActions {
     },
 
     updateDueItem: (id, input) =>
-      change(id, (item) => ({ ...item, ...input, anchorDay: input.dueDate === item.dueDate ? item.anchorDay : dayOf(input.dueDate) })),
+      change(id, (item) => ({
+        ...item,
+        ...input,
+        anchorDay: input.dueDate === item.dueDate ? item.anchorDay : dayOf(input.dueDate),
+        payments: item.currency === input.currency ? item.payments : item.payments.map((p) => ({ ...p, currency: p.currency ?? item.currency })),
+      })),
 
     settleDueItem: (id, amount) => {
       const item = get().dueItems.find((i) => i.id === id);
@@ -38,7 +43,7 @@ export function createDueActions(set: SetStore, get: GetStore): DueActions {
       const item = get().dueItems.find((i) => i.id === id);
       if (item) get().showToast(`「${item.title}」不再续，移到了已结束`);
     },
-    restoreDueItem: (id) => change(id, (item) => ({ ...item, endedAt: null })),
+    restoreDueItem: (id) => change(id, (item) => advanceAutoRenew({ ...item, endedAt: null }, todayIso(), false)),
 
     deleteDueItem: async (id) => {
       const item = get().dueItems.find((i) => i.id === id);

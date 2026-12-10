@@ -118,8 +118,8 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
       void desktopBridge.showMainWindow(route);
     } else {
       setView(route);
-      onClosePreview?.();
     }
+    onClosePreview?.();
   };
 
   return (

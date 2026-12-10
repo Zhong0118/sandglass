@@ -3,6 +3,7 @@ import { DndContext, useDraggable } from '@dnd-kit/core';
 import { CircleAlert, Flag } from 'lucide-react';
 import {
   calendarDate,
+  clampSlotStart,
   DAY_MINUTES,
   layoutDayBlocks,
   plannedMinutes,
@@ -31,7 +32,7 @@ const lengthOf = (t: Task) => {
   const s = taskSlot(t);
   return s ? s.end - s.start : plannedMinutes(t);
 };
-const clampStart = (start: number, length: number) => Math.max(0, Math.min(DAY_MINUTES - length, start));
+const blockHeight = (minutes: number) => Math.max(7, (minutes / 60) * PH - 3);
 const minutesNow = () => {
   const d = new Date();
   return d.getHours() * 60 + d.getMinutes();
@@ -97,12 +98,12 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
       const col = Math.min(6, Math.max(0, Math.floor((x - r.left) / (r.width / 7))));
       // 时间块跟着按住的位置走；从「未定时」拖进来的，块顶对着指针
       const top = y - r.top - (m.from.start === null ? 0 : m.grabY);
-      return { date: dates[col], start: clampStart(snapMinutes((top / PH) * 60), lengthOf(m.task)) };
+      return { date: dates[col], start: clampSlotStart(snapMinutes((top / PH) * 60), lengthOf(m.task)) };
     },
     step: (slot, key, m) => {
       if (key === 'ArrowLeft' || key === 'ArrowRight') return { ...slot, date: shiftIso(slot.date, key === 'ArrowLeft' ? -1 : 1) };
       if ((key === 'ArrowUp' || key === 'ArrowDown') && slot.start !== null) {
-        return { ...slot, start: clampStart(slot.start + (key === 'ArrowUp' ? -SNAP_MINUTES : SNAP_MINUTES), lengthOf(m.task)) };
+        return { ...slot, start: clampSlotStart(slot.start + (key === 'ArrowUp' ? -SNAP_MINUTES : SNAP_MINUTES), lengthOf(m.task)) };
       }
       return null;
     },
@@ -116,6 +117,10 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
   const movingId = moving?.task.id;
   const targetCol = target ? dates.indexOf(target.date) : -1;
   const timedTarget = target && target.start !== null && targetCol >= 0 ? { ...target, start: target.start } : null;
+
+  const previewSlot = moving && timedTarget ? taskSlot({
+    ...moving.task, ...scheduleAfterMove(moving.task, { kind: 'slot', date: timedTarget.date, start: timedTarget.start }),
+  }) : null;
 
   useEffect(() => {
     if (moving?.via === 'keyboard') previewRef.current?.scrollIntoView({ block: 'nearest' });
@@ -137,7 +142,7 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
 
   const resizeMove = (e: React.PointerEvent) => {
     if (!resize) return;
-    const end = Math.min(DAY_MINUTES, Math.max(resize.start + SNAP_MINUTES, snapMinutes(resize.from + ((e.clientY - resize.y) / PH) * 60)));
+    const end = Math.min(DAY_MINUTES - 1, Math.max(resize.start + SNAP_MINUTES, snapMinutes(resize.from + ((e.clientY - resize.y) / PH) * 60)));
     if (end !== resize.end) setResize({ ...resize, end });
   };
   const resizeEnd = () => {
@@ -318,18 +323,18 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
                     {date === today && (
                       <div className="pointer-events-none absolute inset-x-0 z-10 h-[1.5px]" style={{ top: (minutesNow() / 60) * PH, background: 'var(--accent)' }} />
                     )}
-                    {timedTarget && targetCol === i && moving && (
+                    {timedTarget && previewSlot && targetCol === i && moving && (
                       <>
                         <div className="pointer-events-none absolute inset-x-0 z-10 border-t-[1.5px] border-dashed" style={{ top: (timedTarget.start / 60) * PH, borderColor: 'var(--accent)' }} />
                         <div
                           ref={previewRef}
                           className="pointer-events-none absolute left-[3px] right-[3px] z-20"
-                          style={{ top: (timedTarget.start / 60) * PH + 1, height: (lengthOf(moving.task) / 60) * PH - 3 }}
+                          style={{ top: (timedTarget.start / 60) * PH + 1, height: blockHeight(previewSlot.end - previewSlot.start) }}
                         >
                           <BlockFace
                             task={moving.task}
-                            label={`${weekdayShort(date)} ${hhmm(timedTarget.start)}–${hhmm(timedTarget.start + lengthOf(moving.task))}`}
-                            height={(lengthOf(moving.task) / 60) * PH - 3}
+                            label={`${weekdayShort(date)} ${hhmm(timedTarget.start)}–${hhmm(previewSlot.end)}`}
+                            height={blockHeight(previewSlot.end - previewSlot.start)}
                             color={colorOf.get(moving.task.projectId ?? '') ?? 'var(--accent)'}
                             late={scheduledAfterDue(moving.task, date)}
                             lifted
@@ -412,7 +417,7 @@ function WeekBlock({ task, date, start, end, lane, color, ghost, resizing, onOpe
   resizeHandlers: React.HTMLAttributes<HTMLSpanElement>;
 }) {
   const { attributes, listeners, setNodeRef } = useDraggable({ id: task.id, data: { task, from: { date, start } } satisfies DragData, disabled: task.done });
-  const height = ((end - start) / 60) * PH - 3;
+  const height = blockHeight(end - start);
   const late = scheduledAfterDue(task, date);
   return (
     <div
@@ -442,8 +447,8 @@ function WeekBlock({ task, date, start, end, lane, color, ghost, resizing, onOpe
         ghost={ghost}
         resizing={resizing}
       />
-      {!task.done && !ghost && (
-        <span {...resizeHandlers} aria-hidden className="absolute inset-x-0 bottom-0 flex h-2 cursor-ns-resize items-end justify-center pb-0.5">
+      {!task.done && !ghost && start < DAY_MINUTES - 1 && (
+        <span {...resizeHandlers} aria-hidden className="absolute inset-x-0 bottom-0 flex h-2 max-h-[45%] cursor-ns-resize items-end justify-center pb-0.5">
           <span
             className={`h-[3px] w-5 rounded-full ${resizing ? '' : 'opacity-0 group-hover:opacity-100'}`}
             style={{ background: resizing ? 'var(--accent)' : 'var(--hairline-strong)' }}

@@ -292,7 +292,7 @@ export interface DueItem {
   url: string;
   note: string;
   /** 付款记录：手动点的记当天，自动续费的记到期日 */
-  payments: Array<{ date: string; amount: number }>;
+  payments: Array<{ date: string; amount: number; currency?: Currency }>;
   /** 不再续或一次性事项处理完的日子；null = 还在管 */
   endedAt: string | null;
   createdAt: number;

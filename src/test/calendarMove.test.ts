@@ -31,9 +31,26 @@ describe('日历拖动改排期', () => {
     expect(scheduleAfterMove({ ...untimed, estimatedMinutes: 50 }, { kind: 'slot', date: '2026-12-09', start: 900 })).toMatchObject({ scheduledEnd: '16:00' });
   });
 
+  it('周视图移动手填的十分钟时段，保留原来的时长', () => {
+    const short = task({ scheduledStart: '09:30', scheduledEnd: '09:40' });
+    expect(taskSlot(short)).toEqual({ start: 570, end: 580 });
+    expect(scheduleAfterMove(short, { kind: 'slot', date: '2026-12-10', start: 660 })).toMatchObject({
+      scheduledStart: '11:00', scheduledEnd: '11:10',
+    });
+  });
+
   it('结束到 24:00 就停住，不跨到第二天', () => {
     expect(scheduleAfterMove(task(), { kind: 'slot', date: '2026-12-09', start: toMinutes('23:30') })).toMatchObject({
       scheduledStart: '22:30', scheduledEnd: '23:59',
+    });
+  });
+
+  it('移动日末的一分钟任务仍是可编辑的有效时段，只换日期保留未填写的结束时间', () => {
+    expect(scheduleAfterMove(task({ scheduledStart: '14:00', scheduledEnd: '14:01' }), { kind: 'slot', date: '2026-12-10', start: 1440 })).toMatchObject({
+      scheduledStart: '23:58', scheduledEnd: '23:59',
+    });
+    expect(scheduleAfterMove(task({ scheduledStart: '23:59', scheduledEnd: null }), { kind: 'slot', date: '2026-12-10', start: 1439 })).toMatchObject({
+      scheduledDate: '2026-12-10', scheduledStart: '23:59', scheduledEnd: null,
     });
   });
 

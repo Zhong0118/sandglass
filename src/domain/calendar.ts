@@ -18,6 +18,10 @@ export const toHHMM = (minutes: number) => {
   const m = Math.min(minutes, DAY_MINUTES - 1);
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 };
+/** 最晚要留得下可保存的结束时间（23:59），包括一分钟的短时段。 */
+export const clampSlotStart = (start: number, length: number) =>
+  Math.max(0, Math.min(start, DAY_MINUTES - length, DAY_MINUTES - 2));
+
 export const snapMinutes = (minutes: number) => Math.round(minutes / SNAP_MINUTES) * SNAP_MINUTES;
 
 /** 任务在日历上排在哪天：有排期看排期，没有就看截止日（和原来的「本周排期」一样） */
@@ -36,7 +40,7 @@ export function taskSlot(t: Pick<Task, 'scheduledStart' | 'scheduledEnd' | 'esti
   if (!t.scheduledStart) return null;
   const start = toMinutes(t.scheduledStart);
   const end = t.scheduledEnd ? toMinutes(t.scheduledEnd) : start + plannedMinutes(t);
-  return { start, end: Math.min(DAY_MINUTES, Math.max(start + SNAP_MINUTES, end)) };
+  return { start, end: Math.min(DAY_MINUTES, end > start ? end : start + SNAP_MINUTES) };
 }
 
 /**

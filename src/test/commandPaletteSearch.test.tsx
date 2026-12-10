@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CommandPalette } from '../components/CommandPalette';
 import { TaskDialog } from '../components/TaskDialog';
@@ -90,6 +90,20 @@ it('阶段结论、交付结果和复盘按正文搜得到，复盘回车打开�
   fireEvent.keyDown(input, { key: 'ArrowDown' });
   fireEvent.keyDown(input, { key: 'Enter' });
   expect(useSandglassStore.getState()).toMatchObject({ view: 'telemetry', reviewTab: 'day', reviewScope: 'day', reviewDate: '2026-11-20', cmdkOpen: false });
+});
+
+it('复盘正文修改后，打开着的搜索面板移除旧匹配并显示新内容', async () => {
+  const date = '2026-11-20';
+  const { upsertDailyReview } = useSandglassStore.getState();
+  useSandglassStore.setState({ persist: async () => {} });
+  await upsertDailyReview(date, { winNote: '旧的复现实验' });
+  render(<CommandPalette />);
+  search('旧的复现实验');
+  expect(screen.getByRole('option', { name: /11 月 20 日/ })).toBeInTheDocument();
+  await act(() => upsertDailyReview(date, { winNote: '新的消融结论' }));
+  expect(screen.queryByRole('option', { name: /11 月 20 日/ })).toBeNull();
+  search('新的消融结论');
+  expect(screen.getByRole('option', { name: /11 月 20 日/ })).toBeInTheDocument();
 });
 
 it('搜索已完成的普通任务，中文选词回车保留搜索，⌘↵ 打开详情且任务数量不变', () => {

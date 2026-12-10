@@ -6,7 +6,7 @@ import { daysFromToday, shiftIso } from '../utils/date';
 import { isTodayTodo, needsFollowUp } from './projectStatus';
 import { sortPhases } from './phase';
 import type { Milestone, Project, Task } from './types';
-import { DAY_MINUTES, plannedMinutes, SNAP_MINUTES, taskSlot, toHHMM } from './calendar';
+import { clampSlotStart, DAY_MINUTES, plannedMinutes, SNAP_MINUTES, taskSlot, toHHMM } from './calendar';
 
 export function deferCountAfter(task: Pick<Task, 'dueDate' | 'deferCount'>, dueDate: string | null): number {
   return task.dueDate && dueDate && dueDate > task.dueDate ? task.deferCount + 1 : task.deferCount;
@@ -35,9 +35,10 @@ export function scheduleAfterMove(
     case 'untimed':
       return { scheduledDate: move.date, scheduledStart: null, scheduledEnd: null };
     case 'slot': {
+      if (slot?.start === move.start) return { ...keep, scheduledDate: move.date };
       const length = slot ? slot.end - slot.start : plannedMinutes(task);
       // 结束到 24:00 就停住，不跨到第二天
-      const start = Math.max(0, Math.min(move.start, DAY_MINUTES - length));
+      const start = clampSlotStart(move.start, length);
       return { scheduledDate: move.date, scheduledStart: toHHMM(start), scheduledEnd: toHHMM(start + length) };
     }
     case 'end':

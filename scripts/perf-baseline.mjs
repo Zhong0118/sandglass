@@ -20,6 +20,7 @@ const observe = () => page.evaluate(() => {
   }).observe({ type: 'event', durationThreshold: 16 });
 });
 const metrics = async () => Object.fromEntries((await page.cdp('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
+const percentile = (sorted, q) => sorted[Math.ceil(sorted.length * q) - 1];
 const ms = (v) => Math.round(v * 10_000) / 10; // 秒 → 毫秒，保留一位
 
 /** 跑 fn（其中有 n 次输入），返回每次输入到画出来的分位数，和平均每次的 js / 样式 / 布局时间 */
@@ -35,9 +36,8 @@ async function measure(n, fn) {
   const ds = [...byId.values()];
   while (ds.length < n) ds.push(16);
   ds.sort((x, y) => x - y);
-  const at = (q) => ds[Math.min(ds.length - 1, Math.ceil(ds.length * q) - 1)];
   const per = (k) => ms((b[k] - a[k]) / n);
-  return { inputs: n, p50: at(0.5), p95: at(0.95), max: ds[ds.length - 1], js: per('ScriptDuration'), style: per('RecalcStyleDuration'), layout: per('LayoutDuration'), ...extra };
+  return { inputs: n, p50: percentile(ds, 0.5), p95: percentile(ds, 0.95), max: ds[ds.length - 1], js: per('ScriptDuration'), style: per('RecalcStyleDuration'), layout: per('LayoutDuration'), ...extra };
 }
 const words = 'the quick brown fox jumps over the lazy dog 0123456789';
 const results = {};
@@ -75,9 +75,9 @@ for (let i = 2; i <= 11; i++) {
     await page.waitForSelector(`loc=css:button[aria-label="切换项目，当前：${name}"]`);
   }));
 }
-const pick = (k) => switches.map((s) => s[k]).sort((x, y) => x - y);
+const switchTimes = switches.map((s) => s.max).sort((x, y) => x - y);
 const avg = (k) => Math.round((switches.reduce((sum, s) => sum + s[k], 0) / switches.length) * 10) / 10;
-results['切换项目'] = { inputs: switches.length, p50: pick('max')[5], p95: pick('max')[9], max: pick('max')[9], js: avg('js'), style: avg('style'), layout: avg('layout') };
+results['切换项目'] = { inputs: switches.length, p50: percentile(switchTimes, 0.5), p95: percentile(switchTimes, 0.95), max: switchTimes.at(-1), js: avg('js'), style: avg('style'), layout: avg('layout') };
 
 // 3. ⌘K 搜索：逐字输入、删掉、再输入
 await page.keyboard.press('Meta+k');

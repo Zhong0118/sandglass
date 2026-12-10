@@ -130,6 +130,7 @@ export default function App() {
     projects,
     tasks,
     focusSessions,
+    dueItems,
     settings,
     view,
     timer,
@@ -356,12 +357,14 @@ export default function App() {
   useEffect(() => {
     if (phase === 'ready') useSandglassStore.getState().syncTrayAndBadge();
   }, [phase, today, todayStats.focusMinutes]);
+  useEffect(() => {
+    if (!isPopoverWindow && phase === 'ready') useSandglassStore.getState().rollDueItems();
+  }, [dueItems, isPopoverWindow, phase, today]);
+
   // 打开过的日子都记日结：只看不改的一天（包括休息日）也要进周报，保存时会补上今天那条
   useEffect(() => {
     if (isPopoverWindow || phase !== 'ready') return;
     const s = useSandglassStore.getState();
-    // 自动续费的过了到期日滚到下一期（F8）
-    s.rollDueItems();
     if (!s.dayGrades.some((g) => g.date === today)) void s.persist();
   }, [isPopoverWindow, phase, today]);
 

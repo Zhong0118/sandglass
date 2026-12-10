@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PageHeaderSlotsContext } from '../components/pageHeaderSlotsContext';
 import { createSeedSnapshot } from '../data/seed';
@@ -21,7 +21,7 @@ const block = (title: string) => screen.getByRole('button', { name: new RegExp(`
 const press = (key: string) => fireEvent.keyDown(window, { key });
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   vi.setSystemTime(new Date(2026, 11, 8, 10));
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
   document.body.append(status);
@@ -71,6 +71,17 @@ describe('日历 · 周', () => {
     expect(st().toast).toBe('「补跑消融」改到 12-11 周五 09:45–11:15');
   });
 
+  it('拖到日末时，预览和放下后的区块显示同一个结束时间', () => {
+    useSandglassStore.setState({ tasks: [task('晚上写作', { scheduledDate: '2026-12-08', scheduledStart: '22:15', scheduledEnd: '23:45' })] });
+    renderCalendar();
+    fireEvent.click(screen.getByRole('button', { name: '周' }));
+    fireEvent.keyDown(block('晚上写作'), { key: ' ' });
+    press('ArrowDown');
+    expect(screen.getByText('周二 22:30–23:59')).toBeInTheDocument();
+    press('Enter');
+    expect(block('晚上写作')).toHaveAccessibleName(/22:30–23:59/);
+  });
+
   it('Esc 放回原处；已完成的拿不起来', () => {
     renderCalendar();
     fireEvent.click(screen.getByRole('button', { name: '周' }));
@@ -105,6 +116,32 @@ describe('日历 · 周', () => {
 });
 
 describe('日历 · 月', () => {
+  it('一次指针移动就越过拖动门槛时，松手使用指针所在的日期', () => {
+    renderCalendar();
+    fireEvent.click(screen.getByRole('button', { name: '月' }));
+    const chip = block('月底写总结');
+    const source = chip.closest('[data-drop="day"]')!;
+    const dest = screen.getByRole('button', { name: '12-30 周三，查看这天的安排' }).closest('[data-drop="day"]')!;
+    const previous = Object.getOwnPropertyDescriptor(document, 'elementsFromPoint');
+    Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: (x: number) => [x < 100 ? source : dest] });
+    const pointer = (target: EventTarget, type: string, x: number) => {
+      const e = new MouseEvent(type, { bubbles: true, clientX: x, clientY: 50, button: 0 });
+      Object.defineProperties(e, { isPrimary: { value: true }, pointerId: { value: 1 } });
+      fireEvent(target as Element, e);
+    };
+    try {
+      pointer(chip, 'pointerdown', 50);
+      pointer(document, 'pointermove', 150);
+      pointer(document, 'pointerup', 150);
+      expect(get('月底写总结')).toMatchObject({ scheduledDate: '2026-12-30', scheduledStart: '14:00', scheduledEnd: '15:00' });
+      expect(block('月底写总结')).toHaveAccessibleName(/12-30/);
+    } finally {
+      act(() => vi.runOnlyPendingTimers());
+      if (previous) Object.defineProperty(document, 'elementsFromPoint', previous);
+      else Reflect.deleteProperty(document, 'elementsFromPoint');
+    }
+  });
+
   it('↓ 一周、保留时段；格子里带着的下月初直接放，再往后翻到下个月', () => {
     renderCalendar();
     fireEvent.click(screen.getByRole('button', { name: '月' }));

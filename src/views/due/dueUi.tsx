@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { AnchoredPopover } from '../../components/AnchoredPopover';
-import { CURRENCIES } from '../../domain/dueItems';
+import { CURRENCIES, parseDueAmount } from '../../domain/dueItems';
 import type { DueCategory, DueItem } from '../../domain/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { DUE_ICON } from './dueIcons';
@@ -31,10 +31,11 @@ export function SettleButton({ item, className = '' }: { item: DueItem; classNam
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const label = settleLabel(item);
-  const ask = item.amount === null && item.cycle !== 'none';
+  const ask = item.amount === null;
+  const amount = parseDueAmount(draft);
+  const valid = amount === null || Number.isFinite(amount);
   const submit = () => {
-    const value = Number(draft.replace(/,/g, ''));
-    settle(item.id, draft.trim() && value > 0 ? value : null);
+    settle(item.id, amount);
     setOpen(false);
     setDraft('');
   };
@@ -55,7 +56,7 @@ export function SettleButton({ item, className = '' }: { item: DueItem; classNam
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              submit();
+              if (valid) submit();
             }}
           >
             <div className="mb-1.5 text-xs font-semibold">这期{label === '已还' ? '还' : '付'}了多少</div>
@@ -66,13 +67,14 @@ export function SettleButton({ item, className = '' }: { item: DueItem; classNam
                 inputMode="decimal"
                 aria-label="金额"
                 value={draft}
-                onChange={(e) => setDraft(e.target.value.replace(/[^\d.,]/g, ''))}
+                aria-invalid={!valid}
+                onChange={(e) => setDraft(e.target.value)}
                 className="font-mono-num min-w-0 flex-1 bg-transparent outline-none"
               />
             </label>
             <div className="mt-2 flex items-center justify-between gap-2">
-              <span className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>不填也行，只滚到下一期</span>
-              <button type="submit" className="px-btn-primary h-7 rounded-[var(--radius-btn)] px-2.5 text-xs font-semibold" style={{ background: 'var(--accent)' }}>
+              <span className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>{item.cycle === 'none' ? '不填也行，只标为已处理' : '不填也行，只滚到下一期'}</span>
+              <button type="submit" disabled={!valid} className="disabled:opacity-50 px-btn-primary h-7 rounded-[var(--radius-btn)] px-2.5 text-xs font-semibold" style={{ background: 'var(--accent)' }}>
                 记下
               </button>
             </div>

@@ -121,9 +121,11 @@ export function useScheduleDrag(options: Options) {
       relocate();
     };
     window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerup', onMove, true);
     document.body.style.cursor = 'grabbing';
     return () => {
       window.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointerup', onMove, true);
       document.body.style.cursor = '';
     };
   }, [pointerDrag, relocate]);

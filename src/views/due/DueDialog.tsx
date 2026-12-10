@@ -4,7 +4,7 @@ import { DateField } from '../../components/DateField';
 import { Dialog } from '../../components/Dialog';
 import { Segmented } from '../../components/Segmented';
 import { Select } from '../../components/Select';
-import { CURRENCIES, DUE_CATEGORIES, DUE_CYCLES, defaultRemindDays, formatMoney } from '../../domain/dueItems';
+import { CURRENCIES, DUE_CATEGORIES, DUE_CYCLES, defaultRemindDays, formatMoney, parseDueAmount } from '../../domain/dueItems';
 import type { Currency, DueCategory, DueItem } from '../../domain/types';
 import type { DueInput } from '../../store/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
@@ -69,20 +69,23 @@ function DueForm({ item, onClose }: { item: DueItem | null; onClose: () => void 
   const remove = useSandglassStore((s) => s.deleteDueItem);
   const deletePayment = useSandglassStore((s) => s.deleteDuePayment);
   const [form, setForm] = useState<DueInput>(() => (item ? pick(item) : blank()));
+  const [editedDate, setEditedDate] = useState<string>();
+  const dueDate = editedDate ?? item?.dueDate ?? form.dueDate;
   const [amountDraft, setAmountDraft] = useState(item?.amount === null || !item ? '' : String(item.amount));
   const set = (patch: Partial<DueInput>) => setForm((f) => ({ ...f, ...patch }));
-  const valid = form.title.trim() !== '' && form.dueDate !== '';
+  const amount = parseDueAmount(amountDraft);
+  const valid = form.title.trim() !== '' && dueDate !== '' && (amount === null || Number.isFinite(amount));
   const repeating = form.cycle !== 'none';
 
   const pickCategory = (category: DueCategory) =>
     set({ category, remindDays: form.remindDays === defaultRemindDays(form.category) ? defaultRemindDays(category) : form.remindDays });
 
   const save = () => {
-    const amount = Number(amountDraft.replace(/,/g, ''));
     const input: DueInput = {
       ...form,
+      dueDate,
       title: form.title.trim(),
-      amount: amountDraft.trim() && amount > 0 ? amount : null,
+      amount,
       autoRenew: repeating && form.autoRenew,
       url: form.url.trim(),
       note: form.note.trim(),
@@ -139,7 +142,7 @@ function DueForm({ item, onClose }: { item: DueItem | null; onClose: () => void 
         </div>
       </Row>
       <Row label="下次到期">
-        <DateField label="下次到期" required value={form.dueDate} onChange={(dueDate) => set({ dueDate })} />
+        <DateField label="下次到期" required value={dueDate} onChange={setEditedDate} />
       </Row>
       <Row label="重复">
         <Segmented label="重复" value={form.cycle} options={DUE_CYCLES} onChange={(cycle) => set({ cycle })} />
@@ -170,7 +173,8 @@ function DueForm({ item, onClose }: { item: DueItem | null; onClose: () => void 
           aria-label="每期金额"
           inputMode="decimal"
           value={amountDraft}
-          onChange={(e) => setAmountDraft(e.target.value.replace(/[^\d.,]/g, ''))}
+          aria-invalid={amount !== null && !Number.isFinite(amount)}
+          onChange={(e) => setAmountDraft(e.target.value)}
           placeholder="不固定就空着"
           className={`${field} font-mono-num w-[120px]`}
         />
@@ -191,7 +195,7 @@ function DueForm({ item, onClose }: { item: DueItem | null; onClose: () => void 
         <Row label="付过">
           {recent.map((p) => (
             <span key={p.index} className="group font-mono-num inline-flex items-center gap-0.5 text-[11.5px]">
-              {p.date.slice(5)} {formatMoney(p.amount, item!.currency)}
+              {p.date.slice(5)} {formatMoney(p.amount, p.currency ?? item!.currency)}
               <button
                 type="button"
                 aria-label={`删掉 ${p.date} 这笔`}
