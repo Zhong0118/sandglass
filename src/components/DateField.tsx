@@ -1,10 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { CalendarDays, X } from 'lucide-react';
 import { DayPicker, type DateRange } from 'react-day-picker';
 import { zhCN } from 'react-day-picker/locale';
 import 'react-day-picker/style.css';
-import { useDialogEscape } from '../hooks/useDialogKeyboard';
+import { AnchoredPopover } from './AnchoredPopover';
 import { daysFromToday, formatIsoDate, parseDateInput, parseIsoDate, todayIso, weekdayShort } from '../utils/date';
 import { isImeKey } from '../utils/ime';
 
@@ -93,53 +92,6 @@ function useDateDraft(value: string, required: boolean, onCommit: (v: string) =>
   };
 }
 
-/** 日历弹层：挂到所在的模态 dialog（否则会被压在下面），贴着触发框，滚动或改窗口大小就收起 */
-function CalendarPopover({ anchor, open, onClose, children }: {
-  anchor: RefObject<HTMLElement | null>;
-  open: boolean;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const panel = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
-  const [host, setHost] = useState<HTMLElement | null>(null);
-  const closeRef = useRef(onClose);
-  useLayoutEffect(() => {
-    closeRef.current = onClose;
-  });
-  useDialogEscape(open, onClose);
-
-  useLayoutEffect(() => {
-    if (!open || !anchor.current) return;
-    const onClose = () => closeRef.current();
-    const r = anchor.current.getBoundingClientRect();
-    const below = window.innerHeight - r.bottom;
-    const left = Math.min(Math.max(8, r.left), window.innerWidth - 268);
-    setHost(anchor.current.closest('dialog') ?? document.body);
-    setPos(below < 340 && r.top > below ? { left, bottom: window.innerHeight - r.top + 6 } : { left, top: r.bottom + 6 });
-    const outside = (e: Event) => {
-      const t = e.target as Node;
-      if (!panel.current?.contains(t) && !anchor.current?.contains(t)) onClose();
-    };
-    document.addEventListener('pointerdown', outside, true);
-    window.addEventListener('scroll', outside, true);
-    window.addEventListener('resize', onClose);
-    return () => {
-      document.removeEventListener('pointerdown', outside, true);
-      window.removeEventListener('scroll', outside, true);
-      window.removeEventListener('resize', onClose);
-    };
-  }, [open, anchor]);
-
-  if (!open || !pos || !host) return null;
-  return createPortal(
-    <div ref={panel} className="sg-menu fixed z-[90] w-[260px] p-2.5" style={pos}>
-      {children}
-    </div>,
-    host,
-  );
-}
-
 function CalendarFooter({ children }: { children: ReactNode }) {
   return <div className="mt-1.5 flex items-center justify-between gap-3 border-t border-[var(--hairline)] pt-2 text-[11.5px] text-[var(--ink-muted)]">{children}</div>;
 }
@@ -193,13 +145,13 @@ export function DateField({ value, onChange, label, required = false, id, autoFo
         }} />
       </div>
       {field.error && <p id={errorId} role="alert" className={errorClass}>{field.error}</p>}
-      <CalendarPopover anchor={anchor} open={open} onClose={close}>
+      <AnchoredPopover anchor={anchor} open={open} onClose={close}>
         <DayPicker {...CALENDAR} mode="single" selected={value ? parseIsoDate(value) : undefined} onSelect={(d) => d && pick(formatIsoDate(d))} month={month} onMonthChange={setMonth} />
         <CalendarFooter>
           <button type="button" className={footerLink} onClick={() => pick(todayIso())}>今天</button>
           {!required && <button type="button" className={footerLink} onClick={() => pick('')}>清空</button>}
         </CalendarFooter>
-      </CalendarPopover>
+      </AnchoredPopover>
     </div>
   );
 }
@@ -244,7 +196,7 @@ export function DateRangeField({ from, to, onChange, labels, endOptional = false
         }} />
       </div>
       {error && <p id={errorId} role="alert" className={errorClass}>{error}</p>}
-      <CalendarPopover anchor={anchor} open={open} onClose={close}>
+      <AnchoredPopover anchor={anchor} open={open} onClose={close}>
         {/* required：点已选中的单日不会取消选择，而是当作新的开始 */}
         <DayPicker {...CALENDAR} mode="range" required resetOnSelect selected={picking} month={month} onMonthChange={setMonth}
           onSelect={(range) => {
@@ -259,7 +211,7 @@ export function DateRangeField({ from, to, onChange, labels, endOptional = false
           <span>{picking?.from && !picking.to ? `已选开始 ${formatIsoDate(picking.from).slice(5)}，再点${labels[1]}` : `先点${labels[0]}，再点${labels[1]}`}</span>
           {endOptional && to && <button type="button" className={`${footerLink} shrink-0`} onClick={() => { close(); end.reset(''); onChange(from, ''); }}>清空截止</button>}
         </CalendarFooter>
-      </CalendarPopover>
+      </AnchoredPopover>
     </div>
   );
 }
@@ -280,14 +232,14 @@ export function DatePickButton({ onPick, min, label, className, children }: {
       <button ref={anchor} type="button" aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(!open)} className={className}>
         {children}
       </button>
-      <CalendarPopover anchor={anchor} open={open} onClose={close}>
+      <AnchoredPopover anchor={anchor} open={open} onClose={close}>
         <DayPicker {...CALENDAR} mode="single" defaultMonth={parseIsoDate(min ?? todayIso())} disabled={min ? { before: parseIsoDate(min) } : undefined}
           onSelect={(d) => {
             if (!d) return;
             setOpen(false);
             onPick(formatIsoDate(d));
           }} />
-      </CalendarPopover>
+      </AnchoredPopover>
     </>
   );
 }

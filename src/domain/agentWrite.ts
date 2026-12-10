@@ -9,6 +9,7 @@ import { deadlineAfterSlip, planPhaseSlip } from './reschedule';
 import { captureResumeLinks, EMPTY_RESUME_LINKS } from './resume';
 import { AgentInputError, date, findPhase, findProject, findTask, int, str } from './agentApi';
 import { todayIso } from '../utils/date';
+import { EMOTIONS } from './dailyReview';
 import { externalUrl, LINK_HINT, type DeliverableInput } from './deliverables';
 
 type Args = Record<string, unknown>;
@@ -131,7 +132,7 @@ export function parseLogUnplanned(s: SandglassSnapshot, a: Args) {
 }
 
 export function parseWriteReview(a: Args, now = new Date()) {
-  const patch: { winNote?: string; blockerNote?: string; nextStepNote?: string; mood?: number } = {};
+  const patch: { winNote?: string; blockerNote?: string; nextStepNote?: string; mood?: number; emotions?: string[] } = {};
   const win = str(a.win, 'win', { max: 2000 });
   const blocker = str(a.blocker, 'blocker', { max: 2000 });
   const next = str(a.next_step, 'next_step', { max: 2000 });
@@ -140,7 +141,13 @@ export function parseWriteReview(a: Args, now = new Date()) {
   if (next !== undefined) patch.nextStepNote = next;
   const mood = int(a.mood, 'mood', 1, 5);
   if (mood !== undefined) patch.mood = mood;
-  if (Object.keys(patch).length === 0) throw new AgentInputError('至少写一项：win / blocker / next_step / mood');
+  if (a.emotions !== undefined) {
+    if (!Array.isArray(a.emotions) || a.emotions.some((e) => !(EMOTIONS as readonly unknown[]).includes(e))) {
+      throw new AgentInputError(`emotions 只能从这些里选：${EMOTIONS.join('、')}`);
+    }
+    patch.emotions = EMOTIONS.filter((e) => (a.emotions as unknown[]).includes(e));
+  }
+  if (Object.keys(patch).length === 0) throw new AgentInputError('至少写一项：win / blocker / next_step / mood / emotions');
   return { date: date(a.date, 'date') ?? todayIso(now), patch };
 }
 

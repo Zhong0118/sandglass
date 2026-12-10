@@ -18,12 +18,14 @@ import { buildIcsExport } from '../utils/artifactExport';
 import { todayIso } from '../utils/date';
 import { MotifIcon } from '../components/MotifIcon';
 import { AutoBackupList } from '../components/AutoBackupList';
+import { formatSize } from '../platform/backupService';
 import { ProjectCatalogSettings } from '../components/ProjectCatalogSettings';
 import { AboutLinks, UpdateButton } from '../components/AboutUpdateRows';
 import { AgentApiDetails } from '../components/AgentApiSettings';
 import { useUpdateStatusText } from '../hooks/useUpdateCheck';
 import { APP_VERSION } from '../platform/updateService';
 import { HeroScene } from '../components/hero/HeroScene';
+import { Segmented } from '../components/Segmented';
 import { useAppearance } from '../hooks/useAppearance';
 import { isImeKey } from '../utils/ime';
 
@@ -76,40 +78,6 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
         )}
       </div>
       <div className="shrink-0">{children}</div>
-    </div>
-  );
-}
-
-function Segmented<T extends string>({
-  value,
-  options,
-  onChange,
-}: {
-  value: T;
-  options: Array<{ key: T; label: string }>;
-  onChange: (v: T) => void;
-}) {
-  return (
-    <div className="flex rounded-[var(--radius-md)] p-0.5 text-xs" style={{ background: 'var(--badge-bg)', border: '1px solid var(--hairline)' }}>
-      {options.map((opt) => {
-        const on = value === opt.key;
-        return (
-          <button
-            key={opt.key}
-            type="button"
-            onClick={() => onChange(opt.key)}
-            aria-pressed={on}
-            className="rounded-[var(--radius-sm)] px-3 py-1 font-medium transition-colors"
-            style={{
-              background: on ? 'var(--bg-surface)' : 'transparent',
-              color: on ? 'var(--ink-primary)' : 'var(--ink-muted)',
-              boxShadow: on ? 'var(--shadow-card)' : 'none',
-            }}
-          >
-            {opt.label}
-          </button>
-        );
-      })}
     </div>
   );
 }
@@ -296,7 +264,9 @@ export function SettingsView() {
     tasks,
     focusSessions,
     dailyReviews,
+    dayGrades,
     notes,
+    dueItems,
     settings,
     agentAccessBusy,
     configureAgentAccess,
@@ -321,8 +291,15 @@ export function SettingsView() {
     [projects, settings, tasks, timer, todayStats],
   );
 
+  const snapshot = useMemo(
+    () => ({ projects, tasks, focusSessions, dailyReviews, dayGrades, notes, dueItems, settings }),
+    [projects, tasks, focusSessions, dailyReviews, dayGrades, notes, dueItems, settings],
+  );
+  // 和每次保存写进数据库的是同一份
+  const dataSize = useMemo(() => formatSize(new TextEncoder().encode(JSON.stringify(snapshot)).length), [snapshot]);
+
   const handleExportJson = async () => {
-    const payload = JSON.stringify({ projects, tasks, focusSessions, dailyReviews, notes, settings }, null, 2);
+    const payload = JSON.stringify(snapshot, null, 2);
     const saved = await desktopBridge.saveTextFile(`sandglass-backup-${todayIso()}.json`, payload);
     if (saved) showToast(`已导出完整备份：${saved}`);
   };
@@ -347,15 +324,15 @@ export function SettingsView() {
   const enabledCount = [sb.showFocusTimer, sb.showTodayProgress, sb.showNextEvent, sb.showPinnedDdl, sb.showTodayHours].filter(Boolean).length;
   const cap = sb.density === 'icon' ? 0 : sb.density === 'compact' ? 2 : 3;
   const nextReminder = useMemo(() => {
-    const plan = buildReminderPlan({ projects, dailyReviews, settings }, Date.now(), loadFiredReminders());
+    const plan = buildReminderPlan({ projects, dailyReviews, dueItems, settings }, Date.now(), loadFiredReminders());
     const first = plan[0];
     if (!first) return null;
     const when = new Date(Math.max(first.fireAt, Date.now()));
     const day = todayIso(when) === todayIso() ? '今天' : '明天';
     const hhmm = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`;
-    const kind = first.id.startsWith('review:') ? '复盘提醒' : `交付提醒：${first.title.replace(/^流沙 · /, '')}`;
+    const kind = first.id.startsWith('review:') ? '复盘提醒' : first.id.startsWith('due:') ? `到期提醒：${first.title}` : `交付提醒：${first.title.replace(/^流沙 · /, '')}`;
     return `下一条：${day} ${hhmm} · ${kind}`;
-  }, [dailyReviews, projects, settings]);
+  }, [dailyReviews, dueItems, projects, settings]);
 
   const handleTestNotification = async () => {
     if (!desktopBridge.isDesktop()) {
@@ -597,6 +574,11 @@ export function SettingsView() {
             <Download size={13} />
             导出 .ics
           </button>
+        </Row>
+        <Row label="数据大小">
+          <span className="font-mono-num text-[13px]" style={{ color: 'var(--ink-secondary)' }}>
+            {dataSize}
+          </span>
         </Row>
         {desktopBridge.isDesktop() && (
           <Row label="数据目录">

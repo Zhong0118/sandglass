@@ -6,9 +6,45 @@ import { daysFromToday, shiftIso } from '../utils/date';
 import { isTodayTodo, needsFollowUp } from './projectStatus';
 import { sortPhases } from './phase';
 import type { Milestone, Project, Task } from './types';
+import { clampSlotStart, DAY_MINUTES, plannedMinutes, SNAP_MINUTES, taskSlot, toHHMM } from './calendar';
 
 export function deferCountAfter(task: Pick<Task, 'dueDate' | 'deferCount'>, dueDate: string | null): number {
   return task.dueDate && dueDate && dueDate > task.dueDate ? task.deferCount + 1 : task.deferCount;
+}
+
+/** 日历里拖一下改排期（F6）：只动排期，不动截止日 */
+export type ScheduleMove =
+  /** 月视图：换一天，原来的时段保留 */
+  | { kind: 'day'; date: string }
+  /** 周视图网格：换日期和开始时间，时长不变；原来没时段的按「预估」 */
+  | { kind: 'slot'; date: string; start: number }
+  /** 拖回「未定时」：保留这一天，去掉时段 */
+  | { kind: 'untimed'; date: string }
+  /** 拉下边缘：只改结束时间，至少 15 分钟 */
+  | { kind: 'end'; end: number };
+
+export function scheduleAfterMove(
+  task: Pick<Task, 'scheduledDate' | 'dueDate' | 'scheduledStart' | 'scheduledEnd' | 'estimatedMinutes'>,
+  move: ScheduleMove,
+): Pick<Task, 'scheduledDate' | 'scheduledStart' | 'scheduledEnd'> {
+  const keep = { scheduledDate: task.scheduledDate ?? task.dueDate, scheduledStart: task.scheduledStart, scheduledEnd: task.scheduledEnd };
+  const slot = taskSlot(task);
+  switch (move.kind) {
+    case 'day':
+      return { ...keep, scheduledDate: move.date };
+    case 'untimed':
+      return { scheduledDate: move.date, scheduledStart: null, scheduledEnd: null };
+    case 'slot': {
+      if (slot?.start === move.start) return { ...keep, scheduledDate: move.date };
+      const length = slot ? slot.end - slot.start : plannedMinutes(task);
+      // 结束到 24:00 就停住，不跨到第二天
+      const start = clampSlotStart(move.start, length);
+      return { scheduledDate: move.date, scheduledStart: toHHMM(start), scheduledEnd: toHHMM(start + length) };
+    }
+    case 'end':
+      if (!slot) return keep;
+      return { ...keep, scheduledEnd: toHHMM(Math.min(DAY_MINUTES, Math.max(slot.start + SNAP_MINUTES, move.end))) };
+  }
 }
 
 /** 把一批任务的截止日改到 dueDate（null = 去掉截止日）；往后挪才记一次「顺延」 */

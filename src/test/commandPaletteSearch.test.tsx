@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CommandPalette } from '../components/CommandPalette';
 import { TaskDialog } from '../components/TaskDialog';
@@ -68,6 +68,42 @@ it.each(['阶段', '交付物'])('回车打开%s所在项目，焦点到达对�
   fireEvent.keyDown(input, { key: 'Enter' });
   if (type === '阶段') expect(await screen.findByRole('heading', { name: stage.title })).toHaveFocus();
   else expect(await screen.findByRole('combobox', { name: `交付物验收状态：${output.title}` })).toHaveFocus();
+});
+
+it('阶段结论、交付结果和复盘按正文搜得到，复盘回车打开那天', () => {
+  const stage = { ...project.milestones[0], title: '实验阶段', goal: '', summary: '消融结论：温度 0.7 最稳' };
+  const output = { ...project.deliverables[0], title: '主表', outcomeNote: '温度 0.7 的结果已交给导师' };
+  const review = { date: '2026-11-20', winNote: '', blockerNote: '温度 0.7 复现不出来', nextStepNote: '', mood: null, emotions: [], updatedAt: 1 };
+  const moodOnly = { ...review, date: '2026-11-21', blockerNote: '', mood: 3 };
+  useSandglassStore.setState({ projects: [{ ...project, milestones: [stage], deliverables: [output] }], dailyReviews: [moodOnly, review], reviewTab: 'data' });
+  render(<CommandPalette />);
+  const input = search('温度 0.7');
+  const options = screen.getAllByRole('option').filter((o) => o.querySelector('mark'));
+  expect(options.map((o) => o.querySelector('.sg-label')?.textContent)).toEqual(['阶段', '交付物', '复盘']);
+  for (const o of options) expect(o.querySelector('mark')).toHaveTextContent('温度 0.7');
+  expect(options[2]).toHaveTextContent('11 月 20 日');
+  search('复盘'); // 只选了心情的那天没有正文，不列
+  expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(expect.not.arrayContaining([expect.stringContaining('11 月 21 日')]));
+  expect(screen.getByRole('option', { name: /11 月 20 日/ })).toBeInTheDocument();
+  search('温度 0.7');
+  fireEvent.keyDown(input, { key: 'ArrowDown' });
+  fireEvent.keyDown(input, { key: 'ArrowDown' });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(useSandglassStore.getState()).toMatchObject({ view: 'telemetry', reviewTab: 'day', reviewScope: 'day', reviewDate: '2026-11-20', cmdkOpen: false });
+});
+
+it('复盘正文修改后，打开着的搜索面板移除旧匹配并显示新内容', async () => {
+  const date = '2026-11-20';
+  const { upsertDailyReview } = useSandglassStore.getState();
+  useSandglassStore.setState({ persist: async () => {} });
+  await upsertDailyReview(date, { winNote: '旧的复现实验' });
+  render(<CommandPalette />);
+  search('旧的复现实验');
+  expect(screen.getByRole('option', { name: /11 月 20 日/ })).toBeInTheDocument();
+  await act(() => upsertDailyReview(date, { winNote: '新的消融结论' }));
+  expect(screen.queryByRole('option', { name: /11 月 20 日/ })).toBeNull();
+  search('新的消融结论');
+  expect(screen.getByRole('option', { name: /11 月 20 日/ })).toBeInTheDocument();
 });
 
 it('搜索已完成的普通任务，中文选词回车保留搜索，⌘↵ 打开详情且任务数量不变', () => {

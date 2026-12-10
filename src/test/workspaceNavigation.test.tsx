@@ -4,7 +4,7 @@ import App from '../App';
 import { desktopBridge } from '../platform/desktop';
 import { sandglassRepository } from '../data/repository';
 import { createSeedSnapshot } from '../data/seed';
-import type { Deliverable, Project } from '../domain/types';
+import type { DayGrade, Deliverable, Project } from '../domain/types';
 import { useSandglassStore } from '../store/useSandglassStore';
 
 vi.mock('../components/hero/HeroScene', () => ({ HeroScene: () => null }));
@@ -37,7 +37,7 @@ beforeEach(() => {
   });
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
   useSandglassStore.setState({
-    ...snapshot, projects: [first, second], tasks: [], notes: [otherNote, projectNote], phase: 'ready',
+    ...snapshot, projects: [first, second], tasks: [], notes: [otherNote, projectNote], dueItems: [], phase: 'ready',
     view: 'today', selectedProjectId: first.id, hydrate: async () => {}, initTimer: async () => () => {},
     persist: async () => {}, settings: { ...snapshot.settings, onboarded: true, homeMode: 'detail', autoCheckUpdates: false },
   });
@@ -52,6 +52,78 @@ afterEach(() => {
 });
 
 describe('首页与项目工作台导航', () => {
+  it('当天还没有日结时保存一次，只看不改的日子也记下评级', async () => {
+    const persist = vi.fn(async () => {});
+    useSandglassStore.setState({ persist, dayGrades: [] });
+    render(<App />);
+    await waitFor(() => expect(persist).toHaveBeenCalledTimes(1));
+    cleanup();
+    persist.mockClear();
+    useSandglassStore.setState({ dayGrades: [{ date: '2026-11-28' } as DayGrade] });
+    render(<App />);
+    await screen.findByRole('heading', { name: '今天' });
+    expect(persist).not.toHaveBeenCalled();
+  });
+
+  it('当天导入过期自动续费后立即补记，重复加载同一份已滚动快照不会多记', async () => {
+    render(<App />);
+    await screen.findByRole('heading', { name: '今天' });
+    const past = { ...snapshot.dueItems[1], dueDate: '2026-10-28', anchorDay: 28, payments: [] };
+    await act(async () => {
+      expect(await useSandglassStore.getState().importSnapshot({ projects: [], tasks: [], dueItems: [past] })).toEqual({ ok: true });
+    });
+    const rolled = useSandglassStore.getState().dueItems;
+    expect(rolled[0]).toMatchObject({ dueDate: '2026-11-28', payments: [{ date: '2026-10-28', amount: 25 }] });
+    await act(async () => {
+      await useSandglassStore.getState().importSnapshot({ projects: [], tasks: [], dueItems: rolled });
+    });
+    expect(useSandglassStore.getState().dueItems).toEqual(rolled);
+  });
+
+  it('桌面主窗口的菜单栏预览中点到期事项，关闭预览并打开到期页', async () => {
+    useSandglassStore.setState({ dueItems: snapshot.dueItems });
+    let navigate!: (route: string) => void;
+    const listener = vi.spyOn(desktopBridge, 'listenNavigate').mockImplementation(async (cb) => {
+      navigate = cb;
+      return () => {};
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByTitle(/点一下预览菜单栏面板/));
+    fireEvent.click(screen.getByRole('tab', { name: /^到期/ }));
+    const desktop = vi.spyOn(desktopBridge, 'isDesktop').mockReturnValue(true);
+    const show = vi.spyOn(desktopBridge, 'showMainWindow').mockImplementation(async (route) => navigate(route!));
+    try {
+      fireEvent.click(screen.getByRole('button', { name: /视频会员.*自动续费/ }));
+      expect(await screen.findByRole('heading', { name: '到期事项' })).toBeVisible();
+      await waitFor(() => expect(screen.queryByRole('tablist', { name: '面板列表' })).toBeNull());
+    } finally {
+      listener.mockRestore();
+      desktop.mockRestore();
+      show.mockRestore();
+    }
+  });
+
+  it('设置按紧凑快照的 UTF-8 字节显示大小，导出包含到期付款，旧备份可以没有到期事项', async () => {
+    const item = { ...snapshot.dueItems[1], note: '会员费'.repeat(2000) };
+    useSandglassStore.setState({ view: 'settings', dueItems: [item] });
+    const save = vi.spyOn(desktopBridge, 'saveTextFile').mockResolvedValue(null);
+    try {
+      render(<App />);
+      fireEvent.click(await screen.findByRole('button', { name: '导出备份' }));
+      const exported = JSON.parse(save.mock.calls[0][1]);
+      expect(exported.dueItems).toEqual([item]);
+      const kb = Math.round(new Blob([JSON.stringify(exported)]).size / 1024);
+      expect(screen.getByText('数据大小').closest('.sg-row')).toHaveTextContent(kb + ' KB');
+      delete exported.dueItems;
+      await act(async () => {
+        expect(await useSandglassStore.getState().importSnapshot(exported)).toEqual({ ok: true });
+      });
+      expect(useSandglassStore.getState().dueItems).toEqual([]);
+    } finally {
+      save.mockRestore();
+    }
+  });
+
   it('用首页标记入口，页头显示今天与日期', async () => {
     render(<App />);
     expect(await screen.findByRole('button', { name: /^首页/ })).toBeInTheDocument();
@@ -252,11 +324,11 @@ describe('首页与项目工作台导航', () => {
     expect(useSandglassStore.getState().selectedProjectId).toBe(second.id);
   });
 
-  it.each(['甘特时间轴 →', '还有 1 个项目需要注意'])('记住周排期后，从首页「%s」仍打开甘特', async (entry) => {
+  it.each([['甘特时间轴 →', '周'], ['还有 1 个项目需要注意', '月']])('记住周 / 月视图后，从首页「%s」仍打开甘特（停在%s）', async (entry, tab) => {
     const projects = Array.from({ length: 6 }, (_, i) => ({ ...normal, id: String(i), title: '项目' + i, status: 'blocked' as const }));
     useSandglassStore.setState({ view: 'calendar', projects });
     render(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: '本周排期' }));
+    fireEvent.click(await screen.findByRole('button', { name: tab }));
     fireEvent.click(screen.getByRole('button', { name: /^首页/ }));
     fireEvent.click(await screen.findByRole('button', { name: entry }));
     expect(await screen.findByText(/ · 6 个项目需要注意$/)).toBeInTheDocument();

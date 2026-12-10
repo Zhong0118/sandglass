@@ -1,5 +1,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { ProjectTemplateDialog } from '../views/projects/ProjectTemplateDialog';
+import { createSeedSnapshot } from '../data/seed';
+import { useSandglassStore } from '../store/useSandglassStore';
 
 afterEach(() => {
   cleanup();
@@ -32,10 +35,7 @@ it('缺少 structuredClone 的首次启动、2.8.1 快照迁移与深复制', as
   expect(createSeedSnapshot().settings.projectTemplates).toEqual(DEFAULT_PROJECT_TEMPLATES);
 });
 
-it.each([false, true])('缺少 Array.at 时选择模板能看到创建或追加预览，追加=%s', async (appending) => {
-  const { ProjectTemplateDialog } = await import('../views/projects/ProjectTemplateDialog');
-  const { createSeedSnapshot } = await import('../data/seed');
-  const { useSandglassStore } = await import('../store/useSandglassStore');
+it.each([false, true])('缺少 Array.at 时选择模板能看到创建或追加预览，追加=%s', (appending) => {
   const seed = createSeedSnapshot();
   useSandglassStore.setState(seed);
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });

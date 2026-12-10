@@ -1,7 +1,9 @@
 import { EMPTY_WORK_CONTEXT } from './projectHandoff';
 import { normalizeSnapshot, sandglassRepository } from '../data/repository';
 import { createSeedSnapshot } from '../data/seed';
+import { withDayGrade } from '../domain/grade';
 import { uid } from '../domain/taskPatch';
+import { computeTodayStats } from '../domain/telemetry';
 import { applyWindowOp, replayWindowOps, type WindowOp, type WindowOpBody } from '../domain/windowOps';
 import type { CompletedFocus, FocusSession, SandglassSnapshot } from '../domain/types';
 import { currentWindowLabel, desktopBridge } from '../platform/desktop';
@@ -19,7 +21,9 @@ function extractSnapshot(s: SandglassStore): SandglassSnapshot {
     tasks: s.tasks,
     focusSessions: s.focusSessions,
     dailyReviews: s.dailyReviews,
+    dayGrades: s.dayGrades,
     notes: s.notes,
+    dueItems: s.dueItems,
     settings: s.settings,
   };
 }
@@ -236,7 +240,9 @@ export function createPersistence(set: SetStore, get: GetStore) {
           tasks: snap.tasks,
           focusSessions: snap.focusSessions,
           dailyReviews: snap.dailyReviews,
+          dayGrades: snap.dayGrades,
           notes: snap.notes,
+          dueItems: snap.dueItems,
           settings: {
             ...snap.settings,
             agentApiEnabled: state.agentAccess?.enabled ?? snap.settings.agentApiEnabled,
@@ -281,6 +287,11 @@ export function createPersistence(set: SetStore, get: GetStore) {
       savesInFlight += 1;
       saveChain = saveChain.catch(() => {}).then(async () => {
         const acks = [...pendingAcks];
+        // 日结：每次保存顺手更新今天的评级，过了这天就不再变
+        const s = get();
+        const today = computeTodayStats(s.tasks, s.projects, s.focusSessions, s.settings.dailyGoalHours).grade;
+        const dayGrades = withDayGrade(s.dayGrades, today);
+        if (dayGrades !== s.dayGrades) set({ dayGrades });
         const snapshot = extractSnapshot(get());
         const focusIds = [...pendingFocusConfirms].filter((id) => snapshot.focusSessions.some((s) => s.id === id));
         try {
@@ -328,7 +339,9 @@ export function createPersistence(set: SetStore, get: GetStore) {
           tasks: raw.tasks,
           focusSessions: Array.isArray(raw.focusSessions) ? raw.focusSessions : [],
           dailyReviews: Array.isArray(raw.dailyReviews) ? raw.dailyReviews : [],
+          dayGrades: Array.isArray(raw.dayGrades) ? raw.dayGrades : [],
           notes: Array.isArray(raw.notes) ? raw.notes : [],
+          dueItems: Array.isArray(raw.dueItems) ? raw.dueItems : [],
           settings: { ...(raw.settings ?? {}), onboarded: true, agentApiEnabled: get().settings.agentApiEnabled },
         });
         set({ ...normalized, selectedProjectId: normalized.projects[0]?.id ?? null });
@@ -372,7 +385,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
           statusBar: startFresh ? { ...s.settings.statusBar, pinnedDdlProjectId: null } : s.settings.statusBar,
         },
         ...(startFresh
-          ? { ...EMPTY_WORK_CONTEXT, projects: [], tasks: [], focusSessions: [], dailyReviews: [], notes: [], selectedProjectId: null }
+          ? { ...EMPTY_WORK_CONTEXT, projects: [], tasks: [], focusSessions: [], dailyReviews: [], dayGrades: [], notes: [], dueItems: [], selectedProjectId: null }
           : {}),
       }));
       const saveError = await saveNow();
@@ -396,7 +409,9 @@ export function createPersistence(set: SetStore, get: GetStore) {
           tasks: [],
           focusSessions: [],
           dailyReviews: [],
+          dayGrades: [],
           notes: [],
+          dueItems: [],
           selectedProjectId: null,
         });
       });

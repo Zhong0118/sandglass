@@ -12,11 +12,12 @@ export const NAV_LABEL: Record<NavView, string> = {
   calendar: '甘特时间轴',
   telemetry: '复盘',
   notes: '笔记',
+  due: '到期事项',
   settings: '设置',
 };
 
 /** 可排序的页面（默认顺序）；以后新增的页面加在这里末尾，老用户读取时自动补到最后 */
-export const NAV_ORDERABLE: NavView[] = ['today', 'projects', 'calendar', 'telemetry', 'notes'];
+export const NAV_ORDERABLE: NavView[] = ['today', 'projects', 'calendar', 'telemetry', 'notes', 'due'];
 
 /** 首页是启动页，设置隐藏了就回不来：这两个不能隐藏 */
 export const canHideNav = (v: NavView) => v !== 'today' && v !== 'settings';

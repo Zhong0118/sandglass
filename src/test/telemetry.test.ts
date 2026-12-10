@@ -25,7 +25,7 @@ describe('Sandglass telemetry & elastic status bar', () => {
     expect(stats.totalCount).toBeGreaterThanOrEqual(6);
     expect(stats.focusMinutes).toBe(152);
     expect(stats.strata.length).toBeGreaterThan(0);
-    expect(['S', 'A', 'B', 'C']).toContain(stats.grade);
+    expect(['S', 'A', 'B', 'C']).toContain(stats.grade.grade);
   });
 
   it('does not count tasks of archived projects or personal todos as overdue', () => {

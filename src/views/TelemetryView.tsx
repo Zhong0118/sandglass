@@ -1,7 +1,7 @@
 import { useSandglassStore } from '../store/useSandglassStore';
 import { ReviewArchive } from './review/ReviewArchive';
 import { ReviewData } from './review/ReviewData';
-import { ReviewDay } from './review/ReviewDay';
+import { ReviewPeriod } from './review/ReviewPeriod';
 
 const tabs = [{ id: 'day', title: '复盘' }, { id: 'data', title: '数据' }, { id: 'archive', title: '档案' }] as const;
 
@@ -25,7 +25,7 @@ export function TelemetryView() {
         ))}
       </div>
       <div role="tabpanel" id="review-panel" aria-labelledby={`review-tab-${tab}`} className="flex min-w-0 flex-col gap-4">
-        {tab === 'day' ? <ReviewDay /> : tab === 'data' ? <ReviewData /> : <ReviewArchive />}
+        {tab === 'day' ? <ReviewPeriod /> : tab === 'data' ? <ReviewData /> : <ReviewArchive />}
       </div>
     </div>
   );

@@ -25,12 +25,16 @@ export const backupPayload = (s: SandglassSnapshot) =>
       tasks: s.tasks,
       focusSessions: s.focusSessions,
       dailyReviews: s.dailyReviews,
+      dayGrades: s.dayGrades,
       notes: s.notes,
+      dueItems: s.dueItems,
       settings: s.settings,
     },
     null,
     2,
   );
+
+export const formatSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
 export const RESTORE_ACTIVE_TIMER = '请先结束并保存本轮专注，再重试恢复备份';
 

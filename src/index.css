@@ -205,6 +205,32 @@ button {
 }
 
 /* 日期控件的日历（react-day-picker）：颜色、圆角、字号跟主题。加 .sg-calendar 一层，盖过它自带的样式表 */
+/* 推进评级（F22）：同一个主题色由深到浅，越好越实；C 只描边，不用红色（红色只表示逾期和出错） */
+.sg-grade {
+  display: inline-grid;
+  grid-auto-flow: column;
+  place-items: center;
+  gap: 4px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font: 700 13px/1 var(--font-mono);
+}
+.sg-grade.sm { min-width: 18px; height: 18px; padding: 0 4px; font-size: 11px; }
+.sg-grade.lg { min-width: 30px; height: 30px; font-size: 17px; }
+.sg-grade[data-grade='S'] { background: var(--accent); color: var(--on-accent); }
+.sg-grade[data-grade='A'] { background: var(--accent-soft); color: var(--accent-ink); }
+.sg-grade[data-grade='B'] { background: var(--badge-bg); color: var(--ink-secondary); }
+.sg-grade[data-grade='C'] { color: var(--ink-muted); border-color: var(--hairline-strong); }
+.sg-grade[data-grade='rest'] { padding: 0 7px; font: 400 11.5px/1 var(--font-sans); background: var(--badge-bg); color: var(--ink-muted); }
+.sg-grade.on-dark[data-grade='S'] { background: var(--ink-on-dark-accent); color: var(--bg-chamber); }
+.sg-grade.on-dark[data-grade='A'] { background: color-mix(in srgb, var(--ink-on-dark-accent) 26%, transparent); color: var(--ink-on-dark-accent); }
+.sg-grade.on-dark[data-grade='B'] { background: color-mix(in srgb, var(--ink-on-dark) 12%, transparent); color: var(--ink-on-dark); }
+.sg-grade.on-dark[data-grade='C'] { color: var(--ink-on-dark-muted); border-color: color-mix(in srgb, var(--ink-on-dark) 28%, transparent); }
+.sg-grade.on-dark[data-grade='rest'] { background: color-mix(in srgb, var(--ink-on-dark) 10%, transparent); color: var(--ink-on-dark-muted); }
+
 .rdp-root.sg-calendar {
   --rdp-accent-color: var(--accent);
   --rdp-accent-background-color: var(--accent-soft);

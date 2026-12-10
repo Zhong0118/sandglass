@@ -14,6 +14,7 @@ import {
   Maximize2,
   Minimize2,
   Moon,
+  NotebookPen,
   Play,
   Plus,
   Save,
@@ -33,12 +34,20 @@ import { useGuideStore } from '../hooks/useGuide';
 import { useDialogCancel, useDialogEscape } from '../hooks/useDialogKeyboard';
 import { collapseToOrb } from '../platform/orbActions';
 import { isImeKey } from '../utils/ime';
+import { formatFriendlyDate, todayIso } from '../utils/date';
+
+/** 几段正文拼成一条可搜的文字，都为空时没有正文 */
+const body = (...parts: string[]) => {
+  const raw = parts.map((x) => x.trim()).filter(Boolean).join(' · ');
+  return raw ? { raw, lower: raw.toLowerCase() } : undefined;
+};
 
 interface PaletteAction {
   id: string;
   group: string;
   label: string;
   hint?: string;
+  /** 正文：笔记内容、阶段目标与结论、交付结果、复盘；命中时显示片段 */
   note?: { raw: string; lower: string };
   archived?: boolean;
   openDetails?: () => void;
@@ -54,8 +63,11 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
     projects,
     tasks,
     notes,
+    dailyReviews,
     settings,
     setView,
+    setReviewTab,
+    openReview,
     openProject,
     openDeliverable,
     openNote,
@@ -213,6 +225,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
       { id: 'nav-calendar', group: '页面', label: '甘特时间轴', icon: <Calendar size={15} />, run: go('calendar') },
       { id: 'nav-telemetry', group: '页面', label: '复盘', icon: <BarChart3 size={15} />, run: go('telemetry') },
       { id: 'nav-notes', group: '页面', label: '笔记', icon: <FileText size={15} />, run: go('notes') },
+      { id: 'nav-due', group: '页面', label: '到期事项', icon: <CalendarClock size={15} />, run: go('due') },
       { id: 'nav-settings', group: '页面', label: '设置', icon: <Settings size={15} />, run: go('settings') },
     ];
 
@@ -232,14 +245,14 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
       for (const phase of p.milestones) {
         list.push({
           id: `phase-${p.id}-${phase.id}`, group: '阶段', label: phaseName(phase.title), hint: p.title,
-          archived: p.status === 'done', icon: <Flag size={15} />,
+          note: body(phase.goal, phase.summary), archived: p.status === 'done', icon: <Flag size={15} />,
           run: () => { openProject(p.id, phase.id, 'milestones'); close(); },
         });
       }
       for (const d of p.deliverables) {
         list.push({
           id: `delivery-${p.id}-${d.id}`, group: '交付物', label: d.title, hint: p.title,
-          archived: p.status === 'done', icon: <Package size={15} />,
+          note: body(d.outcomeNote), archived: p.status === 'done', icon: <Package size={15} />,
           run: () => { openDeliverable(p.id, d.id); close(); },
         });
       }
@@ -285,17 +298,41 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
       });
     }
 
+    // 写过字的复盘，最新的在前；只选了心情、情绪的不列
+    const year = todayIso().slice(0, 4);
+    for (const r of [...dailyReviews].sort((a, b) => b.date.localeCompare(a.date))) {
+      const text = body(r.winNote, r.blockerNote, r.nextStepNote);
+      if (!text) continue;
+      list.push({
+        id: `review-${r.date}`,
+        group: '复盘',
+        label: formatFriendlyDate(r.date),
+        hint: r.date.startsWith(year) ? undefined : `${r.date.slice(0, 4)} 年`,
+        note: text,
+        icon: <NotebookPen size={15} />,
+        run: () => {
+          setReviewTab('day');
+          openReview('day', r.date);
+          setView('telemetry');
+          close();
+        },
+      });
+    }
+
     return list;
   }, [
     appearance,
+    dailyReviews,
     indexedNotes,
     onTaskDetails,
     openDeliverable,
     openNote,
     openProject,
+    openReview,
     openTaskDialog,
     projects,
     close,
+    setReviewTab,
     setHomeMode,
     setHyperfocusOpen,
     setView,
@@ -409,7 +446,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
                 aria-controls="cmdk-list"
                 aria-activedescendant={filtered[activeIndex] ? `cmdk-${filtered[activeIndex].id}` : undefined}
                 aria-label={cmdkSwitch ? '换到哪项任务' : '搜索或命令'}
-                placeholder={cmdkSwitch ? '换到哪项任务…' : '搜索任务、项目、阶段、交付物或笔记…'}
+                placeholder={cmdkSwitch ? '换到哪项任务…' : '搜索任务、项目、阶段、交付物、笔记或复盘…'}
                 className="flex-1 bg-transparent text-sm outline-none"
                 style={{ color: 'var(--ink-primary)' }}
               />

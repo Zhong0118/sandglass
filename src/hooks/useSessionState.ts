@@ -8,6 +8,11 @@ export function replaceSessionState<T>(key: string, previous: T, next: T) {
   if (memory.get(key) === previous) memory.set(key, next);
 }
 
+/** 从别的页跳过来时直接定好目标页的视角（例如复盘「看这天的安排」打开日历那一周） */
+export function setSessionState<T>(key: string, value: T) {
+  memory.set(key, value);
+}
+
 export function useSessionState<T>(key: string, initial: T | (() => T)) {
   const [value, setValue] = useState<T>(() =>
     memory.has(key) ? (memory.get(key) as T) : initial instanceof Function ? initial() : initial,

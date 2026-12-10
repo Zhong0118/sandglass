@@ -289,7 +289,7 @@ export function getToday(s: SandglassSnapshot, now = new Date(), extras: AgentRe
           targetMinutes: timer.mode === 'pomodoro' ? Math.round(timer.targetSeconds / 60) : undefined,
         }
       : undefined,
-    review: review ? { win: review.winNote, blocker: review.blockerNote, next: review.nextStepNote, mood: review.mood } : null,
+    review: review ? { win: review.winNote, blocker: review.blockerNote, next: review.nextStepNote, mood: review.mood, emotions: review.emotions } : null,
   };
 }
 
@@ -405,7 +405,7 @@ export function getReport(s: SandglassSnapshot, a: Record<string, unknown>, now 
   if (a.kind === 'week') {
     const start = weekStartOf(date(a.week_start, 'week_start') ?? today);
     const r = computeWeeklyReport(s, start, today);
-    return { kind: 'week', weekStart: r.weekStart, markdown: weeklyReportMarkdown(r) };
+    return { kind: 'week', weekStart: r.weekStart, markdown: weeklyReportMarkdown(r, { mood: s.settings.weeklyReportMood }) };
   }
   if (a.kind === 'project') {
     const p = findProject(s, str(a.project_id, 'project_id', { required: true, max: 200 })!);

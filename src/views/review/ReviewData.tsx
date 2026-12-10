@@ -1,29 +1,53 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { computeDailyTrend, computeDeepFlowDistribution, computeHeatmap90, computePolarClock, computeWeeklyTelemetry, isManualSession, splitSessionByHour } from '../../domain/telemetry';
+import { computeDataStats, type DataSpan } from '../../domain/dataStats';
+import { computeHeatmap90, isManualSession, splitSessionByHour } from '../../domain/telemetry';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { formatHoursShort, isoDateOfTs } from '../../utils/date';
 import { PixelMeter } from '../../components/PixelMeter';
 import { ChartTooltip, TipRow } from '../../components/ChartTooltip';
+import { PageStatus } from '../../components/PageHeaderSlots';
+import { Segmented } from '../../components/Segmented';
 import { useChartTip } from '../../hooks/useChartTip';
 import { useToday } from '../../hooks/useToday';
+import { DataCard, HowButton } from './DataCard';
+import { ReviewDataOutput } from './ReviewDataOutput';
 
 const WEEKDAY = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const dayTitle = (iso: string) => {
   const [y, m, d] = iso.split('-').map(Number);
   return `${m}月${d}日 ${WEEKDAY[new Date(y, m - 1, d).getDay()]}`;
 };
+const SPANS: Array<{ key: DataSpan; label: string }> = [{ key: 'week', label: '本周' }, { key: 'd30', label: '近 30 天' }, { key: 'd90', label: '近 90 天' }];
 type HeatCell = { date: string; focusMinutes: number; manualMinutes: number; completedTasks: number; level: number };
+
+/** 「投入」「产出」两段的小标题 */
+function DataSection({ title, sub }: { title: string; sub: string }) {
+  return (
+    <div className="flex items-baseline gap-2 pt-1">
+      <h2 className="sg-section-title">{title}</h2>
+      <span className="text-xs text-[var(--ink-muted)]">{sub}</span>
+    </div>
+  );
+}
 
 export function ReviewData() {
   const projects = useSandglassStore((s) => s.projects);
   const tasks = useSandglassStore((s) => s.tasks);
   const focusSessions = useSandglassStore((s) => s.focusSessions);
+  const dayGrades = useSandglassStore((s) => s.dayGrades);
+  const goalHours = useSandglassStore((s) => s.settings.dailyGoalHours);
   const today = useToday();
+  const [span, setSpan] = useState<DataSpan>('week');
   const heatTip = useChartTip<HeatCell>();
   const trendTip = useChartTip<{ idx: number }>();
   /** hour = -1 表示悬停在中心「黄金窗」 */
   const polarTip = useChartTip<{ hour: number }>();
+  const stats = useMemo(
+    () => computeDataStats({ tasks, projects, focusSessions, dayGrades }, span, today, goalHours),
+    [dayGrades, focusSessions, goalHours, projects, span, tasks, today],
+  );
+  const { range, polar, deep } = stats;
   /** 每天各项目的专注分钟（悬停热力图时显示当天投到了哪些项目） */
   const dayProjectMinutes = useMemo(() => {
     const map = new Map<string, Map<string | null, number>>();
@@ -36,95 +60,84 @@ export function ReviewData() {
     return map;
   }, [focusSessions]);
   const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
-  const weekly = useMemo(() => computeWeeklyTelemetry(tasks, focusSessions, projects, new Date(today + 'T12:00:00')), [focusSessions, projects, tasks, today]);
-  const polar = useMemo(() => computePolarClock(focusSessions), [focusSessions]);
   /** 24 小时分布的悬停明细：每个整点的专注轮数与各项目分钟（和分布图同口径：只看实测，跨小时的一轮拆开） */
   const hourStats = useMemo(() => {
-    const stats = Array.from({ length: 24 }, () => ({ sessions: 0, projects: new Map<string | null, number>() }));
-    for (const s of focusSessions) {
+    const out = Array.from({ length: 24 }, () => ({ sessions: 0, projects: new Map<string | null, number>() }));
+    for (const s of stats.sessions) {
       if (isManualSession(s)) continue;
       for (const { hour, minutes } of splitSessionByHour(s)) {
-        stats[hour].sessions += 1;
-        stats[hour].projects.set(s.projectId, (stats[hour].projects.get(s.projectId) ?? 0) + minutes);
+        out[hour].sessions += 1;
+        out[hour].projects.set(s.projectId, (out[hour].projects.get(s.projectId) ?? 0) + minutes);
       }
     }
-    return stats;
-  }, [focusSessions]);
+    return out;
+  }, [stats.sessions]);
   const polarTotal = polar.buckets.reduce((acc, b) => acc + b.minutes, 0);
-  const trend14 = useMemo(() => computeDailyTrend(tasks, focusSessions, 14, new Date(today + 'T12:00:00')), [focusSessions, tasks, today]);
-  const deepFlow = useMemo(() => computeDeepFlowDistribution(focusSessions), [focusSessions]);
+  const trend = stats.trend;
+  const maxTrendMins = Math.max(60, ...trend.map((d) => d.focusMinutes));
+  const maxTrendTasks = Math.max(3, ...trend.map((d) => d.completedTasks));
+  const col = 420 / trend.length;
+  const barW = Math.min(col * 0.54, 16);
+  const dotY = (n: number) => 142 - (n / maxTrendTasks) * 126;
   const heatmap91 = useMemo(() => computeHeatmap90(tasks, focusSessions, 91, new Date(today + 'T12:00:00')), [focusSessions, tasks, today]);
-  const maxTrendMins = Math.max(60, ...trend14.map((d) => d.focusMinutes));
-  const maxTrendTasks = Math.max(3, ...trend14.map((d) => d.completedTasks));
+  const shareTotal = Math.max(1, stats.focusMinutes);
+  const maxReason = Math.max(1, ...stats.reasons.map((r) => r.count));
 
   return (
-    <div className="flex flex-col gap-5">
-      <div
-        className="grid grid-cols-2 gap-y-4 py-1 xl:grid-cols-4"
-        style={{ borderBottom: '1px solid var(--hairline)' }}
-      >
+    <div className="flex flex-col gap-4">
+      <PageStatus>截至 {Number(today.slice(5, 7))} 月 {Number(today.slice(8))} 日</PageStatus>
+      <div className="flex">
+        <Segmented label="数据范围" value={span} options={SPANS} onChange={setSpan} />
+      </div>
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {[
           {
-            label: '本周累计专注时长',
-            val: formatHoursShort(weekly.thisWeekMinutes),
-            sub: `${weekly.weekDeltaMinutes >= 0 ? '↑ 较上周同期 +' : '↓ 较上周同期 -'}${formatHoursShort(Math.abs(weekly.weekDeltaMinutes))}${
-              weekly.manualThisWeekMinutes > 0 ? ` · 含补记 ${formatHoursShort(weekly.manualThisWeekMinutes)}` : ''
-            }`,
-            tone: 'var(--accent-ink)',
+            label: `${range.label}专注`,
+            val: formatHoursShort(stats.focusMinutes),
+            sub: `较${range.prev} ${stats.focusDelta}${stats.manualMinutes > 0 ? ` · 含补记 ${formatHoursShort(stats.manualMinutes)}` : ''}`,
+            how: `${range.label}所有专注记录的时长，含补记，和${range.prev}比。`,
           },
           {
-            label: '任务按时完成率',
-            val: weekly.onTimeRate === null ? '—' : `${weekly.onTimeRate}%`,
-            sub:
-              weekly.currentOverdueCount > 0
-                ? `本周完成 ${weekly.completedThisWeek} 项 · 当前逾期 ${weekly.currentOverdueCount} 项`
-                : `本周完成 ${weekly.completedThisWeek} 项 · 连续 ${weekly.streakDays} 天`,
-            tone: weekly.currentOverdueCount > 0 ? 'var(--danger)' : 'var(--accent-ink)',
+            label: '按时完成率',
+            val: stats.onTimeRate === null ? '—' : `${stats.onTimeRate}%`,
+            sub: `${range.label}完成 ${stats.completed} 项 · 当前逾期 ${stats.currentOverdueCount} 项`,
+            how: `${range.label}完成、有截止日的任务里，在截止日当天或之前完成的比例。当前逾期是现在还没完成、已过截止日的任务，不算进比例。`,
           },
           {
-            label: '高效专注时段',
+            label: '高效时段',
             val: polar.peakWindowLabel,
-            sub: `深度专注占比 ${deepFlow.deepPercent}% · 最长 ${deepFlow.longestSessionMinutes}m`,
-            tone: 'var(--accent-ink)',
+            sub: `深度专注占 ${deep.deepPercent}% · 最长 ${deep.longestSessionMinutes}m`,
+            how: '连续两小时里专注最多的时段，只看计时器实测的记录，补记不算。深度专注是 30 分钟以上的一轮。',
           },
           {
-            label: '本周分心记录',
-            val: `${weekly.distractionsThisWeek} 次`,
-            sub: `主要原因：${weekly.topDistractionReason}`,
-            tone: 'var(--warning)',
+            label: `${range.label}分心`,
+            val: `${stats.distractions} 次`,
+            sub: `主要原因：${stats.reasons[0]?.reason ?? '暂无明显干扰'}`,
+            how: '专注时点「记一次分心」记下的次数；主要原因是写得最多的那个。',
           },
         ].map((kpi, idx) => (
           <motion.div
-            key={kpi.label}
+            key={idx}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: idx * 0.03, duration: 0.16 }}
-            className="px-5 pb-4 first:pl-0"
-            style={{ borderLeft: idx % 4 === 0 ? undefined : '1px solid var(--hairline)' }}
+            className="sg-l1 min-w-0 px-4 py-3"
           >
-            <div className="sg-label">{kpi.label}</div>
-            <div className="font-mono-num mt-1 text-[26px] tracking-tight" style={{ color: 'var(--ink-primary)' }}>
-              {kpi.val}
+            <div className="flex items-center gap-1">
+              <span className="sg-label">{kpi.label}</span>
+              <HowButton label={kpi.label} how={kpi.how} />
             </div>
-            <div className="font-mono-num mt-0.5 text-[11.5px]" style={{ color: kpi.tone }}>
-              {kpi.sub}
-            </div>
+            <div className="font-mono-num mt-0.5 text-[24px] tracking-tight text-[var(--ink-primary)]">{kpi.val}</div>
+            <div className="font-mono-num mt-0.5 text-[11.5px] text-[var(--ink-muted)]">{kpi.sub}</div>
           </motion.div>
         ))}
       </div>
-      {/* Row 1: 24H Polar Clock + 14-Day Dual Trend Wave */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-[236px_minmax(0,1fr)]">
-        {/* 24h Polar Flow Clock */}
-        <div
-          className="flex flex-col items-center pt-4"              style={{ borderTop: '1px solid var(--hairline)' }}
-        >
-          <div className="mb-1 flex w-full items-center justify-between">
-            <h2 className="sg-section-title">24 小时专注分布</h2>
-            <span className="num text-xs" style={{ color: 'var(--accent-ink)' }}>
-              峰值 {String(polar.peakHour).padStart(2, '0')}:00
-            </span>
-          </div>
-          <div ref={polarTip.ref} className="relative" onMouseLeave={polarTip.hide}>
+
+      <DataSection title="投入" sub="时间花在了哪、什么时候最好用" />
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-[260px_minmax(0,1fr)]">
+        <DataCard title="24 小时专注分布" sub={range.label} note={stats.notes.polar}
+          how="每轮专注按实际跨过的时段分摊分钟，只看实测记录，补记不算。黄金窗是连续两小时里专注最多的时段。">
+          <div ref={polarTip.ref} className="relative flex justify-center" onMouseLeave={polarTip.hide}>
           <svg width="186" height="186" viewBox="0 0 186 186" className="my-1">
             <circle cx="93" cy="93" r="70" fill="none" stroke="var(--hairline)" strokeWidth="1" />
             <circle cx="93" cy="93" r="46" fill="none" stroke="var(--hairline)" strokeWidth="1" strokeDasharray="3 3" />
@@ -194,7 +207,7 @@ export function ReviewData() {
                   ) : (
                     <>
                       <TipRow label="累计专注" value={formatHoursShort(win)} />
-                      <TipRow label="占全部专注" value={`${Math.round((win / Math.max(1, polarTotal)) * 100)}%`} />
+                      <TipRow label="占这段专注" value={`${Math.round((win / Math.max(1, polarTotal)) * 100)}%`} />
                       <span className="pt-1 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
                         连续两小时里专注最多的时段，适合安排最难的任务
                       </span>
@@ -214,7 +227,7 @@ export function ReviewData() {
                   <>
                     <TipRow label="累计专注" value={formatHoursShort(b.minutes)} />
                     <TipRow label="专注轮数" value={`${st.sessions} 轮`} />
-                    <TipRow label="占全部专注" value={`${Math.round((b.minutes / Math.max(1, polarTotal)) * 100)}%`} />
+                    <TipRow label="占这段专注" value={`${Math.round((b.minutes / Math.max(1, polarTotal)) * 100)}%`} />
                     {[...st.projects.entries()]
                       .sort((x, y) => y[1] - x[1])
                       .slice(0, 3)
@@ -235,133 +248,131 @@ export function ReviewData() {
             );
           })()}
           </div>
-        </div>
+        </DataCard>
 
-        {/* 14-Day Focus Minutes vs Completed Tasks Trend (with Y-axis + task line/dots!) */}
-        <div
-          className="pt-4"              style={{ borderTop: '1px solid var(--hairline)' }}
-        >
-          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
-            <h2 className="sg-section-title">近 14 天投入与产出</h2>
-            <span className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-              柱 = 专注分钟 · 点 = 完成任务
-            </span>
-          </div>
+        <DataCard title={`${range.label}投入与产出`} sub={`柱 = 专注分钟 · ${trend.length <= 31 ? '点' : '折线'} = 完成任务`} note={stats.notes.trend}
+          how={`柱是每天的专注分钟（含补记），${trend.length <= 31 ? '点' : '折线'}是当天完成的任务数。结论比较最近 3 天和这段时间其他日子的日均专注，差三成以上算明显；日子不够时和前一段比。`}>
           <div className="grid grid-cols-[34px_minmax(0,1fr)] items-end gap-2">
-            <div className="num flex h-[134px] flex-col justify-between pb-5 text-right text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+            <div className="num flex h-[172px] flex-col justify-between pb-5 text-right text-[11px]" style={{ color: 'var(--ink-muted)' }}>
               <span>{maxTrendMins}m</span>
               <span>{Math.round(maxTrendMins / 2)}m</span>
               <span>0m</span>
             </div>
-            <div ref={trendTip.ref} className="relative h-[134px]" onMouseLeave={trendTip.hide}>
-              <svg viewBox="0 0 420 112" preserveAspectRatio="none" className="h-[112px] w-full overflow-visible">
-                {trendTip.tip && (
-                  <rect
-                    x={trendTip.tip.data.idx * 30}
-                    y="0"
-                    width="30"
-                    height="112"
-                    fill="var(--badge-bg)"
-                  />
-                )}
+            <div ref={trendTip.ref} className="relative h-[172px]" onMouseLeave={trendTip.hide}>
+              <svg viewBox="0 0 420 150" preserveAspectRatio="none" className="h-[150px] w-full overflow-visible">
+                {trendTip.tip && <rect x={trendTip.tip.data.idx * col} y="0" width={col} height="150" fill="var(--badge-bg)" />}
                 <line x1="0" y1="0" x2="420" y2="0" stroke="var(--hairline)" strokeDasharray="3 3" />
-                <line x1="0" y1="56" x2="420" y2="56" stroke="var(--hairline)" strokeDasharray="3 3" />
-                <line x1="0" y1="112" x2="420" y2="112" stroke="var(--hairline)" />
-                {trend14.map((pt, idx) => {
-                  const x = idx * 30 + 7;
-                  const h = Math.max(4, (pt.focusMinutes / maxTrendMins) * 102);
-                  const isToday = idx === trend14.length - 1;
+                <line x1="0" y1="75" x2="420" y2="75" stroke="var(--hairline)" strokeDasharray="3 3" />
+                <line x1="0" y1="150" x2="420" y2="150" stroke="var(--hairline)" />
+                {trend.map((pt, idx) => {
+                  if (pt.date > today || !pt.focusMinutes) return null;
+                  const h = Math.max(4, (pt.focusMinutes / maxTrendMins) * 140);
                   return (
                     <rect
                       key={pt.date}
-                      x={x}
-                      y={112 - h}
-                      width="16"
+                      x={idx * col + (col - barW) / 2}
+                      y={150 - h}
+                      width={barW}
                       height={h}
-                      rx="4"
-                      fill={isToday || trendTip.tip?.data.idx === idx ? 'var(--accent)' : 'var(--heat-2)'}
+                      rx={Math.min(4, barW / 3)}
+                      fill={pt.date === today || trendTip.tip?.data.idx === idx ? 'var(--accent)' : 'var(--heat-2)'}
                     />
                   );
                 })}
-                {/* Completed task polyline + dots */}
                 <polyline
                   fill="none"
                   stroke="var(--ink-primary)"
                   strokeWidth="1.8"
                   strokeOpacity="0.65"
-                  points={trend14
-                    .map((pt, idx) => {
-                      const cx = idx * 30 + 15;
-                      const cy = 104 - (pt.completedTasks / maxTrendTasks) * 90;
-                      return `${cx},${cy.toFixed(1)}`;
-                    })
+                  vectorEffect="non-scaling-stroke"
+                  points={trend
+                    .filter((pt) => pt.date <= today)
+                    .map((pt, idx) => `${idx * col + col / 2},${dotY(pt.completedTasks).toFixed(1)}`)
                     .join(' ')}
                 />
-                {trend14.map((pt, idx) => {
-                  const cx = idx * 30 + 15;
-                  const cy = 104 - (pt.completedTasks / maxTrendTasks) * 90;
-                  return (
-                    <circle
-                      key={`dot-${pt.date}`}
-                      cx={cx}
-                      cy={cy}
-                      r={pt.completedTasks > 0 ? 3.5 : 2}
-                      fill={pt.completedTasks > 0 ? 'var(--ink-primary)' : 'var(--bg-surface)'}
-                      stroke="var(--ink-primary)"
-                      strokeWidth="1.5"
-                    />
-                  );
-                })}
                 {/* 悬停热区：整列都能触发，不必精确指到柱子或圆点 */}
-                {trend14.map((pt, idx) => (
-                  <rect
-                    key={`hit-${pt.date}`}
-                    x={idx * 30}
-                    y="0"
-                    width="30"
-                    height="112"
-                    fill="transparent"
-                    onMouseMove={(e) => trendTip.show(e, { idx })}
-                  />
+                {trend.map((pt, idx) => pt.date <= today && (
+                  <rect key={`hit-${pt.date}`} x={idx * col} y="0" width={col} height="150" fill="transparent" onMouseMove={(e) => trendTip.show(e, { idx })} />
                 ))}
               </svg>
-              {trendTip.tip && trend14[trendTip.tip.data.idx] && (
-                <ChartTooltip
-                  x={trendTip.tip.x}
-                  y={trendTip.tip.y}
-                  containerWidth={trendTip.tip.w}
-                  title={dayTitle(trend14[trendTip.tip.data.idx].date)}
-                >
-                  <TipRow label="专注" value={formatHoursShort(trend14[trendTip.tip.data.idx].focusMinutes)} color="var(--heat-2)" />
-                  {trend14[trendTip.tip.data.idx].manualMinutes > 0 && (
-                    <TipRow label="其中补记" value={formatHoursShort(trend14[trendTip.tip.data.idx].manualMinutes)} />
+              {/* 圆点放在 SVG 外面，图被横向拉伸时也保持圆形 */}
+              {trend.length <= 31 && trend.map((pt, idx) => pt.date <= today && (
+                <span
+                  key={`dot-${pt.date}`}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-[1.5px] border-[var(--ink-primary)]"
+                  style={{
+                    left: `${((idx + 0.5) / trend.length) * 100}%`,
+                    top: dotY(pt.completedTasks),
+                    width: pt.completedTasks > 0 ? 8 : 5,
+                    height: pt.completedTasks > 0 ? 8 : 5,
+                    background: pt.completedTasks > 0 ? 'var(--ink-primary)' : 'var(--bg-surface)',
+                  }}
+                />
+              ))}
+              {trendTip.tip && trend[trendTip.tip.data.idx] && (
+                <ChartTooltip x={trendTip.tip.x} y={trendTip.tip.y} containerWidth={trendTip.tip.w} title={dayTitle(trend[trendTip.tip.data.idx].date)}>
+                  <TipRow label="专注" value={formatHoursShort(trend[trendTip.tip.data.idx].focusMinutes)} color="var(--heat-2)" />
+                  {trend[trendTip.tip.data.idx].manualMinutes > 0 && (
+                    <TipRow label="其中补记" value={formatHoursShort(trend[trendTip.tip.data.idx].manualMinutes)} />
                   )}
-                  <TipRow label="完成任务" value={`${trend14[trendTip.tip.data.idx].completedTasks} 项`} color="var(--ink-primary)" />
+                  <TipRow label="完成任务" value={`${trend[trendTip.tip.data.idx].completedTasks} 项`} color="var(--ink-primary)" />
                 </ChartTooltip>
               )}
               <div className="num mt-1.5 flex justify-between text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                <span>{trend14[0]?.label}</span>
-                <span>{trend14[4]?.label}</span>
-                <span>{trend14[9]?.label}</span>
-                <span>{trend14[13]?.label}</span>
+                {[0, 1, 2, 3].map((i) => <span key={i}>{trend[Math.round((i * (trend.length - 1)) / 3)]?.label}</span>)}
               </div>
             </div>
           </div>
-        </div>
+        </DataCard>
       </div>
 
-      {/* Row 2: 90-Day Sand Heatmap + Deep Flow Ratio */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1.35fr)_minmax(210px,0.75fr)]">
-        <div
-          className="pt-4"              style={{ borderTop: '1px solid var(--hairline)' }}
-        >
-          <div className="mb-2 flex items-center justify-between">
-            <h2 className="sg-section-title">近 13 周专注热力图</h2>
-            <span className="num text-xs" style={{ color: 'var(--ink-muted)' }}>
-              91 天 · 连续记录 {weekly.streakDays} 天
-            </span>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <DataCard title="项目投入占比" sub={`${range.label} · ${formatHoursShort(stats.focusMinutes)}`} note={stats.notes.projects}
+          how={`按专注记录的项目汇总时长，含补记；没有项目的算「自由专注」。后面的数和${range.prev}比。`}>
+          {stats.projects.length > 0 && (
+            <>
+              <div aria-hidden="true" className="mb-3 flex h-2.5 gap-0.5 overflow-hidden rounded-[var(--radius-bar)]">
+                {stats.projects.map((p) => <span key={p.projectId ?? 'free'} style={{ width: `${(p.minutes / shareTotal) * 100}%`, background: p.color }} />)}
+              </div>
+              <div className="grid gap-2 text-xs">
+                {stats.projects.slice(0, 6).map((p) => (
+                  <div key={p.projectId ?? 'free'} className="grid grid-cols-[minmax(0,9em)_minmax(0,1fr)_auto_auto] items-center gap-2.5">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <i className="h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: p.color }} />
+                      <span className="truncate text-[var(--ink-primary)]">{p.label}</span>
+                    </span>
+                    <span className="h-1.5 overflow-hidden rounded-[var(--radius-bar)] bg-[var(--badge-bg)]">
+                      <i className="block h-full opacity-60" style={{ width: `${(p.minutes / stats.projects[0].minutes) * 100}%`, background: p.color }} />
+                    </span>
+                    <span className="font-mono-num w-12 text-right font-semibold text-[var(--ink-primary)]">{formatHoursShort(p.minutes)}</span>
+                    <span className="font-mono-num w-12 text-right text-[11px] text-[var(--ink-muted)]">{p.delta === 0 ? '—' : `${p.delta > 0 ? '+' : '−'}${formatHoursShort(Math.abs(p.delta))}`}</span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </DataCard>
+        <DataCard title="分心原因" sub={`${range.label} ${stats.distractions} 次 · 专注时「记一次分心」记下的`} note={stats.notes.distraction}
+          how="专注时「记一次分心」写下的原因，按次数排。">
+          <div className="grid gap-2 text-xs">
+            {stats.reasons.slice(0, 6).map((r) => (
+              <div key={r.reason} className="grid grid-cols-[minmax(0,9em)_minmax(0,1fr)_auto] items-center gap-2.5">
+                <span className="truncate text-[var(--ink-primary)]">{r.reason}</span>
+                <span className="h-1.5 overflow-hidden rounded-[var(--radius-bar)] bg-[var(--badge-bg)]">
+                  <i className="block h-full bg-[var(--heat-2)]" style={{ width: `${(r.count / maxReason) * 100}%` }} />
+                </span>
+                <span className="font-mono-num w-6 text-right text-[var(--ink-secondary)]">{r.count}</span>
+              </div>
+            ))}
           </div>
-          <div ref={heatTip.ref} className="relative grid grid-cols-[18px_minmax(0,1fr)] gap-1.5" onMouseLeave={heatTip.hide}>
+        </DataCard>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <DataCard title="近 13 周专注热力图" sub={`91 天 · 连续记录 ${stats.streakDays} 天`} note={stats.notes.heat}
+          how="近 13 周每天的专注分钟加完成任务（每项算 20 分钟）定颜色深浅，不跟着上面的范围变。连续记录是有专注或完成任务的日子，从今天往前连着数，今天还没有也不算断。">
+          <div ref={heatTip.ref} className="relative grid max-w-[26rem] grid-cols-[18px_minmax(0,1fr)] gap-1.5" onMouseLeave={heatTip.hide}>
             <div className="flex flex-col justify-between py-0.5 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
               <span>一</span>
               <span>四</span>
@@ -389,12 +400,7 @@ export function ReviewData() {
               ))}
             </div>
             {heatTip.tip && (
-              <ChartTooltip
-                x={heatTip.tip.x}
-                y={heatTip.tip.y}
-                containerWidth={heatTip.tip.w}
-                title={dayTitle(heatTip.tip.data.date)}
-              >
+              <ChartTooltip x={heatTip.tip.x} y={heatTip.tip.y} containerWidth={heatTip.tip.w} title={dayTitle(heatTip.tip.data.date)}>
                 {heatTip.tip.data.focusMinutes === 0 && heatTip.tip.data.completedTasks === 0 ? (
                   <span style={{ color: 'var(--ink-muted)' }}>这天没有记录</span>
                 ) : (
@@ -423,37 +429,25 @@ export function ReviewData() {
               </ChartTooltip>
             )}
           </div>
-          <div className="mt-2.5 flex items-center justify-end gap-1.5 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+          <div className="mt-2.5 flex max-w-[26rem] items-center justify-end gap-1.5 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
             <span>少</span>
             {[0, 1, 2, 3, 4].map((lvl) => (
-              <span
-                key={lvl}
-                className="h-2.5 w-2.5 rounded-[var(--radius-dot)]"
-                style={{ background: `var(--heat-${lvl})` }}
-              />
+              <span key={lvl} className="h-2.5 w-2.5 rounded-[var(--radius-dot)]" style={{ background: `var(--heat-${lvl})` }} />
             ))}
             <span>多</span>
           </div>
-        </div>
+        </DataCard>
 
-        {/* Deep Flow Distribution */}
-        <div
-          className="flex flex-col pt-4" style={{ borderTop: '1px solid var(--hairline)' }}
-        >
-          <div>
-            <h2 className="sg-section-title">专注深度分布</h2>
-            <p className="font-mono-num mt-0.5 text-xs" style={{ color: 'var(--ink-muted)' }}>
-              均值 {deepFlow.averageSessionMinutes}m · 最长 {deepFlow.longestSessionMinutes}m
-            </p>
-          </div>
-          <div className="mt-4 flex flex-col gap-3 text-xs">
+        <DataCard title="专注深度分布" sub={`${range.label} · 均值 ${deep.averageSessionMinutes}m · 最长 ${deep.longestSessionMinutes}m`} note={stats.notes.deep}
+          how="实测的每一轮按时长分三档：30 分钟以上、15–29 分钟、15 分钟以内。补记不算。">
+          <div className="flex flex-col gap-3 text-xs">
             {[
-              { label: '深度专注 (≥30m)', count: deepFlow.deepCount, color: 'var(--accent)' },
-              { label: '标准番茄 (15-29m)', count: deepFlow.standardCount, color: 'var(--heat-2)' },
-              { label: '短时段 (<15m)', count: deepFlow.fragmentCount, color: 'var(--heat-1)' },
+              { label: '深度专注 (≥30m)', count: deep.deepCount, color: 'var(--accent)' },
+              { label: '标准番茄 (15-29m)', count: deep.standardCount, color: 'var(--heat-2)' },
+              { label: '短时段 (<15m)', count: deep.fragmentCount, color: 'var(--heat-1)' },
             ].map((row) => {
               // 和三档计数同口径：只算实测的轮数，补记不在里面
-              const total = Math.max(1, deepFlow.deepCount + deepFlow.standardCount + deepFlow.fragmentCount);
+              const total = Math.max(1, deep.deepCount + deep.standardCount + deep.fragmentCount);
               const pct = Math.round((row.count / total) * 100);
               return (
                 <div key={row.label}>
@@ -468,8 +462,11 @@ export function ReviewData() {
               );
             })}
           </div>
-        </div>
+        </DataCard>
       </div>
+
+      <DataSection title="产出" sub="做完了多少、交付走到哪" />
+      <ReviewDataOutput stats={stats} goalHours={goalHours} />
     </div>
   );
 }
