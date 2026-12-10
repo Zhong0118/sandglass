@@ -1,5 +1,7 @@
+import { MaterialReuse } from './MaterialReuse';
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, FileText, FolderOpen, Link2, NotebookPen, Pencil, SquareCheck, Trash2 } from 'lucide-react';
+import { waitersOf } from '../../domain/waiting';
 import { Select } from '../../components/Select';
 import { DELIVERABLE_OPTIONS } from '../../components/statusOptions';
 import { deliverableMaterials, deliverableNotes, isNoteEvidence, type DeliverableInput } from '../../domain/deliverables';
@@ -40,7 +42,9 @@ export function DeliverableCard({ project, item: d, tasks, target, edit }: {
   const card = useRef<HTMLDivElement>(null);
   const region = useId();
   const materials = deliverableMaterials(project, d);
-  const relatedTasks = tasks.filter(t => t.deliverableId === d.id);
+  const projects = useSandglassStore(s => s.projects);
+  const waiters = waitersOf('deliverable', d.id, tasks);
+  const relatedTasks = [...tasks.filter(t => t.projectId === project.id && t.deliverableId === d.id && !waiters.includes(t)), ...waiters];
   const relatedNotes = deliverableNotes(notes, project.id, d.id);
   const checked = d.criteria.filter(c => c.checkedOn).length;
   const evidence = materials.filter(m => m.evidence).length + relatedNotes.filter(n => isNoteEvidence(n, d.id)).length;
@@ -105,6 +109,7 @@ export function DeliverableCard({ project, item: d, tasks, target, edit }: {
                   {m.kind === 'link' && <span className="font-mono-num min-w-0 truncate text-[11px] text-[var(--ink-muted)]">{displayUrl(m.value)}</span>}
                 </button>
                 {m.evidence && <EvidenceTag />}
+                <MaterialReuse projectId={project.id} kind={m.kind} value={m.value} origin={origin(m.id)} />
               </div>
             ))}
           </Part>
@@ -116,6 +121,8 @@ export function DeliverableCard({ project, item: d, tasks, target, edit }: {
                   <button type="button" className={itemButton} data-source={t.id} onClick={() => store().openTaskDialog({ taskId: t.id, origin: origin(t.id) })}>
                     <SquareCheck size={14} className="shrink-0 text-[var(--ink-muted)]" />
                     <span className={'min-w-0 truncate' + (t.done ? ' text-[var(--ink-muted)] line-through' : '')}>{t.title}</span>
+                    {waiters.includes(t) && <span className="sg-chip text-[10.5px]">在等它</span>}
+                    {t.projectId !== project.id && <span className="text-[11px] text-[var(--ink-muted)]">{projects.find(p => p.id === t.projectId)?.title}</span>}
                   </button>
                 </div>
               ))}

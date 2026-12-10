@@ -1,4 +1,5 @@
 import type { PersonalTodoLane, Task, TaskBoardStatus } from './types';
+import { patchWaiters, releaseWaiters } from './waiting';
 import { deferCountAfter } from './reschedule';
 import { shiftIso, shiftMonthIso, todayIso } from '../utils/date';
 
@@ -16,6 +17,7 @@ export interface NewTaskInput {
   deliverableId?: string | null;
   boardStatus?: TaskBoardStatus;
   isFocus?: boolean;
+  waitingOn?: Task['waitingOn'];
   waitingFor?: string | null;
   followUpDate?: string | null;
   dueDate?: string | null;
@@ -44,6 +46,7 @@ export function buildTask(input: NewTaskInput, id: string, now: number): Task {
     done,
     // 默认不进入「今日焦点」、不设截止日，避免今日 x/y 的分母随所有新任务膨胀
     isFocus: input.isFocus ?? false,
+    waitingOn: input.waitingOn ?? null,
     waitingFor,
     followUpDate: waitingFor ? input.followUpDate || null : null,
     priority: input.priority ?? 'medium',
@@ -91,9 +94,9 @@ export function applyTaskPatch(
   patch: Partial<Task>,
   now = Date.now(),
   nextTaskId?: string,
-): { tasks: Task[]; newlyDone: boolean } {
+): { tasks: Task[]; newlyDone: boolean; released: Task[] } {
   const target = tasks.find((t) => t.id === id);
-  if (!target) return { tasks, newlyDone: false };
+  if (!target) return { tasks, newlyDone: false, released: [] };
   const merged: Task = { ...target, ...patch, updatedAt: now };
   if (merged.projectId && merged.personalTodoLane) merged.personalTodoLane = null;
   if (patch.dueDate !== undefined) merged.deferCount = deferCountAfter(target, patch.dueDate);
@@ -103,7 +106,10 @@ export function applyTaskPatch(
     merged.boardStatus = patch.done ? 'done' : target.boardStatus === 'done' ? 'doing' : target.boardStatus;
   }
   if (patch.waitingFor !== undefined) merged.waitingFor = patch.waitingFor?.trim() || null;
-  if (!merged.waitingFor) merged.followUpDate = null;
+  if (!merged.waitingFor) {
+    merged.followUpDate = null;
+    merged.waitingOn = null;
+  }
   merged.completedAt = merged.done ? target.completedAt ?? now : null;
   const newlyDone = merged.done && !target.done;
 
@@ -121,6 +127,7 @@ export function applyTaskPatch(
         boardStatus: 'todo',
         done: false,
         isFocus: false,
+        waitingOn: null,
         waitingFor: null,
         followUpDate: null,
         spawnedNext: false,
@@ -135,8 +142,14 @@ export function applyTaskPatch(
       });
     }
   }
+  let updated = [...spawned, ...tasks.map(t => t.id === id ? merged : t)];
+  const released = newlyDone ? releaseWaiters('task', id, updated) : [];
+  updated = patchWaiters(updated, released, now);
+  if (merged.projectId !== target.projectId || merged.title !== target.title) {
+    updated = updated.map(t => t.waitingOn?.kind === 'task' && t.waitingOn.id === id
+      ? { ...t, waitingFor: merged.title, waitingOn: merged.projectId ? { ...t.waitingOn, projectId: merged.projectId } : null, updatedAt: now } : t);
+  }
   return {
-    tasks: [...spawned, ...tasks.map((t) => (t.id === id ? merged : t))],
-    newlyDone,
+    tasks: updated, released, newlyDone,
   };
 }

@@ -110,6 +110,7 @@ export interface Task {
   boardStatus: TaskBoardStatus;
   done: boolean;
   isFocus: boolean;
+  waitingOn?: { kind: 'task' | 'deliverable'; id: string; projectId: string } | null;
   waitingFor?: string | null;
   followUpDate?: string | null;
   priority: TaskPriority;

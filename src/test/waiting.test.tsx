@@ -111,3 +111,22 @@ it('首页、get_today 与 get_task 都保留在等任务的真实星标', () =>
   expect(runAgentRead(snap, 'get_today', {}, now)).toMatchObject({ todo: expect.arrayContaining([expect.objectContaining(expected)]) });
   expect(runAgentRead(snap, 'get_task', { task_id: waiting.id }, now)).toMatchObject(expected);
 });
+
+it('跨项目选择等待对象，保存后完成目标即解除等待', async () => {
+  const targetProject = { ...project, id: 'other', title: '合作项目' };
+  const target = { ...ready, id: 'target', title: '校对稿件', projectId: targetProject.id };
+  useSandglassStore.setState({ projects: [project, targetProject], tasks: [ready, target], persist: async () => {} });
+  const store = useSandglassStore.getState;
+  store().openTaskDialog({ taskId: ready.id });
+  render(<TaskDialog />);
+  fireEvent.click(screen.getByRole('button', { name: /更多属性/ }));
+  const field = screen.getByLabelText('在等什么');
+  fireEvent.change(field, { target: { value: '稿件' } });
+  expect(screen.getByRole('option', { name: /校对稿件 合作项目/ })).toHaveAttribute('aria-selected', 'true');
+  fireEvent.keyDown(field, { key: 'Enter' });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '保存修改' })); });
+  expect(store().tasks[0].waitingOn).toEqual({ kind: 'task', id: target.id, projectId: targetProject.id });
+  await act(async () => { await store().toggleTaskDone(target.id); });
+  expect(store().tasks[0].waitingFor).toBeNull();
+  expect(store().toast).toContain('可以开始了');
+});

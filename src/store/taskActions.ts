@@ -1,3 +1,4 @@
+import { orphanWaiters, patchWaiters, releasedMessage } from '../domain/waiting';
 import { arrangeEndOfDay, deferCountAfter, rescheduleTaskList } from '../domain/reschedule';
 import { applyTaskPatch, buildTask, uid } from '../domain/taskPatch';
 import type { WindowOpBody } from '../domain/windowOps';
@@ -66,16 +67,13 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
       const committed = await commitOp({ kind: 'task.done', taskId: id, done: !target.done, nextTaskId: uid('task') });
       if (!committed?.newlyDone) return;
       set((s) => ({ sandBurstTick: s.sandBurstTick + 1, celebrateTick: s.celebrateTick + 1 }));
-      get().showToast(target.personalTodoLane ? '临时待办已完成' : '已完成，已记录到项目与今日统计');
+      get().showToast(releasedMessage(target.title, '已完成', committed.released) ?? (target.personalTodoLane ? '临时待办已完成' : '已完成，已记录到项目与今日统计'));
     },
 
     moveTaskBoardStatus: async (id, boardStatus) => {
       const target = get().tasks.find((t) => t.id === id);
       if (!target || target.boardStatus === boardStatus) return;
-      const { tasks, newlyDone } = applyTaskPatch(get().tasks, id, { boardStatus });
-      set((s) => ({ tasks, sandBurstTick: newlyDone ? s.sandBurstTick + 1 : s.sandBurstTick,
-        celebrateTick: newlyDone ? s.celebrateTick + 1 : s.celebrateTick }));
-      await get().persist();
+      await get().updateTask(id, { boardStatus });
     },
 
     toggleTaskFocus: async (id) => {
@@ -101,9 +99,10 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
     },
 
     updateTask: async (id, patch) => {
-      const { tasks, newlyDone } = applyTaskPatch(get().tasks, id, patch);
+      const { tasks, newlyDone, released } = applyTaskPatch(get().tasks, id, patch);
       set((s) => ({ tasks, sandBurstTick: newlyDone ? s.sandBurstTick + 1 : s.sandBurstTick,
         celebrateTick: newlyDone ? s.celebrateTick + 1 : s.celebrateTick }));
+      if (released.length) get().showToast(releasedMessage(tasks.find(t => t.id === id)!.title, '已完成', released)!);
       await get().persist();
     },
 
@@ -124,7 +123,7 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
         const t = await timerService().configure(null, get().timer.mode, get().timer.targetSeconds).catch(() => null);
         if (t) set({ timer: t });
       }
-      set((s) => ({ tasks: s.tasks.filter((t) => t.id !== id) }));
+      set((s) => ({ tasks: patchWaiters(s.tasks.filter(t => t.id !== id), orphanWaiters('task', id, s.tasks)) }));
       await get().persist();
       return true;
     },

@@ -254,3 +254,59 @@ export function writeDeliverable(project: Project, notes: NoteItem[], id: string
   const deliverables = old ? project.deliverables.map(item => item.id === id ? d : item) : [...project.deliverables, d];
   return { project: pruneMaterials({ ...project, ...pool, deliverables, updatedAt: now }), notes, deliverable: d };
 }
+export interface CrossProjectMaterial {
+  projectId: string;
+  projectTitle: string;
+  kind: 'project-material' | 'deliverable-material';
+  deliverableId?: string;
+  deliverableTitle?: string;
+  materialId: string;
+}
+
+export function alsoUsedIn(projects: Project[], currentProjectId: string, kind: MaterialKind, value: string): CrossProjectMaterial[] {
+  const key = materialKey(kind, value);
+  const matches: CrossProjectMaterial[] = [];
+  for (const p of projects) {
+    if (p.id === currentProjectId || p.status === 'done') continue;
+    for (const material of [...p.links, ...p.localPaths]) {
+      const location = 'url' in material ? materialKey('link', material.url) : materialKey(material.kind, material.path);
+      if (location !== key) continue;
+      const common = { projectId: p.id, projectTitle: p.title, materialId: material.id };
+      if (!material.deliverableOnly) matches.push({ ...common, kind: 'project-material' });
+      for (const d of p.deliverables) {
+        if (d.materialRefs.some(r => r.id === material.id)) {
+          matches.push({ ...common, kind: 'deliverable-material', deliverableId: d.id, deliverableTitle: d.title });
+        }
+      }
+    }
+  }
+  return matches;
+}
+
+export function sharedMaterialMoves(projects: Project[], before: Project, after: Resources) {
+  const original = new Map(projectMaterials(before).map(m => [m.id, m]));
+  return projectMaterials(after).flatMap(next => {
+    const old = original.get(next.id);
+    if (!old || materialKey(old.kind, old.value) === materialKey(next.kind, next.value)) return [];
+    const matches = alsoUsedIn(projects, before.id, old.kind, old.value);
+    return matches.length ? [{ old, next, matches }] : [];
+  });
+}
+
+/** 各项目保留自己的资料 id 和名称，交付卡继续引用同一条记录。 */
+export function moveSharedMaterials(projects: Project[], moves: ReturnType<typeof sharedMaterialMoves>): Project[] {
+  if (!moves.length) return projects;
+  return projects.map(project => {
+    if (project.status === 'done') return project;
+    const pool = { links: project.links, localPaths: project.localPaths };
+    for (const { old, next, matches } of moves) {
+      const ids = new Set(matches.filter(m => m.projectId === project.id).map(m => m.materialId));
+      if (!ids.size) continue;
+      for (const material of projectMaterials(project)) {
+        if (!ids.has(material.id) || materialKey(material.kind, material.value) !== materialKey(old.kind, old.value)) continue;
+        bindMaterial(pool, { ...material, kind: next.kind === 'link' || material.kind === 'link' ? next.kind : material.kind, value: next.value });
+      }
+    }
+    return pool.links === project.links && pool.localPaths === project.localPaths ? project : { ...project, ...pool, updatedAt: Date.now() };
+  });
+}

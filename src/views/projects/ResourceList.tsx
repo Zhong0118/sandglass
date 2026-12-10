@@ -1,3 +1,4 @@
+import { MaterialReuse } from './MaterialReuse';
 import { useState } from 'react';
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
@@ -112,6 +113,8 @@ function Row({ project, item, editing, onEdit, onSave, onCancel, onRemove }: {
               {link ? displayUrl(link.url) : value}
             </span>
           </button>
+          <MaterialReuse projectId={project.id} kind={isLink(item) ? 'link' : item.kind} value={value}
+            origin={{ label: project.title, projectTarget: { kind: 'context' } }} />
           <button type="button" onClick={onEdit} aria-label={`编辑：${item.label}`} title={link ? '改名称和网址' : '改名称和位置'}
             className={iconBtn + ' hover:bg-[var(--bg-hover)]'} style={{ color: 'var(--ink-muted)' }}>
             <Pencil size={13} />

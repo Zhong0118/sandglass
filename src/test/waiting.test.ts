@@ -1,0 +1,47 @@
+import { expect, it } from 'vitest';
+import { createSeedSnapshot } from '../data/seed';
+import { waitCandidates, waitTarget, waitersOf, releaseWaiters, orphanWaiters } from '../domain/waiting';
+import { useSandglassStore } from '../store/useSandglassStore';
+
+const seed = createSeedSnapshot();
+const base = seed.projects[0];
+const project = { ...base, status: 'active' as const, updatedAt: 1 };
+const other = { ...project, id: 'other', updatedAt: 10, deliverables: [] };
+const archived = { ...other, id: 'archive', status: 'done' as const };
+const task = { ...seed.tasks[0], projectId: project.id, title: 'Draft', done: false };
+const waiter = { ...task, id: 'waiter', projectId: other.id, waitingFor: task.title, waitingOn: { kind: 'task' as const, id: task.id, projectId: project.id } };
+const projects = [archived, other, project];
+
+it('当前项目优先，排除归档和已完成项，并按标题过滤', () => {
+  const tasks = [waiter, task, { ...task, id: 'done', done: true }, { ...task, id: 'archived', projectId: archived.id }];
+  const older = { ...other, id: 'older', updatedAt: 3 };
+  const list = waitCandidates([...tasks, { ...task, id: 'older-task', projectId: older.id }], [...projects, older], project.id, 'dRAfT');
+  expect(list.map(c => c.id)).toEqual([task.id, waiter.id, 'older-task']);
+  expect(waitCandidates(tasks, projects, null, 'no match')).toEqual([]);
+  expect(waitCandidates(tasks, [{ ...project, deliverables: project.deliverables.map(d => ({ ...d, status: 'delivered' })) }], null, '').every(c => c.kind === 'task')).toBe(true);
+});
+
+it('解析目标、按类型找到等待者，完成解除等待、删除保留文字', () => {
+  const tasks = [waiter, task];
+  expect(waitTarget(waiter.waitingOn, [], projects)).toBeNull();
+  expect(waitTarget(waiter.waitingOn, tasks, projects)).toMatchObject({ title: task.title, projectId: project.id, done: false });
+  expect(waitersOf('task', task.id, tasks)).toEqual([waiter]);
+  expect(releaseWaiters('deliverable', task.id, tasks)).toEqual([]);
+  expect(releaseWaiters('task', task.id, tasks)).toEqual([{ ...waiter, waitingOn: null, waitingFor: null, followUpDate: null }]);
+  expect(orphanWaiters('task', task.id, tasks)).toEqual([{ id: waiter.id, waitingOn: null, waitingFor: task.title }]);
+});
+
+it('交付物只在确认交付时解除跨项目等待', async () => {
+  const original = useSandglassStore.getState();
+  const card = { ...project.deliverables[0], status: 'not_started' as const, criteria: [], materialRefs: [] };
+  const on = { kind: 'deliverable' as const, id: card.id, projectId: project.id };
+  try {
+    useSandglassStore.setState({ projects: [{ ...project, deliverables: [card] }, other], tasks: [{ ...waiter, waitingOn: on }], persist: async () => {} });
+    const store = useSandglassStore.getState;
+    await store().chooseDeliverableStatus(project.id, card.id, 'review');
+    expect(store().tasks[0].waitingOn).toEqual(on);
+    await store().chooseDeliverableStatus(project.id, card.id, 'delivered');
+    expect(store().tasks[0].waitingOn).toBeNull();
+    expect(store().tasks[0].waitingFor).toBeNull();
+  } finally { useSandglassStore.setState(original, true); }
+});

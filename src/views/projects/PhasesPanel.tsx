@@ -59,7 +59,7 @@ export function PhasesPanel({ project, projectTasks, focusedTarget }: { project:
   const openPhaseSlip = useSandglassStore(s => s.openPhaseSlip);
   const today = todayIso();
   const renderDeliverable = (d: Deliverable) => (
-    <DeliverableCard key={d.id} project={project} item={d} tasks={projectTasks}
+    <DeliverableCard key={d.id} project={project} item={d} tasks={tasks}
       target={focusedTarget?.kind === 'deliverable' && focusedTarget.id === d.id ? focusedTarget : undefined}
       edit={(section, trigger) => setEditor({ id: d.id, section, trigger })}/>
   );

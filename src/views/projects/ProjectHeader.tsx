@@ -1,3 +1,4 @@
+import { MaterialReuse } from './MaterialReuse';
 import { useRef, useState } from 'react';
 import { projectMaterialCount } from '../../domain/deliverables';
 import type { NavigationOrigin } from '../../store/types';
@@ -93,6 +94,7 @@ export function ResourceMenu({ project, onBind, origin }: { project: Project; on
                     <FileCode2 size={13} className="shrink-0" style={{ color: 'var(--accent)' }} />
                   )}
                   <span className="min-w-0 flex-1 truncate">{lp.label}</span>
+                  <MaterialReuse projectId={project.id} kind={lp.kind} value={lp.path} />
                   <span className="font-mono-num max-w-[45%] shrink-0 truncate text-[10.5px] text-[var(--ink-muted)]">{lp.path}</span>
                 </button>
               ))}
@@ -107,6 +109,7 @@ export function ResourceMenu({ project, onBind, origin }: { project: Project; on
                 >
                   <ExternalLink size={13} className="shrink-0" style={{ color: 'var(--accent)' }} />
                   <span className="min-w-0 flex-1 truncate">{lnk.label}</span>
+                  <MaterialReuse projectId={project.id} kind={'link'} value={lnk.url} />
                   <span className="font-mono-num max-w-[45%] shrink-0 truncate text-[10.5px] text-[var(--ink-muted)]">{displayUrl(lnk.url)}</span>
                 </button>
               ))}

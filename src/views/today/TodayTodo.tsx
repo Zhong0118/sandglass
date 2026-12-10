@@ -83,7 +83,7 @@ export function TodayTodo({ m }: { m: HomeModel }) {
               {t.isFocus && <Star size={11} fill="currentColor" className="shrink-0 text-[var(--accent)]" role="img" aria-label="今日主推" />}
               <span className="truncate">{t.title}</span>
             </span>
-            <WaitingChip task={t} today={today} />
+            <WaitingChip task={t} today={today} currentProjectId={t.projectId} projects={projects} />
             {proj && (
               <span className="flex min-w-0 items-center gap-1 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
                 <span className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]" style={{ background: proj.color }} />

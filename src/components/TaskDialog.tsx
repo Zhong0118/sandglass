@@ -27,6 +27,8 @@ import { useSandglassStore, uid } from '../store/useSandglassStore';
 import { shiftIso, todayIso } from '../utils/date';
 import { Dialog } from './Dialog';
 import { useDialogCancel } from '../hooks/useDialogKeyboard';
+import { WaitingField } from './WaitingField';
+import { waitersOf } from '../domain/waiting';
 import { DateField } from './DateField';
 import { TimeField } from './TimeField';
 import { phaseCode, phaseName } from '../domain/phase';
@@ -99,6 +101,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     ? tasks.find((t) => t.id === taskDialog.taskId) ?? null
     : null;
 
+  const waiters = taskDialog.taskId ? waitersOf('task', taskDialog.taskId, tasks) : [];
   const titleInputRef = useRef<HTMLInputElement>(null);
   const notesRef = useRef<HTMLTextAreaElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -120,6 +123,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
   /** 自填分钟框正在输入的原文；不在输入时为 null */
   const [estimateDraft, setEstimateDraft] = useState<string | null>(null);
   const [recurrence, setRecurrence] = useState<RecurrenceRule>('none');
+  const [waitingOn, setWaitingOn] = useState<Task['waitingOn']>(null);
   const [waitingFor, setWaitingFor] = useState('');
   const [followUpDate, setFollowUpDate] = useState('');
   const [isFocus, setIsFocus] = useState<boolean>(false);
@@ -160,6 +164,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     setEstimateDraft(null);
     setRecurrence(initial.recurrence);
     setIsFocus(initial.isFocus);
+    setWaitingOn(initial.waitingOn ?? null);
     setWaitingFor(initial.waitingFor ?? '');
     setFollowUpDate(initial.followUpDate ?? '');
     setSubtasks(initial.subtasks);
@@ -200,7 +205,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     boardStatus, priority, dueDate: dueDate || null, scheduledDate: scheduledDate || null,
     scheduledStart: (scheduledDate && scheduledStart) || null,
     scheduledEnd: (scheduledDate && scheduledStart && scheduledEnd) || null,
-    estimatedMinutes, recurrence, waitingFor: waitingFor.trim() || null,
+    estimatedMinutes, recurrence, waitingOn, waitingFor: waitingFor.trim() || null,
     followUpDate: (waitingFor.trim() && followUpDate) || null, isFocus, subtasks,
   });
 
@@ -270,7 +275,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
       showToast(`保存任务失败：${err instanceof Error ? err.message : String(err)}`);
       return false;
     }
-    showToast(taskId ? '已更新任务' : '已创建任务');
+    if (!(latest && !latest.done && fields.boardStatus === 'done' && waiters.length)) showToast(taskId ? '已更新任务' : '已创建任务');
     if (!beforeSwitch) closeTaskDialog();
     return true;
   };
@@ -369,6 +374,10 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
           </button>
         </div>
 
+        {editingTask && waiters.length > 0 && <button type="button" className="px-6 pb-1 text-left text-[12px] text-[var(--ink-muted)]"
+          onClick={() => void saveThen(() => useSandglassStore.getState().openTaskDialog({ taskId: waiters[0].id, origin: { label: title, taskId: editingTask.id } }))}>
+          有 {waiters.length} 项在等它：{waiters.slice(0, 2).map(t => t.title).join('、')}{waiters.length > 2 && '…'}
+        </button>}
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto px-6 pb-5 pt-1">
           <input
@@ -744,11 +753,9 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
               <>
                 <div className="grid gap-2">
                   <label htmlFor="task-waiting" className="sg-label">在等什么</label>
-                  <div className="flex items-center gap-2">
-                    <input id="task-waiting" maxLength={300} value={waitingFor} onChange={(e) => setWaitingFor(e.target.value)} placeholder="例如：导师审稿"
-                      className="min-w-0 flex-1 rounded-[var(--radius-md)] border border-[var(--hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5" />
-                    {waitingFor && <button type="button" className="sg-link" onClick={() => { setWaitingFor(''); setFollowUpDate(''); }}>不等了</button>}
-                  </div>
+                  <WaitingField value={waitingFor} waitingOn={waitingOn} tasks={tasks.filter(t => t.id !== taskDialog.taskId)}
+                    projects={projects} currentProjectId={projectId} onChange={(text, on) => { setWaitingFor(text); setWaitingOn(on); }}
+                    onClear={() => { setWaitingFor(''); setWaitingOn(null); setFollowUpDate(''); }} />
                   {waitingFor.trim() && <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ink-secondary)]">哪天再问
                     <DateField label="哪天再问" value={followUpDate} onChange={setFollowUpDate} />
                   </div>}

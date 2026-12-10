@@ -76,6 +76,7 @@ function normalizeTask(t: Partial<Task>): Task {
     boardStatus: t.boardStatus ?? (done ? 'done' : t.isFocus ? 'doing' : 'todo'),
     done,
     isFocus: Boolean(t.isFocus),
+    waitingOn: t.waitingOn ?? null,
     waitingFor,
     followUpDate: waitingFor ? followUpDate(t.followUpDate) : null,
     priority: t.priority ?? 'medium',

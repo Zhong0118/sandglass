@@ -1,4 +1,5 @@
-import { externalUrl, LINK_HINT, materialKey, needsDeliveryCheck, pruneMaterials, writeDeliverable } from '../domain/deliverables';
+import { orphanWaiters, patchWaiters, releaseWaiters, releasedMessage } from '../domain/waiting';
+import { externalUrl, LINK_HINT, materialKey, moveSharedMaterials, sharedMaterialMoves, type DeliverableInput, needsDeliveryCheck, pruneMaterials, writeDeliverable } from '../domain/deliverables';
 import { countsForProgress } from '../domain/telemetry';
 import { projectDateError } from '../domain/projectDates';
 import { cleanTagInput, instantiateTemplate, projectTagUsage, templateFromProject } from '../domain/projectTemplates';
@@ -19,6 +20,44 @@ const DELIVERABLE_CYCLE: DeliverableStatus[] = [
 ];
 
 export function createProjectActions(set: SetStore, get: GetStore): ProjectActions {
+  type Moves = ReturnType<typeof sharedMaterialMoves>;
+  async function confirmMoves(moves: Moves) {
+    const confirmed: Moves = [];
+    for (const move of moves) {
+      const destinations = new Map(move.matches.map(m => [m.projectId, m.projectTitle]));
+      const names = [...destinations.values()].join('、');
+      if (await get().requestConfirm({
+        title: names + ' 也绑定了原来的位置', message: '要一起改成新路径吗？',
+        confirmLabel: '一起改', cancelLabel: '只改这里',
+      })) confirmed.push(move);
+    }
+    return confirmed;
+  }
+
+  async function saveDeliverable(p: Project, id: string, patch: DeliverableInput) {
+    let result = writeDeliverable(p, get().notes, id, patch);
+    const moves = patch.materials ? sharedMaterialMoves(get().projects, p, result.project) : [];
+    const confirmed = moves.length ? await confirmMoves(moves) : [];
+    if (moves.length) {
+      const current = get().projects.find(project => project.id === p.id);
+      if (current !== p) throw new Error('确认期间项目资料已变更，请重新保存');
+      result = writeDeliverable(current, get().notes, id, patch);
+    }
+    const previous = p.deliverables.find(d => d.id === id);
+    const released = previous && previous.status !== 'delivered' && result.deliverable.status === 'delivered'
+      ? releaseWaiters('deliverable', id, get().tasks) : [];
+    set(s => ({
+      projects: moveSharedMaterials(s.projects, confirmed).map(item => item.id === p.id ? result.project : item),
+      notes: result.notes,
+      tasks: patchWaiters(!previous || previous.title === result.deliverable.title ? s.tasks : s.tasks.map(t =>
+        t.waitingOn?.kind === 'deliverable' && t.waitingOn.id === id ? { ...t, waitingFor: result.deliverable.title } : t), released),
+    }));
+    await get().persist();
+    const message = releasedMessage(result.deliverable.title, '已交付', released);
+    if (message) get().showToast(message);
+    return result.deliverable;
+  }
+
   return {
     addProject: async (input) => {
       const now = Date.now();
@@ -155,9 +194,22 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
           return;
         }
       }
-      set((s) => ({
-        projects: s.projects.map((p) => (p.id === id ? { ...p, ...patch, updatedAt: Date.now() } : p)),
-      }));
+      const original = get().projects.find(p => p.id === id);
+      if (!original) return;
+      const moves = patch.links || patch.localPaths ? sharedMaterialMoves(get().projects, original, { ...original, ...patch }) : [];
+      const confirmed = moves.length ? await confirmMoves(moves) : [];
+      if (moves.length) {
+        const current = get().projects.find(p => p.id === id);
+        if (!current || (patch.links && current.links !== original.links) || (patch.localPaths && current.localPaths !== original.localPaths)) {
+          get().showToast('确认期间项目资料已变更，请重新保存');
+          return;
+        }
+      }
+      try {
+        set(s => ({
+          projects: moveSharedMaterials(s.projects, confirmed).map(p => p.id === id ? { ...p, ...patch, updatedAt: Date.now() } : p),
+        }));
+      } catch (err) { get().showToast(err instanceof Error ? err.message : String(err)); return; }
       await get().persist();
     },
 
@@ -233,6 +285,7 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
       }
       const now = Date.now();
       set((s) => ({
+        tasks: status === 'done' ? s.tasks.map(t => t.waitingOn?.projectId === id ? { ...t, waitingOn: null, updatedAt: now } : t) : s.tasks,
         projects: s.projects.map((p) =>
           p.id === id
             ? {
@@ -280,7 +333,7 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
         const statusBar = s.settings.statusBar;
         return {
           projects: remaining,
-          tasks: s.tasks.map((t) =>
+          tasks: s.tasks.map(task => task.waitingOn?.projectId === id ? { ...task, waitingOn: null } : task).map((t) =>
             t.projectId === id ? { ...t, projectId: null, milestoneId: null, deliverableId: null } : t,
           ),
           // 笔记保留，但不再挂在已删除的项目上；关联的阶段 / 任务 / 交付物都属于这个项目，一并清掉
@@ -381,19 +434,15 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
     addDeliverable: async (projectId, input) => {
       const p = get().projects.find(p => p.id === projectId);
       if (!p) throw new Error('找不到所属项目');
-      const result = writeDeliverable(p, get().notes, uid('del'), input);
-      set(s => ({ projects: s.projects.map(item => item.id === p.id ? result.project : item), notes: result.notes }));
-      await get().persist();
-      get().showToast(`已添加交付物「${result.deliverable.title}」`);
-      return result.deliverable;
+      const deliverable = await saveDeliverable(p, uid('del'), input);
+      get().showToast(`已添加交付物「${deliverable.title}」`);
+      return deliverable;
     },
 
     updateDeliverable: async (projectId, deliverableId, patch) => {
       const p = get().projects.find(p => p.id === projectId);
       if (!p?.deliverables.some(d => d.id === deliverableId)) throw new Error('这项交付物已被移除');
-      const result = writeDeliverable(p, get().notes, deliverableId, patch);
-      set(s => ({ projects: s.projects.map(item => item.id === p.id ? result.project : item), notes: result.notes }));
-      await get().persist();
+      await saveDeliverable(p, deliverableId, patch);
     },
 
     chooseDeliverableStatus: async (projectId, id, status) => {
@@ -442,7 +491,7 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
         ),
         notes: s.notes.map(n => n.projectId === projectId && n.refs.some(r => r.kind === 'deliverable' && r.id === deliverableId)
           ? { ...n, refs: n.refs.filter(r => r.kind !== 'deliverable' || r.id !== deliverableId) } : n),
-        tasks: s.tasks.map((t) =>
+        tasks: patchWaiters(s.tasks, orphanWaiters('deliverable', deliverableId, s.tasks)).map((t) =>
           t.projectId === projectId && t.deliverableId === deliverableId ? { ...t, deliverableId: null } : t,
         ),
       }));

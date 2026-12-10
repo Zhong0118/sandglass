@@ -33,6 +33,7 @@ function TaskBoardCard({
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: task.id,
   });
+  const projects = useSandglassStore(s => s.projects);
   const doneSubs = task.subtasks.filter((s) => s.done).length;
 
   return (
@@ -73,7 +74,7 @@ function TaskBoardCard({
         {task.title}
       </button>
 
-      {task.waitingFor && <div className="mb-2"><WaitingChip task={task} today={today} /></div>}
+      {task.waitingFor && <div className="mb-2"><WaitingChip task={task} today={today} currentProjectId={task.projectId} projects={projects} /></div>}
       {deliverableLabel && (
         <div className="mb-2 flex min-w-0">
           <DeliverableChip label={deliverableLabel} />

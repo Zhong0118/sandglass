@@ -1,3 +1,4 @@
+import { MaterialReuse } from './MaterialReuse';
 import { ChevronRight, FileText, FolderOpen, Link2 } from 'lucide-react';
 import { deliverableMaterials } from '../../domain/deliverables';
 import type { Project } from '../../domain/types';
@@ -15,12 +16,15 @@ export function DeliverableResources({ project, origin, onChoose }: { project: P
       <button type="button" tabIndex={0} role={onChoose ? 'menuitem' : undefined} aria-label={'查看交付卡：' + d.title}
         onClick={() => { onChoose?.(); openDeliverable(project.id, d.id, origin); }}
         className="sg-link flex max-w-full items-center gap-1 px-2 text-xs font-semibold"><span className="truncate">{d.title}</span><ChevronRight size={12}/></button>
-      {materials.map(m => <button key={m.id} type="button" role={onChoose ? 'menuitem' : undefined} tabIndex={0} title={m.value}
+      {materials.map(m => <div key={m.id} className="flex items-center gap-2"><button type="button" role={onChoose ? 'menuitem' : undefined} tabIndex={0} title={m.value}
         onClick={() => { onChoose?.(); void openMaterial(project.id, m); }} className="sg-menu-item flex w-full items-center gap-2 px-2 text-left text-xs">
         {m.kind === 'link' ? <Link2 size={13}/> : m.kind === 'folder' ? <FolderOpen size={13}/> : <FileText size={13}/>}
         <span className="min-w-0 flex-1 truncate">{m.name}</span>
+        {onChoose && <MaterialReuse projectId={project.id} kind={m.kind} value={m.value} />}
         {m.kind === 'link' && <span className="font-mono-num max-w-[45%] shrink-0 truncate text-[10.5px] text-[var(--ink-muted)]">{displayUrl(m.value)}</span>}
-      </button>)}
+      </button>
+        {!onChoose && <MaterialReuse projectId={project.id} kind={m.kind} value={m.value} origin={origin ?? { label: project.title, projectTarget: { kind: 'context' } }} />}
+      </div>)}
     </div>;
   });
 }

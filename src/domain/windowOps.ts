@@ -11,7 +11,7 @@ import { applyTaskPatch, buildTask } from './taskPatch';
 
 export type WindowOpBody =
   | { kind: 'task.done'; taskId: string; done: boolean; nextTaskId?: string }
-  | { kind: 'todo.add'; taskId: string; title: string }
+  | { kind: 'todo.add'; taskId: string; title: string; waitingOn?: Task['waitingOn']; waitingFor?: string | null }
   | { kind: 'todo.assign'; taskId: string; projectId: string; milestoneId: string | null; today: string }
   | { kind: 'win.log'; taskId: string; sessionId: string; title: string; projectId: string | null; minutes: number | null; today: string }
   | { kind: 'sound'; mode: SoundMode }
@@ -26,22 +26,22 @@ export interface WindowOpData {
   settings: AppSettings;
 }
 
-type Changed = Pick<WindowOpData, 'tasks' | 'focusSessions' | 'settings'> & { newlyDone: boolean };
+type Changed = Pick<WindowOpData, 'tasks' | 'focusSessions' | 'settings'> & { newlyDone: boolean; released: Task[] };
 
 /** 套用一条操作；没有变化的部分原样返回（引用不变），对象已不存在或已是目标状态时整条跳过 */
 export function applyWindowOp(data: WindowOpData, op: WindowOp): Changed {
   const { tasks, focusSessions, settings } = data;
-  const same: Changed = { tasks, focusSessions, settings, newlyDone: false };
+  const same: Changed = { tasks, focusSessions, settings, newlyDone: false, released: [] };
   switch (op.kind) {
     case 'task.done': {
       const task = tasks.find((t) => t.id === op.taskId);
       if (!task || task.done === op.done) return same;
       const r = applyTaskPatch(tasks, op.taskId, { done: op.done }, op.at, op.nextTaskId ?? `task-${op.id}`);
-      return { ...same, tasks: r.tasks, newlyDone: r.newlyDone };
+      return { ...same, ...r };
     }
     case 'todo.add': {
       if (tasks.some((t) => t.id === op.taskId)) return same;
-      return { ...same, tasks: [buildTask({ title: op.title, personalTodoLane: 'today' }, op.taskId, op.at), ...tasks] };
+      return { ...same, tasks: [buildTask({ title: op.title, waitingOn: op.waitingOn, waitingFor: op.waitingFor, personalTodoLane: 'today' }, op.taskId, op.at), ...tasks] };
     }
     case 'todo.assign': {
       const task = tasks.find((t) => t.id === op.taskId);

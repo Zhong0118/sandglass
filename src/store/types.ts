@@ -138,7 +138,7 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   openTaskSwitch: () => void;
   setSelectedProjectId: (id: string | null) => void;
   openProject: (projectId: string, milestoneId?: string | null, tab?: 'board' | 'milestones') => void;
-  openProjectContext: (projectId: string) => void;
+  openProjectContext: (projectId: string, origin?: NavigationOrigin) => void;
   openDeliverable: (projectId: string, deliverableId: string, origin?: NavigationOrigin) => void;
   consumeProjectTarget: () => void;
   openNote: (noteId: string, origin?: NavigationOrigin) => void;

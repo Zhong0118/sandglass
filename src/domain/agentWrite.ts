@@ -3,6 +3,7 @@
  * 真正落库由运行中的应用调用 store 完成（platform/agentService.ts）——外部直接写数据库会被内存快照覆盖。
  */
 import type { DeliverableStatus, NoteRef, NoteTemplate, Project, ProjectStatus, SandglassSnapshot, Task, TaskBoardStatus } from './types';
+import { waitCandidates } from './waiting';
 import { isArchived, MAX_PINNED } from './projectStatus';
 import { sortPhases } from './phase';
 import { deadlineAfterSlip, planPhaseSlip } from './reschedule';
@@ -80,9 +81,22 @@ export function parseUpdateTask(s: SandglassSnapshot, a: Args) {
   if (given(a, 'title')) patch.title = str(a.title, 'title', { required: true, max: 200 })!;
   if (given(a, 'notes')) patch.notes = cleared(a.notes) ? '' : str(a.notes, 'notes', { max: 4000 })!;
   if (given(a, 'waiting_for')) patch.waitingFor = str(a.waiting_for, 'waiting_for', { max: 300 }) || null;
+  if (given(a, 'waiting_for') && t.waitingOn) patch.waitingOn = null;
+  if (given(a, 'waiting_on')) {
+    if (a.waiting_on === null) patch.waitingOn = null;
+    else {
+      const on = a.waiting_on;
+      if (!on || typeof on !== 'object' || !('kind' in on) || !('id' in on))
+        throw new AgentInputError('waiting_on 需要 kind 和 id');
+      const match = waitCandidates(s.tasks, s.projects, t.projectId, '').find(c => c.kind === on.kind && c.id === on.id);
+      if (!match || (match.kind === 'task' && match.id === t.id)) throw new AgentInputError('请选择可等待的任务或交付物');
+      patch.waitingOn = { kind: match.kind, id: match.id, projectId: match.projectId };
+      patch.waitingFor = match.title;
+    }
+  }
   if (given(a, 'follow_up_date')) {
     patch.followUpDate = date(a.follow_up_date, 'follow_up_date') ?? null;
-    if (patch.followUpDate && !(given(a, 'waiting_for') ? patch.waitingFor : t.waitingFor))
+    if (patch.followUpDate && !(patch.waitingFor !== undefined ? patch.waitingFor : t.waitingFor))
       throw new AgentInputError('填写 waiting_for 后才能设置 follow_up_date');
   }
   if (given(a, 'due_date')) patch.dueDate = cleared(a.due_date) ? null : date(a.due_date, 'due_date');
@@ -105,7 +119,7 @@ export function parseUpdateTask(s: SandglassSnapshot, a: Args) {
   }
   for (const k of Object.keys(patch) as (keyof Task)[]) if (patch[k] === undefined) delete patch[k];
   if (Object.keys(patch).length === 0)
-    throw new AgentInputError('至少改一项：title / notes / due_date / scheduled_date / priority / estimated_minutes / board_status / phase_id / waiting_for / follow_up_date');
+    throw new AgentInputError('至少改一项：title / notes / due_date / scheduled_date / priority / estimated_minutes / board_status / phase_id / waiting_on / waiting_for / follow_up_date');
   return { task: t, patch };
 }
 
