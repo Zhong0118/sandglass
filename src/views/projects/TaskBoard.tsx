@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, Play, Plus } from 'lucide-react';
+import { GripVertical, Play, Plus, Star } from 'lucide-react';
 import { DeliverableChip, MilestoneChip, PriorityMark } from '../../components/EntityChip';
 import { phaseCode, phaseName } from '../../domain/phase';
 import { canStartTaskFocus } from '../../domain/projectStatus';
@@ -36,6 +36,19 @@ function TaskBoardCard({
   const projects = useSandglassStore(s => s.projects);
   const doneSubs = task.subtasks.filter((s) => s.done).length;
 
+  const badges = milestoneLabel || task.isFocus || task.priority === 'high';
+  const handle = (
+    <button
+      {...listeners}
+      {...attributes}
+      aria-label={`拖动任务 ${task.title}`}
+      className="shrink-0 cursor-grab rounded p-0.5 opacity-35 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 active:cursor-grabbing"
+      style={{ color: 'var(--ink-muted)' }}
+    >
+      <GripVertical size={13} />
+    </button>
+  );
+
   return (
     <div
       ref={setNodeRef}
@@ -46,33 +59,29 @@ function TaskBoardCard({
         boxShadow: isDragging ? 'var(--shadow-float)' : 'none',
         opacity: isDragging ? 0.85 : 1,
       }}
-      className="rounded-[var(--radius-md)] p-3 transition-shadow hover:border-[var(--hairline-strong)]"
+      className="group rounded-[var(--radius-md)] p-3 transition-shadow hover:border-[var(--hairline-strong)]"
     >
-      <div className="mb-1.5 flex items-center justify-between gap-2">
+      {badges && <div className="mb-1.5 flex items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-1">
           {milestoneLabel && <MilestoneChip label={milestoneLabel} color={color} />}
+          {task.isFocus && <Star size={12} aria-label="今日主推" className="text-[var(--accent-ink)]" />}
           {task.priority === 'high' && <PriorityMark />}
         </div>
-        <button
-          {...listeners}
-          {...attributes}
-          aria-label={`拖动任务 ${task.title}`}
-          className="shrink-0 cursor-grab rounded p-0.5 active:cursor-grabbing"
-          style={{ color: 'var(--ink-muted)' }}
-        >
-          <GripVertical size={13} />
-        </button>
-      </div>
+        {handle}
+      </div>}
 
-      <button
-        type="button"
-        onClick={onEdit}
-        className={`mb-2 block text-left text-[13.5px] font-semibold leading-snug hover:text-[var(--accent-ink)] ${
-          task.done ? 'line-through opacity-65' : ''
-        }`}
-      >
-        {task.title}
-      </button>
+      <div className="mb-2 flex items-start justify-between gap-2">
+        <button
+          type="button"
+          onClick={onEdit}
+          className={`min-w-0 break-words text-left text-[13.5px] font-semibold leading-snug hover:text-[var(--accent-ink)] ${
+            task.done ? 'line-through opacity-65' : ''
+          }`}
+        >
+          {task.title}
+        </button>
+        {!badges && handle}
+      </div>
 
       {task.waitingFor && <div className="mb-2"><WaitingChip task={task} today={today} currentProjectId={task.projectId} projects={projects} /></div>}
       {deliverableLabel && (

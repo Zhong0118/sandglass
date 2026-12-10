@@ -70,25 +70,41 @@ export function layoutDayBlocks(blocks: Array<{ id: string; start: number; end: 
   return out;
 }
 
-export interface DeadlineMark {
-  key: string;
+export function calendarTaskPath(task: Task, project?: Project): string {
+  const phase = project?.milestones.find((m) => m.id === task.milestoneId);
+  return [project?.title, phase && phaseName(phase.title), task.title].filter(Boolean).join(' › ');
+}
+
+export interface CalendarMark {
+  id: string;
+  kind: 'project' | 'phase' | 'deliverable';
+  phaseId: string | null;
   projectId: string;
   label: string;
-  /** 已过去还没完成：只有这种用红色 */
   overdue: boolean;
 }
 
-/** 月视图和当天面板里单独一行的截止：项目截止、阶段结束、交付物目标日（已完成的、已归档项目的不列） */
-export function deadlineMarks(projects: Project[], today: string): Map<string, DeadlineMark[]> {
-  const out = new Map<string, DeadlineMark[]>();
-  const add = (date: string, mark: Omit<DeadlineMark, 'overdue'>) =>
-    out.set(date, [...(out.get(date) ?? []), { ...mark, overdue: date < today }]);
+/** 项目截止、阶段起止和交付目标。已归档项目和已结束的事项不进入排期。 */
+export function calendarMarks(projects: Project[], today: string): Map<string, CalendarMark[]> {
+  const out = new Map<string, CalendarMark[]>();
+  function add(date: string | null, mark: Omit<CalendarMark, 'overdue'>, deadline = true) {
+    if (!date) return;
+    const list = out.get(date) ?? [];
+    list.push({ ...mark, overdue: deadline && date < today });
+    out.set(date, list);
+  }
   for (const p of projects) {
     if (isArchived(p)) continue;
-    if (p.deadline) add(p.deadline, { key: p.id, projectId: p.id, label: `${p.title} 截止` });
-    for (const m of p.milestones) if (!m.done) add(m.date, { key: m.id, projectId: p.id, label: `${phaseName(m.title)} 结束` });
+    add(p.deadline, { kind: 'project', phaseId: null, id: p.id, projectId: p.id, label: '项目截止' });
+    for (const m of p.milestones) {
+      if (m.done) continue;
+      const phase = { kind: 'phase' as const, phaseId: m.id, id: m.id, projectId: p.id };
+      const name = phaseName(m.title);
+      if (m.startDate !== m.date) add(m.startDate, { ...phase, label: `${name} 开始` }, false);
+      add(m.date, { ...phase, label: `${name} ${m.startDate === m.date ? '起止' : '结束'}` });
+    }
     for (const d of p.deliverables) {
-      if (d.status !== 'delivered' && d.targetDate) add(d.targetDate, { key: d.id, projectId: p.id, label: `「${d.title}」截止` });
+      if (d.status !== 'delivered') add(d.targetDate, { kind: 'deliverable', phaseId: d.milestoneId, id: d.id, projectId: p.id, label: `${d.title} 交付` });
     }
   }
   return out;

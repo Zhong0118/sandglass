@@ -1,6 +1,10 @@
-import { useMemo } from 'react';
-import { ArrowRight, Check, CircleAlert, Flag, ListTodo, Plus, X } from 'lucide-react';
-import { calendarDate, deadlineMarks, scheduledAfterDue, taskSlot } from '../../domain/calendar';
+import { phaseTaskCounts } from '../../domain/telemetry';
+import { phaseName } from '../../domain/phase';
+import { ChevronRight, Flag } from 'lucide-react';
+import { CalendarMarkLink } from './CalendarMarkLink';
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import { ArrowRight, Check, CircleAlert, ListTodo, Plus, X } from 'lucide-react';
+import { calendarDate, calendarMarks, scheduledAfterDue, taskSlot } from '../../domain/calendar';
 import { liveTasks } from '../../domain/projectStatus';
 import { EmptyState } from '../../components/EmptyState';
 import { useSandglassStore } from '../../store/useSandglassStore';
@@ -8,7 +12,7 @@ import { formatFriendlyDate, todayIso } from '../../utils/date';
 import { hhmm } from './useScheduleDrag';
 
 /** 日历右侧：那天排了什么、完成了什么；底部跳到那天的复盘。这里不显示评级和心情 */
-export function DayPanel({ date, onClose }: { date: string; onClose: () => void }) {
+export function DayPanel({ date, expanded, setExpanded, onClose, phaseSelection }: { date: string; phaseSelection?: number; expanded: string | null; setExpanded: (key: string | null) => void; onClose: () => void }) {
   const tasks = useSandglassStore((s) => s.tasks);
   const projects = useSandglassStore((s) => s.projects);
   const openTaskDialog = useSandglassStore((s) => s.openTaskDialog);
@@ -17,8 +21,19 @@ export function DayPanel({ date, onClose }: { date: string; onClose: () => void 
   const openReview = useSandglassStore((s) => s.openReview);
   const jumpTo = useSandglassStore((s) => s.jumpTo);
 
+  const scroller = useRef<HTMLDivElement>(null);
+  const phaseHeader = useRef<HTMLButtonElement>(null);
+  const details = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!phaseHeader.current || !details.current || !scroller.current) return;
+    const viewport = scroller.current.getBoundingClientRect();
+    const top = phaseHeader.current.getBoundingClientRect().top;
+    if (top < viewport.top || details.current.getBoundingClientRect().bottom > viewport.bottom) {
+      scroller.current.scrollTop += top - viewport.top;
+    }
+  }, [expanded, phaseSelection]);
+
   const today = todayIso();
-  const colorOf = useMemo(() => new Map(projects.map((p) => [p.id, p.color])), [projects]);
   const list = useMemo(
     () => liveTasks(tasks, projects)
       .filter((t) => calendarDate(t) === date)
@@ -26,13 +41,13 @@ export function DayPanel({ date, onClose }: { date: string; onClose: () => void 
       .sort((a, b) => (a.slot?.start ?? Infinity) - (b.slot?.start ?? Infinity)),
     [date, projects, tasks],
   );
-  const marks = useMemo(() => deadlineMarks(projects, today).get(date) ?? [], [date, projects, today]);
+  const marks = useMemo(() => calendarMarks(projects, today).get(date) ?? [], [date, projects, today]);
   const done = list.filter((x) => x.task.done).length;
 
   return (
     <aside
       aria-label={`${formatFriendlyDate(date)}的安排`}
-      className="sticky top-1 flex max-h-[calc(100vh-7.5rem)] w-[280px] shrink-0 flex-col overflow-hidden rounded-[var(--radius-lg)]"
+      className="sticky top-1 flex max-h-[calc(100vh-7.5rem)] w-[clamp(205px,22vw,280px)] shrink-0 flex-col overflow-hidden rounded-[var(--radius-lg)]"
       style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline-strong)', boxShadow: 'var(--shadow-card)' }}
     >
       <div className="flex items-start gap-2 px-4 pb-2.5 pt-3.5" style={{ borderBottom: '1px solid var(--hairline)' }}>
@@ -53,45 +68,79 @@ export function DayPanel({ date, onClose }: { date: string; onClose: () => void 
         </button>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-1.5">
-        {marks.map((m) => (
-          <div key={m.key} className="flex items-center gap-1.5 py-1.5 text-xs" style={{ color: m.overdue ? 'var(--danger)' : 'var(--ink-secondary)' }}>
-            <Flag size={11} className="shrink-0" />
-            <span className="truncate">{m.label}</span>
-          </div>
-        ))}
-        {list.length === 0 && <EmptyState icon={ListTodo} className="py-3">这天没有排任务</EmptyState>}
-        {list.map(({ task: t, slot }) => (
-          <div key={t.id} className="flex items-center gap-2 py-1.5 text-xs" style={{ borderTop: '1px solid var(--hairline)' }}>
-            <button
-              type="button"
-              onClick={() => void toggleTaskDone(t.id)}
-              aria-label={t.done ? `取消完成：${t.title}` : `完成：${t.title}`}
-              className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border"
-              style={{
-                borderColor: t.done ? 'var(--success)' : 'var(--hairline-strong)',
-                background: t.done ? 'var(--success)' : 'transparent',
-                color: 'var(--on-accent)',
-              }}
-            >
-              {t.done && <Check size={9} strokeWidth={3} />}
-            </button>
-            <span className="font-mono-num w-9 shrink-0 text-[10.5px]" style={{ color: 'var(--ink-muted)' }}>
-              {slot ? hhmm(slot.start) : '未定时'}
-            </span>
-            <span className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]" style={{ background: colorOf.get(t.projectId ?? '') ?? 'var(--accent)' }} />
-            <button
-              type="button"
-              onClick={() => openTaskDialog({ taskId: t.id })}
-              className={`min-w-0 flex-1 truncate text-left hover:text-[var(--accent-ink)] ${t.done ? 'line-through' : 'font-medium'}`}
-              style={{ color: t.done ? 'var(--ink-muted)' : undefined }}
-              title={t.title}
-            >
-              {t.title}
-            </button>
-            {scheduledAfterDue(t, date) && <CircleAlert size={11} className="shrink-0" style={{ color: 'var(--danger)' }} aria-label={`晚于截止 ${t.dueDate?.slice(5)}`} />}
-          </div>
-        ))}
+      <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-1.5">
+        {!marks.length && list.length === 0 && <EmptyState icon={ListTodo} className="py-3">这天没有排任务</EmptyState>}
+        {[...projects, null].map((project) => {
+          const items = list.filter(({ task }) => project ? task.projectId === project.id : !projects.some((p) => p.id === task.projectId));
+          const events = marks.filter((m) => m.projectId === project?.id);
+          if (!items.length && !events.length) return null;
+          return (
+            <section key={project?.id ?? 'unassigned'} className="py-2">
+              {project ? <button type="button" title={project.title} onClick={() => useSandglassStore.getState().openProject(project.id)}
+                className="flex max-w-full items-center gap-1.5 text-xs font-semibold hover:underline">
+                <i className="size-2 shrink-0 rounded-full" style={{ background: project.color }} />
+                <span className="truncate">{project.title}</span>
+              </button> : <h3 className="text-xs font-semibold">未关联项目</h3>}
+              {[null, ...(project?.milestones ?? [])].map((phase) => {
+                const belongs = (id: string | null) => phase ? phase.id === id : !project?.milestones.some((m) => m.id === id);
+                const nodes = events.filter((mark) => belongs(mark.phaseId));
+                const children = items.filter(({ task }) => belongs(task.milestoneId));
+                if (!nodes.length && !children.length) return null;
+                const key = JSON.stringify([project?.id, phase?.id]);
+                const open = key === expanded;
+                const event = nodes.find((mark) => mark.kind === 'phase');
+                const progress = phase && open && phaseTaskCounts(tasks.filter((t) => t.projectId === project?.id), phase.id);
+                return <div key={key} className="ml-1 mt-1 border-l border-[var(--hairline)] pl-2">
+                  {phase && <button ref={open ? phaseHeader : undefined} type="button" aria-expanded={open} onClick={() => setExpanded(open ? null : key)}
+                    className="flex w-full items-center gap-1 py-1 text-left text-xs">
+                    <ChevronRight size={12} className={open ? 'shrink-0 rotate-90' : 'shrink-0'} />
+                    <Flag size={11} className="shrink-0" style={{ color: project?.color }} />
+                    <span className="min-w-0 break-words">{event?.label ?? phaseName(phase.title)}</span>
+                  </button>}
+                  {phase && progress && <div ref={details} className="ml-4 space-y-1 py-1 text-[11px] text-[var(--ink-muted)]">
+                    <p>{phase.startDate} – {phase.date} · 任务 {progress.done}/{progress.total}</p>
+                    {phase.goal && <p className="break-words">目标 · {phase.goal}</p>}
+                    {phase.summary && <p className="break-words">结论 · {phase.summary}</p>}
+                    <button type="button" className="sg-link" onClick={() => useSandglassStore.getState().openProject(project!.id, phase.id, 'milestones')}>去阶段页 →</button>
+                  </div>}
+                  <div className={phase ? 'ml-3 border-l border-[var(--hairline)] pl-2' : ''}>
+                    {project && nodes.filter((m) => m.kind !== 'phase').map((mark) => <CalendarMarkLink key={mark.kind + mark.id} mark={mark} project={project} />)}
+                    {children.map(({ task: t, slot }) => (
+                      <div key={t.id} className="flex items-center gap-2 py-1.5 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => void toggleTaskDone(t.id)}
+                          aria-label={t.done ? `取消完成：${t.title}` : `完成：${t.title}`}
+                          className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border"
+                          style={{
+                            borderColor: t.done ? 'var(--success)' : 'var(--hairline-strong)',
+                            background: t.done ? 'var(--success)' : 'transparent',
+                            color: 'var(--on-accent)',
+                          }}
+                        >
+                          {t.done && <Check size={9} strokeWidth={3} />}
+                        </button>
+                        <span className="font-mono-num w-9 shrink-0 text-[10.5px]" style={{ color: 'var(--ink-muted)' }}>
+                          {slot ? hhmm(slot.start) : '未定时'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openTaskDialog({ taskId: t.id })}
+                          className={`min-w-0 flex-1 break-words text-left hover:text-[var(--accent-ink)] ${t.done ? 'line-through' : 'font-medium'}`}
+                          style={{ color: t.done ? 'var(--ink-muted)' : undefined }}
+                          title={t.title}
+                        >
+                          {t.title}
+                        </button>
+                        {scheduledAfterDue(t, date) && <CircleAlert size={11} className="shrink-0" style={{ color: 'var(--danger)' }} aria-label={`晚于截止 ${t.dueDate?.slice(5)}`} />}
+                      </div>
+                    ))}
+                  </div>
+                </div>;
+              })}
+            </section>
+          );
+        })}
         <button
           type="button"
           onClick={() => openTaskDialog({ defaultScheduledDate: date })}

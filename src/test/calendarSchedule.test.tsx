@@ -221,7 +221,11 @@ describe('当天的安排和复盘互相跳', () => {
     const panel = screen.getByRole('complementary', { name: '12 月 9 日 周三的安排' });
     expect(within(panel).getByText('排了 1 项 · 完成 0')).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: '补跑消融' })).toBeInTheDocument();
-    fireEvent.click(within(panel).getByRole('button', { name: /看这天的复盘/ }));
+    const day = screen.getByRole('button', { name: '12-09 周三，查看这天的安排' });
+    fireEvent.click(day);
+    expect(day).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(day);
+    fireEvent.click(screen.getByRole('button', { name: /看这天的复盘/ }));
     expect(st()).toMatchObject({ view: 'telemetry', reviewTab: 'day', reviewScope: 'day', reviewDate: '2026-12-09' });
     expect(st().backStack.at(-1)?.view).toBe('calendar');
   });

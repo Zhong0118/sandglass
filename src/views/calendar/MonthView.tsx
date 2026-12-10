@@ -1,7 +1,8 @@
+import { CalendarMarkLink } from './CalendarMarkLink';
 import { useMemo, type ReactNode } from 'react';
 import { DndContext, useDraggable } from '@dnd-kit/core';
 import { CircleAlert, Flag } from 'lucide-react';
-import { calendarDate, deadlineMarks, scheduledAfterDue, taskSlot } from '../../domain/calendar';
+import { calendarDate, calendarTaskPath, calendarMarks, scheduledAfterDue, taskSlot } from '../../domain/calendar';
 import { liveTasks } from '../../domain/projectStatus';
 import type { Task } from '../../domain/types';
 import { PageStatus } from '../../components/PageHeaderSlots';
@@ -22,7 +23,7 @@ export function MonthView({ tabs, panel, anchor, setAnchor, selectedDay, onPickD
   anchor: string;
   setAnchor: (date: string) => void;
   selectedDay: string | null;
-  onPickDay: (date: string) => void;
+  onPickDay: (date: string | null, projectId?: string, phaseId?: string) => void;
 }) {
   const tasks = useSandglassStore((s) => s.tasks);
   const projects = useSandglassStore((s) => s.projects);
@@ -35,8 +36,8 @@ export function MonthView({ tabs, panel, anchor, setAnchor, selectedDay, onPickD
     const last = grid[grid.length - 1].date;
     return [...grid, ...Array.from({ length: CELLS - grid.length }, (_, i) => ({ date: shiftIso(last, i + 1), inMonth: false }))];
   }, [anchor]);
-  const colorOf = useMemo(() => new Map(projects.map((p) => [p.id, p.color])), [projects]);
-  const marks = useMemo(() => deadlineMarks(projects, today), [projects, today]);
+  const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
+  const marks = useMemo(() => calendarMarks(projects, today), [projects, today]);
   const byDate = useMemo(() => {
     const out = new Map<string, Task[]>();
     for (const t of liveTasks(tasks, projects)) {
@@ -81,9 +82,10 @@ export function MonthView({ tabs, panel, anchor, setAnchor, selectedDay, onPickD
         onToday={() => setAnchor(today)}
         tabs={tabs}
       />
-      <div className="flex items-start gap-4">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1 overflow-x-auto"><div className="min-w-[550px]">
         <div
-          className="min-w-0 flex-1 rounded-[var(--radius-lg)] p-2.5"
+          className="w-full min-w-0 flex-1 rounded-[var(--radius-lg)] p-2.5"
           style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline-strong)', boxShadow: 'var(--shadow-card)' }}
         >
           <div className="mb-1.5 grid grid-cols-7 gap-1.5 text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
@@ -114,7 +116,7 @@ export function MonthView({ tabs, panel, anchor, setAnchor, selectedDay, onPickD
                 >
                   <button
                     type="button"
-                    onClick={() => onPickDay(date)}
+                    onClick={() => onPickDay(selectedDay === date ? null : date)}
                     aria-pressed={selectedDay === date}
                     aria-label={`${dayLabel(date)}，查看这天的安排`}
                     className="flex items-center justify-between rounded-[var(--radius-sm)] px-0.5 text-xs font-semibold hover:bg-[var(--bg-hover)]"
@@ -130,21 +132,14 @@ export function MonthView({ tabs, panel, anchor, setAnchor, selectedDay, onPickD
                     )}
                   </button>
                   {dayMarks[0] && (
-                    <div
-                      className="mt-0.5 flex min-w-0 items-center gap-1 text-[10.5px]"
-                      style={{ color: dayMarks[0].overdue ? 'var(--danger)' : 'var(--ink-secondary)' }}
-                      title={dayMarks.map((m) => m.label).join('\n')}
-                    >
-                      <Flag size={10} className="shrink-0" />
-                      <span className="truncate">{dayMarks[0].label}</span>
-                    </div>
+                    <CalendarMarkLink mark={dayMarks[0]} project={projectById.get(dayMarks[0].projectId)!} onPhase={(p, m) => onPickDay(date, p, m)} />
                   )}
                   {shown.map((t) => (
                     <MonthChip
                       key={t.id}
                       task={t}
                       date={date}
-                      color={colorOf.get(t.projectId ?? '') ?? 'var(--accent)'}
+                      color={projectById.get(t.projectId ?? '')?.color ?? 'var(--accent)'}
                       ghost={moving?.task.id === t.id}
                       onOpen={() => open(t)}
                       onKeyDown={(e) => {
@@ -170,7 +165,7 @@ export function MonthView({ tabs, panel, anchor, setAnchor, selectedDay, onPickD
                   )}
                   {isTarget && (
                     <div className="pointer-events-none absolute inset-x-1 bottom-1 z-10">
-                      <ChipFace task={moving.task} color={colorOf.get(moving.task.projectId ?? '') ?? 'var(--accent)'} late={scheduledAfterDue(moving.task, date)} lifted />
+                      <ChipFace task={moving.task} color={projectById.get(moving.task.projectId ?? '')?.color ?? 'var(--accent)'} late={scheduledAfterDue(moving.task, date)} lifted />
                     </div>
                   )}
                 </div>
@@ -178,6 +173,7 @@ export function MonthView({ tabs, panel, anchor, setAnchor, selectedDay, onPickD
             })}
           </div>
         </div>
+        </div></div>
         {panel}
       </div>
       <div aria-live="polite" className="sr-only">{drag.live}</div>
@@ -216,6 +212,7 @@ function MonthChip({ task, date, color, ghost, onOpen, onKeyDown }: {
   onOpen: () => void;
   onKeyDown: (e: React.KeyboardEvent) => void;
 }) {
+  const path = useSandglassStore((s) => calendarTaskPath(task, s.projects.find((p) => p.id === task.projectId)));
   const { attributes, listeners, setNodeRef } = useDraggable({ id: task.id, data: { task, from: { date, start: null } } satisfies DragData, disabled: task.done });
   const late = scheduledAfterDue(task, date);
   return (
@@ -224,8 +221,8 @@ function MonthChip({ task, date, color, ghost, onOpen, onKeyDown }: {
       {...attributes}
       {...listeners}
       data-drag-item
+      title={path}
       aria-label={`${task.title}，${dayLabel(date)}${late ? '，晚于截止' : ''}`}
-      title={task.title}
       onClick={onOpen}
       onKeyDown={onKeyDown}
       className="mt-0.5 min-w-0 rounded-[var(--radius-sm)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[0_0_0_1.5px_var(--accent)]"

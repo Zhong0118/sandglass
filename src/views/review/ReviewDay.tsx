@@ -160,6 +160,25 @@ export function ReviewDay({ date, isToday }: { date: string; isToday: boolean })
               <div key={label} className="grid grid-cols-[auto_1fr] items-baseline border-t border-[color-mix(in_srgb,var(--ink-on-dark)_15%,transparent)] py-2">
                 <dt className="text-xs text-[var(--ink-on-dark-muted)]">{label}</dt>
                 <dd className="font-mono-num text-right text-base font-semibold">{value}</dd>
+                {label === '完成' && stats.completedToday.length > 0 && (
+                  <dd className="col-span-2 mt-1 text-xs text-[var(--ink-on-dark-muted)]">
+                    <details>
+                      <summary className="cursor-pointer py-1">查看完成的 {stats.completedToday.length} 项</summary>
+                      <ul className="mt-1 space-y-1">
+                        {stats.completedToday.map((task) => {
+                          const project = projects.find((p) => p.id === task.projectId);
+                          return <li key={task.id}><button type="button" title={project?.title}
+                            onClick={() => useSandglassStore.getState().openTaskDialog({ taskId: task.id })}
+                            className="flex w-full items-baseline gap-2 py-1 text-left hover:underline">
+                            <i className="size-1.5 shrink-0 rounded-full" style={{ background: project?.color ?? 'var(--ink-on-dark-muted)' }} />
+                            <span className="min-w-0 break-words text-[var(--ink-on-dark)]">{task.title}</span>
+                            {task.isQuickWin && <small className="shrink-0">计划外</small>}
+                          </button></li>;
+                        })}
+                      </ul>
+                    </details>
+                  </dd>
+                )}
                 {detail && <dd className="col-span-2 mt-1 break-words text-right text-[11.5px] text-[var(--ink-on-dark-muted)]">{detail}</dd>}
               </div>
             ))}</dl>

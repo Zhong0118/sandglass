@@ -54,6 +54,7 @@ export function ScheduleToolbar({ unit, label, flipDir, onFlip, onToday, tabs }:
         <span className="ml-2 text-[13.5px] font-semibold">{label}</span>
       </div>
       {tabs}
+      <p className="w-full text-xs text-[var(--ink-muted)]">{unit === 'week' ? '按时段看一周，拖动任务调整排期和时间。' : '按日期看整月，拖动任务改期并保留时段。'}点日期查看当天的项目，点任务或节点打开详情。</p>
     </div>
   );
 }

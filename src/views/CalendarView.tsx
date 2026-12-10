@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { Segmented } from '../components/Segmented';
 import { motion } from 'framer-motion';
 import { Plus } from 'lucide-react';
 import { PageAction, PageActionButton } from '../components/PageHeaderSlots';
@@ -23,30 +25,9 @@ export function CalendarView() {
   const [anchor, setAnchor] = useSessionState('calendar.anchor', () => todayIso());
   const [day, setDay] = useSessionState<string | null>('calendar.day', null);
 
-  const tabs = (
-    <div className="relative flex rounded-[var(--radius-md)] p-0.5 text-xs" style={{ background: 'var(--bg-sidebar)' }}>
-      {TABS.map((tab) => (
-        <button
-          key={tab.key}
-          type="button"
-          onClick={() => setViewMode(tab.key)}
-          aria-pressed={viewMode === tab.key}
-          className="relative z-10 rounded-[var(--radius-sm)] px-4 py-1 font-semibold"
-          style={{ color: viewMode === tab.key ? 'var(--ink-primary)' : 'var(--ink-muted)' }}
-        >
-          {viewMode === tab.key && (
-            <motion.span
-              layoutId="timeline-mode-pill"
-              transition={{ duration: 0.15 }}
-              className="absolute inset-0 -z-10 rounded-[var(--radius-sm)]"
-              style={{ background: 'var(--bg-surface)', boxShadow: 'var(--shadow-card)' }}
-            />
-          )}
-          {tab.label}
-        </button>
-      ))}
-    </div>
-  );
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [phaseSelection, setPhaseSelection] = useState(0);
+  const tabs = <Segmented label="时间轴视图" value={viewMode} options={TABS} onChange={setViewMode} />;
 
   if (viewMode === 'gantt') return <GanttView tabs={tabs} />;
   const props = {
@@ -54,8 +35,12 @@ export function CalendarView() {
     anchor,
     setAnchor,
     selectedDay: day,
-    onPickDay: (date: string) => setDay(day === date ? null : date),
-    panel: day && <DayPanel key={day} date={day} onClose={() => setDay(null)} />,
+    onPickDay: (date: string | null, projectId?: string, phaseId?: string) => {
+      setDay(date);
+      if (phaseId) setPhaseSelection((n) => n + 1);
+      setExpanded(projectId && phaseId ? JSON.stringify([projectId, phaseId]) : null);
+    },
+    panel: day && <DayPanel key={day} date={day} phaseSelection={phaseSelection} expanded={expanded} setExpanded={setExpanded} onClose={() => setDay(null)} />,
   };
   return (
     <motion.div className="flex flex-col gap-4">

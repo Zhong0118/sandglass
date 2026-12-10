@@ -1,8 +1,10 @@
+import { CalendarMarkLink } from './CalendarMarkLink';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DndContext, useDraggable } from '@dnd-kit/core';
 import { CircleAlert, Flag } from 'lucide-react';
 import {
-  calendarDate,
+  calendarDate, calendarTaskPath,
+  calendarMarks,
   clampSlotStart,
   DAY_MINUTES,
   layoutDayBlocks,
@@ -53,7 +55,7 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
   anchor: string;
   setAnchor: (date: string) => void;
   selectedDay: string | null;
-  onPickDay: (date: string) => void;
+  onPickDay: (date: string | null, projectId?: string, phaseId?: string) => void;
 }) {
   const tasks = useSandglassStore((s) => s.tasks);
   const projects = useSandglassStore((s) => s.projects);
@@ -63,7 +65,7 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
 
   const today = todayIso();
   const dates = useMemo(() => getWeekDates(anchor), [anchor]);
-  const colorOf = useMemo(() => new Map(projects.map((p) => [p.id, p.color])), [projects]);
+  const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
   const days = useMemo(() => {
     const live = liveTasks(tasks, projects);
     return dates.map((date) => {
@@ -76,6 +78,7 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
       return { date, timed, untimed, layout: layoutDayBlocks(timed.map((b) => ({ id: b.task.id, start: b.start, end: b.end }))) };
     });
   }, [dates, projects, tasks]);
+  const marks = useMemo(() => calendarMarks(projects, today), [projects, today]);
   const total = days.reduce((n, d) => n + d.timed.length + d.untimed.length, 0);
 
   const gridRef = useRef<HTMLDivElement>(null);
@@ -176,9 +179,10 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
         onToday={() => setAnchor(today)}
         tabs={tabs}
       />
-      <div className="flex items-start gap-4">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1 overflow-x-auto"><div className="min-w-[550px]">
         <div
-          className="min-w-0 flex-1 overflow-hidden rounded-[var(--radius-lg)]"
+          className="w-full min-w-0 flex-1 overflow-hidden rounded-[var(--radius-lg)]"
           style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline-strong)', boxShadow: 'var(--shadow-card)' }}
         >
           {/* 表头：点日期在右边打开那天的安排 */}
@@ -190,7 +194,7 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
                 <button
                   key={date}
                   type="button"
-                  onClick={() => onPickDay(date)}
+                  onClick={() => onPickDay(selectedDay === date ? null : date)}
                   aria-pressed={selectedDay === date}
                   aria-label={`${dayLabel(date)}，查看这天的安排`}
                   className="flex min-w-0 items-center gap-1.5 px-2 py-2 text-left text-xs hover:bg-[var(--bg-hover)]"
@@ -216,6 +220,20 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
             })}
           </div>
 
+          {dates.some((date) => marks.has(date)) && (
+            <div className="grid border-b border-[var(--hairline)]" style={{ gridTemplateColumns: COLS }}>
+              <div className="px-1 py-1.5 text-right text-[10.5px] text-[var(--ink-muted)]">节点</div>
+              {dates.map((date) => {
+                const events = marks.get(date) ?? [];
+                return <div key={date} className="min-w-0 border-l border-[var(--hairline)] p-1">
+                  {events.slice(0, 2).map((mark) => <CalendarMarkLink key={mark.projectId + ':' + mark.kind + ':' + mark.id}
+                    mark={mark} project={projectById.get(mark.projectId)!} onPhase={(p, m) => onPickDay(date, p, m)} />)}
+                  {events.length > 2 && <button type="button" onClick={() => onPickDay(date)} className="sg-link text-[11px]">另 {events.length - 2} 项</button>}
+                </div>;
+              })}
+            </div>
+          )}
+
           {/* 未定时：拖进网格定时段，拖回来取消时段 */}
           <div className="grid" style={{ gridTemplateColumns: COLS, borderBottom: '1px solid var(--hairline-strong)' }}>
             <div className="px-1 py-1.5 text-right text-[10.5px]" style={{ color: 'var(--ink-muted)' }}>未定时</div>
@@ -240,7 +258,7 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
                       key={t.id}
                       task={t}
                       date={date}
-                      color={colorOf.get(t.projectId ?? '') ?? 'var(--accent)'}
+                      color={projectById.get(t.projectId ?? '')?.color ?? 'var(--accent)'}
                       ghost={movingId === t.id}
                       onOpen={() => open(t)}
                       onKeyDown={(e) => keyDown(e, t, { date, start: null })}
@@ -259,7 +277,7 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
                   )}
                   {drop && moving && (
                     <>
-                      <ChipFace task={moving.task} color={colorOf.get(moving.task.projectId ?? '') ?? 'var(--accent)'} lifted late={scheduledAfterDue(moving.task, date)} />
+                      <ChipFace task={moving.task} color={projectById.get(moving.task.projectId ?? '')?.color ?? 'var(--accent)'} lifted late={scheduledAfterDue(moving.task, date)} />
                       {moving.from.start !== null && <span className="text-center text-[10.5px]" style={{ color: 'var(--accent-ink)' }}>放这里取消时段</span>}
                     </>
                   )}
@@ -310,7 +328,7 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
                           start={start}
                           end={resizing ? resize.end : end}
                           lane={lane}
-                          color={colorOf.get(task.projectId ?? '') ?? 'var(--accent)'}
+                          color={projectById.get(task.projectId ?? '')?.color ?? 'var(--accent)'}
                           ghost={movingId === task.id}
                           resizing={resizing}
                           onOpen={() => open(task)}
@@ -344,7 +362,7 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
                             task={moving.task}
                             label={`${weekdayShort(date)} ${hhmm(timedTarget.start)}–${hhmm(previewSlot.end)}`}
                             height={blockHeight(previewSlot.end - previewSlot.start)}
-                            color={colorOf.get(moving.task.projectId ?? '') ?? 'var(--accent)'}
+                            color={projectById.get(moving.task.projectId ?? '')?.color ?? 'var(--accent)'}
                             late={scheduledAfterDue(moving.task, date)}
                             lifted
                           />
@@ -357,6 +375,7 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
             </div>
           </div>
         </div>
+        </div></div>
         {panel}
       </div>
       <div aria-live="polite" className="sr-only">{drag.live}</div>
@@ -384,7 +403,7 @@ function BlockFace({ task, label, height, color, late, lifted, ghost, resizing }
         : {
             background: 'var(--bg-surface)',
             border: `1px solid color-mix(in srgb, ${color} 35%, transparent)`,
-            borderLeft: `3px solid ${color}`,
+            borderLeft: `2.5px solid ${color}`,
             boxShadow: lifted ? 'var(--shadow-float)' : 'var(--shadow-btn)',
             outline: accent ? '1.5px solid var(--accent)' : undefined,
             opacity: task.done ? 0.5 : 1,
@@ -425,6 +444,7 @@ function WeekBlock({ task, date, start, end, lane, color, ghost, resizing, onOpe
   onKeyDown: (e: React.KeyboardEvent) => void;
   resizeHandlers: React.HTMLAttributes<HTMLSpanElement>;
 }) {
+  const path = useSandglassStore((s) => calendarTaskPath(task, s.projects.find((p) => p.id === task.projectId)));
   const { attributes, listeners, setNodeRef } = useDraggable({ id: task.id, data: { task, from: { date, start } } satisfies DragData, disabled: task.done });
   const height = blockHeight(end - start);
   const late = scheduledAfterDue(task, date);
@@ -434,6 +454,7 @@ function WeekBlock({ task, date, start, end, lane, color, ghost, resizing, onOpe
       {...attributes}
       {...listeners}
       data-drag-item
+      title={path}
       aria-label={`${task.title}，${dayLabel(date)} ${hhmm(start)}–${hhmm(end)}${late ? '，晚于截止' : ''}`}
       onClick={onOpen}
       onKeyDown={onKeyDown}
@@ -486,7 +507,7 @@ function ChipFace({ task, color, late, lifted, ghost }: { task: Task; color: str
         : {
             background: 'var(--bg-surface)',
             border: '1px solid var(--hairline)',
-            borderLeft: `3px solid ${color}`,
+            borderLeft: `2.5px solid ${color}`,
             boxShadow: lifted ? 'var(--shadow-float)' : undefined,
             outline: lifted ? '1.5px solid var(--accent)' : undefined,
             opacity: task.done ? 0.5 : 1,
@@ -507,6 +528,7 @@ function UntimedChip({ task, date, color, ghost, onOpen, onKeyDown }: {
   onOpen: () => void;
   onKeyDown: (e: React.KeyboardEvent) => void;
 }) {
+  const path = useSandglassStore((s) => calendarTaskPath(task, s.projects.find((p) => p.id === task.projectId)));
   const { attributes, listeners, setNodeRef } = useDraggable({ id: task.id, data: { task, from: { date, start: null } } satisfies DragData, disabled: task.done });
   const late = scheduledAfterDue(task, date);
   return (
@@ -515,8 +537,8 @@ function UntimedChip({ task, date, color, ghost, onOpen, onKeyDown }: {
       {...attributes}
       {...listeners}
       data-drag-item
+      title={path}
       aria-label={`${task.title}，${dayLabel(date)} 未定时${late ? '，晚于截止' : ''}`}
-      title={task.title}
       onClick={onOpen}
       onKeyDown={onKeyDown}
       className="min-w-0 rounded-[var(--radius-sm)] outline-none focus-visible:shadow-[0_0_0_2px_var(--bg-surface),0_0_0_3.5px_var(--accent)]"

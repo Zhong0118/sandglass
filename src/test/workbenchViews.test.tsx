@@ -1,0 +1,128 @@
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+import { useState } from 'react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { createSeedSnapshot } from '../data/seed';
+import { useSandglassStore } from '../store/useSandglassStore';
+import { DayPanel } from '../views/calendar/DayPanel';
+import { AllTasksView } from '../views/tasks/AllTasksView';
+import { ReviewArchive } from '../views/review/ReviewArchive';
+import { useTaskColumns } from '../views/tasks/useTaskColumns';
+
+const seed = createSeedSnapshot();
+const p = seed.projects[0];
+const t = { ...seed.tasks[0], projectId: p.id, personalTodoLane: null, done: false, dueDate: null, boardStatus: 'todo' as const };
+const initial = useSandglassStore.getState();
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  useSandglassStore.setState(initial, true);
+});
+
+it('无截止日默认收录，已完成可选，归档始终排除；状态和风险取交集', () => {
+  useSandglassStore.setState({ projects: [p, { ...p, id: 'archived', status: 'done' }], tasks: [
+    { ...t, id: 'none', title: '没有截止', priority: 'medium' },
+    { ...t, id: 'done', title: '已交稿', done: true, boardStatus: 'done' },
+    { ...t, id: 'old', title: '旧项目', projectId: 'archived' },
+    { ...t, id: 'urgent', title: '紧急进行中', boardStatus: 'doing', priority: 'high', deferCount: 4 },
+  ] });
+  render(<AllTasksView />);
+  expect(screen.getByText('没有截止')).toBeVisible();
+  expect(screen.queryByText('已交稿')).toBeNull();
+  fireEvent.click(screen.getByLabelText('含已完成'));
+  expect(screen.getByText('已交稿')).toBeVisible();
+  expect(screen.queryByText('旧项目')).toBeNull();
+  for (const name of ['进行中', '高优先', '顺延 3+']) fireEvent.click(screen.getByRole('button', { name }));
+  expect(screen.queryByText('没有截止')).toBeNull();
+  expect(screen.getByText('紧急进行中')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '待验收' }));
+  expect(screen.queryByText('紧急进行中')).toBeNull();
+  expect(screen.getByRole('button', { name: '进行中' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+it('列宽拖动预览，放下才保存；重开沿用列序，损坏偏好恢复默认', () => {
+  const first = renderHook(useTaskColumns);
+  act(() => first.result.current.resize('project', 1000, false));
+  expect(localStorage.getItem('sandglass.taskTable.widths')).toBeNull();
+  act(() => {
+    first.result.current.resize('project', 1000, true);
+    first.result.current.saveOrder(['title', 'due', 'project', 'status', 'priority']);
+  });
+  first.unmount();
+  const next = renderHook(useTaskColumns);
+  expect(next.result.current.widths.project).toBe(640);
+  expect(next.result.current.order.slice(0, 2)).toEqual(['title', 'due']);
+  localStorage.setItem('sandglass.taskTable.order', '["due","title","due","due","status"]');
+  expect(renderHook(useTaskColumns).result.current.order[0]).toBe('title');
+});
+
+it('同名阶段按项目分树，交付与任务归入阶段，直属任务保留在根层', () => {
+  const date = '2026-12-11';
+  const phase = { ...p.milestones[0], id: 'phase', title: '验收', goal: '核对验收记录', done: false, date };
+  const project = { ...p, milestones: [phase], deliverables: [{ ...p.deliverables[0], milestoneId: phase.id, title: '样稿', status: 'review' as const, targetDate: date }] };
+  useSandglassStore.setState({ projects: [project, { ...project, id: 'other', title: '另一个项目' }], tasks: [
+    { ...t, id: 'child', title: '校对', scheduledDate: date, milestoneId: 'phase' },
+    { ...t, id: 'root', title: '项目联络', scheduledDate: date, milestoneId: null },
+  ] });
+  function Panel() {
+    const [expanded, setExpanded] = useState<string | null>(null);
+    return <DayPanel date={date} expanded={expanded} setExpanded={setExpanded} onClose={() => {}} />;
+  }
+  render(<Panel />);
+  const root = screen.getByRole('button', { name: p.title }).closest('section')!;
+  const branch = within(root).getByRole('button', { name: /验收 结束/ });
+  const children = within(branch.parentElement!);
+  expect(children.getByText('校对')).toBeVisible();
+  expect(children.getByText('样稿 交付')).toBeVisible();
+  expect(children.queryByText('项目联络')).toBeNull();
+  fireEvent.click(branch);
+  expect(screen.getAllByText(/目标 · 核对验收记录/)).toHaveLength(1);
+  fireEvent.click(branch);
+  expect(screen.queryByText(/目标 · 核对验收记录/)).toBeNull();
+});
+
+it('档案保留已归档项目的计划外产出与缺少完成日期的旧任务', () => {
+  useSandglassStore.setState({ projects: [{ ...p, status: 'done' }], tasks: [
+    { ...t, done: true, id: 'old', title: '旧数据', completedAt: null },
+    { ...t, done: true, id: 'quick', title: '额外产出', isQuickWin: true, completedAt: new Date(2026, 11, 11).getTime() },
+  ] });
+  render(<ReviewArchive />);
+  fireEvent.click(screen.getByRole('button', { name: '已完成任务' }));
+  expect(screen.getAllByRole('heading').map((el) => el.textContent)).toEqual(['2026 年 12 月', '完成日期未记录']);
+  expect(screen.getByText('额外产出')).toBeVisible();
+  expect(screen.getByText('旧数据')).toBeVisible();
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '额外' } });
+  expect(screen.queryByText('旧数据')).toBeNull();
+});
+
+it('历史分页内保留月份，并可从下一页搜索到完整历史里的任务', () => {
+  useSandglassStore.setState({ projects: [p], tasks: Array.from({ length: 6 }, (_, i) => ({
+    ...t, id: String(i), title: `归档记录${i}`, done: true, completedAt: new Date(2026, 11, i + 1).getTime(),
+  })) });
+  render(<ReviewArchive />);
+  fireEvent.click(screen.getByRole('button', { name: '已完成任务' }));
+  expect(screen.getAllByRole('button', { name: /归档记录/ })).toHaveLength(4);
+  fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+  expect(screen.getAllByRole('button', { name: /归档记录/ })).toHaveLength(2);
+  expect(screen.getByRole('heading', { name: '2026 年 12 月' })).toBeVisible();
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '记录5' } });
+  expect(screen.getByText('归档记录5')).toBeVisible();
+});
+
+
+it('所选项目在任务表打开期间归档时，恢复全部项目', () => {
+  const other = { ...p, id: 'other', title: '另一个项目' };
+  useSandglassStore.setState({ projects: [p, other], tasks: [{ ...t, projectId: other.id, title: '继续推进' }] });
+  render(<AllTasksView />);
+  const picker = screen.getByRole('combobox', { name: '筛选项目' });
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+  try {
+    fireEvent.click(picker);
+    fireEvent.click(screen.getByRole('option', { name: p.title }));
+    expect(screen.queryByText('继续推进')).toBeNull();
+    act(() => useSandglassStore.setState({ projects: [{ ...p, status: 'done' }, other] }));
+    expect(picker).toHaveTextContent('全部项目');
+    expect(screen.getByText('继续推进')).toBeVisible();
+  } finally {
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+  }
+});

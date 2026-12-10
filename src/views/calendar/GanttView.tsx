@@ -491,7 +491,8 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                                 borderTop: '1px solid var(--hairline)',
                               }}
                             >
-                              <div className="flex min-w-0 items-center gap-1.5 pl-6 pr-3 text-xs">
+                              <div className="relative flex min-w-0 items-center gap-1.5 pl-6 pr-3 text-xs">
+                                <i aria-hidden="true" className="absolute bottom-1/2 left-2 h-6 w-3 border-b border-l border-[var(--hairline-strong)]" />
                                 <span
                                   className="font-mono-num flex shrink-0 items-center gap-0.5 font-bold"
                                   style={{ color: p.color }}
