@@ -141,6 +141,15 @@ export function AllTasksView() {
     [tasks, today],
   );
 
+  // 对临时待办应用优先级和逾期筛选（临时待办无项目/状态维度）
+  const filteredPersonal = useMemo(() => {
+    if (filter.projectId !== 'all') return [];
+    return personalPending
+      .filter(t => filter.priority === 'all' || t.priority === filter.priority)
+      .filter(t => !filter.overdue || isOverdue(t, today))
+      .filter(t => !filter.deferred || t.deferCount >= 3);
+  }, [personalPending, filter, today]);
+
   const live = useMemo(() => liveTasks(tasks, projects), [tasks, projects]);
 
   const filtered = useMemo(() => {
@@ -161,7 +170,7 @@ export function AllTasksView() {
       });
   }, [live, filter, today, projectMap, activeProjects]);
 
-  const hasPersonal = personalPending.length > 0;
+  const hasPersonal = filteredPersonal.length > 0;
 
   const chip = (label: string, active: boolean, onClick: () => void) => (
     <button
@@ -236,10 +245,10 @@ export function AllTasksView() {
             {personalOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
             临时待办
             <span className="font-mono-num ml-1 text-xs font-normal" style={{ color: 'var(--ink-muted)' }}>
-              {personalPending.length}
+              {filteredPersonal.length}
             </span>
           </button>
-          {personalOpen && personalPending.map((t) => (
+          {personalOpen && filteredPersonal.map((t) => (
             <TaskRow key={t.id} task={t} project={undefined} />
           ))}
         </div>

@@ -304,7 +304,7 @@ export function moveSharedMaterials(projects: Project[], moves: ReturnType<typeo
       if (!ids.size) continue;
       for (const material of projectMaterials(project)) {
         if (!ids.has(material.id) || materialKey(material.kind, material.value) !== materialKey(old.kind, old.value)) continue;
-        bindMaterial(pool, { ...material, kind: next.kind === 'link' || material.kind === 'link' ? next.kind : material.kind, value: next.value });
+        bindMaterial(pool, { ...material, kind: next.kind, value: next.value });
       }
     }
     return pool.links === project.links && pool.localPaths === project.localPaths ? project : { ...project, ...pool, updatedAt: Date.now() };

@@ -142,8 +142,28 @@ export function applyTaskPatch(
       });
     }
   }
+  // 重新打开任务：若等待目标已完成，解除关联（计时器不会再触发释放事件）
+  if (!merged.done && target.done && merged.waitingOn?.kind === 'task') {
+    const waitedTask = tasks.find(t => t.id === merged.waitingOn!.id);
+    if (waitedTask?.done) merged.waitingOn = null;
+  }
+
+  // 草稿保存时目标可能已在其他窗口完成，拦截任务类型；交付物需调用方在 store 层过滤
+  if (merged.waitingOn?.kind === 'task' && patch.waitingOn != null) {
+    const waitedTask = tasks.find(t => t.id === merged.waitingOn!.id);
+    if (waitedTask?.done) merged.waitingOn = null;
+  }
+
   let updated = [...spawned, ...tasks.map(t => t.id === id ? merged : t)];
-  const released = newlyDone ? releaseWaiters('task', id, updated, merged.projectId ?? undefined) : [];
+  // 项目变更时，等待者的 waitingOn.projectId 仍指向旧项目，需同时用旧 projectId 释放
+  const released = newlyDone
+    ? [
+        ...releaseWaiters('task', id, updated, merged.projectId ?? undefined),
+        ...(target.projectId && merged.projectId !== target.projectId
+          ? releaseWaiters('task', id, updated, target.projectId)
+          : []),
+      ]
+    : [];
   updated = patchWaiters(updated, released, now);
   if (merged.projectId !== target.projectId || merged.title !== target.title) {
     updated = updated.map(t => t.waitingOn?.kind === 'task' && t.waitingOn.id === id

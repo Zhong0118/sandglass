@@ -132,7 +132,7 @@ export const AGENT_TOOLS: AgentTool[] = [
         estimated_minutes: n('预估分钟数'),
         board_status: e(['todo', 'doing', 'review'], '看板列：待开始 / 进行中 / 待验收任务（完成用 complete_task）'),
         phase_id: s('移到同一项目的哪个阶段（id 或名称）'),
-        waiting_on: { description: '等待的任务或交付物，传 null 解除关联并保留文字', anyOf: [
+        waiting_on: { description: '等待的任务或交付物；传 null 时会同时清空在等什么和跟进日，要保留文字先抄进 waiting_for', anyOf: [
           obj({ kind: e(['task', 'deliverable'], '对象类型'), id: s('对象 id') }, ['kind', 'id']), { type: 'null' },
         ] },
         waiting_for: s('在等什么；空字符串结束等待，并清空跟进日'),

@@ -50,7 +50,7 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
       projects: moveSharedMaterials(s.projects, confirmed).map(item => item.id === p.id ? result.project : item),
       notes: result.notes,
       tasks: patchWaiters(!previous || previous.title === result.deliverable.title ? s.tasks : s.tasks.map(t =>
-        t.waitingOn?.kind === 'deliverable' && t.waitingOn.id === id ? { ...t, waitingFor: result.deliverable.title } : t), released),
+        t.waitingOn?.kind === 'deliverable' && t.waitingOn.id === id && t.waitingOn.projectId === p.id ? { ...t, waitingFor: result.deliverable.title } : t), released),
     }));
     await get().persist();
     const message = releasedMessage(result.deliverable.title, '已交付', released);

@@ -43,7 +43,7 @@ export function DeliverableCard({ project, item: d, tasks, target, edit }: {
   const region = useId();
   const materials = deliverableMaterials(project, d);
   const projects = useSandglassStore(s => s.projects);
-  const waiters = waitersOf('deliverable', d.id, tasks);
+  const waiters = waitersOf('deliverable', d.id, tasks, project.id);
   const relatedTasks = [...tasks.filter(t => t.projectId === project.id && t.deliverableId === d.id && !waiters.includes(t)), ...waiters];
   const relatedNotes = deliverableNotes(notes, project.id, d.id);
   const checked = d.criteria.filter(c => c.checkedOn).length;
