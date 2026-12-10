@@ -147,7 +147,11 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
 
   const resizeMove = (e: React.PointerEvent) => {
     if (!resize) return;
-    const end = Math.min(DAY_MINUTES - 1, Math.max(resize.start + SNAP_MINUTES, snapMinutes(resize.from + ((e.clientY - resize.y) / PH) * 60)));
+    const dy = ((e.clientY - resize.y) / PH) * 60;
+    // 纵向位移未超过吸附阈值时保留原结束时间，避免横向轻触就改写时间
+    const end = Math.abs(dy) < SNAP_MINUTES / 2
+      ? resize.from
+      : Math.min(DAY_MINUTES - 1, Math.max(resize.start + SNAP_MINUTES, snapMinutes(resize.from + dy)));
     if (end !== resize.end) setResize({ ...resize, end });
   };
   const resizeEnd = () => {

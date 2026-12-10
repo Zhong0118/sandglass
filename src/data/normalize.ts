@@ -163,7 +163,13 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
     dayGrades: Array.isArray(snapshot.dayGrades) ? snapshot.dayGrades : [],
     notes: Array.isArray(snapshot.notes) ? snapshot.notes.map(normalizeNote) : [],
     dueItems: Array.isArray(snapshot.dueItems)
-      ? snapshot.dueItems.map((item) => item.amount === 0 ? { ...item, amount: null } : item)
+      ? snapshot.dueItems.map((item) => ({
+          ...(item.amount === 0 ? { ...item, amount: null } : item),
+          // 确保 payments 始终是数组（旧备份可能缺字段），并清除零元记录
+          payments: Array.isArray(item.payments)
+            ? item.payments.filter((p: { amount?: number }) => p.amount !== 0)
+            : [],
+        }))
       : [],
     settings: {
       ...DEFAULT_SETTINGS,

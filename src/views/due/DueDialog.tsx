@@ -5,6 +5,7 @@ import { Dialog } from '../../components/Dialog';
 import { Segmented } from '../../components/Segmented';
 import { Select } from '../../components/Select';
 import { CURRENCIES, DUE_CATEGORIES, DUE_CYCLES, defaultRemindDays, formatMoney, parseDueAmount } from '../../domain/dueItems';
+import { externalUrl, LINK_HINT } from '../../domain/deliverables';
 import type { Currency, DueCategory, DueItem } from '../../domain/types';
 import type { DueInput } from '../../store/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
@@ -68,6 +69,7 @@ function DueForm({ item, onClose }: { item: DueItem | null; onClose: () => void 
   const restore = useSandglassStore((s) => s.restoreDueItem);
   const remove = useSandglassStore((s) => s.deleteDueItem);
   const deletePayment = useSandglassStore((s) => s.deleteDuePayment);
+  const showToast = useSandglassStore((s) => s.showToast);
   const [form, setForm] = useState<DueInput>(() => (item ? pick(item) : blank()));
   const [editedDate, setEditedDate] = useState<string>();
   const dueDate = editedDate ?? item?.dueDate ?? form.dueDate;
@@ -81,13 +83,18 @@ function DueForm({ item, onClose }: { item: DueItem | null; onClose: () => void 
     set({ category, remindDays: form.remindDays === defaultRemindDays(form.category) ? defaultRemindDays(category) : form.remindDays });
 
   const save = () => {
+    const urlTrimmed = form.url.trim();
+    if (urlTrimmed && !externalUrl(urlTrimmed)) {
+      showToast(`链接格式无效：${LINK_HINT}`);
+      return;
+    }
     const input: DueInput = {
       ...form,
       dueDate,
       title: form.title.trim(),
       amount,
       autoRenew: repeating && form.autoRenew,
-      url: form.url.trim(),
+      url: urlTrimmed,
       note: form.note.trim(),
     };
     if (item) update(item.id, input);
