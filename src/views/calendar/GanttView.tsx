@@ -438,7 +438,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
 
                           {/* Lower Layer: Real Daily Effort Micro-Pixel Pulse */}
                           <div
-                            className="relative z-10 grid gap-[2px]"
+                            className="relative z-10 grid justify-items-center"
                             style={{ gridTemplateColumns: `repeat(${spanDays}, minmax(0, 1fr))` }}
                             title="下方点阵反映每日真实投入时长"
                           >
@@ -446,7 +446,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                               <span
                                 key={cell.date}
                                 title={`${p.title} · ${cell.date} · 专注 ${cell.minutes}m / 完成 ${cell.completed} 项`}
-                                className="block h-2 rounded-[var(--radius-dot)]"
+                                className="block h-2 w-2 shrink-0 rounded-[var(--radius-dot)]"
                                 style={{
                                   background:
                                     cell.level === 0
