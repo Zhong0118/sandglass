@@ -98,12 +98,16 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
       const col = Math.min(6, Math.max(0, Math.floor((x - r.left) / (r.width / 7))));
       // 时间块跟着按住的位置走；从「未定时」拖进来的，块顶对着指针
       const top = y - r.top - (m.from.start === null ? 0 : m.grabY);
-      return { date: dates[col], start: clampSlotStart(snapMinutes((top / PH) * 60), lengthOf(m.task)) };
+      const minutes = (top / PH) * 60;
+      if (m.from.start !== null && Math.abs(minutes - m.from.start) < SNAP_MINUTES / 2) return { date: dates[col], start: m.from.start };
+      return { date: dates[col], start: clampSlotStart(snapMinutes(minutes), lengthOf(m.task)) };
     },
     step: (slot, key, m) => {
       if (key === 'ArrowLeft' || key === 'ArrowRight') return { ...slot, date: shiftIso(slot.date, key === 'ArrowLeft' ? -1 : 1) };
       if ((key === 'ArrowUp' || key === 'ArrowDown') && slot.start !== null) {
-        return { ...slot, start: clampSlotStart(slot.start + (key === 'ArrowUp' ? -SNAP_MINUTES : SNAP_MINUTES), lengthOf(m.task)) };
+        const down = key === 'ArrowDown';
+        const start = clampSlotStart(slot.start + (down ? SNAP_MINUTES : -SNAP_MINUTES), lengthOf(m.task));
+        return { ...slot, start: down ? Math.max(slot.start, start) : start };
       }
       return null;
     },

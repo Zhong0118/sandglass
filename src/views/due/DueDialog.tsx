@@ -71,7 +71,7 @@ function DueForm({ item, onClose }: { item: DueItem | null; onClose: () => void 
   const [form, setForm] = useState<DueInput>(() => (item ? pick(item) : blank()));
   const [editedDate, setEditedDate] = useState<string>();
   const dueDate = editedDate ?? item?.dueDate ?? form.dueDate;
-  const [amountDraft, setAmountDraft] = useState(item?.amount === null || !item ? '' : String(item.amount));
+  const [amountDraft, setAmountDraft] = useState(() => item?.amount?.toLocaleString('en-US', { useGrouping: false, maximumSignificantDigits: 21 }) ?? '');
   const set = (patch: Partial<DueInput>) => setForm((f) => ({ ...f, ...patch }));
   const amount = parseDueAmount(amountDraft);
   const valid = form.title.trim() !== '' && dueDate !== '' && (amount === null || Number.isFinite(amount));
@@ -142,7 +142,7 @@ function DueForm({ item, onClose }: { item: DueItem | null; onClose: () => void 
         </div>
       </Row>
       <Row label="下次到期">
-        <DateField label="下次到期" required value={dueDate} onChange={setEditedDate} />
+        <DateField label="下次到期" required value={dueDate} onChange={(date) => setEditedDate(date === item?.dueDate ? undefined : date)} />
       </Row>
       <Row label="重复">
         <Segmented label="重复" value={form.cycle} options={DUE_CYCLES} onChange={(cycle) => set({ cycle })} />

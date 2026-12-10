@@ -82,17 +82,25 @@ describe('到期事项页', () => {
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: '已处理' }));
     const ask = within(screen.getByRole('dialog', { name: '「信用卡还款」这期多少' }));
-    fireEvent.change(ask.getByLabelText('金额'), { target: { value: '12..5' } });
-    fireEvent.click(ask.getByRole('button', { name: '记下' }));
-    expect(get('due-card').endedAt).toBeNull();
+    for (const value of ['12..5', '.', '1,23.5', '-12', '1e2', '9'.repeat(310)]) {
+      fireEvent.change(ask.getByLabelText('金额'), { target: { value } });
+      expect(ask.getByRole('button', { name: '记下' })).toBeDisabled();
+      fireEvent.submit(ask.getByLabelText('金额').closest('form')!);
+      expect(get('due-card').endedAt).toBeNull();
+    }
     fireEvent.change(ask.getByLabelText('金额'), { target: { value: '12.50' } });
     fireEvent.click(ask.getByRole('button', { name: '记下' }));
     expect(get('due-card')).toMatchObject({ endedAt: '2026-12-08', payments: [{ amount: 12.5, date: '2026-12-08' }] });
   });
 
-  it('编辑框跨过自动滚期再改备注，不会回写旧到期日或重复记款', () => {
+  it.each([false, true])('编辑框跨过自动滚期再改备注，不回写旧日期或重复记款，改日期后撤回=%s', (revertDate) => {
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: '视频会员' }));
+    const date = within(screen.getByRole('dialog', { name: '编辑到期事项' })).getByLabelText('下次到期');
+    for (const value of revertDate ? ['2026-12-14', '2026-12-11'] : []) {
+      fireEvent.change(date, { target: { value } });
+      fireEvent.blur(date);
+    }
     vi.setSystemTime(new Date(2026, 11, 12, 10));
     act(() => st().rollDueItems());
     const dialog = within(screen.getByRole('dialog', { name: '编辑到期事项' }));
@@ -114,6 +122,47 @@ describe('到期事项页', () => {
     vi.setSystemTime(new Date(2027, 1, 12, 10));
     st().rollDueItems();
     expect(get(video.id).payments).toEqual([...video.payments, { date: '2027-02-11', amount: 25 }]);
+  });
+
+  it('跨日后先点不再续，停用日之前的付款仍然计入历史', () => {
+    vi.setSystemTime(new Date(2026, 11, 12, 10));
+    st().endDueItem('due-video');
+    expect(get('due-video').payments.at(-1)).toEqual({ date: '2026-12-11', amount: 25 });
+    st().restoreDueItem('due-video');
+    expect(get('due-video').payments.filter((p) => p.date === '2026-12-11')).toHaveLength(1);
+  });
+
+  it('恢复旧快照的停用事项时，补停用日前已到期的一笔，并跳过停用当天及以后的期次', () => {
+    const video = { ...get('due-video'), dueDate: '2026-10-11', endedAt: '2026-11-11', payments: [] };
+    useSandglassStore.setState({ dueItems: [video] });
+    st().restoreDueItem(video.id);
+    st().rollDueItems();
+    expect(get(video.id)).toMatchObject({ dueDate: '2026-12-11', payments: [{ date: '2026-10-11', amount: 25 }] });
+  });
+
+  it('沿用原有金额输入：接受分组整数加小数点，零元结清不产生付款记录', () => {
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: '视频会员' }));
+    const dialog = within(screen.getByRole('dialog', { name: '编辑到期事项' }));
+    fireEvent.change(dialog.getByLabelText('每期金额'), { target: { value: '1,234.' } });
+    fireEvent.click(dialog.getByRole('button', { name: '保存' }));
+    expect(get('due-video').amount).toBe(1234);
+
+    fireEvent.click(within(screen.getByRole('region', { name: '7 天内' })).getByRole('button', { name: '已还' }));
+    const ask = within(screen.getByRole('dialog', { name: '「信用卡还款」这期多少' }));
+    fireEvent.change(ask.getByLabelText('金额'), { target: { value: '0.00' } });
+    fireEvent.click(ask.getByRole('button', { name: '记下' }));
+    expect(get('due-card')).toMatchObject({ dueDate: '2027-01-12', payments: [] });
+  });
+
+  it('已保存的小数金额重新编辑备注时仍能保存原值', () => {
+    useSandglassStore.setState({ dueItems: [{ ...get('due-video'), amount: 0.0000001 }] });
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: '视频会员' }));
+    const dialog = within(screen.getByRole('dialog', { name: '编辑到期事项' }));
+    fireEvent.change(dialog.getByLabelText('备注'), { target: { value: '保留原价' } });
+    fireEvent.click(dialog.getByRole('button', { name: '保存' }));
+    expect(get('due-video')).toMatchObject({ amount: 0.0000001, note: '保留原价' });
   });
 
   it('新建：选证件默认提前 30 天；保存后出现在列表里', () => {

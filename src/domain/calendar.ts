@@ -20,7 +20,7 @@ export const toHHMM = (minutes: number) => {
 };
 /** 最晚要留得下可保存的结束时间（23:59），包括一分钟的短时段。 */
 export const clampSlotStart = (start: number, length: number) =>
-  Math.max(0, Math.min(start, DAY_MINUTES - length, DAY_MINUTES - 2));
+  Math.max(0, Math.min(start, DAY_MINUTES - 1 - length));
 
 export const snapMinutes = (minutes: number) => Math.round(minutes / SNAP_MINUTES) * SNAP_MINUTES;
 

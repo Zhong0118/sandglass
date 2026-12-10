@@ -40,7 +40,9 @@ const CYCLE_MONTHS = { month: 1, quarter: 3, year: 12 } as const;
 export function parseDueAmount(draft: string): number | null {
   const value = draft.trim();
   if (!value) return null;
-  return /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$|^\.\d+$/.test(value) ? Number(value.replace(/,/g, '')) : NaN;
+  if (!/^(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)$/.test(value)) return NaN;
+  const amount = Number(value.replace(/,/g, ''));
+  return amount === 0 ? null : amount;
 }
 
 export function formatMoney(amount: number, currency: Currency): string {
@@ -74,19 +76,19 @@ export function settleDueItem(item: DueItem, today: string, amount: number | nul
 }
 
 /** 自动续费按到期日补记；恢复已停用的事项时，跳过停用期间的扣款。 */
-export function advanceAutoRenew(item: DueItem, today: string, recordPayments: boolean): DueItem {
+export function advanceAutoRenew(item: DueItem, today: string, recordBefore = today): DueItem {
   if (!item.autoRenew || item.endedAt || item.cycle === 'none' || item.dueDate >= today) return item;
   let dueDate = item.dueDate;
   const payments = [...item.payments];
   while (dueDate < today) {
-    if (recordPayments && item.amount !== null) payments.push({ date: dueDate, amount: item.amount });
+    if (dueDate < recordBefore && item.amount !== null) payments.push({ date: dueDate, amount: item.amount });
     dueDate = nextDueDate({ ...item, dueDate })!;
   }
   return { ...item, dueDate, payments };
 }
 
 export function rollAutoRenew(items: DueItem[], today: string): DueItem[] {
-  const out = items.map((item) => advanceAutoRenew(item, today, true));
+  const out = items.map((item) => advanceAutoRenew(item, today));
   return out.some((item, i) => item !== items[i]) ? out : items;
 }
 

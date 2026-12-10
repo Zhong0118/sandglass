@@ -20,6 +20,12 @@ const renderCalendar = () =>
 const block = (title: string) => screen.getByRole('button', { name: new RegExp(`^${title}，`) });
 const press = (key: string) => fireEvent.keyDown(window, { key });
 
+const pointer = (target: EventTarget, type: string, x: number, id = 1, y = 50) => {
+  const e = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0 });
+  Object.defineProperties(e, { isPrimary: { value: id === 1 }, pointerId: { value: id } });
+  fireEvent(target as Element, e);
+};
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   vi.setSystemTime(new Date(2026, 11, 8, 10));
@@ -77,9 +83,42 @@ describe('日历 · 周', () => {
     fireEvent.click(screen.getByRole('button', { name: '周' }));
     fireEvent.keyDown(block('晚上写作'), { key: ' ' });
     press('ArrowDown');
-    expect(screen.getByText('周二 22:30–23:59')).toBeInTheDocument();
+    expect(screen.getByText('周二 22:29–23:59')).toBeInTheDocument();
     press('Enter');
-    expect(block('晚上写作')).toHaveAccessibleName(/22:30–23:59/);
+    expect(block('晚上写作')).toHaveAccessibleName(/22:29–23:59/);
+  });
+
+  it('23:59 开始且没有结束时间的任务，向下已经无处可移', () => {
+    useSandglassStore.setState({ tasks: [task('日末', { scheduledDate: '2026-12-08', scheduledStart: '23:59' })] });
+    renderCalendar();
+    fireEvent.click(screen.getByRole('button', { name: '周' }));
+    fireEvent.keyDown(block('日末'), { key: ' ' });
+    press('ArrowDown');
+    press('Enter');
+    expect(get('日末')).toMatchObject({ scheduledStart: '23:59', scheduledEnd: null });
+  });
+
+  it('指针只横移到隔天时，保留手填的非整刻开始时间和空结束时间', () => {
+    useSandglassStore.setState({ tasks: [task('短会', { scheduledDate: '2026-12-08', scheduledStart: '09:35' })] });
+    renderCalendar();
+    fireEvent.click(screen.getByRole('button', { name: '周' }));
+    const chip = block('短会');
+    const grid = chip.parentElement!.parentElement!;
+    const top = parseFloat(chip.style.top);
+    vi.spyOn(grid, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 700, 960));
+    vi.spyOn(chip, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, top, 100, 27));
+    const prev = Object.getOwnPropertyDescriptor(document, 'elementsFromPoint');
+    Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: () => [grid] });
+    try {
+      pointer(chip, 'pointerdown', 150, 1, top + 5);
+      pointer(document, 'pointermove', 250, 1, top + 5);
+      pointer(document, 'pointerup', 250, 1, top + 5);
+      expect(get('短会')).toMatchObject({ scheduledDate: '2026-12-09', scheduledStart: '09:35', scheduledEnd: null });
+    } finally {
+      act(() => vi.runOnlyPendingTimers());
+      if (prev) Object.defineProperty(document, 'elementsFromPoint', prev);
+      else Reflect.deleteProperty(document, 'elementsFromPoint');
+    }
   });
 
   it('Esc 放回原处；已完成的拿不起来', () => {
@@ -116,23 +155,38 @@ describe('日历 · 周', () => {
 });
 
 describe('日历 · 月', () => {
-  it('一次指针移动就越过拖动门槛时，松手使用指针所在的日期', () => {
-    renderCalendar();
+  it.each([
+    { immediate: false, id: 1, cancel: '' },
+    { immediate: true, id: 1, cancel: '' },
+    { immediate: false, id: 2, cancel: '' },
+    { immediate: true, id: 1, cancel: 'Escape' },
+    { immediate: false, id: 1, cancel: 'unmount' },
+  ])('按松手位置改期，连续事件=$immediate，指针=$id，取消=$cancel', ({ immediate, id, cancel }) => {
+    const page = renderCalendar();
     fireEvent.click(screen.getByRole('button', { name: '月' }));
     const chip = block('月底写总结');
     const source = chip.closest('[data-drop="day"]')!;
     const dest = screen.getByRole('button', { name: '12-30 周三，查看这天的安排' }).closest('[data-drop="day"]')!;
     const previous = Object.getOwnPropertyDescriptor(document, 'elementsFromPoint');
     Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: (x: number) => [x < 100 ? source : dest] });
-    const pointer = (target: EventTarget, type: string, x: number) => {
-      const e = new MouseEvent(type, { bubbles: true, clientX: x, clientY: 50, button: 0 });
-      Object.defineProperties(e, { isPrimary: { value: true }, pointerId: { value: 1 } });
-      fireEvent(target as Element, e);
-    };
     try {
       pointer(chip, 'pointerdown', 50);
-      pointer(document, 'pointermove', 150);
-      pointer(document, 'pointerup', 150);
+      const drop = () => {
+        pointer(document, 'pointermove', 150);
+        if (cancel === 'unmount') {
+          pointer(document, 'pointermove', 152);
+          page.unmount();
+        }
+        if (cancel === 'Escape') fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
+        pointer(document, 'pointerup', 150, id);
+      };
+      if (immediate) act(drop);
+      else drop();
+      expect(document.body.style.cursor).not.toBe('grabbing');
+      if (id !== 1 || cancel) {
+        expect(get('月底写总结').scheduledDate).toBe('2026-12-29');
+        return;
+      }
       expect(get('月底写总结')).toMatchObject({ scheduledDate: '2026-12-30', scheduledStart: '14:00', scheduledEnd: '15:00' });
       expect(block('月底写总结')).toHaveAccessibleName(/12-30/);
     } finally {

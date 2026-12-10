@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PointerSensor, useSensor, useSensors, type DragStartEvent } from '@dnd-kit/core';
+import { PointerSensor, useSensor, useSensors, type DragStartEvent, type PointerSensorOptions, type SensorProps } from '@dnd-kit/core';
 import { DAY_MINUTES, taskSlot, toHHMM } from '../../domain/calendar';
 import { scheduleAfterMove, type ScheduleMove } from '../../domain/reschedule';
 import type { Task } from '../../domain/types';
@@ -40,6 +40,17 @@ interface Options {
 
 const FLIP_MS = 500;
 
+// DndContext 首帧前松手或取消时可能没有 DragEndEvent，传感器仍会结束本次手势。
+class SchedulePointerSensor extends PointerSensor {
+  constructor(props: SensorProps<PointerSensorOptions & { release: (drop: boolean) => void }>) {
+    super({
+      ...props,
+      onEnd: () => { props.options.release(true); props.onEnd(); },
+      onCancel: () => { props.options.release(false); props.onCancel(); },
+    });
+  }
+}
+
 export const hhmm = (minutes: number) => (minutes >= DAY_MINUTES ? '24:00' : toHHMM(minutes));
 export const dayLabel = (date: string) => `${date.slice(5)} ${weekdayShort(date)}`;
 const describe = (slot: Slot) => `${dayLabel(slot.date)}${slot.start === null ? '' : ` ${hhmm(slot.start)}`}`;
@@ -74,7 +85,13 @@ export function useScheduleDrag(options: Options) {
   const movingRef = useRef<Moving | null>(null);
   const targetRef = useRef<Slot | null>(null);
   const pointer = useRef({ x: 0, y: 0 });
+  const releasePointer = useRef<(() => void) | null>(null);
   const endedAt = useRef(0);
+
+  useEffect(() => () => {
+    movingRef.current = null;
+    releasePointer.current?.();
+  }, []);
 
   const place = useCallback((slot: Slot | null) => {
     targetRef.current = slot;
@@ -82,6 +99,8 @@ export function useScheduleDrag(options: Options) {
   }, []);
 
   const finish = useCallback(() => {
+    releasePointer.current?.();
+    releasePointer.current = null;
     movingRef.current = null;
     setMoving(null);
     place(null);
@@ -111,24 +130,6 @@ export function useScheduleDrag(options: Options) {
     setFlipDir(flip ? (Number(flip.dataset.flip) as -1 | 1) : null);
     place(flip ? null : opts.current.locate(x, y, m));
   }, [place]);
-
-  // 指针拖动：跟着指针算落点（先于 @dnd-kit 的监听拿到位置）
-  const pointerDrag = moving?.via === 'pointer';
-  useEffect(() => {
-    if (!pointerDrag) return;
-    const onMove = (e: PointerEvent) => {
-      pointer.current = { x: e.clientX, y: e.clientY };
-      relocate();
-    };
-    window.addEventListener('pointermove', onMove, true);
-    window.addEventListener('pointerup', onMove, true);
-    document.body.style.cursor = 'grabbing';
-    return () => {
-      window.removeEventListener('pointermove', onMove, true);
-      window.removeEventListener('pointerup', onMove, true);
-      document.body.style.cursor = '';
-    };
-  }, [pointerDrag, relocate]);
 
   // 停在 ‹ › 上：每半秒翻一页，可以连翻
   useEffect(() => {
@@ -178,7 +179,14 @@ export function useScheduleDrag(options: Options) {
     setLive(`已拿起「${task.title}」，现在 ${describe(from)}`);
   }, [place]);
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  const sensors = useSensors(useSensor(SchedulePointerSensor, {
+    activationConstraint: { distance: 4 },
+    release: (drop) => {
+      if (movingRef.current?.via !== 'pointer') return;
+      if (drop) commit();
+      finish();
+    },
+  }));
   const onDragStart = (e: DragStartEvent) => {
     const data = e.active.data.current as DragData;
     const ev = e.activatorEvent as PointerEvent;
@@ -186,12 +194,27 @@ export function useScheduleDrag(options: Options) {
     const m: Moving = { task: data.task, via: 'pointer', from: data.from, grabY: block ? ev.clientY - block.top : 0 };
     movingRef.current = m;
     pointer.current = { x: ev.clientX, y: ev.clientY };
+    // 起拖时同步监听：快速松手可能早于下一次渲染。捕获阶段先于传感器的结束回调。
+    const onPointer = (event: PointerEvent) => {
+      if (event.pointerId !== ev.pointerId) {
+        // 传感器会在任一指针松手时结束，清空落点以取消本次改期。
+        if (event.type === 'pointerup') place(null);
+        return;
+      }
+      pointer.current = { x: event.clientX, y: event.clientY };
+      relocate();
+    };
+    window.addEventListener('pointermove', onPointer, true);
+    window.addEventListener('pointerup', onPointer, true);
+    const cursor = document.body.style.cursor;
+    document.body.style.cursor = 'grabbing';
+    releasePointer.current = () => {
+      window.removeEventListener('pointermove', onPointer, true);
+      window.removeEventListener('pointerup', onPointer, true);
+      document.body.style.cursor = cursor;
+    };
     setMoving(m);
     relocate();
-  };
-  const onDragEnd = () => {
-    commit();
-    finish();
   };
 
   return {
@@ -202,6 +225,6 @@ export function useScheduleDrag(options: Options) {
     pickUp,
     /** 刚拖完松手时浏览器还会补一个 click，别把任务打开 */
     justDropped: () => Date.now() - endedAt.current < 300,
-    dnd: { sensors, accessibility: DND_A11Y, onDragStart, onDragMove: relocate, onDragEnd, onDragCancel: finish },
+    dnd: { sensors, accessibility: DND_A11Y, onDragStart, onDragMove: relocate },
   };
 }

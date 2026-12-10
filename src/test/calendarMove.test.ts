@@ -41,8 +41,17 @@ describe('日历拖动改排期', () => {
 
   it('结束到 24:00 就停住，不跨到第二天', () => {
     expect(scheduleAfterMove(task(), { kind: 'slot', date: '2026-12-09', start: toMinutes('23:30') })).toMatchObject({
-      scheduledStart: '22:30', scheduledEnd: '23:59',
+      scheduledStart: '22:29', scheduledEnd: '23:59',
     });
+  });
+
+  it('拖到日末保留两分钟、十分钟与接近全天的时长，超长预估最多占当天', () => {
+    for (const [end, start] of [['00:02', '23:57'], ['00:10', '23:49'], ['23:59', '00:00']]) {
+      expect(scheduleAfterMove(task({ scheduledStart: '00:00', scheduledEnd: end }), { kind: 'slot', date: '2026-12-10', start: 1440 }))
+        .toMatchObject({ scheduledStart: start, scheduledEnd: '23:59' });
+    }
+    expect(scheduleAfterMove(task({ scheduledStart: null, scheduledEnd: null, estimatedMinutes: 1500 }), { kind: 'slot', date: '2026-12-10', start: 1440 }))
+      .toMatchObject({ scheduledStart: '00:00', scheduledEnd: '23:59' });
   });
 
   it('移动日末的一分钟任务仍是可编辑的有效时段，只换日期保留未填写的结束时间', () => {
