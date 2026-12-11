@@ -1,3 +1,4 @@
+import { useLocalPref } from '../../hooks/useLocalPref';
 import { Segmented } from '../../components/Segmented';
 import { useMemo, useState } from 'react';
 import { Archive, Copy, Download, Search } from 'lucide-react';
@@ -14,17 +15,20 @@ import { buildProjectPhaseReportMarkdown } from '../../utils/artifactExport';
 import { isoDateOfTs, todayIso } from '../../utils/date';
 import { PhaseReportButton } from '../../components/PhaseReportButton';
 
-const PAGE_SIZE = 4;
+const PAGE_SIZES = [10, 20, 50, 100] as const;
 const states = ['全部', '进行中', '已结束'] as const;
 
 export function ReviewArchive() {
   const [mode, setMode] = useSessionState<'phase' | 'tasks'>('review.archive.mode', 'phase');
   const [historyPage, setHistoryPage] = useState(1);
+  const [pageSize, setPageSize] = useLocalPref<typeof PAGE_SIZES[number]>('review.archive.pageSize', 20,
+    (v): v is typeof PAGE_SIZES[number] => PAGE_SIZES.some((size) => size === v));
   const tasks = useSandglassStore((s) => s.tasks);
   const projects = useSandglassStore((s) => s.projects);
   const [projectId, setProject] = useSessionState('review.archive.project', 'all');
   const [status, setStatus] = useSessionState<typeof states[number]>('review.archive.status', '全部');
   const [query, setQuery] = useSessionState('review.archive.query', '');
+  const [monthFilter, setMonthFilter] = useSessionState('review.archive.month', 'all');
   const rows = useMemo(() => {
     const term = query.trim().toLowerCase();
     return projects.filter((p) => projectId === 'all' || p.id === projectId).flatMap((project) =>
@@ -39,6 +43,18 @@ export function ReviewArchive() {
     ).sort((a, b) => b.phase.date.localeCompare(a.phase.date));
   }, [projects, projectId, status, query]);
 
+  // 所有有记录的月份（用于月份筛选下拉）
+  const historyMonths = useMemo(() => {
+    if (mode !== 'tasks') return [];
+    const months = new Set<string>();
+    for (const task of tasks) {
+      if (!task.done || (projectId !== 'all' && projectId !== task.projectId)) continue;
+      if (task.completedAt !== null) months.add(isoDateOfTs(task.completedAt).slice(0, 7));
+    }
+    return [...months].sort().reverse();
+  }, [mode, tasks, projectId]);
+
+  const month = historyMonths.includes(monthFilter) ? monthFilter : 'all';
   const history = useMemo(() => {
     if (mode !== 'tasks') return [];
     const term = query.trim().toLowerCase();
@@ -49,13 +65,15 @@ export function ReviewArchive() {
       const phase = project?.milestones.find((m) => m.id === task.milestoneId);
       const path = [project?.title ?? (task.personalTodoLane ? '临时待办' : '未关联项目'), phase && phaseName(phase.title)].filter(Boolean).join(' › ');
       if (![task.title, path].some((v) => v.toLowerCase().includes(term))) return [];
-      return [{ task, project, path, date: task.completedAt === null ? '' : isoDateOfTs(task.completedAt), time: task.completedAt ?? -Infinity }];
+      const date = task.completedAt === null ? '' : isoDateOfTs(task.completedAt);
+      if (month !== 'all' && date.slice(0, 7) !== month) return [];
+      return [{ task, project, path, date, time: task.completedAt ?? -Infinity }];
     }).sort((a, b) => b.time - a.time);
-  }, [mode, projects, tasks, projectId, query]);
+  }, [mode, projects, tasks, projectId, query, month]);
 
-  const pageCount = Math.max(1, Math.ceil(history.length / PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(history.length / pageSize));
   const page = Math.min(historyPage, pageCount);
-  const visible = history.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const visible = history.slice((page - 1) * pageSize, page * pageSize);
 
   async function exportArchive() {
     const { tasks, focusSessions, notes, showToast } = useSandglassStore.getState();
@@ -68,9 +86,13 @@ export function ReviewArchive() {
       {mode === 'phase' && !!rows.length && <PageAction><PageActionButton icon={Download} label="导出档案" onClick={() => void exportArchive()} /></PageAction>}
       <div className="flex flex-wrap items-center gap-2">
         <Segmented label="档案视图" value={mode} onChange={setMode} options={[{ key: 'phase', label: '阶段档案' }, { key: 'tasks', label: '已完成任务' }]} />
-        <Select ariaLabel="筛选项目" value={projectId} onChange={(id) => { setProject(id); setHistoryPage(1); }} className="max-w-[220px]"
+        <Select ariaLabel="筛选项目" value={projectId} onChange={(id) => { setProject(id); setMonthFilter('all'); setHistoryPage(1); }} className="max-w-[220px]"
           options={[{ value: 'all', label: '全部项目' }, ...projects.map((p) => ({ value: p.id, label: p.title, dot: p.color }))]} />
         {mode === 'phase' && <Segmented label="阶段状态" value={status} onChange={setStatus} options={states.map((key) => ({ key, label: key }))} />}
+        {mode === 'tasks' && historyMonths.length > 0 && (
+          <Select ariaLabel="完成月份" value={month} onChange={(m) => { setMonthFilter(m); setHistoryPage(1); }} className="max-w-[160px]"
+            options={[{ value: 'all', label: '全部月份' }, ...historyMonths.map((m) => ({ value: m, label: `${m.slice(0, 4)} 年 ${Number(m.slice(5))} 月` }))]} />
+        )}
         <label className="flex min-w-0 items-center gap-2 rounded-[var(--radius-md)] border border-[var(--hairline)] bg-[var(--bg-elevated)] px-2.5 focus-within:border-[var(--accent)]">
           <Search size={13} className="shrink-0 text-[var(--ink-muted)]" />
           <input type="search" aria-label="搜索档案" value={query} onChange={(e) => { setQuery(e.target.value); setHistoryPage(1); }} placeholder={mode === 'phase' ? '搜索阶段、总结或交付物' : '搜索任务、项目或阶段'} className="w-44 min-w-0 bg-transparent py-1.5 text-xs outline-none" />
@@ -88,11 +110,19 @@ export function ReviewArchive() {
             <span className="num text-xs text-[var(--ink-muted)]">{task.actualMinutes} 分钟</span>
           </button>
         </div>)}
-        {pageCount > 1 && <nav aria-label="已完成任务分页" className="mt-3 flex items-center justify-end gap-3 text-xs text-[var(--ink-muted)]">
-          <button type="button" className="sg-link disabled:opacity-40" disabled={page === 1} onClick={() => setHistoryPage(page - 1)}>上一页</button>
-          <span className="num">{page} / {pageCount}</span>
-          <button type="button" className="sg-link disabled:opacity-40" disabled={page === pageCount} onClick={() => setHistoryPage(page + 1)}>下一页</button>
-        </nav>}
+        <div className="mt-3 flex flex-wrap items-center justify-end gap-3 text-xs text-[var(--ink-muted)]">
+          <Select ariaLabel="每页条数" value={String(pageSize)} variant="ghost"
+            options={PAGE_SIZES.map((size) => ({ value: String(size), label: `每页 ${size} 条` }))}
+            onChange={(value) => {
+              const size = PAGE_SIZES.find((n) => String(n) === value);
+              if (size) { setPageSize(size); setHistoryPage(1); }
+            }} />
+          {pageCount > 1 && <nav aria-label="已完成任务分页" className="flex items-center gap-3">
+            <button type="button" className="sg-link disabled:opacity-40" disabled={page === 1} onClick={() => setHistoryPage(page - 1)}>上一页</button>
+            <span className="num">{page} / {pageCount}</span>
+            <button type="button" className="sg-link disabled:opacity-40" disabled={page === pageCount} onClick={() => setHistoryPage(page + 1)}>下一页</button>
+          </nav>}
+        </div>
       </section> : <>
       {rows.length === 0 && <EmptyState icon={Archive}>{query || projectId !== 'all' || status !== '全部' ? '没有符合筛选条件的阶段档案' : '填写阶段总结或结束阶段后，可在这里查看档案'}</EmptyState>}
       <div>

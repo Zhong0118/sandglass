@@ -15,7 +15,14 @@ const PAGE_SIZE = 20;
 const priorities = { high: '高', medium: '中', low: '低' };
 const colors = { high: 'var(--danger)', medium: 'var(--warning)', low: 'var(--ink-muted)' };
 const rank = { high: 0, medium: 1, low: 2 };
-const states = ['all', 'todo', 'doing', 'review'] as const;
+const states = ['active', 'todo', 'doing', 'review', 'done'] as const;
+const STATE_LABEL = { active: '未完成', ...TASK_BOARD_LABEL };
+const STATUS_TAG = {
+  todo: { color: 'var(--ink-muted)', bg: 'var(--badge-bg)' },
+  doing: { color: 'var(--accent-ink)', bg: 'var(--accent-soft)' },
+  review: { color: 'var(--warning)', bg: 'var(--warning-soft)' },
+  done: { color: 'var(--success)', bg: 'var(--success-soft)' },
+};
 const risks = { high: '高优先', overdue: '已逾期', deferred: '顺延 3+' };
 type Layout = ReturnType<typeof useTaskColumns>;
 
@@ -33,7 +40,10 @@ function TaskRow({ task, project, today, layout }: { task: Task; project?: Proje
     project: <span title={path} className="block break-words">{project && <i className="mr-1.5 inline-block size-1.5 rounded-full" style={{ background: project.color }} />}{path}</span>,
     priority: <span style={{ color: colors[task.priority] }}>{priorities[task.priority]}</span>,
     due: <span className="num" style={{ color: overdue ? 'var(--danger)' : undefined }}>{overdue && '逾期 '}{task.dueDate?.slice(5) ?? '—'}</span>,
-    status: TASK_BOARD_LABEL[task.boardStatus],
+    status: <span className="inline-flex w-fit items-center rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px] font-medium"
+      style={{ color: STATUS_TAG[task.boardStatus].color, background: STATUS_TAG[task.boardStatus].bg }}>
+      {TASK_BOARD_LABEL[task.boardStatus]}
+    </span>,
   };
   return <div className="grid border-b border-[var(--hairline)] px-2 text-xs text-[var(--ink-muted)] hover:bg-[var(--bg-hover)]" style={{ gridTemplateColumns: layout.template }}>
     {layout.order.map((c) => <div key={c} style={{ transform: `var(--task-col-${c}, none)`, transition: `var(--task-col-${c}-transition, none)`,
@@ -50,19 +60,28 @@ export function AllTasksView() {
   const table = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState(1);
   const [projectId, setProject] = useState('all');
-  const [status, setStatus] = useState<typeof states[number]>('all');
-  const [includeDone, setDone] = useState(false);
+  const [status, setStatus] = useState<typeof states[number]>('active');
   const [personalOpen, setPersonalOpen] = useState(false);
   const [risk, setRisk] = useState({ high: false, overdue: false, deferred: false });
   useEffect(() => {
     if (projectId !== 'all' && !projects.some((p) => p.id === projectId && p.status !== 'done')) setProject('all');
   }, [projects, projectId]);
+  // 切到「已完成」时清除并禁用「已逾期」
+  useEffect(() => {
+    if (status === 'done') setRisk((r) => ({ ...r, overdue: false }));
+  }, [status]);
   const active = projects.filter((p) => p.status !== 'done');
   const byId = new Map(active.map((p) => [p.id, p]));
   const order = new Map(active.map((p, i) => [p.id, i]));
-  const matches = (t: Task) => (includeDone || !t.done) && (projectId === 'all' || projectId === t.projectId)
-    && (status === 'all' || t.boardStatus === status) && (!risk.high || t.priority === 'high')
-    && (!risk.overdue || isOverdue(t, today)) && (!risk.deferred || t.deferCount >= 3);
+  const matches = (t: Task) => {
+    if (t.done !== (status === 'done')) return false;
+    if (status !== 'active' && t.boardStatus !== status) return false;
+    if (projectId !== 'all' && projectId !== t.projectId) return false;
+    if (risk.high && t.priority !== 'high') return false;
+    if (risk.overdue && !isOverdue(t, today)) return false;
+    if (risk.deferred && t.deferCount < 3) return false;
+    return true;
+  };
   const rows = liveTasks(tasks, projects).filter(matches).sort((a, b) =>
     (order.get(a.projectId ?? '') ?? active.length) - (order.get(b.projectId ?? '') ?? active.length) || rank[a.priority] - rank[b.priority]);
   const personal = tasks.filter((t) => t.personalTodoLane && !t.projectId && matches(t)).sort((a, b) => a.createdAt - b.createdAt);
@@ -73,7 +92,7 @@ export function AllTasksView() {
   const end = Math.min(start + PAGE_SIZE, total);
   const projectPage = rows.slice(start, end);
   const personalPage = personalOpen ? personal.slice(Math.max(0, start - rows.length), Math.max(0, end - rows.length)) : [];
-  useEffect(() => { setPage(1); }, [projectId, status, includeDone, risk]);
+  useEffect(() => { setPage(1); }, [projectId, status, risk]);
   useEffect(() => { setPage((p) => Math.min(p, pages)); }, [pages]);
   function goToPage(next: number) {
     setPage(next);
@@ -86,20 +105,20 @@ export function AllTasksView() {
     <div className="flex flex-wrap items-center gap-2">
       <Select ariaLabel="筛选项目" value={projectId} onChange={setProject} className="max-w-[200px]"
         options={[{ value: 'all', label: '全部项目' }, ...active.map((p) => ({ value: p.id, label: p.title, dot: p.color }))]} />
-      <Segmented label="任务状态" value={status} onChange={setStatus} options={states.map((key) => ({ key, label: key === 'all' ? '全部' : TASK_BOARD_LABEL[key] }))} />
+      <Segmented label="任务状态" value={status} onChange={setStatus} options={states.map((key) => ({ key, label: STATE_LABEL[key] }))} />
       <i className="h-4 w-px bg-[var(--hairline-strong)]" />
       {(Object.keys(risks) as (keyof typeof risks)[]).map((key) => {
         const tone = key === 'deferred' ? 'warning' : 'danger';
-        return <button type="button" key={key} aria-pressed={risk[key]} onClick={() => setRisk({ ...risk, [key]: !risk[key] })}
-          className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border px-2 py-1 text-xs"
+        const disabled = key === 'overdue' && status === 'done';
+        return <button type="button" key={key} aria-pressed={risk[key]} disabled={disabled} onClick={() => setRisk({ ...risk, [key]: !risk[key] })}
+          className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border px-2 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-40"
           style={{ borderColor: risk[key] ? `var(--${tone})` : 'var(--hairline)', color: risk[key] ? `var(--${tone})` : 'var(--ink-muted)', background: risk[key] ? `var(--${tone}-soft)` : undefined }}>
           {key === 'overdue' && <CircleAlert size={11} />}{risks[key]}
         </button>;
       })}
     </div>
     <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[var(--ink-muted)]">
-      <span>{includeDone ? '全部任务' : '全部未完成任务'} · 含无截止日 · 不含已归档项目</span>
-      <label className="flex items-center gap-1"><input type="checkbox" checked={includeDone} onChange={(e) => setDone(e.target.checked)} />含已完成</label>
+      <span>{status === 'done' ? '已完成任务' : '未完成任务'} · 含无截止日 · 不含已归档项目</span>
     </div>
     <div className="sg-l1 min-w-0 overflow-x-auto">
       <div ref={table} className="isolate w-max min-w-full">
