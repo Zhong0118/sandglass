@@ -28,7 +28,11 @@ it('无截止日默认收录，已完成可选，归档始终排除；状态和�
   render(<AllTasksView />);
   expect(screen.getByText('没有截止')).toBeVisible();
   expect(screen.queryByText('已交稿')).toBeNull();
-  fireEvent.click(screen.getByLabelText('含已完成'));
+  fireEvent.click(screen.getByRole('button', { name: '已逾期' }));
+  fireEvent.click(screen.getByRole('button', { name: '已完成' }));
+  expect(screen.getByRole('button', { name: '已逾期' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '已逾期' })).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.queryByText('没有截止')).toBeNull();
   expect(screen.getByText('已交稿')).toBeVisible();
   expect(screen.queryByText('旧项目')).toBeNull();
   for (const name of ['进行中', '高优先', '顺延 3+']) fireEvent.click(screen.getByRole('button', { name }));
@@ -95,12 +99,12 @@ it('档案保留已归档项目的计划外产出与缺少完成日期的旧任�
 });
 
 it('历史分页内保留月份，并可从下一页搜索到完整历史里的任务', () => {
-  useSandglassStore.setState({ projects: [p], tasks: Array.from({ length: 6 }, (_, i) => ({
+  useSandglassStore.setState({ projects: [p], tasks: Array.from({ length: 22 }, (_, i) => ({
     ...t, id: String(i), title: `归档记录${i}`, done: true, completedAt: new Date(2026, 11, i + 1).getTime(),
   })) });
   render(<ReviewArchive />);
   fireEvent.click(screen.getByRole('button', { name: '已完成任务' }));
-  expect(screen.getAllByRole('button', { name: /归档记录/ })).toHaveLength(4);
+  expect(screen.getAllByRole('button', { name: /归档记录/ })).toHaveLength(20);
   fireEvent.click(screen.getByRole('button', { name: '下一页' }));
   expect(screen.getAllByRole('button', { name: /归档记录/ })).toHaveLength(2);
   expect(screen.getByRole('heading', { name: '2026 年 12 月' })).toBeVisible();
@@ -157,4 +161,33 @@ it('折叠的临时待办不占页，展开后和项目任务合计每页最多 
   fireEvent.click(screen.getByRole('button', { name: /临时待办/ }));
   expect(screen.getByText('项目任务0')).toBeVisible();
   expect(screen.queryByRole('button', { name: '上一页' })).toBeNull();
+});
+
+it('档案可记住每页条数，月份筛选从全部记录取数并返回第一页', () => {
+  const tasks = Array.from({ length: 24 }, (_, i) => ({
+    ...t, done: true, id: String(i), title: `月度产出${i}`, completedAt: new Date(2026, i === 0 ? 10 : 11, i + 1).getTime(),
+  }));
+  useSandglassStore.setState({ projects: [p], tasks });
+  const mounted = render(<ReviewArchive />);
+  fireEvent.click(screen.getByRole('button', { name: '已完成任务' }));
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+  try {
+    fireEvent.click(screen.getByRole('combobox', { name: '每页条数' }));
+    expect(screen.getAllByRole('option').map((opt) => opt.textContent)).toEqual(['每页 10 条', '每页 20 条', '每页 50 条', '每页 100 条']);
+    fireEvent.click(screen.getByRole('option', { name: '每页 10 条' }));
+    expect(screen.getAllByRole('button', { name: /月度产出/ })).toHaveLength(10);
+    mounted.unmount();
+    render(<ReviewArchive />);
+    expect(screen.getByRole('combobox', { name: '每页条数' })).toHaveTextContent('每页 10 条');
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+    fireEvent.click(screen.getByRole('combobox', { name: '完成月份' }));
+    fireEvent.click(screen.getByRole('option', { name: '2026 年 11 月' }));
+    expect(screen.getAllByRole('button', { name: /月度产出/ })).toHaveLength(1);
+    expect(screen.getByText('月度产出0')).toBeVisible();
+    fireEvent.click(screen.getByRole('combobox', { name: '完成月份' }));
+    fireEvent.click(screen.getByRole('option', { name: '全部月份' }));
+    expect(screen.getByRole('button', { name: '上一页' })).toBeDisabled();
+  } finally {
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+  }
 });
