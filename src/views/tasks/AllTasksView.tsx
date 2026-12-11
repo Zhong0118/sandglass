@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, CircleAlert } from 'lucide-react';
 import { PageStatus } from '../../components/PageHeaderSlots';
 import { Segmented } from '../../components/Segmented';
@@ -11,6 +11,7 @@ import { useSandglassStore } from '../../store/useSandglassStore';
 import { useTaskColumns } from './useTaskColumns';
 import { TaskTableHeader } from './TaskColumns';
 
+const PAGE_SIZE = 20;
 const priorities = { high: '高', medium: '中', low: '低' };
 const colors = { high: 'var(--danger)', medium: 'var(--warning)', low: 'var(--ink-muted)' };
 const rank = { high: 0, medium: 1, low: 2 };
@@ -34,8 +35,10 @@ function TaskRow({ task, project, today, layout }: { task: Task; project?: Proje
     due: <span className="num" style={{ color: overdue ? 'var(--danger)' : undefined }}>{overdue && '逾期 '}{task.dueDate?.slice(5) ?? '—'}</span>,
     status: TASK_BOARD_LABEL[task.boardStatus],
   };
-  return <div className="grid items-center border-b border-[var(--hairline)] px-2 py-2 text-xs text-[var(--ink-muted)] hover:bg-[var(--bg-hover)]" style={{ gridTemplateColumns: layout.template }}>
-    {layout.order.map((c) => <div key={c} className={`min-w-0 px-2 ${c === 'title' ? 'text-[13px]' : ''}`}>{cells[c]}</div>)}
+  return <div className="grid border-b border-[var(--hairline)] px-2 text-xs text-[var(--ink-muted)] hover:bg-[var(--bg-hover)]" style={{ gridTemplateColumns: layout.template }}>
+    {layout.order.map((c) => <div key={c} style={{ transform: `var(--task-col-${c}, none)`, transition: `var(--task-col-${c}-transition, none)`,
+      background: `var(--task-col-${c}-bg, transparent)`, zIndex: `var(--task-col-${c}-z, auto)` }}
+      className={`relative flex min-w-0 flex-col justify-center px-2 py-2 ${c === 'title' ? 'text-[13px]' : ''}`}>{cells[c]}</div>)}
   </div>;
 }
 
@@ -44,6 +47,8 @@ export function AllTasksView() {
   const tasks = useSandglassStore((s) => s.tasks);
   const today = useToday();
   const layout = useTaskColumns();
+  const table = useRef<HTMLDivElement>(null);
+  const [page, setPage] = useState(1);
   const [projectId, setProject] = useState('all');
   const [status, setStatus] = useState<typeof states[number]>('all');
   const [includeDone, setDone] = useState(false);
@@ -61,6 +66,19 @@ export function AllTasksView() {
   const rows = liveTasks(tasks, projects).filter(matches).sort((a, b) =>
     (order.get(a.projectId ?? '') ?? active.length) - (order.get(b.projectId ?? '') ?? active.length) || rank[a.priority] - rank[b.priority]);
   const personal = tasks.filter((t) => t.personalTodoLane && !t.projectId && matches(t)).sort((a, b) => a.createdAt - b.createdAt);
+  const total = rows.length + (personalOpen ? personal.length : 0);
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const current = Math.min(page, pages);
+  const start = (current - 1) * PAGE_SIZE;
+  const end = Math.min(start + PAGE_SIZE, total);
+  const projectPage = rows.slice(start, end);
+  const personalPage = personalOpen ? personal.slice(Math.max(0, start - rows.length), Math.max(0, end - rows.length)) : [];
+  useEffect(() => { setPage(1); }, [projectId, status, includeDone, risk]);
+  useEffect(() => { setPage((p) => Math.min(p, pages)); }, [pages]);
+  function goToPage(next: number) {
+    setPage(next);
+    table.current?.scrollIntoView?.({ block: 'start' });
+  }
   const renderRow = (t: Task) => <TaskRow key={t.id} task={t} project={byId.get(t.projectId ?? '')} layout={layout} today={today} />;
 
   return <div className="flex min-w-0 flex-col gap-3">
@@ -84,15 +102,23 @@ export function AllTasksView() {
       <label className="flex items-center gap-1"><input type="checkbox" checked={includeDone} onChange={(e) => setDone(e.target.checked)} />含已完成</label>
     </div>
     <div className="sg-l1 min-w-0 overflow-x-auto">
-      <div className="w-max min-w-full">
-        <TaskTableHeader layout={layout} />
-        {rows.map(renderRow)}
+      <div ref={table} className="isolate w-max min-w-full">
+        <TaskTableHeader layout={layout} table={table} />
+        {projectPage.map(renderRow)}
         {!rows.length && <p className="p-4 text-xs text-[var(--ink-muted)]">{personal.length ? '没有符合条件的项目任务' : '没有符合条件的任务'}</p>}
-        {!!personal.length && <button type="button" aria-expanded={personalOpen} onClick={() => setPersonalOpen(!personalOpen)} className="flex items-center gap-2 px-4 py-2 text-xs">
+        {!!personal.length && <button type="button" aria-expanded={personalOpen} onClick={() => {
+          if (!personalOpen) setPage(Math.floor(rows.length / PAGE_SIZE) + 1);
+          setPersonalOpen(!personalOpen);
+        }} className="flex items-center gap-2 px-4 py-2 text-xs">
           {personalOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}临时待办 · {personal.length}
         </button>}
-        {personalOpen && personal.map(renderRow)}
+        {personalPage.map(renderRow)}
       </div>
     </div>
+    {pages > 1 && <nav aria-label="任务表分页" className="flex items-center justify-end gap-3 text-xs text-[var(--ink-muted)]">
+      <span className="num" aria-live="polite">第 {start + 1}–{end} 项，共 {total} 项</span>
+      <button type="button" className="sg-link disabled:opacity-40" disabled={current === 1} onClick={() => goToPage(current - 1)}>上一页</button>
+      <button type="button" className="sg-link disabled:opacity-40" disabled={current === pages} onClick={() => goToPage(current + 1)}>下一页</button>
+    </nav>}
   </div>;
 }

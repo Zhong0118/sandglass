@@ -126,3 +126,35 @@ it('所选项目在任务表打开期间归档时，恢复全部项目', () => {
     Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
   }
 });
+
+it('任务先筛选再每页显示 20 项，最后一页清空后回到有效页', () => {
+  const tasks = Array.from({ length: 21 }, (_, i) => ({ ...t, id: String(i), title: `项目任务${i}`, boardStatus: 'doing' as const }));
+  useSandglassStore.setState({ projects: [p], tasks });
+  render(<AllTasksView />);
+  expect(screen.getAllByRole('button', { name: /^项目任务/ })).toHaveLength(20);
+  fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+  expect(screen.getByText('项目任务20')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '进行中' }));
+  expect(screen.getByText('第 1–20 项，共 21 项')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+  act(() => useSandglassStore.setState({ tasks: tasks.map((task) => task.id === '20' ? { ...task, done: true, boardStatus: 'done' } : task) }));
+  expect(screen.getByText('项目任务0')).toBeVisible();
+  expect(screen.queryByRole('navigation', { name: '任务表分页' })).toBeNull();
+});
+
+it('折叠的临时待办不占页，展开后和项目任务合计每页最多 20 项', () => {
+  useSandglassStore.setState({ projects: [p], tasks: [
+    ...Array.from({ length: 19 }, (_, i) => ({ ...t, id: String(i), title: `项目任务${i}` })),
+    ...Array.from({ length: 3 }, (_, i) => ({ ...t, id: `temp${i}`, title: `随手记${i}`, projectId: null, personalTodoLane: 'today' as const })),
+  ] });
+  render(<AllTasksView />);
+  expect(screen.queryByRole('button', { name: '下一页' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /临时待办/ }));
+  expect(screen.getByText('第 1–20 项，共 22 项')).toBeVisible();
+  expect(screen.getAllByRole('button', { name: /^随手记/ })).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+  expect(screen.getAllByRole('button', { name: /^随手记/ })).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: /临时待办/ }));
+  expect(screen.getByText('项目任务0')).toBeVisible();
+  expect(screen.queryByRole('button', { name: '上一页' })).toBeNull();
+});
