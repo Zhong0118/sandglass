@@ -263,3 +263,16 @@ it('从阶段页回到日历后保持展开', () => {
   renderCalendar();
   expect(screen.getByText(/目标 · 检查验收/)).toBeVisible();
 });
+
+it('关闭日详情时焦点回到原日期，切换周月以选中日为中心', () => {
+  renderCalendar();
+  fireEvent.click(screen.getByRole('button', { name: '月' }));
+  const label = '12-29 周二，查看这天的安排';
+  fireEvent.click(screen.getByLabelText(label));
+  expect(screen.getByLabelText('关闭这天的安排')).toHaveFocus();
+  fireEvent.click(screen.getByRole('button', { name: '周' }));
+  expect(screen.getByLabelText(label)).toHaveAttribute('aria-pressed', 'true');
+  press('Escape');
+  expect(screen.queryByText('在这天新建任务')).toBeNull();
+  expect(screen.getByLabelText(label)).toHaveFocus();
+});

@@ -1,3 +1,5 @@
+import { motion } from 'framer-motion';
+import { useDialogEscape } from '../../hooks/useDialogKeyboard';
 import { phaseTaskCounts } from '../../domain/telemetry';
 import { phaseName } from '../../domain/phase';
 import { ChevronRight, Flag } from 'lucide-react';
@@ -21,6 +23,12 @@ export function DayPanel({ date, expanded, setExpanded, onClose, phaseSelection 
   const openReview = useSandglassStore((s) => s.openReview);
   const jumpTo = useSandglassStore((s) => s.jumpTo);
 
+  const taskOpen = useSandglassStore((s) => s.taskDialog.open);
+  useDialogEscape(!taskOpen, onClose);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (!useSandglassStore.getState().taskDialog.open) closeButton.current?.focus({ preventScroll: true });
+  }, [date]);
   const scroller = useRef<HTMLDivElement>(null);
   const phaseHeader = useRef<HTMLButtonElement>(null);
   const details = useRef<HTMLDivElement>(null);
@@ -45,10 +53,13 @@ export function DayPanel({ date, expanded, setExpanded, onClose, phaseSelection 
   const done = list.filter((x) => x.task.done).length;
 
   return (
-    <aside
+    <motion.aside
+      initial={{ x: 10 }}
+      animate={{ x: 0 }}
+      transition={{ duration: 0.15 }}
       aria-label={`${formatFriendlyDate(date)}的安排`}
-      className="sticky top-1 flex max-h-[calc(100vh-7.5rem)] w-[clamp(205px,22vw,280px)] shrink-0 flex-col overflow-hidden rounded-[var(--radius-lg)]"
-      style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline-strong)', boxShadow: 'var(--shadow-card)' }}
+      className="sticky top-1 z-20 col-start-1 row-start-1 flex max-h-[calc(100vh-7.5rem)] w-[min(340px,90%)] flex-col justify-self-end overflow-hidden rounded-[var(--radius-lg)] shadow-[var(--shadow-float)] @min-[960px]:col-start-2 @min-[960px]:w-[clamp(280px,22vw,340px)] @min-[960px]:shadow-[var(--shadow-card)]"
+      style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline-strong)' }}
     >
       <div className="flex items-start gap-2 px-4 pb-2.5 pt-3.5" style={{ borderBottom: '1px solid var(--hairline)' }}>
         <div className="min-w-0 flex-1">
@@ -59,6 +70,7 @@ export function DayPanel({ date, expanded, setExpanded, onClose, phaseSelection 
         </div>
         <button
           type="button"
+          ref={closeButton}
           onClick={onClose}
           aria-label="关闭这天的安排"
           className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] hover:bg-[var(--bg-hover)]"
@@ -68,14 +80,14 @@ export function DayPanel({ date, expanded, setExpanded, onClose, phaseSelection 
         </button>
       </div>
 
-      <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-1.5">
+      <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 py-1.5">
         {!marks.length && list.length === 0 && <EmptyState icon={ListTodo} className="py-3">这天没有排任务</EmptyState>}
         {[...projects, null].map((project) => {
           const items = list.filter(({ task }) => project ? task.projectId === project.id : !projects.some((p) => p.id === task.projectId));
           const events = marks.filter((m) => m.projectId === project?.id);
           if (!items.length && !events.length) return null;
           return (
-            <section key={project?.id ?? 'unassigned'} className="py-2">
+            <section key={project?.id ?? 'unassigned'} className="border-b border-[var(--hairline)] py-2.5 last-of-type:border-b-0">
               {project ? <button type="button" title={project.title} onClick={() => useSandglassStore.getState().openProject(project.id)}
                 className="flex max-w-full items-center gap-1.5 text-xs font-semibold hover:underline">
                 <i className="size-2 shrink-0 rounded-full" style={{ background: project.color }} />
@@ -90,9 +102,9 @@ export function DayPanel({ date, expanded, setExpanded, onClose, phaseSelection 
                 const open = key === expanded;
                 const event = nodes.find((mark) => mark.kind === 'phase');
                 const progress = phase && open && phaseTaskCounts(tasks.filter((t) => t.projectId === project?.id), phase.id);
-                return <div key={key} className="ml-1 mt-1 border-l border-[var(--hairline)] pl-2">
+                return <div key={key} className="mt-1">
                   {phase && <button ref={open ? phaseHeader : undefined} type="button" aria-expanded={open} onClick={() => setExpanded(open ? null : key)}
-                    className="flex w-full items-center gap-1 py-1 text-left text-xs">
+                    className="flex w-full items-center gap-1 rounded-[var(--radius-sm)] py-1 text-left text-xs hover:bg-[var(--bg-hover)]">
                     <ChevronRight size={12} className={open ? 'shrink-0 rotate-90' : 'shrink-0'} />
                     <Flag size={11} className="shrink-0" style={{ color: project?.color }} />
                     <span className="min-w-0 break-words">{event?.label ?? phaseName(phase.title)}</span>
@@ -103,7 +115,7 @@ export function DayPanel({ date, expanded, setExpanded, onClose, phaseSelection 
                     {phase.summary && <p className="break-words">结论 · {phase.summary}</p>}
                     <button type="button" className="sg-link" onClick={() => useSandglassStore.getState().openProject(project!.id, phase.id, 'milestones')}>去阶段页 →</button>
                   </div>}
-                  <div className={phase ? 'ml-3 border-l border-[var(--hairline)] pl-2' : ''}>
+                  <div className={phase ? 'ml-1.5 border-l border-[var(--hairline)] pl-2' : ''}>
                     {project && nodes.filter((m) => m.kind !== 'phase').map((mark) => <CalendarMarkLink key={mark.kind + mark.id} mark={mark} project={project} />)}
                     {children.map(({ task: t, slot }) => (
                       <div key={t.id} className="flex items-center gap-2 py-1.5 text-xs">
@@ -165,6 +177,6 @@ export function DayPanel({ date, expanded, setExpanded, onClose, phaseSelection 
         看这天的复盘
         <ArrowRight size={12} />
       </button>
-    </aside>
+    </motion.aside>
   );
 }

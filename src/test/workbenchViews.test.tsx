@@ -200,15 +200,22 @@ it('返回任务表保留筛选、页码；临时待办只在有内容的页显�
   const view = render(<AllTasksView />);
   fireEvent.click(screen.getByText('高优先'));
   fireEvent.click(screen.getByText('下一页'));
+  const table = () => screen.getByRole('region', { name: '跨项目任务表' });
+  table().scrollTop = 210;
   view.unmount();
   render(<AllTasksView />);
   expect(screen.getByText('高优先')).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByText('任务20')).toBeVisible();
+  expect(table().scrollTop).toBe(210);
   const button = () => screen.getByRole('button', { name: /临时待办/ });
+  const reveal = vi.fn();
+  button().scrollIntoView = reveal;
   fireEvent.click(button());
+  expect(reveal).toHaveBeenCalledWith({ block: 'start' });
   expect(screen.getByText('取快递')).toBeVisible();
   fireEvent.click(screen.getByText('上一页'));
   expect(button()).not.toHaveAttribute('aria-expanded', 'true');
+  expect(table().scrollTop).toBe(0);
   fireEvent.click(button());
   expect(screen.getByText('取快递')).toBeVisible();
 });
@@ -223,7 +230,47 @@ it('档案主动翻页后显示月标题，重新进入时保留页码', () => {
   section.scrollIntoView = vi.fn();
   fireEvent.click(screen.getByText('下一页'));
   expect(section.scrollIntoView).toHaveBeenCalled();
+  expect(section).toHaveFocus();
   view.unmount();
   render(<ReviewArchive />);
   expect(screen.getByText('2 / 2')).toBeVisible();
+});
+
+it('任务表的等待事项保留截止信息，和首页一样从常规逾期中分开', () => {
+  useSandglassStore.setState({ projects: [p], tasks: [
+    { ...t, id: 'wait', title: '等校对', dueDate: '2020-01-02', waitingFor: '导师回复' },
+    { ...t, id: 'late', title: '交初稿', dueDate: '2020-01-03' },
+  ] });
+  render(<AllTasksView />);
+  expect(screen.getByText('等 · 导师回复')).toBeVisible();
+  expect(screen.getByText('01-02')).toBeVisible();
+  fireEvent.click(screen.getByText('已逾期'));
+  expect(screen.queryByText('等校对')).toBeNull();
+  expect(screen.getByText('交初稿')).toBeVisible();
+});
+
+it('任务名和项目列使用剩余宽度，手动指定的列宽不被自动分配覆盖', () => {
+  const el = document.createElement('div');
+  Object.defineProperty(el, 'clientWidth', { value: 1006 });
+  const viewport = { current: el };
+  const layout = renderHook(() => useTaskColumns(viewport));
+  expect(Object.values(layout.result.current.widths).reduce((a, b) => a + b)).toBe(990);
+  expect(layout.result.current.widths.title).toBeGreaterThan(400);
+  act(() => layout.result.current.resize('title', 350, true));
+  expect(layout.result.current.widths.title).toBe(350);
+});
+
+it('宽窗按方向键微调时不跳到固定上限，拖过旧默认宽度不弹回', () => {
+  const el = document.createElement('div');
+  Object.defineProperty(el, 'clientWidth', { value: 1646 });
+  const viewport = { current: el };
+  const layout = renderHook(() => useTaskColumns(viewport));
+  const width = layout.result.current.widths.title;
+  act(() => layout.result.current.resize('title', width - 16, true));
+  expect(layout.result.current.widths.title).toBe(width - 16);
+  layout.unmount();
+  const next = renderHook(() => useTaskColumns(viewport));
+  expect(next.result.current.widths.title).toBe(width - 16);
+  act(() => next.result.current.resize('title', 250, false));
+  expect(next.result.current.widths.title).toBe(250);
 });

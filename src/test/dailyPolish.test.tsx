@@ -286,3 +286,13 @@ it('起止日期：日历上先点开始再点截止，两个日期一起交出�
   fireEvent.click(day('24'));
   expect(onChange).toHaveBeenLastCalledWith('2026-12-10', '2026-12-24');
 });
+
+it('用任务卡的移至菜单换列时沿用完成规则，归档项目没有此入口', async () => {
+  const task = await st().addTask({ title: '提交终稿', projectId: project.id });
+  const board = render(<TaskBoard project={project} projectTasks={[task]} milestoneFilter="all" />);
+  fireEvent.click(screen.getByRole('combobox', { name: '移动任务：提交终稿' }));
+  await act(async () => { fireEvent.click(screen.getByRole('option', { name: '已完成' })); });
+  expect(st().tasks[0]).toMatchObject({ boardStatus: 'done', done: true, completedAt: expect.any(Number) });
+  board.rerender(<TaskBoard project={{ ...project, status: 'done' }} projectTasks={st().tasks} milestoneFilter="all" />);
+  expect(screen.queryByRole('combobox', { name: '移动任务：提交终稿' })).toBeNull();
+});

@@ -17,6 +17,7 @@ import {
 import { liveTasks } from '../../domain/projectStatus';
 import { scheduleAfterMove } from '../../domain/reschedule';
 import type { Task } from '../../domain/types';
+import { useSessionScroll } from '../../hooks/useSessionState';
 import { PageStatus } from '../../components/PageHeaderSlots';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { getWeekDates, parseIsoDate, shiftIso, todayIso, weekdayShort } from '../../utils/date';
@@ -82,14 +83,10 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
   const total = days.reduce((n, d) => n + d.timed.length + d.untimed.length, 0);
 
   const gridRef = useRef<HTMLDivElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useSessionScroll('calendar.hours', SCROLL_TO_HOUR * PH - 8);
   const previewRef = useRef<HTMLDivElement>(null);
   const [resize, setResize] = useState<{ task: Task; date: string; y: number; start: number; from: number; end: number } | null>(null);
   const resizedAt = useRef(0);
-
-  useEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = SCROLL_TO_HOUR * PH - 8;
-  }, []);
 
   const drag = useScheduleDrag({
     locate: (x, y, m) => {
@@ -179,8 +176,8 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
         onToday={() => setAnchor(today)}
         tabs={tabs}
       />
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1 overflow-x-auto"><div className="min-w-[550px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3">
+        <div className="col-start-1 row-start-1 min-w-0 overflow-x-auto"><div className="min-w-[550px]">
         <div
           className="w-full min-w-0 flex-1 overflow-hidden rounded-[var(--radius-lg)]"
           style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline-strong)', boxShadow: 'var(--shadow-card)' }}
@@ -195,15 +192,15 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
                   key={date}
                   type="button"
                   onClick={() => onPickDay(selectedDay === date ? null : date)}
-                  aria-pressed={selectedDay === date}
+                  id={'calendar-date-' + date} aria-pressed={selectedDay === date}
                   aria-label={`${dayLabel(date)}，查看这天的安排`}
-                  className="flex min-w-0 items-center gap-1.5 px-2 py-2 text-left text-xs hover:bg-[var(--bg-hover)]"
+                  className="flex min-w-0 items-center gap-1 px-1.5 py-2 text-left text-[11px] @min-[780px]:text-xs hover:bg-[var(--bg-hover)]"
                   style={{
                     borderLeft: '1px solid var(--hairline)',
                     background: isToday ? 'var(--accent-soft)' : selectedDay === date ? 'var(--bg-elevated)' : undefined,
                     color: isToday || targetCol === i ? 'var(--accent-ink)' : 'var(--ink-secondary)',
                     fontWeight: isToday || targetCol === i || selectedDay === date ? 700 : 500,
-                    boxShadow: targetCol === i ? 'inset 0 -2px 0 var(--accent)' : undefined,
+                    boxShadow: targetCol === i || selectedDay === date ? 'inset 0 -2px 0 var(--accent)' : undefined,
                   }}
                 >
                   <span className="truncate">{weekdayShort(date)} <span className="font-mono-num">{date.slice(5).replace('-', '/')}</span></span>
@@ -221,7 +218,7 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
           </div>
 
           {dates.some((date) => marks.has(date)) && (
-            <div className="grid border-b border-[var(--hairline)]" style={{ gridTemplateColumns: COLS }}>
+            <div className="grid border-b border-[var(--hairline)] bg-[var(--bg-elevated)]" style={{ gridTemplateColumns: COLS }}>
               <div className="px-1 py-1.5 text-right text-[10.5px] text-[var(--ink-muted)]">节点</div>
               {dates.map((date) => {
                 const events = marks.get(date) ?? [];

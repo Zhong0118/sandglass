@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CircleHelp } from 'lucide-react';
 
 const arrow = 'px-btn relative flex h-8 w-8 items-center justify-center rounded-[var(--radius-md)]';
 
@@ -12,6 +12,7 @@ export function ScheduleToolbar({ unit, label, flipDir, onFlip, onToday, tabs }:
   onToday: () => void;
   tabs: ReactNode;
 }) {
+  const hint = unit === 'week' ? '拖动任务调整日期和时段，拖动下边缘改变时长' : '拖动任务改期，保留原时段';
   const name = (dir: -1 | 1) => `${dir < 0 ? '上' : '下'}${unit === 'week' ? '一周' : '个月'}`;
   const button = (dir: -1 | 1) => {
     const hot = flipDir === dir;
@@ -52,9 +53,14 @@ export function ScheduleToolbar({ unit, label, flipDir, onFlip, onToday, tabs }:
         </button>
         {button(1)}
         <span className="ml-2 text-[13.5px] font-semibold">{label}</span>
+        <span className="group relative text-[var(--ink-muted)]" tabIndex={0} aria-label={hint}>
+          <CircleHelp size={13} />
+          <span className="sg-menu absolute left-0 top-full z-30 hidden w-56 p-3 text-xs group-hover:block group-focus:block">
+            {hint}。点日期查看当天的项目，点任务或节点打开详情。
+          </span>
+        </span>
       </div>
       {tabs}
-      <p className="w-full text-xs text-[var(--ink-muted)]">{unit === 'week' ? '按时段看一周，拖动任务调整排期和时间。' : '按日期看整月，拖动任务改期并保留时段。'}点日期查看当天的项目，点任务或节点打开详情。</p>
     </div>
   );
 }

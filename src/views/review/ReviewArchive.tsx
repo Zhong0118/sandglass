@@ -24,6 +24,7 @@ export function ReviewArchive() {
   const historyList = useRef<HTMLElement>(null);
   function goToPage(page: number) {
     setHistoryPage(page);
+    historyList.current?.focus({ preventScroll: true });
     historyList.current?.scrollIntoView?.({ block: 'start' });
   }
   const [pageSize, setPageSize] = useLocalPref<typeof PAGE_SIZES[number]>('review.archive.pageSize', 20,
@@ -103,7 +104,7 @@ export function ReviewArchive() {
           <input type="search" aria-label="搜索档案" value={query} onChange={(e) => { setQuery(e.target.value); setHistoryPage(1); }} placeholder={mode === 'phase' ? '搜索阶段、总结或交付物' : '搜索任务、项目或阶段'} className="w-44 min-w-0 bg-transparent py-1.5 text-xs outline-none" />
         </label>
       </div>
-      {mode === 'tasks' ? <section ref={historyList} aria-label="已完成任务">
+      {mode === 'tasks' ? <section ref={historyList} tabIndex={-1} aria-label="已完成任务">
         {!history.length && <EmptyState icon={Archive}>没有符合条件的已完成任务</EmptyState>}
         {visible.map(({ task, project, path, date }, i) => <div key={task.id}>
           {date.slice(0, 7) !== visible[i - 1]?.date.slice(0, 7) && <h2 className="sg-section-title mb-1 mt-4">{date ? `${date.slice(0, 4)} 年 ${Number(date.slice(5, 7))} 月` : '完成日期未记录'}</h2>}

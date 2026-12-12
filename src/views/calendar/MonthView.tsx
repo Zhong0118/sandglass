@@ -82,8 +82,8 @@ export function MonthView({ tabs, panel, anchor, setAnchor, selectedDay, onPickD
         onToday={() => setAnchor(today)}
         tabs={tabs}
       />
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1 overflow-x-auto"><div className="min-w-[550px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3">
+        <div className="col-start-1 row-start-1 min-w-0 overflow-x-auto"><div className="min-w-[550px]">
         <div
           className="w-full min-w-0 flex-1 rounded-[var(--radius-lg)] p-2.5"
           style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline-strong)', boxShadow: 'var(--shadow-card)' }}
@@ -110,14 +110,14 @@ export function MonthView({ tabs, panel, anchor, setAnchor, selectedDay, onPickD
                   style={{
                     background: isTarget ? 'color-mix(in srgb, var(--accent) 8%, var(--bg-surface))' : inMonth ? 'var(--bg-surface)' : 'transparent',
                     border: isToday ? '1.5px solid var(--accent)' : inMonth ? '1px solid var(--hairline)' : '1px dashed var(--hairline-strong)',
-                    outline: isTarget ? '1.5px dashed var(--accent)' : undefined,
+                    outline: isTarget ? '1.5px dashed var(--accent)' : selectedDay === date ? '2px solid var(--accent)' : undefined,
                     outlineOffset: -1,
                   }}
                 >
                   <button
                     type="button"
                     onClick={() => onPickDay(selectedDay === date ? null : date)}
-                    aria-pressed={selectedDay === date}
+                    id={'calendar-date-' + date} aria-pressed={selectedDay === date}
                     aria-label={`${dayLabel(date)}，查看这天的安排`}
                     className="flex items-center justify-between rounded-[var(--radius-sm)] px-0.5 text-xs font-semibold hover:bg-[var(--bg-hover)]"
                     style={{
@@ -157,7 +157,8 @@ export function MonthView({ tabs, panel, anchor, setAnchor, selectedDay, onPickD
                     <button
                       type="button"
                       onClick={() => onPickDay(date)}
-                      className="mt-0.5 self-start rounded-[var(--radius-sm)] px-0.5 text-[10.5px] hover:bg-[var(--bg-hover)]"
+                      title={`查看${dayLabel(date)}的其余 ${more} 项`}
+                      className="mt-0.5 self-start rounded-[var(--radius-sm)] px-1 text-[10.5px] font-medium hover:bg-[var(--bg-hover)]"
                       style={{ color: 'var(--ink-muted)' }}
                     >
                       +{more}

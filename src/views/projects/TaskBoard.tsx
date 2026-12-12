@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, Play, Plus, Star } from 'lucide-react';
-import { DeliverableChip, MilestoneChip, PriorityMark } from '../../components/EntityChip';
+import { Flag, GripVertical, Play, Plus, Star } from 'lucide-react';
+import { Select } from '../../components/Select';
+import { DeliverableChip, PriorityMark } from '../../components/EntityChip';
 import { phaseCode, phaseName } from '../../domain/phase';
 import { canStartTaskFocus } from '../../domain/projectStatus';
 import { TASK_BOARD_LABEL, type Project, type Task, type TaskBoardStatus } from '../../domain/types';
@@ -12,12 +13,14 @@ import { useSandglassStore } from '../../store/useSandglassStore';
 
 const BOARD_COLS: TaskBoardStatus[] = ['todo', 'doing', 'review', 'done'];
 const RECENT_DONE_DAYS = 7;
+const statusOptions = BOARD_COLS.map(value => ({ value, label: TASK_BOARD_LABEL[value] }));
 
 function TaskBoardCard({
   task,
   milestoneLabel,
   deliverableLabel,
   color,
+  canMove,
   onEdit,
   onFocus,
   today,
@@ -27,6 +30,7 @@ function TaskBoardCard({
   milestoneLabel: string | null;
   deliverableLabel: string | null;
   color: string;
+  canMove: boolean;
   onEdit: () => void;
   onFocus?: () => void;
 }) {
@@ -36,7 +40,7 @@ function TaskBoardCard({
   const projects = useSandglassStore(s => s.projects);
   const doneSubs = task.subtasks.filter((s) => s.done).length;
 
-  const badges = milestoneLabel || task.isFocus || task.priority === 'high';
+  const badges = milestoneLabel || (!task.done && (task.isFocus || task.priority === 'high'));
   const handle = (
     <button
       {...listeners}
@@ -59,21 +63,23 @@ function TaskBoardCard({
         boxShadow: isDragging ? 'var(--shadow-float)' : 'none',
         opacity: isDragging ? 0.85 : 1,
       }}
-      className="group rounded-[var(--radius-md)] p-3 transition-shadow hover:border-[var(--hairline-strong)]"
+      className="group min-w-0 rounded-[var(--radius-md)] p-3 transition-shadow hover:shadow-[var(--shadow-card)] motion-reduce:transition-none"
     >
-      {badges && <div className="mb-1.5 flex items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-1">
-          {milestoneLabel && <MilestoneChip label={milestoneLabel} color={color} />}
-          {task.isFocus && <Star size={12} aria-label="今日主推" className="text-[var(--accent-ink)]" />}
-          {task.priority === 'high' && <PriorityMark />}
-        </div>
-        {handle}
+      {badges && <div className="mb-1.5 flex items-center gap-1.5">
+        {milestoneLabel && <span title={milestoneLabel} className="flex min-w-0 items-center gap-1 text-[11px] text-[var(--ink-muted)]">
+          <Flag size={11} className="shrink-0" style={{ color }} />
+          <span className="truncate">{milestoneLabel}</span>
+        </span>}
+        {!task.done && task.isFocus && <Star size={12} aria-label="今日主推" className="shrink-0 text-[var(--accent-ink)]" />}
+        {!task.done && task.priority === 'high' && <span className="shrink-0"><PriorityMark /></span>}
+        <span className="ml-auto flex shrink-0">{handle}</span>
       </div>}
 
       <div className="mb-2 flex items-start justify-between gap-2">
         <button
           type="button"
           onClick={onEdit}
+          aria-description={milestoneLabel ?? undefined}
           className={`min-w-0 break-words text-left text-[13.5px] font-semibold leading-snug hover:text-[var(--accent-ink)] ${
             task.done ? 'line-through opacity-65' : ''
           }`}
@@ -91,7 +97,7 @@ function TaskBoardCard({
       )}
 
       <div
-        className="font-mono-num flex items-center justify-between pt-2 text-[11px]"
+        className="font-mono-num flex flex-wrap items-center justify-between gap-1 pt-2 text-[11px]"
         style={{ borderTop: '1px solid var(--hairline)', color: 'var(--ink-muted)' }}
       >
         <div className="flex items-center gap-2">
@@ -103,6 +109,11 @@ function TaskBoardCard({
           <span>{task.actualMinutes > 0 ? `${task.actualMinutes}m` : `${task.estimatedMinutes}m`}</span>
           {task.dueDate && <span>{task.dueDate.slice(5)}</span>}
         </div>
+        {canMove && (
+          <Select ariaLabel={`移动任务：${task.title}`} display="移至" variant="ghost" align="end"
+            className="ml-auto shrink-0 font-sans @min-[930px]:hidden" value={task.boardStatus} options={statusOptions}
+            onChange={(next) => void useSandglassStore.getState().moveTaskBoardStatus(task.id, next)} />
+        )}
         {onFocus && (
           <button
             type="button"
@@ -149,7 +160,7 @@ function TaskBoardColumn({
   return (
     <div
       ref={setNodeRef}
-      className="flex min-h-[420px] flex-col gap-2 rounded-[var(--radius-lg)] p-1.5 transition-colors"
+      className="flex min-h-32 min-w-0 flex-col gap-2 rounded-[var(--radius-lg)] p-1.5 transition-colors motion-reduce:transition-none @min-[930px]:min-h-[420px]"
       style={{
         background: isOver ? 'var(--accent-soft)' : 'transparent',
         outline: isOver ? '1.5px dashed var(--accent)' : '1.5px dashed transparent',
@@ -183,6 +194,7 @@ function TaskBoardColumn({
           milestoneLabel={t.milestoneId ? milestoneMap.get(t.milestoneId) ?? null : null}
           deliverableLabel={t.deliverableId ? deliverableMap.get(t.deliverableId) ?? null : null}
           color={project.color}
+          canMove={project.status !== 'done'}
           onEdit={() => onEdit(t.id)}
           onFocus={canStartTaskFocus(t, project) ? () => onFocus(t.id) : undefined}
         />
@@ -237,8 +249,7 @@ export function TaskBoard({
     // 筛了阶段时卡片上不再重复写阶段名
     if (milestoneFilter !== 'all') return map;
     project.milestones.forEach((m, idx) => {
-      const name = phaseName(m.title);
-      map.set(m.id, `${phaseCode(idx)} · ${name.length > 8 ? `${name.slice(0, 8)}…` : name}`);
+      map.set(m.id, `${phaseCode(idx)} · ${phaseName(m.title)}`);
     });
     return map;
   }, [milestoneFilter, project]);
@@ -252,9 +263,9 @@ export function TaskBoard({
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="@container flex flex-col gap-3">
       <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
-        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 @min-[480px]:grid-cols-2 @min-[930px]:grid-cols-4">
           {BOARD_COLS.map((status) => (
             <TaskBoardColumn
               key={status}

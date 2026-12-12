@@ -28,12 +28,18 @@ export function CalendarView() {
   const [expanded, setExpanded] = useSessionState<string | null>('calendar.dayPhase', null);
   const [phaseSelection, setPhaseSelection] = useState(0);
   function changeMode(mode: CalendarMode) {
+    if (mode === viewMode) return;
     if (day && mode !== 'gantt') setAnchor(day);
     setViewMode(mode);
   }
   const tabs = <Segmented label="时间轴视图" value={viewMode} options={TABS} onChange={changeMode} />;
 
   if (viewMode === 'gantt') return <GanttView tabs={tabs} />;
+  function closeDay() {
+    document.getElementById('calendar-date-' + day)?.focus({ preventScroll: true });
+    setDay(null);
+    setExpanded(null);
+  }
   const props = {
     tabs,
     anchor,
@@ -48,10 +54,10 @@ export function CalendarView() {
       if (phaseId) setPhaseSelection((n) => n + 1);
       setExpanded(projectId && phaseId ? JSON.stringify([projectId, phaseId]) : null);
     },
-    panel: day && <DayPanel key={day} date={day} phaseSelection={phaseSelection} expanded={expanded} setExpanded={setExpanded} onClose={() => setDay(null)} />,
+    panel: day && <DayPanel key={day} date={day} phaseSelection={phaseSelection} expanded={expanded} setExpanded={setExpanded} onClose={closeDay} />,
   };
   return (
-    <motion.div className="flex flex-col gap-4">
+    <motion.div className="@container flex flex-col gap-3">
       <PageAction>
         <PageActionButton icon={Plus} label="新建任务" onClick={() => openTaskDialog()} />
       </PageAction>

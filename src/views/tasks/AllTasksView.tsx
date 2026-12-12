@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
-import { useSessionState } from '../../hooks/useSessionState';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useSessionScroll, useSessionState } from '../../hooks/useSessionState';
 import { Check, ChevronDown, ChevronRight, CircleAlert } from 'lucide-react';
+import { WaitingChip } from '../../components/WaitingChip';
 import { PageStatus } from '../../components/PageHeaderSlots';
 import { Segmented } from '../../components/Segmented';
 import { Select } from '../../components/Select';
@@ -28,17 +29,27 @@ const risks = { high: '高优先', overdue: '已逾期', deferred: '顺延 3+' }
 type Layout = ReturnType<typeof useTaskColumns>;
 
 function TaskRow({ task, project, today, layout }: { task: Task; project?: Project; today: string; layout: Layout }) {
-  const overdue = isOverdue(task, today);
+  const overdue = !task.waitingFor && isOverdue(task, today);
   const phase = project?.milestones.find((m) => m.id === task.milestoneId);
-  const path = [project?.title ?? '—', phase && phaseName(phase.title)].filter(Boolean).join(' › ');
+  const projectLabel = project?.title ?? (task.personalTodoLane ? '临时待办' : '未关联项目');
+  const path = [projectLabel, phase && phaseName(phase.title)].filter(Boolean).join(' › ');
   const cells = {
     title: <div className="flex min-w-0 items-start gap-2">
-      <button type="button" aria-label={task.done ? '取消完成' : '标为完成'} onClick={() => void useSandglassStore.getState().toggleTaskDone(task.id)}
+      <button type="button" aria-label={`${task.done ? '取消完成' : '标为完成'}：${task.title}`} onClick={() => void useSandglassStore.getState().toggleTaskDone(task.id)}
         className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--hairline-strong)] text-[var(--success)]">{task.done && <Check size={12} />}</button>
-      <button type="button" onClick={() => useSandglassStore.getState().openTaskDialog({ taskId: task.id })}
-        className={`min-w-0 break-words text-left hover:underline ${task.done ? 'line-through text-[var(--ink-muted)]' : 'text-[var(--ink-primary)]'}`}>{task.title}</button>
+      <div className="flex min-w-0 flex-col items-start gap-1">
+        <button type="button" title={task.title} onClick={() => useSandglassStore.getState().openTaskDialog({ taskId: task.id })}
+          className={`min-w-0 w-full break-words text-left leading-5 hover:underline ${task.done ? 'line-through text-[var(--ink-muted)]' : 'font-medium text-[var(--ink-primary)]'}`}><span className="line-clamp-2">{task.title}</span></button>
+        {task.waitingFor && <WaitingChip task={task} today={today} />}
+      </div>
     </div>,
-    project: <span title={path} className="block break-words">{project && <i className="mr-1.5 inline-block size-1.5 rounded-full" style={{ background: project.color }} />}{path}</span>,
+    project: <div title={path} className="flex min-w-0 items-start gap-1.5">
+      {project && <i className="mt-1.5 size-1.5 shrink-0 rounded-full" style={{ background: project.color }} />}
+      <div className="min-w-0">
+        <div className="truncate text-[var(--ink-secondary)]">{projectLabel}</div>
+        {phase && <div className="truncate text-[11px]">{phaseName(phase.title)}</div>}
+      </div>
+    </div>,
     priority: <span style={{ color: colors[task.priority] }}>{priorities[task.priority]}</span>,
     due: <span className="num" style={{ color: overdue ? 'var(--danger)' : undefined }}>{overdue && '逾期 '}{task.dueDate?.slice(5) ?? '—'}</span>,
     status: <span className="inline-flex w-fit items-center rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px] font-medium"
@@ -46,10 +57,10 @@ function TaskRow({ task, project, today, layout }: { task: Task; project?: Proje
       {TASK_BOARD_LABEL[task.boardStatus]}
     </span>,
   };
-  return <div className="grid border-b border-[var(--hairline)] px-2 text-xs text-[var(--ink-muted)] hover:bg-[var(--bg-hover)]" style={{ gridTemplateColumns: layout.template }}>
+  return <div className="grid min-h-11 border-b border-[var(--hairline)] px-2 text-xs text-[var(--ink-muted)] transition-colors duration-100 last:border-b-0 hover:bg-[var(--bg-hover)] focus-within:bg-[var(--bg-hover)] motion-reduce:transition-none" style={{ gridTemplateColumns: layout.template }}>
     {layout.order.map((c) => <div key={c} style={{ transform: `var(--task-col-${c}, none)`, transition: `var(--task-col-${c}-transition, none)`,
       background: `var(--task-col-${c}-bg, transparent)`, zIndex: `var(--task-col-${c}-z, auto)` }}
-      className={`relative flex min-w-0 flex-col justify-center px-2 py-2 ${c === 'title' ? 'text-[13px]' : ''}`}>{cells[c]}</div>)}
+      className={`relative flex min-w-0 flex-col justify-center px-2 py-1.5 ${c === 'title' ? 'text-[13px]' : ''}`}>{cells[c]}</div>)}
   </div>;
 }
 
@@ -57,8 +68,10 @@ export function AllTasksView() {
   const projects = useSandglassStore((s) => s.projects);
   const tasks = useSandglassStore((s) => s.tasks);
   const today = useToday();
-  const layout = useTaskColumns();
+  const viewport = useSessionScroll('tasks.scroll');
+  const layout = useTaskColumns(viewport);
   const table = useRef<HTMLDivElement>(null);
+  const showPersonal = useRef<HTMLButtonElement | null>(null);
   const [page, setPage] = useSessionState('tasks.page', 1);
   const [projectId, setProject] = useSessionState('tasks.project', 'all');
   const [status, setStatus] = useSessionState<typeof states[number]>('tasks.status', 'active');
@@ -78,7 +91,7 @@ export function AllTasksView() {
     if (status !== 'active' && t.boardStatus !== status) return false;
     if (projectId !== 'all' && projectId !== t.projectId) return false;
     if (risk.high && t.priority !== 'high') return false;
-    if (risk.overdue && !isOverdue(t, today)) return false;
+    if (risk.overdue && (t.waitingFor || !isOverdue(t, today))) return false;
     if (risk.deferred && t.deferCount < 3) return false;
     return true;
   };
@@ -93,56 +106,60 @@ export function AllTasksView() {
   const projectPage = rows.slice(start, end);
   const personalPage = personalOpen ? personal.slice(Math.max(0, start - rows.length), Math.max(0, end - rows.length)) : [];
   useEffect(() => { if (page > pages) setPage(pages); }, [page, pages, setPage]);
+  useLayoutEffect(() => {
+    if (personalPage.length && showPersonal.current) {
+      showPersonal.current.scrollIntoView?.({ block: 'start' });
+      showPersonal.current = null;
+    }
+  }, [current, personalPage.length]);
   function goToPage(next: number) {
     setPage(next);
-    table.current?.scrollIntoView?.({ block: 'start' });
+    if (viewport.current) viewport.current.scrollTop = 0;
   }
   const renderRow = (t: Task) => <TaskRow key={t.id} task={t} project={byId.get(t.projectId ?? '')} layout={layout} today={today} />;
 
-  return <div className="flex min-w-0 flex-col gap-3">
+  return <div className="flex h-full min-w-0 flex-col gap-3">
     <PageStatus>{rows.length + personal.length} 项</PageStatus>
-    <div className="flex flex-wrap items-center gap-2">
-      <Select ariaLabel="筛选项目" value={projectId} onChange={(id) => { setProject(id); setPage(1); }} className="max-w-[200px]"
+    <div className="flex shrink-0 flex-wrap items-center gap-2">
+      <Select ariaLabel="筛选项目" value={projectId} onChange={(id) => { setProject(id); goToPage(1); }} className="max-w-[200px]"
         options={[{ value: 'all', label: '全部项目' }, ...active.map((p) => ({ value: p.id, label: p.title, dot: p.color }))]} />
       <Segmented label="任务状态" value={status} onChange={(next) => {
         setStatus(next);
         if (next === 'done') setRisk({ ...risk, overdue: false });
-        setPage(1);
+        goToPage(1);
       }} options={states.map((key) => ({ key, label: STATE_LABEL[key] }))} />
       <i className="h-4 w-px bg-[var(--hairline-strong)]" />
       {(Object.keys(risks) as (keyof typeof risks)[]).map((key) => {
         const tone = key === 'deferred' ? 'warning' : 'danger';
         const disabled = key === 'overdue' && status === 'done';
-        return <button type="button" key={key} aria-pressed={risk[key]} disabled={disabled} onClick={() => { setRisk({ ...risk, [key]: !risk[key] }); setPage(1); }}
-          className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border px-2 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-40"
+        return <button type="button" key={key} aria-pressed={risk[key]} disabled={disabled} onClick={() => { setRisk({ ...risk, [key]: !risk[key] }); goToPage(1); }}
+          className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border px-2 py-1 text-xs transition-colors hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed motion-reduce:transition-none disabled:opacity-40"
           style={{ borderColor: risk[key] ? `var(--${tone})` : 'var(--hairline)', color: risk[key] ? `var(--${tone})` : 'var(--ink-muted)', background: risk[key] ? `var(--${tone}-soft)` : undefined }}>
           {key === 'overdue' && <CircleAlert size={11} />}{risks[key]}
         </button>;
       })}
     </div>
-    <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[var(--ink-muted)]">
-      <span>{status === 'done' ? '已完成任务' : '未完成任务'} · 含无截止日 · 不含已归档项目</span>
-    </div>
-    <div className="sg-l1 min-w-0 overflow-x-auto">
+    <div ref={viewport} role="region" aria-label="跨项目任务表" className="sg-l1 min-h-0 min-w-0 scroll-pt-10 overflow-auto overscroll-contain">
       <div ref={table} className="isolate w-max min-w-full">
         <TaskTableHeader layout={layout} table={table} />
         {projectPage.map(renderRow)}
         {!rows.length && <p className="p-4 text-xs text-[var(--ink-muted)]">{personal.length ? '没有符合条件的项目任务' : '没有符合条件的任务'}</p>}
-        {!!personal.length && <button type="button" aria-expanded={!!personalPage.length} onClick={() => {
+        {!!personal.length && <button type="button" aria-expanded={!!personalPage.length} onClick={(event) => {
           if (personalPage.length) setPersonalOpen(false);
           else {
+            showPersonal.current = event.currentTarget;
             setPersonalOpen(true);
             setPage(Math.floor(rows.length / PAGE_SIZE) + 1);
           }
         }} className="flex items-center gap-2 px-4 py-2 text-xs">
           {personalPage.length ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-          {end <= rows.length && rows.length >= current * PAGE_SIZE ? '查看临时待办' : '临时待办'} · {personal.length}
+          {rows.length >= current * PAGE_SIZE ? '查看临时待办' : '临时待办'} · {personal.length}
         </button>}
         {personalPage.map(renderRow)}
       </div>
     </div>
-    {pages > 1 && <nav aria-label="任务表分页" className="flex items-center justify-end gap-3 text-xs text-[var(--ink-muted)]">
-      <span className="num" aria-live="polite">第 {start + 1}–{end} 项，共 {total} 项</span>
+    {pages > 1 && <nav aria-label="任务表分页" className="flex shrink-0 items-center justify-end gap-3 text-xs text-[var(--ink-muted)]">
+      <span className="num" aria-live="polite">{personal.length > 0 && !personalOpen ? '项目任务 · ' : ''}第 {start + 1}–{end} 项，共 {total} 项</span>
       <button type="button" className="sg-link disabled:opacity-40" disabled={current === 1} onClick={() => goToPage(current - 1)}>上一页</button>
       <button type="button" className="sg-link disabled:opacity-40" disabled={current === pages} onClick={() => goToPage(current + 1)}>下一页</button>
     </nav>}
