@@ -4,14 +4,16 @@
 
 ## [未发布]
 
-### 2.15.0 体验优化
+## [2.15.0] - 2026-12-12
+
+### 体验优化
 
 - 任务表的任务名、项目和阶段随窗口宽度排版，手动列宽仍会保留。向下滚动时表头固定，切换页面再回来能接着看。
 - 等待中的任务在表内显示原因和跟进提示，保留截止日期，和首页一样不计入常规逾期。
 - 周历和月历在宽窗口并排显示当天安排，窄窗口改为浮层。按 Esc 回到所选日期，切换周月时保留选中日和周历的时间位置。
 - 任务板按可用宽度排成四列、两列或单列。阶段标签收成一行，窄窗口可用「移至」换状态。
 
-### 2.14.1 修复
+### 修复
 
 - 在任务弹窗选择「只写文字」时，后台添加的等待关联不会再覆盖备注。避免循环等待，并保留本地 Agent 确认交付后的解除等待提示。
 - 一起修改资料位置遇到重复目标时指出冲突项目，保留编辑内容以便重试。
@@ -379,6 +381,7 @@
 
 在 [Layman-art/Research-Workbench](https://github.com/Layman-art/Research-Workbench) 的基础上增加 Tauri macOS 支持、月历视图、合并笔记与项目工作台，发布于原 fork 仓库（v1.0.1）。
 
+[2.15.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.15.0
 [2.9.0]: https://github.com/Zhong0118/sandglass/releases/tag/v2.9.0
 [2.8.2]: https://github.com/Zhong0118/sandglass/releases/tag/v2.8.2
 [2.8.1]: https://github.com/Zhong0118/sandglass/releases/tag/v2.8.1
