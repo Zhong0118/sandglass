@@ -304,6 +304,9 @@ export function moveSharedMaterials(projects: Project[], moves: ReturnType<typeo
       if (!ids.size) continue;
       for (const material of projectMaterials(project)) {
         if (!ids.has(material.id) || materialKey(material.kind, material.value) !== materialKey(old.kind, old.value)) continue;
+        if (sameTargetMaterial(pool, material.id, next.kind, next.value)) {
+          throw new Error(`「${project.title}」已有这份资料，未保存。可重试并选择「只改这里」`);
+        }
         bindMaterial(pool, { ...material, kind: next.kind, value: next.value });
       }
     }

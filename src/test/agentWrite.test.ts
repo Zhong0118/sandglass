@@ -309,8 +309,11 @@ describe('写：项目、阶段、交付物', () => {
     await expect(call('add_phase', { project_id: p.id, title: 'x', start_date: '2027-02-10', end_date: '2027-02-01' })).rejects.toThrow('早于');
     const d = await call('add_deliverable', { project_id: p.id, title: '投稿版 PDF', phase_id: '投稿', target_date: '2027-02-20' });
     expect(d.phaseId).toBe(ph.id);
+    const waiter = st().tasks.find(t => t.projectId === p.id && !t.done)!;
+    await call('update_task', { task_id: waiter.id, waiting_on: { kind: 'deliverable', id: d.id, project_id: p.id } });
     const u = await call('update_deliverable', { project_id: p.id, deliverable_id: d.id, status: 'delivered', outcome_note: '已提交' });
     expect(u).toMatchObject({ status: 'delivered', outcomeNote: '已提交' });
+    expect(st().toast).toContain(waiter.title + ' 可以开始了');
   });
 });
 

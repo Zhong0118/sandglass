@@ -8,6 +8,7 @@ interface WaitingFieldProps {
   value: string;
   waitingOn: Task['waitingOn'];
   tasks: Task[];
+  taskId: string | null;
   projects: Project[];
   currentProjectId: string | null;
   onChange: (text: string, on: Task['waitingOn']) => void;
@@ -16,7 +17,7 @@ interface WaitingFieldProps {
 }
 
 const field = 'rounded-[var(--radius-md)] border border-[var(--hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5';
-export function WaitingField({ value, waitingOn, tasks, projects, currentProjectId, onChange, onOpen, onClear }: WaitingFieldProps) {
+export function WaitingField({ value, waitingOn, tasks, taskId, projects, currentProjectId, onChange, onOpen, onClear }: WaitingFieldProps) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const listId = useId();
@@ -34,7 +35,7 @@ export function WaitingField({ value, waitingOn, tasks, projects, currentProject
       {clear}
     </div>;
   }
-  const items = open ? waitCandidates(tasks, projects, currentProjectId, value).slice(0, 12) : [];
+  const items = open ? waitCandidates(tasks, projects, currentProjectId, value, taskId).slice(0, 12) : [];
   const selected = Math.min(active, items.length);
   const choose = (index: number) => {
     const item = items[index];

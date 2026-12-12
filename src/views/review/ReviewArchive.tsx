@@ -1,6 +1,6 @@
 import { useLocalPref } from '../../hooks/useLocalPref';
 import { Segmented } from '../../components/Segmented';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import { Archive, Copy, Download, Search } from 'lucide-react';
 import { PageAction, PageActionButton } from '../../components/PageHeaderSlots';
 import { EmptyState } from '../../components/EmptyState';
@@ -20,7 +20,12 @@ const states = ['全部', '进行中', '已结束'] as const;
 
 export function ReviewArchive() {
   const [mode, setMode] = useSessionState<'phase' | 'tasks'>('review.archive.mode', 'phase');
-  const [historyPage, setHistoryPage] = useState(1);
+  const [historyPage, setHistoryPage] = useSessionState('review.archive.page', 1);
+  const historyList = useRef<HTMLElement>(null);
+  function goToPage(page: number) {
+    setHistoryPage(page);
+    historyList.current?.scrollIntoView?.({ block: 'start' });
+  }
   const [pageSize, setPageSize] = useLocalPref<typeof PAGE_SIZES[number]>('review.archive.pageSize', 20,
     (v): v is typeof PAGE_SIZES[number] => PAGE_SIZES.some((size) => size === v));
   const tasks = useSandglassStore((s) => s.tasks);
@@ -98,7 +103,7 @@ export function ReviewArchive() {
           <input type="search" aria-label="搜索档案" value={query} onChange={(e) => { setQuery(e.target.value); setHistoryPage(1); }} placeholder={mode === 'phase' ? '搜索阶段、总结或交付物' : '搜索任务、项目或阶段'} className="w-44 min-w-0 bg-transparent py-1.5 text-xs outline-none" />
         </label>
       </div>
-      {mode === 'tasks' ? <section aria-label="已完成任务">
+      {mode === 'tasks' ? <section ref={historyList} aria-label="已完成任务">
         {!history.length && <EmptyState icon={Archive}>没有符合条件的已完成任务</EmptyState>}
         {visible.map(({ task, project, path, date }, i) => <div key={task.id}>
           {date.slice(0, 7) !== visible[i - 1]?.date.slice(0, 7) && <h2 className="sg-section-title mb-1 mt-4">{date ? `${date.slice(0, 4)} 年 ${Number(date.slice(5, 7))} 月` : '完成日期未记录'}</h2>}
@@ -115,12 +120,12 @@ export function ReviewArchive() {
             options={PAGE_SIZES.map((size) => ({ value: String(size), label: `每页 ${size} 条` }))}
             onChange={(value) => {
               const size = PAGE_SIZES.find((n) => String(n) === value);
-              if (size) { setPageSize(size); setHistoryPage(1); }
+              if (size) { setPageSize(size); goToPage(1); }
             }} />
           {pageCount > 1 && <nav aria-label="已完成任务分页" className="flex items-center gap-3">
-            <button type="button" className="sg-link disabled:opacity-40" disabled={page === 1} onClick={() => setHistoryPage(page - 1)}>上一页</button>
+            <button type="button" className="sg-link disabled:opacity-40" disabled={page === 1} onClick={() => goToPage(page - 1)}>上一页</button>
             <span className="num">{page} / {pageCount}</span>
-            <button type="button" className="sg-link disabled:opacity-40" disabled={page === pageCount} onClick={() => setHistoryPage(page + 1)}>下一页</button>
+            <button type="button" className="sg-link disabled:opacity-40" disabled={page === pageCount} onClick={() => goToPage(page + 1)}>下一页</button>
           </nav>}
         </div>
       </section> : <>

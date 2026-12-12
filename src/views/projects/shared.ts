@@ -24,10 +24,7 @@ export async function relocateLocalResource(projectId: string, res: Pick<LocalRe
     store.showToast(`项目里已有「${taken.name}」指向这里`);
     return false;
   }
-  await store.updateProject(projectId, { localPaths: project.localPaths.map((l) => (l.id === res.id ? { ...l, path: picked, kind } : l)) });
-  // updateProject 内部出错时已弹提示，检查更新是否实际生效再返回结果
-  const updated = useSandglassStore.getState().projects.find(p => p.id === projectId);
-  return !!updated?.localPaths.some(l => l.id === res.id && l.path === picked);
+  return store.updateProject(projectId, { localPaths: project.localPaths.map((l) => (l.id === res.id ? { ...l, path: picked, kind } : l)) });
 }
 
 /** 打开项目绑定的本地文件或文件夹；找不到时问要不要重新选位置 */

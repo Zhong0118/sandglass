@@ -143,7 +143,7 @@ export function ResourceList({ project, kind }: { project: Project; kind: 'local
   const all: Resource[] = kind === 'localPaths' ? project.localPaths : project.links;
   const visible = all.filter((r) => !r.deliverableOnly);
   const save = (list: Resource[]) =>
-    void updateProject(project.id, kind === 'localPaths' ? { localPaths: list as LocalResource[] } : { links: list as ProjectLink[] });
+    updateProject(project.id, kind === 'localPaths' ? { localPaths: list as LocalResource[] } : { links: list as ProjectLink[] });
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return;
@@ -165,9 +165,9 @@ export function ResourceList({ project, kind }: { project: Project; kind: 'local
               editing={editing === r.id}
               onEdit={() => setEditing(r.id)}
               onCancel={() => setEditing(null)}
-              onSave={(next) => {
-                save(all.map((x) => (x.id === next.id ? next : x)));
-                setEditing(null);
+              onSave={async (next) => {
+                const saved = await save(all.map((x) => (x.id === next.id ? next : x)));
+                if (saved) setEditing(current => current === r.id ? null : current);
               }}
               onRemove={() => void (kind === 'localPaths' ? removeLocalResource(project.id, r.id) : removeProjectLink(project.id, r.id))}
             />

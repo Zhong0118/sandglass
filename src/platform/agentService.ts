@@ -26,6 +26,7 @@ import {
   parseWriteNote,
   parseWriteReview,
 } from '../domain/agentWrite';
+import { waitersOf } from '../domain/waiting';
 import { phaseName } from '../domain/phase';
 import type { SandglassSnapshot } from '../domain/types';
 import { useSandglassStore } from '../store/useSandglassStore';
@@ -215,7 +216,9 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
         return { id: change.id, projectId, pending: true, message: '请在流沙确认共享资料的位置变更，不必重复提交。' };
       }
       const saved = await change.save();
-      say(`${method === 'add_deliverable' ? '添加' : '更新'}了交付物「${saved.title}」`);
+      const released = 'deliverable' in parsed && parsed.deliverable.status !== 'delivered' && saved.status === 'delivered'
+        && waitersOf('deliverable', saved.id, snap.tasks, projectId).length > 0;
+      if (!released) say(`${method === 'add_deliverable' ? '添加' : '更新'}了交付物「${saved.title}」`);
       return savedDeliverable(projectId, saved.id);
     }
 

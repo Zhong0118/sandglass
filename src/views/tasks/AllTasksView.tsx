@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
+import { useSessionState } from '../../hooks/useSessionState';
 import { Check, ChevronDown, ChevronRight, CircleAlert } from 'lucide-react';
 import { PageStatus } from '../../components/PageHeaderSlots';
 import { Segmented } from '../../components/Segmented';
@@ -58,18 +59,17 @@ export function AllTasksView() {
   const today = useToday();
   const layout = useTaskColumns();
   const table = useRef<HTMLDivElement>(null);
-  const [page, setPage] = useState(1);
-  const [projectId, setProject] = useState('all');
-  const [status, setStatus] = useState<typeof states[number]>('active');
-  const [personalOpen, setPersonalOpen] = useState(false);
-  const [risk, setRisk] = useState({ high: false, overdue: false, deferred: false });
+  const [page, setPage] = useSessionState('tasks.page', 1);
+  const [projectId, setProject] = useSessionState('tasks.project', 'all');
+  const [status, setStatus] = useSessionState<typeof states[number]>('tasks.status', 'active');
+  const [personalOpen, setPersonalOpen] = useSessionState('tasks.personal', false);
+  const [risk, setRisk] = useSessionState('tasks.risk', { high: false, overdue: false, deferred: false });
   useEffect(() => {
-    if (projectId !== 'all' && !projects.some((p) => p.id === projectId && p.status !== 'done')) setProject('all');
-  }, [projects, projectId]);
-  // 切到「已完成」时清除并禁用「已逾期」
-  useEffect(() => {
-    if (status === 'done') setRisk((r) => ({ ...r, overdue: false }));
-  }, [status]);
+    if (projectId !== 'all' && !projects.some((p) => p.id === projectId && p.status !== 'done')) {
+      setProject('all');
+      setPage(1);
+    }
+  }, [projects, projectId, setProject, setPage]);
   const active = projects.filter((p) => p.status !== 'done');
   const byId = new Map(active.map((p) => [p.id, p]));
   const order = new Map(active.map((p, i) => [p.id, i]));
@@ -92,8 +92,7 @@ export function AllTasksView() {
   const end = Math.min(start + PAGE_SIZE, total);
   const projectPage = rows.slice(start, end);
   const personalPage = personalOpen ? personal.slice(Math.max(0, start - rows.length), Math.max(0, end - rows.length)) : [];
-  useEffect(() => { setPage(1); }, [projectId, status, risk]);
-  useEffect(() => { setPage((p) => Math.min(p, pages)); }, [pages]);
+  useEffect(() => { if (page > pages) setPage(pages); }, [page, pages, setPage]);
   function goToPage(next: number) {
     setPage(next);
     table.current?.scrollIntoView?.({ block: 'start' });
@@ -103,14 +102,18 @@ export function AllTasksView() {
   return <div className="flex min-w-0 flex-col gap-3">
     <PageStatus>{rows.length + personal.length} 项</PageStatus>
     <div className="flex flex-wrap items-center gap-2">
-      <Select ariaLabel="筛选项目" value={projectId} onChange={setProject} className="max-w-[200px]"
+      <Select ariaLabel="筛选项目" value={projectId} onChange={(id) => { setProject(id); setPage(1); }} className="max-w-[200px]"
         options={[{ value: 'all', label: '全部项目' }, ...active.map((p) => ({ value: p.id, label: p.title, dot: p.color }))]} />
-      <Segmented label="任务状态" value={status} onChange={setStatus} options={states.map((key) => ({ key, label: STATE_LABEL[key] }))} />
+      <Segmented label="任务状态" value={status} onChange={(next) => {
+        setStatus(next);
+        if (next === 'done') setRisk({ ...risk, overdue: false });
+        setPage(1);
+      }} options={states.map((key) => ({ key, label: STATE_LABEL[key] }))} />
       <i className="h-4 w-px bg-[var(--hairline-strong)]" />
       {(Object.keys(risks) as (keyof typeof risks)[]).map((key) => {
         const tone = key === 'deferred' ? 'warning' : 'danger';
         const disabled = key === 'overdue' && status === 'done';
-        return <button type="button" key={key} aria-pressed={risk[key]} disabled={disabled} onClick={() => setRisk({ ...risk, [key]: !risk[key] })}
+        return <button type="button" key={key} aria-pressed={risk[key]} disabled={disabled} onClick={() => { setRisk({ ...risk, [key]: !risk[key] }); setPage(1); }}
           className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border px-2 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-40"
           style={{ borderColor: risk[key] ? `var(--${tone})` : 'var(--hairline)', color: risk[key] ? `var(--${tone})` : 'var(--ink-muted)', background: risk[key] ? `var(--${tone}-soft)` : undefined }}>
           {key === 'overdue' && <CircleAlert size={11} />}{risks[key]}
@@ -125,11 +128,15 @@ export function AllTasksView() {
         <TaskTableHeader layout={layout} table={table} />
         {projectPage.map(renderRow)}
         {!rows.length && <p className="p-4 text-xs text-[var(--ink-muted)]">{personal.length ? '没有符合条件的项目任务' : '没有符合条件的任务'}</p>}
-        {!!personal.length && <button type="button" aria-expanded={personalOpen} onClick={() => {
-          if (!personalOpen) setPage(Math.floor(rows.length / PAGE_SIZE) + 1);
-          setPersonalOpen(!personalOpen);
+        {!!personal.length && <button type="button" aria-expanded={!!personalPage.length} onClick={() => {
+          if (personalPage.length) setPersonalOpen(false);
+          else {
+            setPersonalOpen(true);
+            setPage(Math.floor(rows.length / PAGE_SIZE) + 1);
+          }
         }} className="flex items-center gap-2 px-4 py-2 text-xs">
-          {personalOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}临时待办 · {personal.length}
+          {personalPage.length ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+          {end <= rows.length && rows.length >= current * PAGE_SIZE ? '查看临时待办' : '临时待办'} · {personal.length}
         </button>}
         {personalPage.map(renderRow)}
       </div>

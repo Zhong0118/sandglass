@@ -25,15 +25,23 @@ export function CalendarView() {
   const [anchor, setAnchor] = useSessionState('calendar.anchor', () => todayIso());
   const [day, setDay] = useSessionState<string | null>('calendar.day', null);
 
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const [expanded, setExpanded] = useSessionState<string | null>('calendar.dayPhase', null);
   const [phaseSelection, setPhaseSelection] = useState(0);
-  const tabs = <Segmented label="时间轴视图" value={viewMode} options={TABS} onChange={setViewMode} />;
+  function changeMode(mode: CalendarMode) {
+    if (day && mode !== 'gantt') setAnchor(day);
+    setViewMode(mode);
+  }
+  const tabs = <Segmented label="时间轴视图" value={viewMode} options={TABS} onChange={changeMode} />;
 
   if (viewMode === 'gantt') return <GanttView tabs={tabs} />;
   const props = {
     tabs,
     anchor,
-    setAnchor,
+    setAnchor: (date: string) => {
+      setAnchor(date);
+      setDay(null);
+      setExpanded(null);
+    },
     selectedDay: day,
     onPickDay: (date: string | null, projectId?: string, phaseId?: string) => {
       setDay(date);

@@ -235,7 +235,7 @@ export interface ProjectActions {
   deleteProjectTag: (tag: string) => Promise<boolean>;
   /** 把项目现有的阶段结构存成新模板 */
   saveProjectAsTemplate: (projectId: string, name: string) => Promise<void>;
-  updateProject: (id: string, patch: Partial<Project>) => Promise<void>;
+  updateProject: (id: string, patch: Partial<Project>) => Promise<boolean>;
   /** 重点项目开关：最多 MAX_PINNED 个，超出时提示并返回 false */
   togglePinProject: (id: string) => Promise<boolean>;
   openPhaseSlip: (projectId: string, milestoneId: string) => void;

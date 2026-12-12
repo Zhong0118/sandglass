@@ -130,3 +130,34 @@ it('跨项目选择等待对象，保存后完成目标即解除等待', async (
   expect(store().tasks[0].waitingFor).toBeNull();
   expect(store().toast).toContain('可以开始了');
 });
+
+it('只写文字时清除编辑期间后台新加的关联，重载和目标完成均保留备注', async () => {
+  const store = useSandglassStore.getState;
+  useSandglassStore.setState({ ...seed, projects: [project], tasks: [ready, waiting], persist: async () => {} });
+  store().openTaskDialog({ taskId: ready.id });
+  render(<TaskDialog />);
+  fireEvent.click(screen.getByRole('button', { name: /更多属性/ }));
+  fireEvent.change(screen.getByLabelText('在等什么'), { target: { value: '等客户反馈' } });
+  fireEvent.click(screen.getByText('只写文字'));
+  const { patch } = parseUpdateTask(store(), { task_id: ready.id, waiting_on: { kind: 'task', id: waiting.id } });
+  await act(async () => { await store().updateTask(ready.id, patch); });
+  await act(async () => { fireEvent.click(screen.getByText('保存修改')); });
+  const reload = normalizeSnapshot({ ...seed, projects: [project], tasks: store().tasks });
+  expect(applyTaskPatch(reload.tasks, waiting.id, { done: true }).tasks[0])
+    .toMatchObject({ waitingFor: '等客户反馈', waitingOn: null });
+});
+
+it('等待候选、Agent 和保存时都拒绝间接循环', async () => {
+  const link = (id: string) => ({ kind: 'task' as const, id, projectId: project.id });
+  const b = { ...waiting, waitingOn: link(ready.id) };
+  const c = { ...waiting, id: 'third', title: '第三项', waitingOn: link(b.id) };
+  const store = useSandglassStore.getState;
+  useSandglassStore.setState({ ...seed, projects: [project], tasks: [ready, b, c], persist: async () => {} });
+  store().openTaskDialog({ taskId: ready.id });
+  render(<TaskDialog />);
+  fireEvent.click(screen.getByRole('button', { name: /更多属性/ }));
+  fireEvent.focus(screen.getByLabelText('在等什么'));
+  expect(screen.queryByRole('option', { name: '第三项' })).toBeNull();
+  expect(() => parseUpdateTask(store(), { task_id: ready.id, waiting_on: link(c.id) })).toThrow();
+  await expect(store().updateTask(ready.id, { waitingOn: link(c.id) })).rejects.toThrow(/循环/);
+});

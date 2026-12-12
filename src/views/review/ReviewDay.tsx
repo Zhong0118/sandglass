@@ -189,6 +189,7 @@ export function ReviewDay({ date, isToday }: { date: string; isToday: boolean })
                 setSessionState('calendar.viewMode', 'week');
                 setSessionState('calendar.anchor', date);
                 setSessionState('calendar.day', date);
+                setSessionState('calendar.dayPhase', null);
                 jumpTo('calendar');
               }}
               className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[var(--ink-on-dark-accent)] hover:underline"

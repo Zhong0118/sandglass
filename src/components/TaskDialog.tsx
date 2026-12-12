@@ -221,6 +221,11 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
         : fields[key] === (initial[key] ?? null);
       if (unchanged) delete patch[key];
     }
+    // 文本与对象是同一次选择。只写文字时也必须明确解除后台新加的关联。
+    if ('waitingFor' in patch || 'waitingOn' in patch) {
+      patch.waitingFor = fields.waitingFor;
+      patch.waitingOn = fields.waitingOn;
+    }
     return patch;
   }
 
@@ -758,7 +763,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
               <>
                 <div className="grid gap-2">
                   <label htmlFor="task-waiting" className="sg-label">在等什么</label>
-                  <WaitingField value={waitingFor} waitingOn={waitingOn} tasks={tasks.filter(t => t.id !== taskDialog.taskId)}
+                  <WaitingField value={waitingFor} waitingOn={waitingOn} tasks={tasks} taskId={taskDialog.taskId}
                     projects={projects} currentProjectId={projectId} onChange={(text, on) => { setWaitingFor(text); setWaitingOn(on); }}
                     onOpen={on => void saveThen(savedId => {
                       const store = useSandglassStore.getState();

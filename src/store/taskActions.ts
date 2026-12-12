@@ -1,4 +1,4 @@
-import { currentWaitFields, orphanWaiters, patchWaiters, releasedMessage } from '../domain/waiting';
+import { blockedWaitTargets, currentWaitFields, orphanWaiters, patchWaiters, releasedMessage } from '../domain/waiting';
 import { arrangeEndOfDay, deferCountAfter, rescheduleTaskList } from '../domain/reschedule';
 import { applyTaskPatch, buildTask, uid } from '../domain/taskPatch';
 import type { WindowOpBody } from '../domain/windowOps';
@@ -100,6 +100,9 @@ export function createTaskActions(set: SetStore, get: GetStore, commitOp: Persis
     },
 
     updateTask: async (id, patch) => {
+      if (patch.waitingOn?.kind === 'task' && blockedWaitTargets(get().tasks, id).has(patch.waitingOn.id)) {
+        throw new Error('这项任务也在等当前任务，不能循环等待');
+      }
       const { tasks, newlyDone, released } = applyTaskPatch(get().tasks, id, { ...patch, ...currentWaitFields(patch.waitingOn, get().tasks, get().projects) });
       set((s) => ({ tasks, sandBurstTick: newlyDone ? s.sandBurstTick + 1 : s.sandBurstTick,
         celebrateTick: newlyDone ? s.celebrateTick + 1 : s.celebrateTick }));

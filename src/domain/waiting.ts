@@ -11,11 +11,27 @@ export interface WaitCandidate {
   done: boolean;
 }
 
-export function waitCandidates(tasks: Task[], projects: Project[], currentProjectId: string | null, query: string): WaitCandidate[] {
+/** 自己和所有直接或间接等自己的任务都不能再作为等待对象。 */
+export function blockedWaitTargets(tasks: Task[], id: string) {
+  const children = new Map<string, string[]>();
+  for (const t of tasks) {
+    if (t.waitingOn?.kind !== 'task') continue;
+    const parent = t.waitingOn.id;
+    const list = children.get(parent);
+    if (list) list.push(t.id);
+    else children.set(parent, [t.id]);
+  }
+  const ids = new Set([id]);
+  for (const key of ids) for (const child of children.get(key) ?? []) ids.add(child);
+  return ids;
+}
+
+export function waitCandidates(tasks: Task[], projects: Project[], currentProjectId: string | null, query: string, taskId?: string | null): WaitCandidate[] {
+  const blocked = taskId ? blockedWaitTargets(tasks, taskId) : null;
   const needle = query.trim().toLowerCase();
   const groups = new Map<string, Task[]>();
   for (const task of tasks) {
-    if (task.done || !task.projectId) continue;
+    if (task.done || !task.projectId || blocked?.has(task.id)) continue;
     const group = groups.get(task.projectId);
     if (group) group.push(task);
     else groups.set(task.projectId, [task]);

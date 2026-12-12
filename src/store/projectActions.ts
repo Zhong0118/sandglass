@@ -194,30 +194,31 @@ export function createProjectActions(set: SetStore, get: GetStore): ProjectActio
     updateProject: async (id, patch) => {
       if (patch.startDate !== undefined || patch.deadline !== undefined) {
         const project = get().projects.find((p) => p.id === id);
-        if (!project) return;
+        if (!project) return false;
         const error = projectDateError(patch.startDate ?? project.startDate, patch.deadline === undefined ? project.deadline : patch.deadline);
         if (error) {
           get().showToast(error);
-          return;
+          return false;
         }
       }
       const original = get().projects.find(p => p.id === id);
-      if (!original) return;
+      if (!original) return false;
       const moves = patch.links || patch.localPaths ? sharedMaterialMoves(get().projects, original, { ...original, ...patch }) : [];
       const confirmed = moves.length ? await confirmMoves(moves) : [];
       if (moves.length) {
         const current = get().projects.find(p => p.id === id);
         if (!current || (patch.links && current.links !== original.links) || (patch.localPaths && current.localPaths !== original.localPaths)) {
           get().showToast('确认期间项目资料已变更，请重新保存');
-          return;
+          return false;
         }
       }
       try {
         set(s => ({
           projects: moveSharedMaterials(s.projects, confirmed).map(p => p.id === id ? { ...p, ...patch, updatedAt: Date.now() } : p),
         }));
-      } catch (err) { get().showToast(err instanceof Error ? err.message : String(err)); return; }
+      } catch (err) { get().showToast(err instanceof Error ? err.message : String(err)); return false; }
       await get().persist();
+      return true;
     },
 
     togglePinProject: async (id) => {

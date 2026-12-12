@@ -191,3 +191,39 @@ it('档案可记住每页条数，月份筛选从全部记录取数并返回第�
     Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
   }
 });
+
+it('返回任务表保留筛选、页码；临时待办只在有内容的页显示展开', () => {
+  useSandglassStore.setState({ projects: [p], tasks: [
+    ...Array.from({ length: 42 }, (_, i) => ({ ...t, id: String(i), title: '任务' + i, priority: 'high' as const })),
+    { ...t, title: '取快递', priority: 'high', projectId: null, personalTodoLane: 'today' },
+  ] });
+  const view = render(<AllTasksView />);
+  fireEvent.click(screen.getByText('高优先'));
+  fireEvent.click(screen.getByText('下一页'));
+  view.unmount();
+  render(<AllTasksView />);
+  expect(screen.getByText('高优先')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText('任务20')).toBeVisible();
+  const button = () => screen.getByRole('button', { name: /临时待办/ });
+  fireEvent.click(button());
+  expect(screen.getByText('取快递')).toBeVisible();
+  fireEvent.click(screen.getByText('上一页'));
+  expect(button()).not.toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(button());
+  expect(screen.getByText('取快递')).toBeVisible();
+});
+
+it('档案主动翻页后显示月标题，重新进入时保留页码', () => {
+  useSandglassStore.setState({ projects: [p], tasks: Array.from({ length: 30 }, (_, i) => ({
+    ...t, id: String(i), title: '完成记录' + i, done: true, completedAt: i,
+  })) });
+  const view = render(<ReviewArchive />);
+  fireEvent.click(screen.getByText('已完成任务'));
+  const section = screen.getByRole('region', { name: '已完成任务' });
+  section.scrollIntoView = vi.fn();
+  fireEvent.click(screen.getByText('下一页'));
+  expect(section.scrollIntoView).toHaveBeenCalled();
+  view.unmount();
+  render(<ReviewArchive />);
+  expect(screen.getByText('2 / 2')).toBeVisible();
+});

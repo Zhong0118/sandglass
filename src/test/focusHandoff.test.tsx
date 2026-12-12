@@ -511,6 +511,7 @@ it('自由专注结束后可以预选进行中项目的任务，计时保持空�
   render(<><TodayView /><CommandPalette /></>);
   fireEvent.click(screen.getByRole('button', { name: '换任务' }));
   const picker = within(screen.getByRole('dialog', { name: '换任务' }));
+  expect(picker.getByRole('option')).toHaveTextContent('选择');
   await act(async () => fireEvent.click(picker.getByRole('option')));
   expect(store.getState().timer).toMatchObject({ taskId: 'paper', running: false, targetSelected: true });
 });

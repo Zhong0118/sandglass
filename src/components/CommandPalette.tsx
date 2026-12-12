@@ -508,7 +508,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
                       {item.openDetails ? (
                         <span className="flex shrink-0 flex-col text-right text-[10px] text-[var(--ink-muted)]">
                           {item.group === '已完成任务' && <span>已完成</span>}
-                          {item.group === '专注' && <span><kbd>↵</kbd> 专注</span>}
+                          {item.group === '专注' && <span><kbd>↵</kbd> {pickingNext ? '选择' : cmdkSwitch ? '换任务' : '专注'}</span>}
                           {item.archived ? <span><kbd>↵</kbd> 打开详情</span> : <span><kbd>⌘↵</kbd> 详情</span>}
                         </span>
                       ) : <span className="sg-label shrink-0">{item.group}</span>}

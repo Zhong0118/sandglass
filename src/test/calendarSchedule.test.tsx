@@ -240,3 +240,26 @@ describe('当天的安排和复盘互相跳', () => {
     expect(screen.getByRole('complementary', { name: '12 月 9 日 周三的安排' })).toBeInTheDocument();
   });
 });
+
+it.each([['周', '下一周'], ['月', '下个月']])('%s翻页不保留屏外旧日期的新建入口', (tab, next) => {
+  renderCalendar();
+  fireEvent.click(screen.getByRole('button', { name: tab }));
+  fireEvent.click(screen.getByLabelText('12-08 周二，查看这天的安排'));
+  expect(screen.getByText('在这天新建任务')).toBeVisible();
+  fireEvent.click(screen.getByLabelText(next));
+  expect(screen.queryByText('在这天新建任务')).toBeNull();
+});
+
+it('从阶段页回到日历后保持展开', () => {
+  const phase = { ...project.milestones[0], title: '测试阶段', date: '2026-12-08', done: false, goal: '检查验收' };
+  useSandglassStore.setState({ projects: [{ ...project, milestones: [phase] }] });
+  const view = renderCalendar();
+  fireEvent.click(screen.getByRole('button', { name: '周' }));
+  fireEvent.click(screen.getByLabelText('12-08 周二，查看这天的安排'));
+  fireEvent.click(screen.getByRole('button', { name: /^测试阶段/ }));
+  fireEvent.click(screen.getByText('去阶段页 →'));
+  view.unmount();
+  act(() => st().goBack());
+  renderCalendar();
+  expect(screen.getByText(/目标 · 检查验收/)).toBeVisible();
+});
