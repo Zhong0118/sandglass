@@ -3,6 +3,7 @@ import downloads from '../api/downloads.js';
 
 const releases = 'https://github.com/Zhong0118/sandglass/releases';
 const mac = releases + '/download/v4.1.2/Sandglass_4.1.2_aarch64.dmg';
+const intel = releases + '/download/v4.1.2/Sandglass_4.1.2_x86_64.dmg';
 const win = releases + '/download/v4.1.2/Sandglass_4.1.2_x64-setup.exe';
 
 function mockGitHub(files, tag = 'v4.1.2') {
@@ -31,15 +32,36 @@ it('固定下载地址跟随最新正式版，只跳到已确认的对应平台�
   expect(fetch).toHaveBeenCalledTimes(4);
 });
 
+it('Apple Silicon 和 Intel 各自下载，不会回退到另一种架构', async () => {
+  mockGitHub([intel, mac, win]);
+  expect((await request()).json).toHaveBeenCalledWith({ dmg: true, exe: true, intel: true });
+  expect((await request('dmg')).redirect).toHaveBeenCalledWith(302, mac);
+  expect((await request('intel')).redirect).toHaveBeenCalledWith(302, intel);
+  mockGitHub([mac]);
+  expect((await request('intel')).redirect).toHaveBeenCalledWith(302, releases + '/latest');
+  mockGitHub([intel]);
+  expect((await request('dmg')).redirect).toHaveBeenCalledWith(302, releases + '/latest');
+});
+
+it('Intel 查询超时不影响其他平台', async () => {
+  mockGitHub([mac, win]);
+  const head = fetch.getMockImplementation();
+  fetch.mockImplementation((url, init) => url === intel ? Promise.reject(new Error('timeout')) : head(url, init));
+  const res = await request();
+  expect(res.json).toHaveBeenCalledWith({ dmg: true, exe: true, intel: null });
+  expect(res.setHeader).toHaveBeenLastCalledWith('Cache-Control', 'no-store');
+  expect((await request('intel')).redirect).toHaveBeenCalledWith(302, releases + '/latest');
+});
+
 it('Windows 尚未上传时只开放 Mac，直接访问 EXE 退回发布页', async () => {
   mockGitHub([mac, win + '.sig']);
-  expect((await request()).json).toHaveBeenCalledWith({ dmg: true, exe: false });
+  expect((await request()).json).toHaveBeenCalledWith({ dmg: true, exe: false, intel: false });
   expect((await request('exe')).redirect).toHaveBeenCalledWith(302, releases + '/latest');
 });
 
 it('缺少 DMG 时不提供错误链接，Windows 仍可下载', async () => {
   mockGitHub([win]);
-  expect((await request()).json).toHaveBeenCalledWith({ dmg: false, exe: true });
+  expect((await request()).json).toHaveBeenCalledWith({ dmg: false, exe: true, intel: false });
   expect((await request('dmg')).redirect).toHaveBeenCalledWith(302, releases + '/latest');
 });
 
@@ -48,7 +70,7 @@ it('某一平台查询超时不缓存，也不误报为缺包', async () => {
   const head = fetch.getMockImplementation();
   fetch.mockImplementation((url, init) => url === win ? Promise.reject(new Error('timeout')) : head(url, init));
   const res = await request();
-  expect(res.json).toHaveBeenCalledWith({ dmg: true, exe: null });
+  expect(res.json).toHaveBeenCalledWith({ dmg: true, exe: null, intel: false });
   expect(res.setHeader).toHaveBeenLastCalledWith('Cache-Control', 'no-store');
 });
 

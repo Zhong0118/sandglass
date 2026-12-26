@@ -4,8 +4,8 @@
 
 <p align="center">
   <a href="https://github.com/Zhong0118/sandglass/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/Zhong0118/sandglass?display_name=tag&style=flat-square&color=b0602a&label=release"></a>
-  <img alt="macOS · Apple Silicon" src="https://img.shields.io/badge/macOS-Apple%20Silicon-2a2219?style=flat-square&logo=apple&logoColor=white">
-  <img alt="Windows 11 · x64" src="https://img.shields.io/badge/Windows%2011-x64-2057a5?style=flat-square">
+  <img alt="macOS · Apple Silicon 和 Intel" src="https://img.shields.io/badge/macOS-Apple%20Silicon%20%26%20Intel-2a2219?style=flat-square&logo=apple&logoColor=white">
+  <img alt="Windows · x64" src="https://img.shields.io/badge/Windows-x64-2057a5?style=flat-square">
   <img alt="数据只存在本机" src="https://img.shields.io/badge/data-local--first-605241?style=flat-square">
   <a href="./LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-13807d?style=flat-square"></a>
 </p>
@@ -76,7 +76,8 @@
 - 在文件地图、项目资料或交付物上悬停约 0.4 秒，把鼠标移进小窗就能翻页、缩放、阅读 Markdown 或切换工作表。左右方向键可切换同组文件。放大预览保留当前页，按 Esc 关闭。
 - 从侧栏打开**文件地图**，按需展开本机目录，切换向下导图、侧向树和大纲。可从文件查看关联项目和交付物，也可从项目定位到原件。拖动排布和编辑显示名都不会改动磁盘文件。
 - 点**检查本地资料**，可以查看本项目或全部项目中有变化、找不到或暂时无法访问的原件。重新定位前会列出受影响的交付物，历史验收记录保持不变。
-- 分类和阶段模板都可以自定义（「设置 › 项目分类与模板」），也能把现成项目的阶段「存为模板」，下次新建直接套用。
+- 分类和阶段模板都可以自定义（「设置 › 项目分类与模板」），也能把现成项目的阶段「存为模板」，下次新建直接套用。点「调整本次阶段」只改这一次的名称、天数或阶段数量。
+- 在「资料与设置」点「从其他项目选择」，可以绑定已经在用的本地文件或目录。不同项目各自命名，引用同一份原件。
 
 ### 甘特时间轴
 
@@ -114,15 +115,17 @@
 
 ## 下载与安装
 
-### Windows 11 x64
+### Windows x64
 
 从 [Releases](https://github.com/Zhong0118/sandglass/releases/latest) 下载 `Sandglass_<版本>_x64-setup.exe`，按当前用户安装。安装器未做 Windows 发布者签名，系统可能提示未知发布者。请核对下载来源。
 
+Windows 11 与 Windows 10 22H2（兼容测试）共用一个安装包。安装器会尝试把低于 111 的 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 更新到新版。离线安装前请先装好最新运行时。详见 [Windows 兼容与验收说明](./docs/winroadmap.md)。
+
 在「设置 › 关于与更新」点「检查更新」。有新版时，下载并通过更新签名校验后，先保存当前工作，再点「退出并安装」。
 
-### macOS · Apple Silicon
+### macOS 12+ · Apple Silicon 和 Intel
 
-1. 在 [Releases](https://github.com/Zhong0118/sandglass/releases/latest) 下载 `Sandglass_<版本>_aarch64.dmg`，把流沙拖进「应用程序」。
+1. 在 [Releases](https://github.com/Zhong0118/sandglass/releases/latest) 按「关于本机」里显示的芯片选择安装包。M 系列下载 `Sandglass_<版本>_aarch64.dmg`，Intel 下载 `Sandglass_<版本>_x86_64.dmg`。打开后把流沙拖进「应用程序」。
 2. 安装包没有经过 Apple 公证，第一次打开会被拦下。任选一种方式放行：
    - 在「应用程序」里**右键流沙 › 打开**，再点一次「打开」；
    - 或在终端执行：
@@ -135,8 +138,6 @@
 
 4. 怎么用：应用里侧栏底部的「使用指南」，或者在线读 [使用指南](./docs/guide.md)。
 5. 在「设置 › 关于与更新」点「检查并更新」，或在新版提示里点「立即更新」。安装后可稍后重启。3.0.0 及更早版本需先手动覆盖安装一次。
-
-系统要求：Apple Silicon（M 系列芯片），macOS 12 或更新。Intel Mac 可以按下面的步骤自己构建。
 
 ## 数据与隐私
 
@@ -160,11 +161,13 @@ npm install
 npm run dev            # 浏览器预览（http://localhost:1430，没有菜单栏与通知）
 npm run dev:desktop    # 启动 Tauri 桌面端，含菜单栏、通知与自动备份
 npm run check          # ESLint + Vitest + TypeScript + 构建
-npm run dist:mac       # 打包 .app 与 .dmg
+rustup target add aarch64-apple-darwin x86_64-apple-darwin  # 仅 macOS，首次打包前执行
+npm run dist:mac -- --target aarch64-apple-darwin  # M 系列
+npm run dist:mac -- --target x86_64-apple-darwin   # Intel
 npm run dist:win       # 在 Windows 打包 x64 NSIS 安装器
 ```
 
-macOS 产物位于 `src-tauri/target/release/bundle/`，Windows 产物位于 `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`。技术栈：Tauri 2、React 19、TypeScript、Tailwind CSS v4、Framer Motion、Zustand、SQLite。设计规范与取舍记录在 [DESIGN.md](./DESIGN.md)。
+指定架构的 macOS 产物位于 `src-tauri/target/<架构>-apple-darwin/release/bundle/`，Windows 产物位于 `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`。技术栈：Tauri 2、React 19、TypeScript、Tailwind CSS v4、Framer Motion、Zustand、SQLite。设计规范与取舍记录在 [DESIGN.md](./DESIGN.md)。
 
 ## 致谢
 

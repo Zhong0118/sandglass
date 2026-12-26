@@ -7,7 +7,7 @@ import { orphanWaiters, patchWaiters, releaseWaiters, releasedMessage } from '..
 import { externalUrl, LINK_HINT, materialKey, materialName, moveSharedMaterials, sharedMaterialMoves, type DeliverableInput, needsDeliveryCheck, pruneMaterials, writeDeliverable } from '../domain/deliverables';
 import { countsForProgress } from '../domain/telemetry';
 import { projectDateError } from '../domain/projectDates';
-import { cleanTagInput, instantiateTemplate, projectTagUsage, templateFromProject } from '../domain/projectTemplates';
+import { cleanTagInput, instantiateTemplate, projectTagUsage, templateFromProject, type PhaseTemplate } from '../domain/projectTemplates';
 import { phaseName, sortPhases } from '../domain/phase';
 import { MAX_PINNED } from '../domain/projectStatus';
 import { unlinkSchedule } from '../domain/schedule';
@@ -35,6 +35,11 @@ function sameMembers<T>(before: T[], after: T[]) {
 }
 
 export function createProjectActions(set: SetStore, get: GetStore, overwriteWithBackup: Persistence['overwriteWithBackup'], agent?: string): ProjectActions {
+  function resolveTemplate(id?: string | null, phases?: PhaseTemplate[]) {
+    const template = get().settings.projectTemplates.find((t) => t.id === id);
+    return template && phases ? { ...template, phases } : template;
+  }
+
   type Moves = ReturnType<typeof sharedMaterialMoves>;
   async function confirmMoves(moves: Moves) {
     const confirmed: Moves = [];
@@ -128,7 +133,7 @@ export function createProjectActions(set: SetStore, get: GetStore, overwriteWith
       const startDate = input.startDate || today;
       const dateError = projectDateError(startDate, input.deadline ?? null);
       if (dateError) throw new Error(dateError);
-      const template = input.templateId ? get().settings.projectTemplates.find((t) => t.id === input.templateId) : undefined;
+      const template = resolveTemplate(input.templateId, input.templatePhases);
       const proj: Project = {
         id: uid('proj'),
         title: input.title.trim(),
@@ -164,8 +169,8 @@ export function createProjectActions(set: SetStore, get: GetStore, overwriteWith
       return proj;
     },
 
-    appendProjectTemplate: async (projectId, templateId, startDate, prefix) => {
-      const template = get().settings.projectTemplates.find((t) => t.id === templateId);
+    appendProjectTemplate: async (projectId, templateId, startDate, prefix, templatePhases) => {
+      const template = resolveTemplate(templateId, templatePhases);
       if (!template?.phases.length || !get().projects.some((p) => p.id === projectId)) return false;
       const added = instantiateTemplate(template, startDate, prefix);
       set((s) => ({

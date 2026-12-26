@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>流沙 · Sandglass — 长期项目，一粒一粒推到交付</title>
-  <meta name="description" content="流沙 3.11 是本地优先的 macOS 与 Windows 多项目工作台。按可用时间挑选跨项目任务，一键开始专注，交付后可对比历次定稿、核对验收条件、追溯跨项目等待关系。支持文件地图、Word、PPT 与表格预览、本地资料检查、专注计时、甘特时间轴、笔记和复盘。免费开源。">
+  <meta name="description" content="流沙 3.14 是本地优先的 macOS 与 Windows 多项目工作台。按模板调整阶段，关联顺延排期，跨项目复用本地文件和目录。支持文件地图、Word、PPT 与表格预览、本地资料检查、专注计时、甘特时间轴、笔记和复盘。免费开源。">
   <meta property="og:title" content="流沙 · Sandglass — 长期项目，一粒一粒推到交付">
   <meta property="og:description" content="专注计时、阶段推进、交付验收与每日复盘，都在你的电脑上。免费开源。">
   <meta property="og:image" content="https://sandglass.moclab.top/assets/readme/themes.webp">
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="stylesheet" href="style.css?v=3.0.0">
-  <link rel="stylesheet" href="home.css?v=3.9.3">
+  <link rel="stylesheet" href="home.css?v=3.14.0">
 </head>
 <body class="home">
   <header>
@@ -38,13 +38,14 @@
     <!-- ==================== 第一幕：时间流逝特写（Hero） ==================== -->
     <div class="wrap h-hero">
       <div>
-        <div class="h-eyebrow"><span class="h-eyebrow-dot" aria-hidden="true"></span>Sandglass 3.11 · 本地项目工作台</div>
+        <div class="h-eyebrow"><span class="h-eyebrow-dot" aria-hidden="true"></span>Sandglass 3.14 · 本地项目工作台</div>
         <h1 class="h-title">长期项目，<br>一粒一粒推到交付</h1>
         <p class="h-lead">同时推进几个项目，手上只有 45 分钟？看看哪件事能让别人继续做，哪件事值得留出一整段时间。切回项目时，从上次停下的地方接着做。</p>
         <div class="h-cta">
-          <div class="downloads">
-            <a class="btn btn-primary" data-file="dmg" href="/downloads/latest.dmg" title="macOS 12+ · Apple Silicon · DMG">下载 macOS</a>
-            <a class="btn btn-primary" data-file="exe" role="link" aria-disabled="true" title="正在检查 Windows 安装包">下载 Windows</a>
+          <div class="downloads" role="group" aria-label="下载安装包">
+            <a class="btn btn-primary" data-file="dmg" href="/downloads/latest.dmg" title="macOS 12+ · Apple Silicon · DMG">Mac · M 系列</a>
+            <a class="btn btn-primary" data-file="intel" role="link" aria-disabled="true" title="正在检查 Intel 安装包">Mac · Intel</a>
+            <a class="btn btn-primary" data-file="exe" role="link" aria-disabled="true" title="正在检查 Windows 安装包">Windows</a>
           </div>
           <div class="h-more">
             <a class="btn btn-ghost" href="#prelude">看项目全景</a>
@@ -54,7 +55,8 @@
         <p class="h-meta">
           <span>免费开源</span>
           <span>零账号 · 本地 SQLite</span>
-          <span>macOS 12+（Apple Silicon）· Windows 11 x64</span>
+          <span>macOS 12+</span>
+          <span>Windows 11 / 10 22H2 x64</span>
         </p>
       </div>
 
@@ -105,7 +107,7 @@
           <div class="mac-bar" aria-hidden="true">
             <span class="mac-dot"></span><span class="mac-dot"></span><span class="mac-dot"></span>
             <span class="mac-bar-title" id="view-title">项目工作台 · 阶段全景</span>
-            <span class="mac-bar-right">Sandglass 3.11</span>
+            <span class="mac-bar-right">Sandglass 3.14</span>
           </div>
           <img id="view-shot" src="img/shots/panorama-sandglass.webp" width="1600" height="1000" alt="项目工作台 · 阶段全景">
         </div>
@@ -435,8 +437,8 @@
         <div>
           <h2>下载与安装</h2>
           <ol class="steps">
-            <li><strong>Windows 11 x64</strong>　点「下载 Windows」，打开 EXE 安装包，按当前用户安装。安装器未做 Windows 发布者签名，请核对下载来源。</li>
-            <li><strong>macOS 12+（Apple Silicon）</strong>　点「下载 macOS」，打开 DMG，把流沙拖进「应用程序」。安装包尚未经过 Apple 公证，如系统拦截，在「应用程序」里右键流沙选「打开」，或在终端执行：
+            <li><strong>Windows x64</strong>　Windows 11 和 Windows 10 22H2（兼容测试）共用一个 EXE，需要 WebView2。点「Windows」，按当前用户安装。安装器未做 Windows 发布者签名，请核对下载来源。</li>
+            <li><strong>macOS 12+</strong>　在「关于本机」查看芯片或处理器，选择 M 系列或 Intel 版本。打开 DMG，把流沙拖进「应用程序」。安装包尚未经过 Apple 公证，如系统拦截，在「应用程序」里右键流沙选「打开」，或在终端执行：
               <pre>xattr -dr com.apple.quarantine /Applications/Sandglass.app</pre></li>
             <li>首次启动可先加载示例项目熟悉界面，之后在「设置」里一键清空换成自己的数据。</li>
             <li>在「设置 › 关于与更新」检查新版。macOS 安装后可稍后重启，Windows 下载并验签后点「退出并安装」。</li>
@@ -449,10 +451,11 @@
             <li>每天自动备份一份，保留 7 天，破坏性操作前再自动留档，一键恢复。</li>
             <li>普通备份与 JSON 导出包含交付清单。手动留存的文件可在设置里单独备份、恢复。</li>
           </ul>
-          <p class="note">macOS 12+（Apple Silicon）或 Windows 11 x64。Intel Mac 可按 <a href="https://github.com/Zhong0118/sandglass#本地开发">README</a> 本地构建。</p>
-          <div class="downloads">
-            <a class="btn btn-primary" data-file="dmg" href="/downloads/latest.dmg" title="macOS 12+ · Apple Silicon · DMG">下载 macOS</a>
-            <a class="btn btn-primary" data-file="exe" role="link" aria-disabled="true" title="正在检查 Windows 安装包">下载 Windows</a>
+          <p class="note">M 系列 Mac 选择 aarch64，Intel Mac 选择 x86_64。</p>
+          <div class="downloads" role="group" aria-label="下载安装包">
+            <a class="btn btn-primary" data-file="dmg" href="/downloads/latest.dmg" title="macOS 12+ · Apple Silicon · DMG">Mac · M 系列</a>
+            <a class="btn btn-primary" data-file="intel" role="link" aria-disabled="true" title="正在检查 Intel 安装包">Mac · Intel</a>
+            <a class="btn btn-primary" data-file="exe" role="link" aria-disabled="true" title="正在检查 Windows 安装包">Windows</a>
           </div>
           <p class="note">下载遇到问题？<a href="https://github.com/Zhong0118/sandglass/releases/latest">查看 GitHub 发布页</a></p>
         </div>
@@ -469,6 +472,6 @@
 
   <script src="hero-engine.js?v=3.0.0"></script>
   <script src="theme.js?v=3.0.0"></script>
-  <script src="home.js?v=3.10.0"></script>
+  <script src="home.js?v=3.14.0"></script>
 </body>
 </html>

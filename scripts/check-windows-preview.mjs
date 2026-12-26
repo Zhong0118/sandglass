@@ -268,4 +268,43 @@ const map = await interaction(`
 `);
 if (map !== 'ok') throw Error('Installed file map check failed at ' + map);
 console.log('Installed file map: project location, three layouts, long Markdown, PDF page content, selection and Ctrl wheel passed');
+
+// Reuse the folder bound in the Office check, without opening a file picker again.
+const reuse = await interaction(`
+    await until(() => !button('关闭预览'), 'close PDF');
+    await click('项目工作台');
+    const path = ${JSON.stringify(resolve('scripts/fixtures/Office 样例'))};
+    const type = async (selector, value) => {
+      const input = await until(() => document.querySelector(selector), selector);
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const choose = async (label, text) => {
+      await click(label);
+      (await until(() => [...document.querySelectorAll('[role="option"]')].find(o => o.textContent.includes(text)), label)).click();
+    };
+    await click('新建项目');
+    await type('input[placeholder="例如 CRM 系统"]', '跨项目资料复用');
+    await choose('阶段模板', '系统开发交付');
+    await click('调整本次阶段');
+    await type('input[aria-label="第 1 段名称"]', '第一轮设计');
+    await click('创建项目');
+    await until(() => !button('创建项目') && document.body.textContent.includes('第一轮设计'), 'custom phase');
+    await click('阶段管理');
+    await click('从模板追加');
+    await choose('阶段模板', '系统开发交付');
+    await click('调整本次阶段');
+    await until(() => document.querySelector('input[aria-label="第 1 段名称"]')?.value === '需求与原型', 'original template');
+    await type('input[aria-label="第 1 段名称"]', '第二轮设计');
+    await click('确认追加');
+    await until(() => !button('确认追加') && document.body.textContent.includes('第二轮设计'), 'appended phase');
+    await click('资料与设置');
+    await choose('从其他项目选择', path);
+    const input = await until(() => document.querySelector('input[placeholder*="绝对路径"]'), 'target path');
+    await until(() => input.value === path, 'reused draft');
+    input.form.requestSubmit();
+    await until(() => [...document.querySelectorAll('button[data-source]')].some(b => b.title === path), 'reused folder');
+`);
+if (reuse !== 'ok') throw Error('Installed project check failed at ' + reuse);
+console.log('Installed project creation, per-use template changes, append and cross-project reuse passed');
 process.exit(0);

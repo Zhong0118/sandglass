@@ -7,18 +7,20 @@ async function syncDownloads() {
   } catch {
     // 网络异常时保留 macOS 固定入口和发布页，Windows 等确认有包再开放。
   }
+  const paths = { dmg: '/downloads/latest.dmg', intel: '/downloads/latest-intel.dmg', exe: '/downloads/latest.exe' };
+  const titles = { dmg: 'Apple Silicon · DMG', intel: 'Intel · DMG', exe: 'Windows 11 / 10 22H2 · x64 · EXE' };
   for (const link of document.querySelectorAll('.downloads [data-file]')) {
     const file = link.dataset.file;
     if (available[file] === true) {
-      link.href = file === 'exe' ? '/downloads/latest.exe' : '/downloads/latest.dmg';
-      link.title = file === 'exe' ? 'Windows 11 x64 · EXE' : 'macOS 12+ · Apple Silicon · DMG';
+      link.href = paths[file];
+      link.title = titles[file];
       link.removeAttribute('aria-disabled');
     } else if (available[file] === false) {
       link.removeAttribute('href');
       link.setAttribute('aria-disabled', 'true');
-      link.textContent = file === 'exe' ? 'Windows 暂缺' : 'macOS 暂缺';
+      link.textContent += ' 暂缺';
       link.title = '最新正式版暂未提供此安装包';
-    } else if (file === 'exe') {
+    } else if (file !== 'dmg') {
       link.title = '暂时无法确认安装包，请在下载与安装区查看 GitHub 发布页';
     }
   }

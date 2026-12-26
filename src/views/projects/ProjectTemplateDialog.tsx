@@ -1,31 +1,97 @@
 import { useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { ChevronDown, X } from 'lucide-react';
+import { ChevronDown, Plus, X } from 'lucide-react';
 import { Dialog } from '../../components/Dialog';
 import { ProjectTagChips } from '../../components/ProjectTagPicker';
 import { DateField } from '../../components/DateField';
 import { Select } from '../../components/Select';
 import { projectDateError } from '../../domain/projectDates';
-import { nextPhaseStart, phasesFromTemplate, templateDays } from '../../domain/projectTemplates';
+import {
+  cloneProjectTemplate, nextPhaseStart, normalizePhaseDays, phasesFromTemplate, templateDays,
+  type PhaseTemplate, type ProjectTemplate,
+} from '../../domain/projectTemplates';
 import type { Project } from '../../domain/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { todayIso } from '../../utils/date';
+import { isImeKey } from '../../utils/ime';
 import { PhaseDeadlineNotice } from './PhaseDeadlineNotice';
 
 const fieldClass = 'h-9 w-full min-w-0 rounded-[var(--radius-md)] border border-[var(--field-border)] bg-[var(--bg-field)] px-3 text-[13px] text-[var(--ink-primary)]';
 const labelClass = 'mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]';
 
-function Preview({ rows, appending }: { rows: ReturnType<typeof phasesFromTemplate>; appending: boolean }) {
-  const count = rows.reduce((sum, p) => sum + (p.deliverables?.length ?? 0), 0);
+function Preview({ rows, template, prefix, draft, onChange }: {
+  rows: ReturnType<typeof phasesFromTemplate>;
+  template: ProjectTemplate;
+  prefix?: string;
+  draft?: PhaseTemplate[];
+  onChange: (phases?: PhaseTemplate[]) => void;
+}) {
+  const phases = draft ?? template.phases;
+  const count = phases.reduce((sum, p) => sum + (p.deliverables?.length ?? 0), 0);
+  const setPhase = (i: number, patch: Partial<PhaseTemplate>) =>
+    onChange(phases.map((p, index) => index === i ? { ...p, ...patch } : p));
+  const editor = useRef<HTMLDivElement>(null);
+  const focusIndex = useRef(0);
+  useLayoutEffect(() => {
+    const field = editor.current?.querySelectorAll<HTMLInputElement>('input[type="text"]')[focusIndex.current];
+    // 删除最后一段后，焦点留在「加一段」。
+    (field ?? editor.current?.querySelector('button'))?.focus();
+    field?.select();
+    focusIndex.current = 0;
+  }, [draft?.length]);
   const date = (iso: string, relativeTo = rows[0].startDate) => (
     <time className="inline-block" dateTime={iso} title={iso}>{iso.slice(0, 4) === relativeTo.slice(0, 4) ? iso.slice(5) : iso}</time>
   );
   return (
     <section aria-label="模板预览">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 className="text-[13px] font-semibold">{appending ? '待追加' : '将创建'}</h3>
-        <span className="text-xs text-[var(--ink-secondary)]">{rows.length} 个阶段 · {count} 个交付物 · 0 项任务</span>
+        <h3 className="text-[13px] font-semibold">{prefix !== undefined ? '待追加' : '将创建'}</h3>
+        <button type="button" tabIndex={0} className="mr-auto rounded text-xs text-[var(--accent-ink)] hover:underline"
+          onClick={() => onChange(draft ? undefined : cloneProjectTemplate(template).phases)}>
+          {draft ? '还原阶段' : '调整本次阶段'}
+        </button>
+        <span className="text-xs text-[var(--ink-secondary)]">{phases.length} 个阶段 · {count} 个交付物 · 0 项任务</span>
       </div>
-      <table className="w-full table-fixed border-collapse text-left text-xs">
+      {draft ? <div ref={editor}>
+        <ol className="divide-y divide-[var(--hairline)] text-xs" onKeyDown={(e) => {
+          if (e.key === 'Enter' && e.target instanceof HTMLInputElement && !isImeKey(e.nativeEvent)) e.preventDefault();
+        }}>
+          {draft.map((phase, i) => (
+            <li key={i} className="py-2">
+              <div className="flex items-center gap-2">
+                {prefix?.trim() && <span className="max-w-[25%] truncate text-[var(--ink-secondary)]">{prefix.trim()} ·</span>}
+                <input type="text" aria-label={`第 ${i + 1} 段名称`} required value={phase.title}
+                  onChange={e => setPhase(i, { title: e.target.value })}
+                  className="h-8 min-w-0 flex-1 rounded-[var(--radius-sm)] px-2" />
+                <input type="number" aria-label={`第 ${i + 1} 段天数`} required min={1} value={Number.isNaN(phase.days) ? '' : phase.days}
+                  onChange={e => setPhase(i, { days: e.target.valueAsNumber })}
+                  className="font-mono-num h-8 w-16 rounded-[var(--radius-sm)] px-2 text-right" />
+                <span>天</span>
+                <button type="button" tabIndex={0} aria-label={`删除第 ${i + 1} 段`}
+                  onClick={() => {
+                    focusIndex.current = Math.min(i, draft.length - 2);
+                    onChange(draft.filter((_, index) => index !== i));
+                  }}
+                  className="rounded p-1 text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]">
+                  <X size={14} />
+                </button>
+              </div>
+              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[var(--ink-secondary)]">
+                {rows[i] && <span className="font-mono-num">{date(rows[i].startDate)} – {date(rows[i].date)}</span>}
+                {!!phase.deliverables?.length && <span className="min-w-0 break-words">
+                  {phase.deliverables.join('、')}{rows[i] && <>（{date(rows[i].date)} 到期）</>}
+                </span>}
+              </div>
+            </li>
+          ))}
+        </ol>
+        <button type="button" tabIndex={0} className="inline-flex items-center gap-1 rounded py-1 text-xs text-[var(--accent-ink)] hover:underline"
+          onClick={() => {
+            focusIndex.current = draft.length;
+            onChange([...draft, { title: `阶段 ${draft.length + 1}`, days: 7 }]);
+          }}>
+          <Plus size={13} />加一段
+        </button>
+      </div> : <table className="w-full table-fixed border-collapse text-left text-xs">
         <thead className="bg-[var(--badge-bg)] text-[var(--ink-muted)]">
           <tr>
             <th scope="col" className="w-1/2 px-2 py-1.5 font-medium sm:w-[27%]">阶段<span className="sm:hidden"> / 起止</span></th>
@@ -54,7 +120,7 @@ function Preview({ rows, appending }: { rows: ReturnType<typeof phasesFromTempla
             </tr>
           ))}
         </tbody>
-      </table>
+      </table>}
     </section>
   );
 }
@@ -67,6 +133,7 @@ export function ProjectTemplateDialog({ project, onClose, onCreated }: Props) {
   const appendProjectTemplate = useSandglassStore((s) => s.appendProjectTemplate);
   const [title, setTitle] = useState('');
   const [templateId, setTemplateId] = useState('');
+  const [draft, setDraft] = useState<PhaseTemplate[]>();
   const [start, setStart] = useState(() => project ? nextPhaseStart(project.milestones) : todayIso());
   const [prefix, setPrefix] = useState('');
   const [deadline, setDeadline] = useState('');
@@ -83,14 +150,22 @@ export function ProjectTemplateDialog({ project, onClose, onCreated }: Props) {
   const template = templates.find((t) => t.id === templateId);
   const needsStart = !!project || !!template;
   const startDate = start || (needsStart ? '' : todayIso());
-  const rows = template && start ? phasesFromTemplate(template, start, prefix) : [];
+  const templatePhases = draft?.map(p => ({ ...p, title: p.title.trim() }));
+  const preview = template && templatePhases ? { ...template, phases: templatePhases } : template;
+  const invalidDays = draft?.findIndex(p => p.days !== normalizePhaseDays(p.days)) ?? -1;
+  const schedule = preview && start && invalidDays < 0 ? phasesFromTemplate(preview, start, prefix) : [];
+  const outOfRange = draft && schedule.some(row => row.date.length !== 10);
+  const rows = outOfRange ? [] : schedule;
+  const phaseError = invalidDays >= 0 ? `第 ${invalidDays + 1} 段天数须为正整数`
+    : outOfRange ? '排期超出日期范围，请缩短阶段天数'
+    : templatePhases?.some(p => !p.title) ? '请填写阶段名称' : null;
   const groups = [...new Set(templates.map((t) => t.tag || '未分类'))];
   const options = groups.flatMap((group) => templates.filter((t) => (t.tag || '未分类') === group).map((t) => ({
     value: t.id, label: t.name, group, hint: `${t.phases.length} 段 · ${templateDays(t)} 天`, disabled: !!project && !t.phases.length,
   })));
   const heading = project ? '从模板追加' : '新建项目';
   const dateError = projectDateError(startDate, deadline);
-  const valid = project ? rows.length > 0 : title.trim() && !dateError;
+  const valid = !phaseError && (project ? rows.length > 0 : title.trim() && !dateError);
 
   function keepTabInDialog(event: KeyboardEvent<HTMLFormElement>) {
     if (event.key !== 'Tab') return;
@@ -108,9 +183,9 @@ export function ProjectTemplateDialog({ project, onClose, onCreated }: Props) {
     setSubmitting(true);
     try {
       if (project) {
-        if (!await appendProjectTemplate(project.id, templateId, start, prefix)) return;
+        if (!await appendProjectTemplate(project.id, templateId, start, prefix, templatePhases)) return;
       } else {
-        const created = await addProject({ title, tag, startDate, deadline: deadline || null, templateId: templateId || null });
+        const created = await addProject({ title, tag, startDate, deadline: deadline || null, templateId: templateId || null, templatePhases });
         onCreated?.(created);
       }
       onClose();
@@ -148,6 +223,7 @@ export function ProjectTemplateDialog({ project, onClose, onCreated }: Props) {
               <span className={labelClass}>阶段模板{!project && <span className="ml-1.5 font-normal text-[var(--ink-muted)]">可选</span>}</span>
               <Select ref={selector} tabIndex={buttonTabIndex} ariaLabel="阶段模板" value={templateId} onChange={(id) => {
                 setTemplateId(id);
+                setDraft(undefined);
                 if (id) setTag(undefined);
               }}
                 placeholder="选择模板" options={[...(!project ? [{ value: '', label: '不用模板' }] : []), ...options]} className="h-9 w-full" />
@@ -165,7 +241,8 @@ export function ProjectTemplateDialog({ project, onClose, onCreated }: Props) {
             </div>
           )}
           {template && start && <>
-            <Preview rows={rows} appending={!!project} />
+            <Preview rows={rows} template={template} prefix={project ? prefix : undefined} draft={draft} onChange={setDraft} />
+            {phaseError && <p role="alert" className="text-xs text-[var(--danger)]">{phaseError}</p>}
             <PhaseDeadlineNotice end={rows[rows.length - 1]?.date} deadline={project?.deadline ?? deadline} />
           </>}
           {template && !start && <p className="text-xs text-[var(--ink-muted)]">填写起始日后可预览排期</p>}

@@ -8,16 +8,35 @@ import { MaterialChecks } from './MaterialChecks';
 import { useLayoutEffect, useMemo, useState } from 'react';
 import { FolderOpen, Link2, Trash2 } from 'lucide-react';
 import { DateRangeField } from '../../components/DateField';
+import { Select } from '../../components/Select';
 import { ProjectTagMenu } from '../../components/ProjectTagPicker';
+import { isLocalPath } from '../../domain/localPath';
 import { projectDateError } from '../../domain/projectDates';
 import { LinkKindPicker } from '../../components/ProjectLinkKind';
-import type { Project, ProjectLink } from '../../domain/types';
+import type { LocalResource, Project, ProjectLink } from '../../domain/types';
 import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { COLOR_PRESETS } from './shared';
 import { ResourceList } from './ResourceList';
 import { DeliverableResources } from './DeliverableResources';
-import { externalUrl, LINK_HINT, materialName, projectMaterials } from '../../domain/deliverables';
+import { externalUrl, LINK_HINT, materialKey, materialName, materialSource, projectMaterials } from '../../domain/deliverables';
+
+function reusablePaths(project: Project, projects: Project[]) {
+  // 本项目仅在交付卡引用的路径仍可绑定，addLocalResource 会保留原 ID 和名称。
+  const seen = new Set(project.localPaths.filter(r => !r.deliverableOnly).map(r => materialKey(r.kind, r.path)));
+  const options = [];
+  for (const source of projects) {
+    if (source.id === project.id) continue;
+    for (const { kind, path, label, deliverableOnly } of source.localPaths) {
+      if (deliverableOnly || !isLocalPath(path) || path !== path.trim()) continue;
+      const key = materialKey(kind, path);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      options.push({ value: path, kind, label, group: source.title, hint: materialSource({ kind, value: path, name: label }) });
+    }
+  }
+  return options;
+}
 
 /** 「资料与设置」：名称、颜色、分类、日期、服务对象、说明；本地路径与外部链接；删除项目 */
 export function ProjectSettingsPanel({ project, focusSource }: { project: Project; focusSource?: { sourceId?: string } | null }) {
@@ -26,6 +45,7 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
     if (focusSource?.sourceId) document.getElementById('project-material-' + focusSource.sourceId)?.focus();
   }, [focusSource]);
   const {
+    projects,
     updateProject,
     deleteProject,
     addProjectLink,
@@ -39,7 +59,8 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
   const [pathLabel, setPathLabel] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [pathValue, setPathValue] = useState('');
-  const [pathKind, setPathKind] = useState<'folder' | 'file'>('folder');
+  const [pathKind, setPathKind] = useState<LocalResource['kind']>('folder');
+  const choices = useMemo(() => reusablePaths(project, projects), [project, projects]);
   const materials = useMemo(() => projectMaterials(project), [project]);
   const origin = useMemo(() => ({ label: '资料与设置', projectTarget: { kind: 'context' as const } }), []);
   const defaultName = pathValue.trim() ? materialName(pathKind, pathValue.trim()) : '';
@@ -57,12 +78,16 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
     void updateProject(project.id, { startDate: nextStart, deadline: nextDeadline || null });
   }
 
+  function choosePath(path: string, kind: LocalResource['kind']) {
+    setPathValue(path);
+    setPathKind(kind);
+    setPathLabel(label => label?.trim() ? label : null);
+  }
+
   const handlePickNativePath = async (directory: boolean) => {
     const picked = await desktopBridge.pickLocalPath(directory);
     if (picked) {
-      setPathValue(picked);
-      setPathKind(directory ? 'folder' : 'file');
-      setPathLabel(label => label?.trim() ? label : null);
+      choosePath(picked, directory ? 'folder' : 'file');
     } else {
       showToast('浏览器预览模式下请直接粘贴本机路径；打包后的桌面端支持原生系统选择器');
     }
@@ -231,6 +256,12 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
             }}
             className="grid grid-cols-1 gap-2 sm:grid-cols-[120px_minmax(0,1fr)_auto]"
           >
+            {choices.length > 0 && <Select ariaLabel="从其他项目选择" placeholder="从其他项目选择" variant="ghost"
+              className="col-span-full justify-self-start" menuWidth={Math.min(400, window.innerWidth - 16)}
+              value="" options={choices} onChange={path => {
+                const choice = choices.find(o => o.value === path);
+                if (choice) choosePath(path, choice.kind);
+              }} />}
             <input
               value={pathLabel ?? defaultName}
               onChange={(e) => setPathLabel(e.target.value)}

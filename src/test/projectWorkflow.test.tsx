@@ -49,6 +49,7 @@ it('横排可以直接按名称建未分类项目，取消再打开清空草稿�
   fireEvent.click(button('取消'));
   fireEvent.click(button('新建项目'));
   expect(screen.getByLabelText('项目名称')).toHaveValue('');
+  expect(screen.queryByRole('button', { name: '调整本次阶段' })).toBeNull();
   expect(screen.queryByLabelText('项目截止日期')).toBeNull();
   fireEvent.click(button('分类与日期'));
   change('起始日', '');
@@ -91,6 +92,10 @@ it('真实入口预览并创建 CRM，再取消一次追加、带前缀确认追
   fireEvent.click(button('阶段管理'));
   fireEvent.click(button('从模板追加'));
   choose('功能迭代');
+  fireEvent.click(button('调整本次阶段'));
+  for (let i = 0; i < 3; i++) fireEvent.click(button('删除第 1 段'));
+  expect(button('加一段')).toHaveFocus();
+  expect(button('确认追加')).toBeDisabled();
   fireEvent.click(button('取消'));
   expect(st().projects[0]).toEqual(before);
   fireEvent.click(button('从模板追加'));
@@ -115,6 +120,117 @@ it('真实入口预览并创建 CRM，再取消一次追加、带前缀确认追
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '保存修改' }));
   expect(st().projects[0].milestones.find((m) => m.title === '上线验收')?.date).toBe('2027-01-08');
   expect(st().projects[0].deadline).toBe('2027-01-04');
+});
+
+it('新建时把投稿准备改为投稿，再加外审、返修，跨年排期和交付物按预览保存', async () => {
+  useSandglassStore.setState({ persist: initial.persist });
+  renderStudio();
+  fireEvent.click(button('新建项目'));
+  change('项目名称', '投稿跟进');
+  choose('论文写作与投稿');
+  fireEvent.click(button('调整本次阶段'));
+  for (let i = 0; i < 3; i++) fireEvent.click(button('删除第 1 段'));
+  change('第 1 段名称', ' 投稿 ');
+  change('第 1 段天数', '1');
+  fireEvent.click(button('加一段'));
+  expect(screen.getByLabelText('第 2 段名称')).toHaveFocus();
+  change('第 2 段名称', '外审');
+  change('第 2 段天数', '60');
+  fireEvent.click(button('加一段'));
+  change('第 3 段名称', '返修');
+  change('起始日', '2027-12-31');
+  fireEvent.click(button('分类与日期'));
+  change('项目截止日期', '2028-03-06');
+  const preview = screen.getByRole('region', { name: '模板预览' });
+  expect(preview).toHaveTextContent('3 个阶段 · 1 个交付物 · 0 项任务');
+  expect(preview).toHaveTextContent('投稿包');
+  expect(preview).toHaveTextContent('2028-02-29');
+  expect(preview).toHaveTextContent('2028-03-07');
+  expect(screen.getByRole('dialog')).toHaveTextContent('相差 1 天');
+  fireEvent.click(button('创建项目'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await st().flushPersist(true);
+  const saved = await sandglassRepository.load();
+  const p = saved.projects[0];
+  expect(p).toMatchObject({ title: '投稿跟进', tag: '论文', startDate: '2027-12-31', deadline: '2028-03-06' });
+  expect(p.milestones.map(m => [m.title, m.startDate, m.date])).toEqual([
+    ['投稿', '2027-12-31', '2027-12-31'], ['外审', '2028-01-01', '2028-02-29'], ['返修', '2028-03-01', '2028-03-07'],
+  ]);
+  expect(p.deliverables).toMatchObject([{ title: '投稿包', milestoneId: p.milestones[0].id, targetDate: '2027-12-31' }]);
+  expect(saved.settings.projectTemplates).toEqual(createSeedSnapshot().settings.projectTemplates);
+});
+
+it('追加审稿回复时删去补实验，保留前缀和剩余交付物的归属，不改已有项目内容', async () => {
+  const [before, ...others] = st().projects;
+  renderStudio();
+  openPhases();
+  fireEvent.click(button('阶段管理'));
+  fireEvent.click(button('从模板追加'));
+  choose('审稿回复');
+  change('阶段名称前缀', ' 第二轮 ');
+  change('起始日', '2028-04-01');
+  expect(button('调整本次阶段')).toHaveAttribute('tabindex', '0');
+  fireEvent.click(button('调整本次阶段'));
+  fireEvent.click(button('删除第 2 段'));
+  const name = screen.getByLabelText('第 2 段名称');
+  expect(name).toHaveFocus();
+  expect(fireEvent.keyDown(name, { key: 'Enter', keyCode: 229 })).toBe(true);
+  expect(fireEvent.keyDown(name, { key: 'Enter' })).toBe(false);
+  change('第 2 段名称', '返修');
+  fireEvent.change(screen.getByLabelText('第 2 段天数'), { target: { value: '5' } });
+  const preview = screen.getByRole('region', { name: '模板预览' });
+  expect(preview).toHaveTextContent('04-07 到期');
+  expect(preview).not.toHaveTextContent('补充实验结果');
+  fireEvent.click(button('确认追加'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  const [after, ...rest] = st().projects;
+  expect(rest).toEqual(others);
+  expect(after.tag).toBe(before.tag);
+  expect(after.milestones.slice(0, -2)).toEqual(before.milestones);
+  expect(after.deliverables.slice(0, -2)).toEqual(before.deliverables);
+  const added = after.milestones.slice(-2);
+  expect(added).toMatchObject([
+    { title: '第二轮 · 意见整理', startDate: '2028-04-01', date: '2028-04-02' },
+    { title: '第二轮 · 返修', startDate: '2028-04-03', date: '2028-04-07' },
+  ]);
+  expect(after.deliverables.slice(-2)).toMatchObject([
+    { title: '意见对照表', milestoneId: added[0].id, targetDate: added[0].date },
+    { title: '回复信与修改稿', milestoneId: added[1].id, targetDate: added[1].date },
+  ]);
+  expect(st().settings.projectTemplates).toEqual(createSeedSnapshot().settings.projectTemplates);
+});
+
+it('单次阶段调整拦住空名称和无效天数，还原、切换或取消都丢弃调整', () => {
+  renderStudio();
+  fireEvent.click(button('新建项目'));
+  change('项目名称', '临时计划');
+  choose('审稿回复');
+  fireEvent.click(button('调整本次阶段'));
+  change('第 1 段名称', '  ');
+  expect(button('创建项目')).toBeDisabled();
+  change('第 1 段名称', '临时阶段');
+  for (const days of ['', '0', '-1', '1.5', '999999999']) {
+    change('第 1 段天数', days);
+    expect(button('创建项目')).toBeDisabled();
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('NaN');
+  }
+  change('第 1 段天数', '366');
+  expect(button('创建项目')).toBeEnabled();
+  fireEvent.click(button('还原阶段'));
+  expect(screen.getByRole('dialog')).toHaveTextContent('意见整理');
+  fireEvent.click(button('调整本次阶段'));
+  fireEvent.click(button('删除第 1 段'));
+  choose('论文写作与投稿');
+  expect(screen.getByRole('dialog')).toHaveTextContent('4 个阶段 · 4 个交付物');
+  choose('审稿回复');
+  expect(screen.getByRole('dialog')).toHaveTextContent('3 个阶段 · 3 个交付物');
+  fireEvent.click(button('调整本次阶段'));
+  change('第 1 段名称', '临时阶段');
+  fireEvent.click(button('取消'));
+  fireEvent.click(button('新建项目'));
+  choose('审稿回复');
+  expect(screen.getByRole('dialog')).toHaveTextContent('意见整理');
+  expect(st().settings.projectTemplates).toEqual(createSeedSnapshot().settings.projectTemplates);
 });
 
 it('长期 CRM 只画真实阶段条，任务、交付按各自日期提醒，菜单栏切到有截止日的项目', async () => {

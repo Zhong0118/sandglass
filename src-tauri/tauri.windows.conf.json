@@ -6,6 +6,7 @@
     "shortDescription": "Local-first project and focus workbench",
     "longDescription": "Sandglass is a local-first workbench for projects, focus sessions and daily review.",
     "windows": {
+      "minimumWebview2Version": "111.0.0.0",
       "nsis": { "installMode": "currentUser" }
     }
   }

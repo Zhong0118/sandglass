@@ -1,6 +1,7 @@
 import type { StoreApi } from 'zustand';
 import type { ScheduleData, ScheduleRequest } from '../domain/schedule';
 import type { PlanItem } from '../domain/timePlan';
+import type { PhaseTemplate } from '../domain/projectTemplates';
 import type { NewTaskInput } from '../domain/taskPatch';
 import type { NoteConversion } from '../domain/noteLinks';
 import type { DeliverableInput } from '../domain/deliverables';
@@ -269,8 +270,10 @@ export interface ProjectActions {
     status?: ProjectStatus;
     /** 设置里的阶段模板 id；null / 找不到 = 不预设阶段 */
     templateId?: string | null;
+    /** 仅覆盖本次套用的阶段，不写回模板 */
+    templatePhases?: PhaseTemplate[];
   }) => Promise<Project>;
-  appendProjectTemplate: (projectId: string, templateId: string, startDate: string, prefix?: string) => Promise<boolean>;
+  appendProjectTemplate: (projectId: string, templateId: string, startDate: string, prefix?: string, templatePhases?: PhaseTemplate[]) => Promise<boolean>;
   /** 新增分类；返回清洗后的名字（已存在也返回它），空输入返回 null */
   addProjectTag: (tag: string) => Promise<string | null>;
   /** 重命名分类：设置里的列表与用到它的项目一起改 */
