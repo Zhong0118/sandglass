@@ -67,5 +67,10 @@ jobs:
         with:
           name: Sandglass-Windows-x64
           path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis
+      - name: Test Windows 10 detection and report the actual runner
+        shell: powershell
+        run: |
+          ./scripts/check-windows-runtime.test.ps1
+          ./scripts/check-windows-runtime.ps1
       - name: Install and exercise the workbench and MCP
         run: ./scripts/smoke-windows.ps1
