@@ -33,6 +33,7 @@ try {
 $machineRoot = if ([Environment]::Is64BitProcess) { 'HKLM:\SOFTWARE\WOW6432Node' } else { 'HKLM:\SOFTWARE' }
 $machine = Get-WebView2Version $machineRoot
 $user = Get-WebView2Version 'HKCU:\SOFTWARE'
+$minimum = [version]'111.0.0.0'
 $architecture = switch ($cpu.Architecture) {
     9 { if ([Environment]::Is64BitOperatingSystem) { 'x64' } else { 'x86' } }
     0 { 'x86' }
@@ -48,4 +49,5 @@ $architecture = switch ($cpu.Architecture) {
     WebView2Machine = $machine
     WebView2User = $user
     WebView2Registered = [bool](($machine -as [version]) -or ($user -as [version]))
+    WebView2AtBaseline = ($machine -as [version]) -ge $minimum -or ($user -as [version]) -ge $minimum
 }
