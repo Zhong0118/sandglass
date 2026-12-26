@@ -28,7 +28,7 @@ beforeEach(async () => {
   vi.setSystemTime(new Date(2026, 11, 6, 9));
   const seed = createSeedSnapshot();
   const project = { ...seed.projects[0], title: '论文' };
-  const task = { ...seed.tasks[0], id: 'paper', projectId: project.id, title: '写论文', isFocus: true, done: false, completedAt: null };
+  const task = { ...seed.tasks[0], id: 'paper', projectId: project.id, title: '写论文', isFocus: true, done: false, boardStatus: 'review' as const, subtasks: [], completedAt: null };
   store.setState({ ...seed, projects: [project, seed.projects[1]], tasks: [task], focusSessions: [], phase: 'ready',
     settings: { ...seed.settings, motion: 'reduce', homeMode: 'detail', pomodoroMinutes: 25 },
   });
@@ -569,4 +569,30 @@ it('短专注结束后菜单栏显示下一轮默认时长，暂停时仍保留�
   expect(readTimer()).toMatchObject({ state: 'idle', targetMinutes: 25 });
   await act(async () => fireEvent.click(screen.getByRole('button', { name: '开始专注' })));
   expect(store.getState().timer.targetSeconds).toBe(1500);
+});
+
+it('菜单栏「接下来」只显示今日要做，不混入未来排期的待办', async () => {
+  const s = store.getState();
+  const base = s.tasks[0];
+  const common = { isFocus: false, done: false, boardStatus: 'todo' as const, dueDate: null, scheduledDate: null, waitingFor: null, waitingOn: null, followUpDate: null, personalTodoLane: undefined };
+  const today = ['一', '二', '三', '四', '五'].map((n, i) => ({
+    ...base, ...common, id: `today-${i}`, title: `今日待办${n}`, scheduledDate: '2026-12-06',
+  }));
+  const detailed = {
+    ...base, ...common, id: 'detail', title: '验收任务', scheduledDate: '2026-12-06', boardStatus: 'review' as const,
+    subtasks: [{ id: 's1', title: '一', done: true }, { id: 's2', title: '二', done: false }],
+  };
+  store.setState({ tasks: [
+    ...today, detailed,
+    { ...base, ...common, id: 'future', title: '未来任务', scheduledDate: '2026-12-29', dueDate: '2026-12-30' },
+  ] });
+  render(<PopoverApp />);
+  for (const t of today) expect(screen.getAllByText(t.title).length).toBeGreaterThan(0);
+  expect(screen.getAllByText('待验收').length).toBeGreaterThan(0);
+  expect(screen.getByText('· 子步骤 1/2')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /子步骤 1\/2/ }));
+  await act(async () => { fireEvent.click(screen.getByRole('checkbox', { name: '完成子步骤：二' })); });
+  expect(store.getState().tasks.find((t) => t.id === 'detail')!.subtasks.find((s) => s.id === 's2')!.done).toBe(true);
+  expect(screen.getByText('· 子步骤 2/2')).toBeInTheDocument();
+  expect(screen.queryByText('未来任务')).toBeNull();
 });

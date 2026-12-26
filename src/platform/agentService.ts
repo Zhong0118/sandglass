@@ -14,7 +14,9 @@ import {
   parseAddPhase,
   parseAddSubtasks,
   parseAddTask,
+  parseClaimTask,
   parseCompleteTask,
+  parseReopenTask,
   parseCreateProject,
   parseDeleteTask,
   parseFocus,
@@ -22,6 +24,7 @@ import {
   parseUpdateDeliverable,
   parseUpdatePhase,
   parseUpdateProject,
+  parseUpdateSubtask,
   parseUpdateTask,
   parseWriteNote,
   parseWriteReview,
@@ -133,6 +136,19 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
       await write.toggleTaskDone(t.id);
       return { id: t.id, title: t.title, done: true };
     }
+    case 'claim_task': {
+      const { task, startFocus } = parseClaimTask(snap, args);
+      if (task.boardStatus !== 'doing') await write.updateTask(task.id, { boardStatus: 'doing' });
+      if (startFocus) await store().startFocus(task.id);
+      say(`接取了任务「${task.title}」`);
+      return { id: task.id, title: task.title, boardStatus: 'doing', focusStarted: startFocus };
+    }
+    case 'reopen_task': {
+      const { task, boardStatus } = parseReopenTask(snap, args);
+      await write.reopenTask(task.id, boardStatus);
+      say(`重新开启了任务「${task.title}」`);
+      return { id: task.id, title: task.title, boardStatus, done: false };
+    }
     case 'delete_task': {
       const t = parseDeleteTask(snap, args);
       askUser(() => write.deleteTask(t.id));
@@ -143,6 +159,15 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
       if (steps.length) await write.addSubtask(task.id, steps);
       if (steps.length) say(`给「${task.title}」加了 ${steps.length} 个子步骤`);
       return { id: task.id, title: task.title, added: steps, skippedDuplicates: skipped };
+    }
+    case 'update_subtask': {
+      const { task, subtask, done } = parseUpdateSubtask(snap, args);
+      await write.updateTask(task.id, {
+        subtasks: task.subtasks.map((st) => (st.id === subtask.id ? { ...st, done } : st)),
+      });
+      say(`更新了「${task.title}」的子步骤`);
+      const updated = store().tasks.find((x) => x.id === task.id)!.subtasks;
+      return { id: task.id, subtask: { id: subtask.id, title: subtask.title, done }, progress: `${updated.filter((x) => x.done).length}/${updated.length}` };
     }
     case 'log_unplanned': {
       const { title, projectId, minutes } = parseLogUnplanned(snap, args);

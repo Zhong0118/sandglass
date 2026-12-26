@@ -6,6 +6,8 @@ import { useSandglassStore } from '../../store/useSandglassStore';
 import { ReleasedTasksButton } from '../../components/ReleasedTasks';
 import { WaitingChip } from '../../components/WaitingChip';
 import { useToday } from '../../hooks/useToday';
+import { StatusMark } from '../../components/StatusMark';
+import { TASK_BOARD_LABEL } from '../../domain/types';
 import { daysFromToday } from '../../utils/date';
 import { archivedProjectIds, compareTodayTasks, inArchivedProject, needsFollowUp, isOverdue, isTodayTodo, personalTodos } from '../../domain/projectStatus';
 import { AssignToProject } from '../../components/AssignToProject';
@@ -15,6 +17,7 @@ import type { HomeModel } from './useHomeModel';
 /* ---------------- 今天要做：今日主推 + 逾期 + 今天截止 + 排在今天的任务（「每日待办」就是这张表，不是另一种东西） ---------------- */
 export function TodayTodo({ m, addedId }: { m: HomeModel; addedId?: string }) {
   const tasks = useSandglassStore((s) => s.tasks);
+  const showPlanPanel = useSandglassStore((s) => s.settings.showPlanPanel);
   const projects = useSandglassStore((s) => s.projects);
   const toggleTaskDone = useSandglassStore((s) => s.toggleTaskDone);
   const openTaskDialog = useSandglassStore((s) => s.openTaskDialog);
@@ -31,7 +34,7 @@ export function TodayTodo({ m, addedId }: { m: HomeModel; addedId?: string }) {
     const personal = personalTodos(tasks, today).pending.map((t) => ({ t, overdue: false, personal: true }));
     return [...rows, ...personal];
   }, [projects, tasks, today]);
-  const [planning, setPlanning] = useState(false);
+  const [planning, setPlanning] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const waiting = list.filter(({ t }) => t.waitingFor && !t.personalTodoLane);
   const regular = list.filter(({ t, personal }) => !t.waitingFor || personal);
@@ -84,13 +87,19 @@ export function TodayTodo({ m, addedId }: { m: HomeModel; addedId?: string }) {
               </span>}
             </span>
             <WaitingChip task={t} today={today} currentProjectId={t.projectId} projects={projects} />
-            {proj && (
-              <span className="flex min-w-0 items-center gap-1 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                <span className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]" style={{ background: proj.color }} />
-                <span className="truncate">{proj.title}</span>
-                {proj.attentionPause && <span className="shrink-0">· 暂缓中</span>}
+            <span className="flex min-w-0 items-center gap-1.5 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+              <span className="inline-flex shrink-0 items-center gap-1">
+                <StatusMark status={t.boardStatus} size={10} />
+                {TASK_BOARD_LABEL[t.boardStatus]}
               </span>
-            )}
+              {proj && (
+                <>
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]" style={{ background: proj.color }} />
+                  <span className="truncate">{proj.title}</span>
+                  {proj.attentionPause && <span className="shrink-0">· 暂缓中</span>}
+                </>
+              )}
+            </span>
           </button>
         )}
         {personal ? (
@@ -129,13 +138,13 @@ export function TodayTodo({ m, addedId }: { m: HomeModel; addedId?: string }) {
             整理逾期 {overdueCount} →
           </motion.button>
         )}
-        <button type="button" className="plan-trigger ml-auto" aria-expanded={planning}
+        {showPlanPanel && <button type="button" className="plan-trigger ml-auto" aria-expanded={planning}
           onClick={() => setPlanning(v => !v)}>
           <Clock3 size={14}/>现在做什么<ChevronDown size={13} className={planning ? 'rotate-180' : ''}/>
-        </button>
+        </button>}
       </div>
-      <div className={planning ? 'plan-layout' : undefined}>
-        {planning && <PlanPanel key={today} today={today} />}
+      <div className={showPlanPanel && planning ? 'plan-layout' : undefined}>
+        {showPlanPanel && planning && <PlanPanel key={today} today={today} />}
         <motion.div variants={tm.item} className="min-w-0">
           {list.length === 0 ? (
             <EmptyState icon={CalendarCheck}>

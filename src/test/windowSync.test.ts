@@ -96,6 +96,7 @@ const savedSnapshot = () => JSON.parse(db.snapshot!) as SandglassSnapshot;
 beforeEach(() => {
   vi.useFakeTimers({ now });
   seed = createSeedSnapshot(now);
+  seed = { ...seed, tasks: seed.tasks.map((t) => (t.done ? t : { ...t, boardStatus: 'review', subtasks: [] })) };
   db.snapshot = JSON.stringify(seed);
   db.outbox = [];
   db.failSaves = false;
@@ -178,7 +179,7 @@ describe('F9 主窗口唯一写入', () => {
 
   it('菜单栏完成上游任务时主窗口能接续最新一批，重放不覆盖后来的接续信息', async () => {
     const projectId = seed.projects[0].id;
-    const upstream = { ...seed.tasks[0], id: 'source', projectId, done: false, boardStatus: 'doing', recurrence: 'none' };
+    const upstream = { ...seed.tasks[0], id: 'source', projectId, done: false, boardStatus: 'review', subtasks: [], recurrence: 'none' };
     const downstream = { ...upstream, id: 'dependent', waitingFor: upstream.title, waitingOn: { projectId, id: upstream.id, kind: 'task' } };
     db.snapshot = JSON.stringify({ ...seed, tasks: [upstream, downstream] });
     const main = await openWindow('main');
@@ -195,8 +196,25 @@ describe('F9 主窗口唯一写入', () => {
     expect(savedSnapshot()).not.toHaveProperty('lastRelease');
   });
 
-  it('菜单栏重开后接着勾下一期；主窗口补写两次完成和第三期', async () => {
-    const task = { ...seed.tasks[0], recurrence: 'daily' as const, done: false, spawnedNext: false };
+  it('菜单栏勾选子步骤经队列同步到主窗口', async () => {
+    const task = { ...seed.tasks[0], id: 'sub-task', done: false, boardStatus: 'review' as const, subtasks: [
+      { id: 's1', title: '一', done: false }, { id: 's2', title: '二', done: true },
+    ] };
+    db.snapshot = JSON.stringify({ ...seed, tasks: [task] });
+    const pop = await openWindow('popover');
+    await pop.store.getState().toggleSubtask(task.id, 's1');
+    await settle();
+    expect(pop.store.getState().tasks[0].subtasks.find((s) => s.id === 's1')!.done).toBe(true);
+    expect(await fakeRepository.readOps()).toMatchObject([{ kind: 'task.subtask', taskId: 'sub-task', subtaskId: 's1', done: true }]);
+    closeWindow(pop);
+    const main = await openWindow('main');
+    await settle();
+    expect(main.store.getState().tasks[0].subtasks.find((s) => s.id === 's1')!.done).toBe(true);
+    expect(db.outbox).toHaveLength(0);
+  });
+
+  it('菜单栏完成后生成下一期并重开可见；主窗口补写后与菜单栏一致', async () => {
+    const task = { ...seed.tasks[0], recurrence: 'daily' as const, done: false, boardStatus: 'review' as const, subtasks: [], spawnedNext: false };
     db.snapshot = JSON.stringify({ ...seed, tasks: [task] });
     const pop = await openWindow('popover');
     await pop.store.getState().toggleTaskDone(task.id);
@@ -206,10 +224,9 @@ describe('F9 主窗口唯一写入', () => {
     closeWindow(pop);
     const reopened = await openWindow('popover');
     expect(reopened.store.getState().tasks.find((t) => !t.done)?.id).toBe(next.id);
-    await reopened.store.getState().toggleTaskDone(next.id);
     const expected = reopened.store.getState().tasks;
-    expect(expected).toHaveLength(3);
-    expect(expected.filter((t) => t.done)).toHaveLength(2);
+    expect(expected).toHaveLength(2);
+    expect(expected.filter((t) => t.done)).toHaveLength(1);
     const main = await openWindow('main');
     await settle();
     expect(main.store.getState().tasks).toEqual(expected);

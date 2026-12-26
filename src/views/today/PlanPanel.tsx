@@ -126,6 +126,7 @@ export function PlanPanel({ today }: { today: string }) {
   const sessions = useSandglassStore(s => s.focusSessions);
   const timer = useSandglassStore(s => s.timer);
   const motif = useSandglassStore(s => s.settings.motif);
+
   const [now, setNow] = useState(clock);
   const [mode, setMode] = useState<PlanMode>('balance');
   const [preset, setPreset] = useState(45);

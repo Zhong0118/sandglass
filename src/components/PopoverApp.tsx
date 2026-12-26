@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, Pause, Play, Volume2, VolumeX, ArrowUpRight, CalendarClock, FolderOpen, ListTodo } from 'lucide-react';
+import { Check, Pause, Play, Volume2, VolumeX, ArrowUpRight, CalendarClock, FolderOpen, ListTodo, ChevronDown } from 'lucide-react';
 import { listen } from '@tauri-apps/api/event';
 import { AssignToProject } from './AssignToProject';
 import { QuickWinMinutes } from './QuickWinMinutes';
-import { personalTodos } from '../domain/projectStatus';
+import { compareTodayTasks, isTodayTodo, personalTodos } from '../domain/projectStatus';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { desktopBridge } from '../platform/desktop';
 import { formatHoursShort, formatTimerMMSS, todayIso } from '../utils/date';
@@ -17,6 +17,8 @@ import { useTodayStats } from '../hooks/useTodayStats';
 import { focusTarget } from '../store/focusActions';
 import { liveTasks, needsFollowUp } from '../domain/projectStatus';
 import { EmptyState } from './EmptyState';
+import { StatusMark } from './StatusMark';
+import { TASK_BOARD_LABEL } from '../domain/types';
 import { dueDaysLeft, dueRelative, inRemindWindow } from '../domain/dueItems';
 import { DUE_ICON } from '../views/due/dueIcons';
 
@@ -34,6 +36,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
     settings,
     sandBurstTick,
     toggleTaskDone,
+    toggleSubtask,
     toggleFocusRunning,
     setFocusTarget,
     applyPersonalTodoAction,
@@ -46,6 +49,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
   const [captureKind, setCaptureKind] = useState<'todo' | 'win'>('todo');
   const [winMinutes, setWinMinutes] = useState('');
   const [tab, setTab] = useState<'next' | 'todo' | 'due'>('next');
+  const [openSubtasks, setOpenSubtasks] = useState<string | null>(null);
   const captureInput = useRef<HTMLInputElement>(null);
   const dirty = !!(capture.trim() || (captureKind === 'win' && winMinutes.trim()));
   useLayoutEffect(() => { desktopBridge.reportPopoverDraft(dirty); }, [dirty]);
@@ -81,16 +85,8 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
   const activeTop = useMemo(
     () =>
       liveTasks(tasks, projects)
-        .filter((t) => !t.done)
-        .sort((a, b) => {
-          if (!!a.waitingFor !== !!b.waitingFor) return a.waitingFor ? 1 : -1;
-          const aOver = a.dueDate !== null && a.dueDate < today ? 1 : 0;
-          const bOver = b.dueDate !== null && b.dueDate < today ? 1 : 0;
-          if (aOver !== bOver) return bOver - aOver;
-          if (a.isFocus !== b.isFocus) return Number(b.isFocus) - Number(a.isFocus);
-          return (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999');
-        })
-        .slice(0, 4),
+        .filter((t) => isTodayTodo(t, today))
+        .sort((a, b) => compareTodayTasks(a, b, today)),
     [projects, tasks, today],
   );
 
@@ -304,11 +300,11 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
           activeTop.map((t) => {
             const proj = t.projectId ? projectMap.get(t.projectId) : null;
             return (
-              <div
-                key={t.id}
-                className="group flex w-full items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 py-2 transition-colors hover:bg-[var(--bg-hover)]"
-                style={{ background: focusTask?.id === t.id ? 'var(--accent-soft)' : undefined }}
-              >
+              <div key={t.id}>
+                <div
+                  className="group flex w-full items-center gap-2.5 rounded-[var(--radius-md)] px-2.5 py-2 transition-colors hover:bg-[var(--bg-hover)]"
+                  style={{ background: focusTask?.id === t.id ? 'var(--accent-soft)' : undefined }}
+                >
                 <button
                   type="button"
                   onClick={() => void toggleTaskDone(t.id)}
@@ -324,15 +320,36 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
                 >
                   <Check size={10} strokeWidth={3} className="opacity-0 group-hover:opacity-40" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => void setFocusTarget(t.id)}
-                  title="设为专注目标"
-                  className="flex-1 truncate text-left text-[13px] font-medium"
-                  style={{ color: focusTask?.id === t.id ? 'var(--accent-ink)' : 'var(--ink-primary)' }}
-                >
-                  {t.title}
-                </button>
+                <div className="min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => void setFocusTarget(t.id)}
+                    title="设为专注目标"
+                    className="block w-full truncate text-left text-[13px] font-medium"
+                    style={{ color: focusTask?.id === t.id ? 'var(--accent-ink)' : 'var(--ink-primary)' }}
+                  >
+                    {t.title}
+                  </button>
+                  <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10.5px]" style={{ color: 'var(--ink-muted)' }}>
+                    <span className="inline-flex items-center gap-1">
+                      <StatusMark status={t.boardStatus} size={10} />
+                      {TASK_BOARD_LABEL[t.boardStatus]}
+                    </span>
+                    {t.subtasks.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setOpenSubtasks(openSubtasks === t.id ? null : t.id)}
+                        aria-expanded={openSubtasks === t.id}
+                        title="展开或收起子步骤"
+                        className="inline-flex items-center gap-0.5 rounded-[var(--radius-sm)] px-1 -mx-1 hover:bg-[var(--badge-bg)]"
+                        style={{ color: openSubtasks === t.id ? 'var(--accent-ink)' : undefined }}
+                      >
+                        · 子步骤 {t.subtasks.filter((step) => step.done).length}/{t.subtasks.length}
+                        <ChevronDown size={10} className={openSubtasks === t.id ? 'rotate-180' : undefined} />
+                      </button>
+                    )}
+                  </span>
+                </div>
                 {t.waitingFor && <span className="max-w-[48%]"><WaitingChip task={t} today={today} /></span>}
                 {proj && (
                   <span
@@ -340,6 +357,35 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
                     style={{ background: proj.color }}
                     title={proj.title}
                   />
+                )}
+                </div>
+                {openSubtasks === t.id && t.subtasks.length > 0 && (
+                  <div className="mb-1 ml-6 flex flex-col gap-0.5 border-l pl-2" style={{ borderColor: 'var(--hairline)' }}>
+                    {t.subtasks.map((step) => (
+                      <button
+                        key={step.id}
+                        type="button"
+                        role="checkbox"
+                        aria-checked={step.done}
+                        aria-label={`${step.done ? '取消子步骤' : '完成子步骤'}：${step.title}`}
+                        onClick={() => void toggleSubtask(t.id, step.id)}
+                        className="flex items-center gap-2 rounded-[var(--radius-sm)] px-1 py-1 text-left text-[12px] hover:bg-[var(--bg-hover)]"
+                      >
+                        <span
+                          className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border"
+                          style={{
+                            borderColor: step.done ? 'var(--accent)' : 'var(--hairline-strong)',
+                            background: step.done ? 'var(--accent)' : 'transparent',
+                          }}
+                        >
+                          {step.done && <Check size={9} strokeWidth={3} className="text-[var(--on-accent)]" />}
+                        </span>
+                        <span className={step.done ? 'min-w-0 flex-1 truncate line-through opacity-60' : 'min-w-0 flex-1 truncate'}>
+                          {step.title}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 )}
               </div>
             );

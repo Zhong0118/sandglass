@@ -8,6 +8,8 @@ import type { Task } from '../domain/types';
 import { timerService } from '../platform/timerService';
 import { useSandglassStore as store } from '../store/useSandglassStore';
 import { PlanPanel } from '../views/today/PlanPanel';
+import { TodayTodo } from '../views/today/TodayTodo';
+import { useHomeModel } from '../views/today/useHomeModel';
 
 const initial = store.getState();
 const today = '2026-12-20';
@@ -217,4 +219,22 @@ it('跨项目同号任务在排期后才出现时，撤销不会改动新记录'
   store.setState({ tasks: [...s.tasks, duplicate] });
   s.toastAction?.run();
   expect(store.getState().tasks.at(-1)).toEqual(duplicate);
+});
+
+it('首页现在做什么默认隐藏，设置开启后默认展开', () => {
+  function Home() { const m = useHomeModel(); return <TodayTodo m={m} />; }
+  render(<Home />);
+  expect(screen.queryByRole('button', { name: /现在做什么/ })).toBeNull();
+  expect(screen.queryByRole('region', { name: '跨项目安排' })).toBeNull();
+  act(() => { store.setState(s => ({ settings: { ...s.settings, showPlanPanel: true } })); });
+  const trigger = screen.getByRole('button', { name: /现在做什么/ });
+  expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('region', { name: '跨项目安排' })).toBeTruthy();
+  expect(screen.getByRole('group', { name: '可用时间' })).toBeTruthy();
+  act(() => { fireEvent.click(trigger); });
+  expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  act(() => { store.setState(s => ({ settings: { ...s.settings, showPlanPanel: false } })); });
+  expect(screen.queryByRole('button', { name: /现在做什么/ })).toBeNull();
+  expect(screen.getAllByText('待开始').length).toBeGreaterThan(0);
+  expect(screen.queryByRole('region', { name: '跨项目安排' })).toBeNull();
 });

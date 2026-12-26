@@ -5,7 +5,7 @@ export type MotifKey = 'sandglass' | 'tide' | 'meridian' | 'forest';
 export type MotionMode = 'system' | 'full' | 'reduce';
 export type SoundMode = keyof typeof SOUND_LABEL;
 export type SoundTrack = Exclude<SoundMode, 'off'>;
-export type NavView = 'today' | 'projects' | 'tasks' | 'calendar' | 'telemetry' | 'notes' | 'files' | 'due' | 'settings';
+export type NavView = 'today' | 'projects' | 'tasks' | 'team' | 'calendar' | 'telemetry' | 'notes' | 'files' | 'due' | 'settings';
 
 export type ProjectStatus = 'planned' | 'active' | 'blocked' | 'done';
 export type TaskPriority = 'low' | 'medium' | 'high';
@@ -284,6 +284,8 @@ export interface AppSettings {
   nav: NavPrefs;
   /** 周报里带上本周的心情概况 */
   weeklyReportMood: boolean;
+  /** 首页是否显示「现在做什么」面板；默认隐藏，开启后默认展开 */
+  showPlanPanel: boolean;
 }
 
 export const MAX_DELIVERABLE_LOOKAHEAD_DAYS = 365;

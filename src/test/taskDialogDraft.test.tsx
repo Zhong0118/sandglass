@@ -97,6 +97,24 @@ describe('任务弹窗草稿', () => {
     expect(field === '开始时间' ? saved.scheduledStart : saved.scheduledEnd).toBe(expected);
   });
 
+  it('已完成任务可从弹窗重新开启并继续调整', async () => {
+    const done = { ...task, done: true, boardStatus: 'done' as const, completedAt: Date.now(), subtasks: [] };
+    useSandglassStore.setState({ ...snapshot, tasks: [done], persist: async () => {} });
+    useSandglassStore.getState().openTaskDialog({ taskId: done.id });
+    render(<TaskDialog />);
+    const reopen = screen.getByRole('button', { name: /重新开启/ });
+    await act(async () => { fireEvent.click(reopen); });
+    expect(useSandglassStore.getState().tasks.find((t) => t.id === done.id)).toMatchObject({
+      done: false, boardStatus: 'doing', completedAt: null,
+    });
+    expect(screen.queryByRole('button', { name: /重新开启/ })).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText(/^具体执行任务名称/), { target: { value: '重开后改名' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '保存修改' })); });
+    expect(useSandglassStore.getState().tasks.find((t) => t.id === done.id)).toMatchObject({
+      title: '重开后改名', done: false, boardStatus: 'doing',
+    });
+  });
+
   it('输入法 Esc 和快捷回车保留弹窗标题草稿，普通 Esc 仍能关闭', () => {
     const title = typeDraft(task.id);
     fireEvent.keyDown(title, { key: 'Escape', isComposing: true });
@@ -203,4 +221,25 @@ it.each([false, true])('新建只安排日期不暗加截止和时段，来自�
   if (!calendar) fireEvent.click(screen.getByRole('button', { name: '安排到明天' }));
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '创建任务' })); });
   expect(get().tasks.find(t => t.title === '明天做')).toMatchObject({ scheduledDate: tomorrow, dueDate: null, scheduledStart: null, scheduledEnd: null });
+});
+
+it('任务弹窗的上一个/下一个状态快捷按钮逐级推进并遵守完成校验', async () => {
+  const get = useSandglassStore.getState;
+  const t = { ...task, subtasks: [] };
+  useSandglassStore.setState({ ...snapshot, tasks: [t], persist: async () => {} });
+  get().openTaskDialog({ taskId: t.id });
+  render(<TaskDialog />);
+  const prev = () => screen.getByRole('button', { name: '上一个状态' });
+  const next = () => screen.getByRole('button', { name: '下一个状态' });
+  expect(prev()).toBeDisabled();
+  await act(async () => { fireEvent.click(next()); });
+  expect(get().tasks[0]).toMatchObject({ boardStatus: 'doing', done: false });
+  await act(async () => { fireEvent.click(prev()); });
+  expect(get().tasks[0]).toMatchObject({ boardStatus: 'todo', done: false });
+  await act(async () => { fireEvent.click(next()); });
+  await act(async () => { fireEvent.click(next()); });
+  await act(async () => { fireEvent.click(next()); });
+  expect(get().tasks[0]).toMatchObject({ boardStatus: 'done', done: true });
+  expect(next()).toBeDisabled();
+  expect(prev()).toBeDisabled();
 });
