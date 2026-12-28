@@ -11,6 +11,7 @@ import { isOverdue, isTodayTodo, liveTasks, personalTodos } from './projectStatu
 import { phaseCode, phaseName, phaseOverdueDays } from './phase';
 import { resolveNoteRef } from './noteRefs';
 import { deliverableMaterials, deliverableNotes, isNoteEvidence } from './deliverables';
+import { currentDeliverables, deliveryConfirmations } from './delivery';
 import { daysFromToday, isoDateOfTs, shiftIso, todayIso } from '../utils/date';
 import { computeWeeklyReport, weekStartOf, weeklyReportMarkdown } from '../utils/weeklyReport';
 import { buildProjectPhaseReportMarkdown } from '../utils/artifactExport';
@@ -187,7 +188,8 @@ export function listProjects(s: SandglassSnapshot, opts: { includeArchived?: boo
     });
 }
 
-export function getProject(s: SandglassSnapshot, projectId: string, now = new Date(), options: PageOptions = {}) {
+export function getProject(s: SandglassSnapshot, projectId: string, now = new Date(),
+  options: PageOptions & { confirmedFrom?: string; confirmedTo?: string } = {}) {
   const today = todayIso(now);
   const p = findProject(s, projectId);
   const summary = listProjects({ ...s, projects: [p] }, { includeArchived: true }, now)[0];
@@ -197,6 +199,8 @@ export function getProject(s: SandglassSnapshot, projectId: string, now = new Da
   const phases = page(p.milestones, options);
   const late = page(summary.overduePhases ?? [], options);
   const deliverables = page(p.deliverables, options);
+  const confirmations = options.confirmedFrom || options.confirmedTo
+    ? page(deliveryConfirmations(p, now, options), options) : undefined;
   const open = page(tasks.filter((t) => !t.done), options);
   const done = page(tasks.filter((t) => t.done && t.completedAt && t.completedAt >= since)
     .sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0)), options);
@@ -212,6 +216,12 @@ export function getProject(s: SandglassSnapshot, projectId: string, now = new Da
       ...deliverableResult(s, p, d),
       overdue: d.status !== 'delivered' && !!d.targetDate && d.targetDate < today ? true : undefined,
     })),
+    ...(confirmations && {
+      confirmations: confirmations.items.map(({ card, record, version, date, confirmedAt }) => ({
+        projectId: p.id, deliverableId: card.id, title: card.title, phaseId: card.milestoneId,
+        currentStatus: card.status, recordId: record.id, version, date, confirmedAt,
+      })),
+    }),
     openTasks: open.items.map((t) => taskBrief(t, projects, today)),
     doneLast7Days: done.items.map((t) => ({ id: t.id, title: t.title, completedOn: isoDateOfTs(t.completedAt!) })),
     notes: notes.items.map((n) => ({ id: n.id, title: n.title || '无标题', updatedOn: isoDateOfTs(n.updatedAt) })),
@@ -219,6 +229,7 @@ export function getProject(s: SandglassSnapshot, projectId: string, now = new Da
     localPaths: localPaths.items.map((l) => ({ label: l.label, path: l.path })),
     paging: {
       phases: phases.meta, overduePhases: late.meta, deliverables: deliverables.meta, openTasks: open.meta,
+      ...(confirmations && { confirmations: confirmations.meta }),
       doneLast7Days: done.meta, notes: notes.meta, links: links.meta, localPaths: localPaths.meta,
     },
   };
@@ -317,8 +328,8 @@ export function listDeliverables(s: SandglassSnapshot, opts: { withinDays?: numb
   return s.projects
     .filter((p) => p.status !== 'done')
     .flatMap((p) =>
-      p.deliverables
-        .filter((d) => d.status !== 'delivered' && (!horizon || (!!d.targetDate && d.targetDate <= horizon)))
+      currentDeliverables(p, { openOnly: true })
+        .filter((d) => !horizon || (!!d.targetDate && d.targetDate <= horizon))
         .map((d) => ({
           ...deliverableResult(s, p, d),
           project: p.title,
@@ -426,8 +437,14 @@ export function runAgentRead(s: SandglassSnapshot, method: string, a: Record<str
   switch (method) {
     case 'list_projects':
       return listProjects(s, { includeArchived: a.include_archived === true }, now);
-    case 'get_project':
-      return getProject(s, str(a.project_id, 'project_id', { required: true, max: 200 })!, now, pageOptions(a));
+    case 'get_project': {
+      const project = str(a.project_id, 'project_id', { required: true, max: 200 })!;
+      const confirmedFrom = date(a.confirmed_from, 'confirmed_from');
+      const confirmedTo = date(a.confirmed_to, 'confirmed_to');
+      if (confirmedFrom && confirmedTo && confirmedFrom > confirmedTo)
+        throw new AgentInputError('confirmed_to 不能早于 confirmed_from');
+      return getProject(s, project, now, { ...pageOptions(a), confirmedFrom, confirmedTo });
+    }
     case 'get_task':
       return getTask(s, str(a.task_id, 'task_id', { required: true, max: 200 })!, now);
     case 'get_today':
