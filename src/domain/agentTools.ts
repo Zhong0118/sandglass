@@ -47,7 +47,12 @@ export const AGENT_TOOLS: AgentTool[] = [
     name: 'get_project',
     write: false,
     description: '项目概况、各阶段、交付物、未完成任务、最近 7 天完成的任务、笔记、链接与本地路径。列表按 limit / offset 分页，paging 含每个列表的总数和下一页偏移。',
-    inputSchema: obj({ project_id: s('项目 id，或完整的项目名称'), ...PAGE }, ['project_id']),
+    inputSchema: obj({
+      project_id: s('项目 id，或完整的项目名称'),
+      confirmed_from: s('确认交付起日（本地 YYYY-MM-DD，含）。给任一日期时另返回 confirmations，按确认时间倒序独立分页，仅计有确认时间的版本。'),
+      confirmed_to: s('确认交付止日（本地 YYYY-MM-DD，含）。日期仅筛选 confirmations，交付物名称、阶段和 currentStatus 均为当前值。'),
+      ...PAGE,
+    }, ['project_id']),
   },
   {
     name: 'get_task',

@@ -436,6 +436,7 @@
 </ul>
 </li>
 <li>本地 Agent 的 <code>list_deliverables</code> 可读出待交付清单的材料、验收条件、验收依据和状态日期。已交付的卡可从 <code>get_project</code> 查看。<code>add_deliverable</code> 和 <code>update_deliverable</code> 可写材料、条件和验收依据，未勾完即交付时需要明确确认。Agent 可以按原有规则更新状态，不能替你确认定稿、留存或读取副本。<code>get_report</code> 的 <code>include_links</code> 可选带上网页链接。</li>
+<li>想查「本周验收过哪些交付物」，用 <code>get_project</code> 传 <code>confirmed_from</code>、<code>confirmed_to</code> 中的一个或两个日期（本地 <code>YYYY-MM-DD</code>，含起止日）。<code>confirmations</code> 按确认时间从新到旧列出版本，用 <code>paging.confirmations</code> 翻页。周二确认、周四返工，周二的记录仍在，<code>currentStatus</code> 显示当前需返工。仅改过状态或缺确认时间的旧记录不计入。</li>
 <li><strong>规则</strong>：助手改动前会先把方案列给你确认；删除任务和把项目标为已完成，流沙会弹确认框，要你自己点。同一请求里随归档提交的其他项目字段也等你确认后保存。</li>
 <li><strong>安全</strong>：接口只监听本机 127.0.0.1，每次打开都换一个随机令牌，令牌存在只有你的账户能读的文件里。接口打开、但流沙没在运行时，助手只能读最近一次保存的数据，不能写。关闭接口会撤销实时和离线访问，当前设备的授权独立于导入或恢复的备份。旧版已启用接口的用户，更新后先打开一次流沙即可继续使用离线读取。检测只读各助手的配置文件，不会改动它们。</li>
 </ul>
