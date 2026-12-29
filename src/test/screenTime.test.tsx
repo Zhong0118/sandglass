@@ -536,3 +536,25 @@ it('应用用时显示本机图标，没找到的显示首字，同一次打开�
   await screen.findAllByText('Figma');
   expect(invoke.mock.calls.filter(([command]) => command === 'screen_app_icons')).toEqual([['screen_app_icons', { names: ['Figma', 'Safari'] }, undefined]]);
 });
+
+it('Windows 环图和列表共用图标，便携程序启动后重进页面只补查缺失项', async () => {
+  windowsDesktop();
+  const date = '2026-01-05';
+  const lookup = vi.fn().mockResolvedValueOnce({ Code: [1, 2, 3] }).mockResolvedValueOnce({ '工具.预览': [4, 5, 6] });
+  invoke.mockImplementation(async (command, args) => command === 'screen_app_icons' ? lookup(args.names)
+    : { [date]: { ...day, apps: { 540: { Code: 40, '工具.预览': 20 } } } });
+  const open = () => {
+    useDevice.setState({ prefs: { ...defaults, enabled: true }, range: { date, scope: 'day' } });
+    return render(<ScreenTimeView />);
+  };
+  const first = open();
+  await waitFor(() => expect(first.container.querySelector('.device-ring img')).toHaveAttribute('src', 'data:image/png;base64,AQID'));
+  fireEvent.click(screen.getByRole('button', { name: 'Code' }));
+  expect(first.container.querySelector('.device-rank img')).toHaveAttribute('src', 'data:image/png;base64,AQID');
+  expect(first.container.querySelector('.device-rank .device-app-letter')).toHaveTextContent('工');
+  first.unmount();
+  const second = open();
+  fireEvent.click(await screen.findByRole('button', { name: 'Code' }));
+  await waitFor(() => expect(second.container.querySelectorAll('.device-rank img')).toHaveLength(2));
+  expect(lookup.mock.calls).toEqual([[['Code', '工具.预览']], [['工具.预览']]]);
+});

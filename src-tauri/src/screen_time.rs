@@ -618,7 +618,13 @@ pub async fn screen_app_icons(names: Vec<String>) -> BTreeMap<String, Vec<u8>> {
     {
         macos::icons(names)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        tauri::async_runtime::spawn_blocking(move || windows::icons::load(names))
+            .await
+            .unwrap_or_default()
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         let _ = names;
         BTreeMap::new()

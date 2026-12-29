@@ -1,5 +1,7 @@
+pub(super) mod icons;
+
 use super::keymap::{dik_keycode, KeyBatch};
-use std::{ffi::c_void, mem::size_of, path::Path, ptr};
+use std::{ffi::c_void, mem::size_of, path::PathBuf, ptr};
 use windows::{
     core::{Owned, BOOL, PWSTR},
     Win32::{
@@ -131,7 +133,20 @@ pub(super) fn foreground() -> Option<String> {
         return None;
     }
 
-    // Only the basename leaves this call. Owned closes the handle on every exit.
+    // Only the basename leaves this call. No executable paths in screen-time records.
+    let path = process_path(pid)?;
+    unsafe {
+        if GetForegroundWindow() != window
+            || WTSGetActiveConsoleSessionId() != console
+            || !interactive_desktop()
+        {
+            return None;
+        }
+    }
+    path.file_stem()?.to_str().map(str::to_owned)
+}
+
+fn process_path(pid: u32) -> Option<PathBuf> {
     let mut path = vec![0u16; 32_768];
     let mut len = path.len() as u32;
     unsafe {
@@ -143,19 +158,8 @@ pub(super) fn foreground() -> Option<String> {
             &mut len,
         )
         .ok()?;
-        if GetForegroundWindow() != window
-            || WTSGetActiveConsoleSessionId() != console
-            || !interactive_desktop()
-        {
-            return None;
-        }
     }
-    let name = path
-        .get(..len as usize)?
-        .rsplit(|&c| c == b'\\' as u16)
-        .next()?;
-    let name = String::from_utf16(name).ok()?;
-    Path::new(&name).file_stem()?.to_str().map(str::to_owned)
+    Some(String::from_utf16(path.get(..len as usize)?).ok()?.into())
 }
 
 pub(super) fn interactive() -> bool {
