@@ -61,6 +61,24 @@ it('资料菜单按需浏览，最近改动用完整相对路径，Esc 逐层返
   expect(screen.getByTitle('本地路径和外部链接')).toHaveAttribute('aria-expanded', 'false');
 });
 
+it('文件预览刚出现就按 Esc，焦点仍回到原文件', async () => {
+  invoke.mockResolvedValueOnce(dir(row('主表.md'))).mockResolvedValueOnce({ kind: 'text', text: '内容' });
+  render(local);
+  await click(item.label);
+  const file = (await screen.findByText('主表.md')).closest('button')!;
+  const opened = new MutationObserver(() => {
+    if (!screen.queryByLabelText('关闭预览')) return;
+    opened.disconnect();
+    escape();
+  });
+  opened.observe(document.body, { childList: true, subtree: true });
+  try {
+    fireEvent.click(file);
+    await waitFor(() => expect(file).toHaveFocus());
+    expect(screen.queryByLabelText('关闭预览')).toBeNull();
+  } finally { opened.disconnect(); }
+});
+
 it('分页只保留当批。子项失效不提供整目录解绑，刷新后显示空目录', async () => {
   invoke.mockResolvedValueOnce({ ...dir(...Array.from({ length: 200 }, (_, i) => row(i + '.txt'))), more: true })
     .mockResolvedValueOnce(dir(row('末页.txt'))).mockRejectedValueOnce('missing').mockResolvedValueOnce(dir());
