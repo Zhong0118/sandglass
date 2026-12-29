@@ -43,15 +43,18 @@ class TableWidget extends WidgetType {
       // 空单元格没有语法节点，按竖线数列。
       let column = text[row.from] === '|' ? -1 : 0;
       const cells = new Map<number, SyntaxNode>();
+      const ends: number[] = [];
       for (let child = row.firstChild; child; child = child.nextSibling) {
-        if (child.name === 'TableDelimiter') column++;
-        else if (child.name === 'TableCell') cells.set(column, child);
+        if (child.name === 'TableDelimiter') {
+          if (column >= 0) ends[column] = child.from;
+          column++;
+        } else if (child.name === 'TableCell') cells.set(column, child);
       }
       align.forEach((side, i) => {
         const cell = cells.get(i);
         const el = tr.appendChild(document.createElement(row.name === 'TableHeader' ? 'th' : 'td'));
         if (side) el.style.textAlign = side;
-        el.dataset.pos = String(cell?.to ?? row.to);
+        el.dataset.pos = String(cell?.to ?? ends[i] ?? row.to);
         if (cell) fill(el, cell, text);
       });
     }

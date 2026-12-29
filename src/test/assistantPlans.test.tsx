@@ -10,7 +10,7 @@ import { shiftIso, todayIso } from '../utils/date';
 import { clearSessionState, setSessionState } from '../hooks/useSessionState';
 import { GanttView } from '../views/calendar/GanttView';
 import { Planning } from '../components/assistant/Planning';
-import { DraftShift } from '../components/DraftMark';
+import { DraftBar, DraftShift } from '../components/DraftMark';
 import { useMarks } from '../assistant/marks';
 import { runModel } from '../platform/assistantModel';
 
@@ -294,6 +294,13 @@ it.each([undefined, '制作'])('说了上线日别动时只挪当前阶段，后
   expect(screen.getByRole('alert')).toHaveTextContent('「上线」仍按原期，会和前面重叠');
   await act(async () => fireEvent.click(screen.getByRole('button', { name: '应用 1 项' })));
   expect(get().projects[0]).toMatchObject({ deadline: '2099-01-08', milestones: [{ date: '2099-01-06' }, { startDate: '2099-01-05', date: '2099-01-08' }] });
+});
+
+it('甘特左侧的项目改期标签和进度条使用相同的百分比坐标', ({ onTestFinished }) => {
+  useMarks.setState({ dates: new Map([['project:p', { from: '2099-01-05', to: '2099-01-07', on: true }]]) });
+  onTestFinished(() => { useMarks.setState({ dates: undefined }); });
+  render(<DraftBar below mark="project:p" name="品牌" start="2099-01-01" place={() => ({ leftPct: 12, widthPct: 15 })}/>);
+  expect(screen.getByText('01/07').closest('.sg-draft')?.parentElement).toHaveStyle({ left: '12%' });
 });
 
 it('正在看时间轴时草案就画在甘特上，折叠的项目临时展开，勾选和清单同一份', async () => {

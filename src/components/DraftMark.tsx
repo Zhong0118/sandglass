@@ -42,7 +42,7 @@ export function DraftBar({ mark, name, start, place, below }: {
   // 阶段行的标签让开新旧两条：先放右边，放不下放左边，再不行压在末端原来写期限的位置。
   const old = place(start, change.from) ?? bar;
   const left = Math.min(old.leftPct, bar.leftPct), end = Math.max(old.leftPct + old.widthPct, bar.leftPct + bar.widthPct);
-  const spot = below ? end > 30 ? { right: 100 - end + '%' } : { left } : end < 80 ? { left: `calc(${end}% + 6px)` } : left > 20 ? { right: `calc(${100 - left}% + 6px)` } : { right: `calc(${100 - end}% + 6px)` };
+  const spot = below ? end > 30 ? { right: 100 - end + '%' } : { left: left + '%' } : end < 80 ? { left: `calc(${end}% + 6px)` } : left > 20 ? { right: `calc(${100 - left}% + 6px)` } : { right: `calc(${100 - end}% + 6px)` };
   return <>
     {change.on && <span aria-hidden className="pointer-events-none absolute -bottom-0.5 z-20 h-[5px] rounded-[var(--radius-bar)] bg-[var(--accent)]" style={{ left: bar.leftPct + '%', width: bar.widthPct + '%' }}/>}
     <span className={'absolute z-30 flex h-full cursor-default items-center ' + (below ? 'top-full mt-1' : 'top-0')} onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}

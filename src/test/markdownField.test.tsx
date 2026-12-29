@@ -84,6 +84,8 @@ it('表格直接排成表格，点一格回到原文编辑，离开后重新排�
   expect(v.state.selection.main.head).toBe(raw.indexOf('28') + 2);
   act(() => v.contentDOM.blur());
   await waitFor(() => expect(v.contentDOM.querySelector('table')).not.toBeNull());
+  fireEvent.mouseDown(within(v.contentDOM).getAllByRole('cell')[2]);
+  expect(v.state.selection.main.head).toBe(raw.indexOf('| |') + 2);
   expect(v.state.doc.toString()).toBe(raw);
   expect(onChange).not.toHaveBeenCalled();
 });
