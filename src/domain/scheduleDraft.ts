@@ -10,7 +10,7 @@ export function initialChoice(root: ScheduleRow | undefined, request: ScheduleRe
 
 /** 预览期间数据变过就拒绝，避免把旧预览盖到新排期上。 */
 export function commitSchedule(current: ScheduleData, request: ScheduleRequest, choice: Choices, plan: SchedulePlan) {
-  if (!sameSchedule(plan, planSchedule(scheduleGraph(current, request), choice))) {
+  if ((request.drag && !current.projects.includes(request.drag.after)) || !sameSchedule(plan, planSchedule(scheduleGraph(current, request), choice))) {
     throw new Error('数据有变化，已刷新预览，请核对后再应用');
   }
   return applySchedule(current, plan);

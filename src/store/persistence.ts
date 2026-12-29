@@ -257,8 +257,8 @@ export function createPersistence(set: SetStore, get: GetStore) {
     return withOutbox(async () => {
       if (isPopoverWriter()) throw new Error('请在主窗口调整排期');
       await drainPendingOps();
-      const { projects, tasks } = get();
-      const before = { projects, tasks };
+      const snapshot = get();
+      const before = { projects: snapshot.projects, tasks: snapshot.tasks };
       const next = edit(before);
       const undo = reverseSchedule(before, next, drag);
       set(next);
@@ -266,7 +266,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
         await get().persist();
         await get().flushPersist(true);
       } catch (err) {
-        set(reverseSchedule(before, next)(get()));
+        set(reverseAssistant(snapshot, next, get(), true));
         throw err;
       }
       return undo;

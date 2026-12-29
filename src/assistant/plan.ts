@@ -1,3 +1,4 @@
+import { updateReview } from '../domain/dailyReview';
 import { focusFacts } from '../domain/focusFacts';
 import { resolveScope } from '../domain/assistant/scope';
 import { clean, namedProjects, taskLabels } from '../domain/assistant/context';
@@ -189,8 +190,7 @@ export function applyDraft(data: SandglassSnapshot, draft: PlanDraft): Assistant
   }
   if (input.kind === 'review') {
     const patch: AssistantPatch = {};
-    const review: DailyReview = { date: day, winNote: '', blockerNote: '', nextStepNote: '', mood: null,
-      emotions: [], ...input.review, updatedAt: now };
+    const review: Partial<Pick<DailyReview, 'winNote' | 'blockerNote' | 'nextStepNote'>> = {};
     for (const r of selected) {
       if (r.kind === 'tomorrow' || r.kind === 'reminder') {
         date(r.date);
@@ -204,14 +204,10 @@ export function applyDraft(data: SandglassSnapshot, draft: PlanDraft): Assistant
             everyDays: 1, remindDays: 0, amount: null, currency: 'CNY', autoRenew: false, url: '', note: '', payments: [], endedAt: null, createdAt: now }, ...data.dueItems];
         }
       } else if (r.kind === 'winNote' || r.kind === 'blockerNote' || r.kind === 'nextStepNote') {
-        requirePlan(data.dailyReviews.find(d => d.date === day) === input.review, stale);
-        const content = field(r.title, 800);
-        const old = review[r.kind];
-        requirePlan(!('\n' + old + '\n').includes('\n' + content + '\n'), '复盘已有这段内容，请取消重复项');
-        review[r.kind] = old ? old + '\n' + content : content;
-        patch.dailyReviews = [review, ...data.dailyReviews.filter(d => d.date !== day)];
+        review[r.kind] = field(r.title, 800);
       }
     }
+    if (Object.keys(review).length) patch.dailyReviews = updateReview(data.dailyReviews, day, review, { original: input.review });
     return patch;
   }
 

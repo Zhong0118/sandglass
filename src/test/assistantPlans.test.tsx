@@ -380,3 +380,17 @@ it('移除最后一个引用后调排期不自动选中首个项目', () => {
   expect(screen.getByRole('button', { name: '预览联动排期' })).toBeDisabled();
   expect(screen.getByLabelText('规划项目')).not.toHaveTextContent(seed.projects[0].title);
 });
+
+it('草案生成后手改过截止日，首次确认只刷新这份预览', async () => {
+  const project = { ...seed.projects[0], title: '官网', status: 'active' as const,
+    startDate: '2099-01-01', deadline: '2099-01-08', milestones: [], scheduleLinks: [] };
+  store.setState({ projects: [project], tasks: [] });
+  render(<Planning scope={{ projects: [project.id], notes: [] }} initial="schedule" text="官网往后挪两天" back={vi.fn()}/>);
+  await screen.findByText('「官网」往后 2 天，到 01/10');
+  act(() => store.setState({ projects: [{ ...project, deadline: '2099-01-09' }] }));
+  fireEvent.click(screen.getByRole('button', { name: '应用 1 项' }));
+  await screen.findByText(/数据有变化/);
+  expect(get().projects[0].deadline).toBe('2099-01-09');
+  expect(sandglassRepository.save).not.toHaveBeenCalled();
+  expect(screen.getByText('「官网」往后 1 天，到 01/10')).toBeInTheDocument();
+});

@@ -29,9 +29,8 @@ function fieldsFor(row: ScheduleRow, today: string) {
 export function ScheduleDraft({ request, keepDeadline, visible, children }: {
   request: ScheduleRequest; keepDeadline?: boolean; visible: boolean; children: (api: DraftApi, list: ReactNode) => ReactNode;
 }) {
-  const projects = useSandglassStore(s => s.projects);
-  const tasks = useSandglassStore(s => s.tasks);
-  const graph = useMemo(() => scheduleGraph({ projects, tasks }, request), [projects, tasks, request]);
+  const [base, setBase] = useState(() => ({ projects: get().projects, tasks: get().tasks }));
+  const graph = useMemo(() => scheduleGraph(base, request), [base, request]);
   const { root } = graph;
   const [today] = useState(todayIso);
   const [choice, choose] = useState<Choices>(() => {
@@ -84,7 +83,11 @@ export function ScheduleDraft({ request, keepDeadline, visible, children }: {
     count: plan?.conflict ? 0 : plan?.moves.size ?? 0,
     lead: plan && root ? '「' + root.name + '」往后 ' + plan.delta + ' 天，到 ' + choice.date.slice(5).replace('-', '/') : root?.reason ? '「' + root.name + '」' + root.reason + '，不能改期' : '请选晚于原截止日的日期',
     note: keepDeadline ? '项目截止日不动' : '', warning,
-    apply: () => get().saveAssistantPlan(s => commitSchedule({ projects: s.projects, tasks: s.tasks }, request, choice, plan!)),
+    apply: () => get().saveAssistantPlan(({ projects, tasks }) => {
+      const current = { projects, tasks };
+      try { return commitSchedule(current, request, choice, plan!); }
+      catch (err) { setBase(current); throw err; }
+    }),
   };
   return children(api, <ul className="as-changes">{rows.map(r => <li key={r.key} data-off={!r.on || undefined} data-kind={r.kind}>
     {r.toggle ? <button type="button" role="checkbox" aria-checked={r.on} aria-label={'改期 ' + r.name} onClick={r.toggle}><Mark checked={r.on}/></button> :

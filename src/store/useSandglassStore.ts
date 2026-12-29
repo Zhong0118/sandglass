@@ -1,3 +1,4 @@
+import { updateReview } from '../domain/dailyReview';
 import { MOTIFS } from '../domain/motifs';
 import { create } from 'zustand';
 import { DEFAULT_SETTINGS } from '../data/seed';
@@ -253,31 +254,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     },
 
     upsertDailyReview: async (date, patch, agent) => {
-      const now = Date.now();
-      (agent ? activitySetter(set, agent) : set)((s) => {
-        const existing = s.dailyReviews.find((r) => r.date === date);
-        if (existing) {
-          return {
-            dailyReviews: s.dailyReviews.map((r) =>
-              r.date === date ? { ...r, ...patch, updatedAt: now } : r,
-            ),
-          };
-        }
-        return {
-          dailyReviews: [
-            {
-              date,
-              winNote: patch.winNote ?? '',
-              blockerNote: patch.blockerNote ?? '',
-              nextStepNote: patch.nextStepNote ?? '',
-              mood: patch.mood ?? null,
-              emotions: patch.emotions ?? [],
-              updatedAt: now,
-            },
-            ...s.dailyReviews,
-          ],
-        };
-      });
+      (agent ? activitySetter(set, agent) : set)(s => ({ dailyReviews: updateReview(s.dailyReviews, date, patch) }));
       await get().persist();
     },
 

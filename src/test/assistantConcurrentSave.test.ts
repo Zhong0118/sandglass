@@ -1,9 +1,10 @@
+import { buildProject } from '../store/projectActions';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { applyDraft, draftPlan } from '../assistant/plan';
 import { sandglassRepository } from '../data/repository';
 import { buildTask } from '../domain/taskPatch';
 import { useSandglassStore as store } from '../store/useSandglassStore';
-import { todayIso } from '../utils/date';
+import { shiftIso, todayIso } from '../utils/date';
 
 const get = store.getState;
 const initial = get();
@@ -106,4 +107,71 @@ it('已手动勾选的步骤和任务改名不丢失，排队保存再次失败�
   expect(vi.mocked(sandglassRepository.save).mock.calls.at(-1)![0]).toMatchObject({ tasks: get().tasks, activity: get().activity });
   expect(get().hasPendingWrites()).toBe(false);
   expect(get().saveError).toBeNull();
+});
+
+it('复盘追加保存失败，撤回追加内容但保留同时写下的阻碍和心情', async () => {
+  const day = todayIso();
+  const review = { date: day, winNote: '已完成', blockerNote: '', nextStepNote: '', mood: null, emotions: [], updatedAt: 1 };
+  store.setState({ dailyReviews: [review] });
+  const draft = draftPlan({ kind: 'review', review, day, goal: '', deadline: '' }, '核对验收项');
+  await interruptSave(() => get().saveAssistantPlan(s => applyDraft(s, draft)),
+    () => get().upsertDailyReview(day, { blockerNote: '缺附件', mood: 4 }));
+  expect(get().dailyReviews[0]).toMatchObject({ winNote: '已完成', blockerNote: '缺附件', mood: 4 });
+  await get().upsertDailyReview(day, { winNote: '手写' });
+  await expect(get().saveAssistantPlan(s => applyDraft(s, draft))).rejects.toThrow(/变化/);
+  expect(get().dailyReviews[0].winNote).toBe('手写');
+});
+
+it('新建复盘保存失败，保留后来填的字段，移除未保存的草案文字', async () => {
+  const day = todayIso();
+  const draft = draftPlan({ kind: 'review', day, goal: '', deadline: '' }, '核对验收项');
+  await interruptSave(() => get().saveAssistantPlan(s => applyDraft(s, draft)),
+    () => get().upsertDailyReview(day, { nextStepNote: '明日再看' }));
+  expect(get().dailyReviews[0]).toMatchObject({ winNote: '', nextStepNote: '明日再看' });
+});
+
+it('补阶段写盘失败不残留阶段和交付物，不丢项目改名', async () => {
+  const day = todayIso(), deadline = shiftIso(day, 15);
+  const project = buildProject({ title: '网站', deadline });
+  store.setState({ projects: [project] });
+  const draft = draftPlan({ kind: 'project', project, day, goal: '发版', deadline }, '');
+  await interruptSave(() => get().saveAssistantPlan(s => applyDraft(s, draft)), async () => {
+    await get().updateProject(project.id, { title: '新版官网' });
+  });
+  expect(get().projects[0]).toMatchObject({ title: '新版官网', milestones: [], deliverables: [] });
+  expect(get().tasks).toEqual([task]);
+});
+
+it('顺延保存失败不留下已挪动的日期，不覆盖后续改名', async () => {
+  const scheduledDate = todayIso();
+  store.setState({ tasks: [{ ...task, scheduledDate }] });
+  await interruptSave(() => get().saveAssistantPlan(s => ({
+    tasks: [{ ...s.tasks[0], scheduledDate: shiftIso(scheduledDate, 2) }],
+  })), () => get().updateTask(task.id, { title: '手写名称' }));
+  expect(get().tasks[0]).toMatchObject({ title: '手写名称', scheduledDate });
+});
+
+it('保存时手改新任务，失败后不留下失去所属阶段的孤立任务', async () => {
+  const day = todayIso(), deadline = shiftIso(day, 15);
+  const project = buildProject({ title: '网站', deadline });
+  store.setState({ projects: [project] });
+  const draft = draftPlan({ kind: 'project', project, day, goal: '发版', deadline }, '');
+  await interruptSave(() => get().saveAssistantPlan(s => applyDraft(s, draft)), async () => {
+    const added = get().tasks.find(t => t.projectId === project.id)!;
+    await get().updateTask(added.id, { title: '我来处理' });
+  });
+  const edited = get().tasks.find(t => t.title === '我来处理')!;
+  expect(get().projects[0].milestones.map(m => m.id)).toContain(edited.milestoneId);
+});
+
+it('只核对勾选的复盘字段，保留预览后新写的其他字段，原有手写更新仍然替换原文', async () => {
+  const day = todayIso();
+  const review = { date: day, winNote: '第一稿', blockerNote: '', nextStepNote: '', mood: null, emotions: [], updatedAt: 1 };
+  store.setState({ dailyReviews: [review] });
+  const draft = draftPlan({ kind: 'review', review, day, goal: '', deadline: '' }, '核对验收项');
+  await get().upsertDailyReview(day, { blockerNote: '新阻碍', mood: 5 });
+  await get().saveAssistantPlan(s => applyDraft(s, draft));
+  expect(get().dailyReviews[0]).toMatchObject({ winNote: '第一稿\n核对验收项', blockerNote: '新阻碍', mood: 5 });
+  await get().upsertDailyReview(day, { winNote: '重新手写' });
+  expect(get().dailyReviews[0]).toMatchObject({ winNote: '重新手写', blockerNote: '新阻碍' });
 });
