@@ -1,0 +1,47 @@
+name: Calendar 3.25 Windows regression
+on:
+  push:
+    branches: [windows/calendar-3.25]
+permissions:
+  contents: read
+jobs:
+  windows-calendar:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Test Edge narrow and wide, dark, reduced motion, mouse drag and keyboard
+        run: |
+          '{"private":true}' | Set-Content .tmp-test/package.json
+          npm install --ignore-scripts --prefix .tmp-test --no-save --package-lock=false playwright-core@1.56.1
+          npx --no-install esbuild src/data/seed.ts --bundle --platform=node --outfile=.tmp-test/seed.cjs
+          node .tmp-test/calendar-smoke.cjs
+      - name: Full front-end tests
+        if: "!cancelled()"
+        run: npm test -- --minWorkers=1 --maxWorkers=2
+  windows-native:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npm run build
+      - run: cargo test --release --locked --target x86_64-pc-windows-msvc --manifest-path src-tauri/Cargo.toml
