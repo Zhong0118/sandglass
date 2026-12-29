@@ -235,7 +235,8 @@ export function MaterialPreview({ selection, onClose, peek }: {
   const [failure, setFailure] = useState<{ target: MaterialTarget; message: string }>();
   const compact = !!peek?.compact;
   const count = files.length;
-  useEffect(() => { if (!compact) close.current?.focus({ preventScroll: true }); }, [compact]);
+  // 首帧就接住焦点，避免快速 Esc 后再从原文件按钮抢回焦点。
+  useLayoutEffect(() => { if (!compact) close.current?.focus({ preventScroll: true }); }, [compact]);
 
   const move = useCallback((delta: number) => {
     setFailure(undefined);
