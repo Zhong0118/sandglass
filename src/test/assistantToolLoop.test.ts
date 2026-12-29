@@ -199,3 +199,61 @@ it('工具结果回传前移除交付物，不再沿用旧的项目快照', asyn
     .rejects.toMatchObject({ name: 'AbortError' });
   expect(requests).toHaveLength(1);
 });
+
+it('每步完成即通知；按来源连续编号，正文只绑定本轮已查编号', async () => {
+  const onStep = vi.fn();
+  const { requests } = desktop((_, i) => {
+    if (i === 0) return calls(call('tasks'), call('deliverables', { status: 'review' }));
+    if (i === 1) return calls(call('notes', { deliverableId: 'form', query: '第二条' }));
+    return { text: '任务[1][2]。交付【3】。评审[4]，待核实[99]。', tokens: 1 };
+  });
+  const result = await runReadOnlyTurn(config, '查询', () => ({ data, scope: linked }),
+    new AbortController().signal, undefined, onStep);
+  expect(onStep.mock.calls.map(([step]) => step)).toEqual(result.steps);
+  expect(result.steps).toMatchObject([
+    { index: 1, status: 'ok', sources: [{ number: 1 }, { number: 2 }] },
+    { index: 2, summary: '查了待验收的交付物', sources: [{ number: 3 }] },
+    { index: 3, sources: [{ number: 4, id: 'note', line: 1 }] },
+  ]);
+  expect(requests[1].tools.history[0].results[0].output).toMatchObject({ items: [{ sourceNumber: 1 }, { sourceNumber: 2 }] });
+  expect(requests[2].tools.history[1].results[0].output).toMatchObject({ items: [{ sourceNumber: 4 }] });
+  expect(requests[0].prompt).toContain('sourceNumber');
+  expect(result.text).not.toContain('99');
+  expect(result.citations.map(c => [c.number, result.text.slice(c.start, c.end)])).toEqual([
+    [1, '[1]'], [2, '[2]'], [3, '[3]'], [4, '[4]'],
+  ]);
+});
+
+it('撤权或停止发生在同批第一步的回调里时，没有第二步和旧片段回传', async () => {
+  const { requests } = desktop(() => calls(call('notes'), call('tasks')));
+  let scope: Scope = linked;
+  const onStep = vi.fn(() => { scope = selected; });
+  await expect(runReadOnlyTurn(config, '查证', () => ({ data, scope }), new AbortController().signal, undefined, onStep))
+    .rejects.toMatchObject({ name: 'AbortError' });
+  expect(onStep).toHaveBeenCalledTimes(1);
+  expect(requests).toHaveLength(1);
+});
+
+it('无命中与越界不能给出已修改的结论，查询摘要不保留模型提交的原始路径或关键词', async () => {
+  desktop((_, i) => !i ? calls(call('notes', { query: '/Users/private/密件' }),
+    call('tasks', { projectId: data.projects[1].id })) : { text: '已经改好[9]。', tokens: 2 });
+  const result = await run(linked);
+  expect(result.steps).toMatchObject([{ status: 'empty' }, { status: 'unauthorized' }]);
+  expect(result.citations).toEqual([]);
+  expect(result.text).toContain('无法判断');
+  expect(JSON.stringify(result)).not.toMatch(/private|密件|已经改好|proj-agent/);
+});
+
+it('模型省略引用时保留依据列表，不为正文自动猜测编号', async () => {
+  desktop((_, i) => i ? answer : calls(call('deliverables', { status: 'review' })));
+  expect(await run()).toMatchObject({ text: answer.text, citations: [], steps: [
+    { status: 'ok', sources: [{ number: 1, id: 'form' }] },
+  ] });
+});
+
+it('未授权的笔记查询不执行，不将它当成零结果或参数错误', async () => {
+  const { requests } = desktop(() => calls(call('notes', { query: '第二条' })));
+  expect(await run()).toMatchObject({ stop: 'unauthorized', steps: [], citations: [] });
+  expect(requests).toHaveLength(1);
+  expect(requests[0].tools.definitions.map(t => t.name)).not.toContain('notes');
+});

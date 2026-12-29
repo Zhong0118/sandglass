@@ -86,7 +86,7 @@ function Evidence({ turn, prior, source: s, index, follow, featured, shorten, sp
       <span className="shrink-0 whitespace-nowrap text-[var(--ink-muted)]">{index + 1}.</span>
       <span className="min-w-0">
         <span className="font-medium text-[var(--ink-primary)]">{s.label} {available ? <ArrowUpRight className="inline-block" size={12} /> : '已移除'}</span>
-        {turn.list && s.detail && <span className="mt-0.5 block text-xs text-[var(--ink-muted)]">{s.detail}</span>}
+        {(turn.list || s.line) && s.detail && <span className="mt-0.5 block text-xs text-[var(--ink-muted)]">{s.detail}</span>}
       </span>
     </button>
     {follow && available && (s.kind === 'project' || s.kind === 'phase') &&
@@ -108,7 +108,17 @@ export const Reply = memo(function Reply({ restore, analysis, turn, prior, follo
   </>;
   const actions = turn.sources.some(s => s.focus);
   const hasDetails = turn.sources.length > 0 || turn.local && turn.scope.projects.length > 0;
-  const intro = hasDetails && <details className="as-basis">
+  const intro = turn.steps?.length ? <details className="as-basis">
+    <summary>查证依据 · {turn.steps.length} 处<ChevronDown size={13}/></summary>
+    {turn.steps.map(step => <div key={step.index} className="as-basis-rows">
+      <div className="as-origin">{step.summary}
+        {step.status !== 'ok' && ' · ' + { empty: '没有记录', unauthorized: '这部分没有开放', unavailable: '数据还没加载' }[step.status]}
+      </div>
+      {step.sources.map(s => s.cleared ?
+        <button key={s.number} disabled>{s.number}. {s.label}</button> :
+        <Evidence turn={turn} prior={prior} key={s.number} source={s} index={s.number - 1} follow={follow}/>)}
+    </div>)}
+  </details> : hasDetails && <details className="as-basis">
     <summary>
       <span className="as-source-icons" aria-hidden>
         {turn.sources.some(s => s.projectId || s.kind === 'project') ? <FolderClosed size={20}/> : <BookOpen size={20}/>}

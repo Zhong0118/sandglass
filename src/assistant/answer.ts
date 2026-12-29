@@ -7,17 +7,18 @@ import { projectFacts, taskFactsFor, isWaiting } from '../domain/workFacts';
 import { DELIVERABLE_STATUS_LABEL, PROJECT_STATUS_LABEL, type SandglassSnapshot } from '../domain/types';
 import { todayIso } from '../utils/date';
 import type { Scope } from './state';
-import type { Turn } from './topics';
+import { hasTemporaryNote, type Turn } from './topics';
 
 export function sameScope(a: Scope, b: Scope) {
   return a.overview === b.overview && !!a.linkedNotes === !!b.linkedNotes && a.taskId === b.taskId && a.phaseId === b.phaseId &&
     JSON.stringify([a.projects, a.notes]) === JSON.stringify([b.projects, b.notes]);
 }
 
-export function prepareTurn(data: SandglassSnapshot, scope: Scope, question: string, last?: Turn): Turn {
+export function prepareTurn(data: SandglassSnapshot, scope: Scope, question: string, last?: Turn, model = false): Turn {
   const view = resolveScope(data, scope);
   const follow = last && !view.stale && sameScope(last.scope, scope) ? last : undefined;
   const report = insightQuery(question, follow?.report);
+  if (report && !localReport(report, model)) return { text: '', sources: [], question, scope, time: Date.now() };
   if (report && report.kind !== 'due' && report.kind !== 'screen' && !scope.taskId && !scope.phaseId) {
     const named = namedProjects(view.projects, question).map(p => p.id);
     if (named.length) report.projectIds = named;
@@ -125,12 +126,27 @@ function excerptEnds(value: string, limit: number) {
 }
 
 // 本机统计原问题可能带有私人名称，模型只见过用户确认的数字汇总。
+// 屏幕、个人到期事项与专注统计沿用本机查询和主动发送数字汇总的流程。
+export function localReport(report: Turn['report'], model: boolean) {
+  return !!report && (!model || report.kind === 'screen' || report.kind === 'due' || report.kind === 'focus');
+}
+
+// 旧编号只在原本那一轮有效。临时笔记需按当前授权重新查，不把上一轮摘录当作新材料。
+function previousText(turn: Turn) {
+  if (hasTemporaryNote(turn)) return '';
+  return turn.citations?.length ? turn.text.replace(/\[\d+\]/g, '') : turn.text;
+}
+
 const sentQuestion = (t: Turn) => t.report ? t.analysisSummary ?? '' : t.question;
 
 export function modelPrompt(data: SandglassSnapshot, turn: Turn, last?: Turn, earlier: Turn[] = []) {
   const { question, scope } = turn;
   if (turn.report) return '本机统计不会自动发送。可在回答下方查看汇总并选择是否让模型分析。';
-  const previous = last?.model && sameScope(last.scope, scope) && !resolveScope(data, scope).stale ? last : undefined;
+  const view = resolveScope(data, scope);
+  const previous = last?.model && sameScope(last.scope, scope) && !view.stale ? last : undefined;
+  const deliveries = previous?.steps?.flatMap(step => step.sources).filter(s => s.kind === 'deliverable' &&
+    view.projects.some(p => p.id === s.projectId && p.deliverables.some(d => d.id === s.id)))
+    .map(s => ({ projectId: s.projectId, deliverableId: s.id, 交付物: s.label }));
   const history = previous ? earlier.filter(t => t.model === previous.model && sameScope(t.scope, scope)) : [];
   const requests = history.slice(0, -5).filter((t, i) => !t.report &&
     (i === 0 || /必须|务必|不能|不得|不要|不动|不变|只允许|保持|截止|优先/.test(t.question)));
@@ -140,9 +156,10 @@ export function modelPrompt(data: SandglassSnapshot, turn: Turn, last?: Turn, ea
     '今天 ' + todayIso() + '。项目、阶段、任务和交付物分别判断截止。任务安排日期不等于截止日，等待跟进的任务另计。统计覆盖所选项目，节选仅用于举例，不能用明细数推算总数。概览没列出名称时可说明各层级逾期数与期限，具体条目可在本机询问“哪些阶段、任务和交付物逾期了”。',
     JSON.stringify({ ...modelMaterials(data, scope),
       早期要求节选_以后续修订为准: selected.length ? selected.map(t => excerptEnds(t.question, 300)) : undefined,
-      更早的同一话题: history.length ? history.slice(-5).map(t => [excerptEnds(sentQuestion(t), 500), excerptEnds(t.text, 750)]) : undefined,
+      更早的同一话题: history.length ? history.slice(-5).map(t => [excerptEnds(sentQuestion(t), 500), excerptEnds(previousText(t), 750)]) : undefined,
+      上次查到的交付物: deliveries?.length ? deliveries : undefined,
       上次问题: previous && sentQuestion(previous),
-      上次模型答复节选: previous && excerptEnds(previous.text, 1500), 问题: question }, null, 2),
+      上次模型答复节选: previous && excerptEnds(previousText(previous), 1500), 问题: question }, null, 2),
   ].join('\n');
 }
 

@@ -5,12 +5,14 @@ import type { AssistantSource } from '../../domain/assistant';
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUpRight, CalendarClock, ChartNoAxesColumn, Clock3, Folders, ListChecks } from 'lucide-react';
 import { useAssistant, type Scope } from '../../assistant/state';
-import { modelPrompt, prepareTurn, sameScope } from '../../assistant/answer';
+import { localReport, modelPrompt, prepareTurn, sameScope } from '../../assistant/answer';
 import { resolveScope, scopeMode } from '../../domain/assistant/scope';
 import { endNoteSearch, extendTopic, listTopics, saveTopic, removeTopic, type Topic, type Turn, type HistoryFilter } from '../../assistant/topics';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { useDialogCancel, useDialogEscape } from '../../hooks/useDialogKeyboard';
 import { runModel } from '../../platform/assistantModel';
+import { readPrompt, runReadOnlyTurn, type ReadAnswer } from '../../assistant/toolLoop';
+import type { ReadStep } from '../../assistant/readTools';
 import { Frame } from './Frame';
 import { History } from './History';
 import { Reply } from './Reply';
@@ -43,6 +45,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   const [alternate, setAlternate] = useState('');
   const config = alternate ? { ...prefs.config, model: alternate } : prefs.config;
   const previousModelTurn = thread.at(-1);
+  const [progress, setProgress] = useState<ReadStep[]>([]);
   const [stream, display] = useState<string>();
   const streamed = useDeferredValue(stream);
   const [failure, fail] = useState('');
@@ -94,6 +97,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     job.current?.abort();
     job.current = null;
     display(undefined);
+    setProgress([]);
   }
   const cite = useCallback((refs: Scope) => {
     if (job.current) {
@@ -230,7 +234,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     stick.current = true;
     highlight(index);
     setQuick(false);
-    select(t);
+    select(endNoteSearch(t));
     restore.current = index < 0 ? positions.current.get(t.id) : undefined;
     const saved = drafts.current.get(t.id) ?? { text: '', scope: t.turns.at(-1)!.scope };
     edit({ ...saved, scope: { ...saved.scope, linkedNotes: false } });
@@ -258,7 +262,9 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   }
   function inspect() {
     const data = get();
-    return modelPrompt(data, prepareTurn(data, scope, text.trim(), last), contextTurn, thread.slice(0, -1));
+    const turn = prepareTurn(data, scope, text.trim(), last, true);
+    const prompt = modelPrompt(data, turn, contextTurn, thread.slice(0, -1));
+    return scopeMode(scope) === 'none' ? prompt : readPrompt(prompt);
   }
   function ask(useModel: boolean, question = text.trim()) {
     if (!question || job.current) return;
@@ -272,7 +278,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
       return;
     }
     const data = get();
-    const turn = prepareTurn(data, scope, question, last);
+    const turn = prepareTurn(data, scope, question, last, useModel && prefs.mode === 'model');
     if (turn.report) {
       append(turn);
       return;
@@ -298,11 +304,26 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     display('');
     stick.current = true;
     try {
-      const result = await runModel(config, prompt, delta => {
-        if (job.current === controller) display(s => (s ?? '') + delta);
-      }, controller.signal);
-      if (active.current && job.current === controller && !controller.signal.aborted) {
-        const reply = { ...turn, model: config.model, local: turn.text, text: result.text };
+      const current = () => active.current && job.current === controller && !controller.signal.aborted;
+      // 仅问题与用户主动发送的数字汇总不附工具。其余请求在每一步读取工作台的当前授权。
+      let result: ReadAnswer;
+      if (turn.analysisSummary !== undefined || scopeMode(turn.scope) === 'none') {
+        const plain = await runModel(config, prompt, delta => {
+          if (current()) display(s => (s ?? '') + delta);
+        }, controller.signal);
+        result = { text: plain.text, tokens: plain.tokens, steps: [], citations: [] };
+      } else {
+        result = await runReadOnlyTurn(config, prompt, () => {
+          const data = get();
+          return { data: data.phase === 'ready' ? data : undefined, scope: turn.scope };
+        }, controller.signal, text => { if (current()) display(text); }, step => {
+          if (current()) setProgress(steps => [...steps, step]);
+        });
+      }
+      if (current()) {
+        const checked = result.steps.length > 0 || !!result.stop;
+        const reply: Turn = { ...turn, ...result, model: config.model, local: checked ? undefined : turn.text,
+          sources: checked && !turn.sources.some(s => s.focus) ? result.steps.flatMap(step => step.sources) : turn.sources };
         setThread(contextTurn ? [...thread, reply] : [reply]);
         if (turn.report && topic) {
           const updated = { ...topic, updated: Date.now(), turns: [...topic.turns.slice(0, -1), reply] };
@@ -317,6 +338,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
       if (job.current === controller) {
         job.current = null;
         display(undefined);
+        setProgress([]);
       }
     }
   }
@@ -335,6 +357,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
       ['这个项目怎么排？', '哪些阶段比较空？', '我有 30 分钟'] :
       ['我有 30 分钟', '我有哪些项目？', '今天推进了什么？', '最近有哪些到期事项？', '这周时间都去哪了？'];
   const recentTimed = topic?.turns.reduce((index, t, i) => t.sources[0]?.focus && duration(t.question) ? i : index, -1) ?? -1;
+  const report = insightQuery(text, last && sameScope(last.scope, scope) ? last.report : undefined);
   const frameState = quiet || !visible ? 'quiet' : planning ? planState : history ? 'idle' : busy ? 'thinking' :
     text ? 'listening' : done ? 'done' : 'idle';
   const firstQuestion = topic?.turns.length === 1 && topic.title === topic.turns[0].question.replace(/\s+/g, ' ').slice(0, 48);
@@ -381,15 +404,16 @@ export default function Conversation({ launch, visible, quiet, paused }: {
         })}
         {busy && <div className="as-stream">
           <div className="as-question">{text || '分析汇总'}</div>
-          {streamed ? <div className="as-markdown"><MarkdownText file text={streamed}/></div> :
-            <div className="as-thinking" role="status"><i/><i/><i/>正在整理</div>}
+          {progress.map(step => <div key={step.index} className="as-origin">{step.index}. {step.summary}</div>)}
+          {stream && streamed ? <div className="as-markdown"><MarkdownText file text={streamed}/></div> :
+            <div className="as-thinking" role="status"><i/><i/><i/>{progress.length ? '已查 ' + progress.length + ' 处，正在整理' : '正在整理'}</div>}
         </div>}
       </div>
         {!busy && failure && <div className="as-failure">
           <span role="status">{failure}</span>
           {text.trim() && <button className="as-action" onClick={() => ask(false)}>仅用本机回答</button>}
         </div>}
-        <Composer stop={busy ? stop : undefined} continuing={!!topic} localReport={!!insightQuery(text, last && sameScope(last.scope, scope) ? last.report : undefined)} model={model} engine={config.model} choose={switchEngine} scope={scope} value={text} quick={small} input={input} send={ask} plan={() => plan(planIntent(text) ?? (scope.taskId ? 'steps' : 'project'))}
+        <Composer stop={busy ? stop : undefined} continuing={!!topic} localReport={localReport(report, model && prefs.mode === 'model')} model={model} engine={config.model} choose={switchEngine} scope={scope} value={text} quick={small} input={input} send={ask} plan={() => plan(planIntent(text) ?? (scope.taskId ? 'steps' : 'project'))}
           inspect={inspect} removePrevious={contextTurn ? () => setThread([]) : undefined}
           change={value => { fail(''); edit(d => ({ ...d, text: value })); cheer(false); }}
           cite={cite} />

@@ -1,8 +1,10 @@
 import type { AssistantAnswer } from '../domain/assistant';
 import type { Project } from '../domain/types';
 import type { Scope } from './state';
+import type { ReadAnswer } from './toolLoop';
+import type { ReadSource } from './readTools';
 
-export type Turn = AssistantAnswer & {
+export type Turn = AssistantAnswer & Partial<Pick<ReadAnswer, 'steps' | 'citations' | 'stop' | 'tokens'>> & {
   report?: import('./insights').Query;
   analysisSummary?: string;
   question: string;
@@ -25,16 +27,23 @@ export function extendTopic(topic: Topic | undefined, turn: Turn): Topic {
     updated: turn.time, archived: false, turns: [...(topic?.turns ?? []), turn],
   };
 }
-// 临时授权只在当前引用下有效。检索片段也可能出现在本机答复正文里，不能写入话题历史。
+export function hasTemporaryNote(turn: Turn) {
+  const temporary = (s: Turn['sources'][number]) => s.kind === 'note' && !turn.scope.notes.includes(s.id);
+  return !!turn.scope.linkedNotes && (turn.sources.some(temporary) || turn.steps?.some(step => step.sources.some(temporary)));
+}
+
+// 模型可能复述甚至改写片段，无法靠字符串替换可靠地去除。保留编号位置，不保留原文、标识或跳转。
 export function endNoteSearch(topic: Topic): Topic {
   if (!topic.turns.some(t => t.scope.linkedNotes)) return topic;
   return { ...topic, turns: topic.turns.map(t => {
     if (!t.scope.linkedNotes) return t;
     const scope = { ...t.scope, linkedNotes: false };
-    const excerpt = t.sources.some(s => s.kind === 'note' && !scope.notes.includes(s.id));
-    if (!excerpt) return { ...t, scope };
-    return { ...t, scope, sources: [], list: undefined, local: undefined,
-      text: t.model ? t.text : '关联笔记片段已清除，可重新授权后查询。' };
+    if (!hasTemporaryNote(t)) return { ...t, scope };
+    const steps = t.steps?.map(step => ({ ...step, sources: step.sources.map((s): ReadSource =>
+      s.kind === 'note' && !scope.notes.includes(s.id)
+        ? { kind: 'note', number: s.number, cleared: true, id: '', label: '笔记片段已清除' } : s) }));
+    return { ...t, scope, steps, citations: [], sources: t.sources.filter(s => s.kind !== 'note' || scope.notes.includes(s.id)),
+      list: undefined, local: undefined, text: '关联笔记片段已清除，可重新授权后查询。' };
   }) };
 }
 export function topicProjects(topic: Topic) {
@@ -83,7 +92,7 @@ async function transaction<T>(mode: IDBTransactionMode, action: (store: IDBObjec
     tx.onabort = () => reject(tx.error);
   });
 }
-export const saveTopic = (t: Topic) => transaction('readwrite', store => store.put(t));
+export const saveTopic = (t: Topic) => transaction('readwrite', store => store.put(endNoteSearch(t)));
 export const removeTopic = (id: string) => transaction('readwrite', store => store.delete(id));
 export const eraseTopics = async () => {
   if (typeof indexedDB !== 'undefined') await transaction('readwrite', store => store.clear());
@@ -92,5 +101,5 @@ export async function listTopics(): Promise<Topic[]> {
   const rows = await transaction('readonly', store => store.getAll());
   return rows.filter(t => typeof t?.title === 'string' && typeof t.id === 'string' && Array.isArray(t.turns) &&
     t.turns.length && t.turns.every((v: Turn) => typeof v?.text === 'string' && typeof v.question === 'string' &&
-      Array.isArray(v.scope?.projects) && Array.isArray(v.scope?.notes) && Array.isArray(v.sources)));
+      Array.isArray(v.scope?.projects) && Array.isArray(v.scope?.notes) && Array.isArray(v.sources))).map(endNoteSearch);
 }

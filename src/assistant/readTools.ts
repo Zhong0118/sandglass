@@ -40,6 +40,8 @@ const tools = [
   }),
 ];
 
+export const isReadTool = (name: string) => tools.some(t => t.name === name);
+
 export function availableTools(data: SandglassSnapshot, scope: Scope) {
   const view = resolveScope(data, scope);
   return tools.filter(({ name }) => {
@@ -74,7 +76,48 @@ export function prepareRead(call: ToolCall, data: SandglassSnapshot, scope: Scop
   return { key, read: () => readFacts(data, scope, call, now) };
 }
 
-export type Evidence = { output: object; sources: AssistantSource[] };
+type Evidence = { output: object; sources: AssistantSource[] };
+export type ReadSource = AssistantSource & { number: number; cleared?: boolean };
+export type ReadStep = {
+  index: number;
+  name: string;
+  summary: string;
+  status: 'ok' | 'empty' | 'unauthorized' | 'unavailable';
+  sources: ReadSource[];
+};
+
+// 只用通过校验的枚举与日期，不展示模型提交的自由文本、路径或对象 ID。
+function describe(call: ToolCall) {
+  const a = call.arguments;
+  const dates = a.from ? a.from === a.to ? String(a.from) : a.from + ' 至 ' + a.to : '';
+  switch (call.name) {
+    case 'projects': return '查了项目进度和期限';
+    case 'tasks': {
+      const state = a.board ? taskLabels[a.board as TaskBoardStatus] : '';
+      const date = a.dateField === 'due' ? '截止' : a.dateField === 'completed' ? '完成' : a.dateField ? '安排' : '';
+      return '查了' + dates + date + state + (date || state ? '的' : '') + '任务';
+    }
+    case 'deliverables': return '查了' + (a.status ? DELIVERABLE_STATUS_LABEL[a.status as DeliverableStatus] + '的' : '') + '交付物';
+    case 'confirmations': return '查了' + (dates && dates + '的') + '验收记录';
+    case 'focus': return '查了' + dates + '的专注时长（' + (a.basis === 'ended' ? '按结束日' : '按实际时段') + '）';
+    default: return a.deliverableId ? '查了交付物关联的笔记' : a.query ? '按关键词查了授权笔记' : '查了授权笔记';
+  }
+}
+
+// 原始输出只用于本轮协议回传。对话只拿到展示需要的步骤与可回跳的来源。
+export function numberEvidence(call: ToolCall, evidence: Evidence, index: number, first: number) {
+  const { output } = evidence;
+  const sources = evidence.sources.map((s, i) => ({ ...s, number: first + i }));
+  const status = 'status' in output ? output.status : undefined;
+  const step: ReadStep = { index, name: call.name, summary: describe(call), sources,
+    status: status === 'unauthorized' || status === 'unavailable' ? status : sources.length ? 'ok' : 'empty' };
+  if ('items' in output && Array.isArray(output.items)) {
+    const items = output.items.map((item, i) => ({ ...item, sourceNumber: sources[i].number }));
+    return { step, output: { ...output, items } };
+  }
+  // 专注是多轮记录的汇总，不把会话编号错绑到按日、按项目的分组。
+  return { step, output: sources.length ? { ...output, sourceNumbers: sources.map(s => s.number) } : output };
+}
 
 function readFacts(data: SandglassSnapshot, scope: Scope, call: ToolCall, now: Date): Evidence {
   const { projectId, phaseId, taskId, board, dateField, status, from, to, basis, noteId, query, deliverableId, offset } =
@@ -85,7 +128,12 @@ function readFacts(data: SandglassSnapshot, scope: Scope, call: ToolCall, now: D
   const view = resolveScope(data, scope, projectIds);
   const options = { limit: 8, offset };
   const sources: AssistantSource[] = [];
-  if (view.mode === 'none' || projectId && !view.projects.length) return { output: { status: 'unauthorized' }, sources };
+  if (view.mode === 'none' || projectId && !view.projects.length ||
+      phaseId && !view.projects.some(p => p.milestones.some(m => m.id === phaseId)) ||
+      taskId && !view.tasks.some(t => t.id === taskId) || noteId && !view.notes.some(n => n.id === noteId) ||
+      deliverableId && !view.projects.some(p => p.deliverables.some(d => d.id === deliverableId))) {
+    return { output: { status: 'unauthorized' }, sources };
+  }
   const today = todayIso(now);
   switch (call.name) {
     case 'projects': {

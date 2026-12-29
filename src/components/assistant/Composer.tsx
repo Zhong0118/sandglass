@@ -169,7 +169,8 @@ export function Composer({ stop, continuing, localReport, model, engine, choose,
           {inspecting && <div className="as-inspect text-xs">
             <strong className="break-all">{engine}</strong>
             <div className="mb-2 break-all text-[var(--ink-muted)]">{prefs.config.endpoint}</div>
-            <p className="mb-2">{search ? '可按需检索关联笔记。限所选项目，仅在本机返回短片段，不随问题发送。' : '笔记范围 · 仅显式引用'}</p>
+            <p className="mb-2">{search ? '可按需检索关联笔记。仅限所选项目，查到时向模型发送限长片段和行号，不发送全文、路径或原图。' : '笔记范围 · 仅显式引用'}</p>
+            {refs.length || scope.overview ? <p className="mb-2">模型最多按当前范围补查 4 次。下方为首次发送的正文。</p> : null}
             {removePrevious && <button className="sg-link mb-2" onClick={removePrevious}>移除上轮问答</button>}
             <pre>{inspect()}</pre>
           </div>}
