@@ -806,7 +806,8 @@ it('模型查待验收后按原交付物追问评审，先显示步骤，回跳�
   click('查看发送内容');
   const prompt = document.querySelector('pre')!.textContent;
   expect(document.querySelector('.as-inspect')).toHaveTextContent('向模型发送限长片段和行号');
-  expect(prompt).not.toContain('第二条需补单位');
+  expect(prompt).not.toMatch(/第二条需补单位|待审表格|投稿稿件/);
+  expect(prompt).toContain(projectId);
   fireEvent.keyDown(window, { key: 'Escape' });
   click('发送');
   expect(await screen.findByText('已查 1 处，正在整理')).toBeVisible();

@@ -35,7 +35,7 @@ const tools = [
   tool('focus', '已记录的专注秒数，最多 31 天。ended 整轮归结束日，elapsed 按实际时段拆分。', {
     projectId: id, ...range, basis: choice('ended', 'elapsed'),
   }, ['from', 'to', 'basis']),
-  tool('notes', '只查已授权笔记的限长片段与行号，可按交付物或关键词查证。', {
+  tool('notes', '只查已授权笔记的限长片段与行号，有交付物 ID 时先只传 deliverableId。query 是原文精确子串，不能传问题。', {
     ...list, noteId: id, deliverableId: id, query: id,
   }),
 ];

@@ -866,3 +866,25 @@ fn invalid_or_unrequested_tool_streams_never_return_calls() {
         assert_eq!(meter.used().await.unwrap(), 0);
     })
 }
+
+// 仅供前端兼容模型验收。走产品的请求和流式解析，不访问凭证库或真实用量文件。
+#[test]
+#[ignore = "requires a local model and a fixture request on stdin"]
+fn loopback_tool_probe() {
+    let input: Value = serde_json::from_reader(std::io::stdin().lock()).unwrap();
+    let cfg: ModelConfig = serde_json::from_value(input["config"].clone()).unwrap();
+    let turn: tools::Turn = serde_json::from_value(input["tools"].clone()).unwrap();
+    let url = endpoint(&cfg.endpoint, cfg.protocol).unwrap();
+    assert!(loopback(&url));
+    let result = block_on(transport::send(
+        &Meter::new(None),
+        &cfg,
+        url,
+        None,
+        input["prompt"].as_str().unwrap(),
+        Some(&turn),
+        |_| Ok(()),
+    ))
+    .unwrap();
+    println!("SANDGLASS_RESULT={}", serde_json::to_string(&result).unwrap());
+}

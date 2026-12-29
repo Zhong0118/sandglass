@@ -14,7 +14,7 @@ import { useSandglassStore } from '../../store/useSandglassStore';
 import { useDialogCancel, useDialogEscape } from '../../hooks/useDialogKeyboard';
 import { runModel } from '../../platform/assistantModel';
 import { readPrompt, runReadOnlyTurn, type ReadAnswer } from '../../assistant/toolLoop';
-import type { ReadStep } from '../../assistant/readTools';
+import { availableTools, type ReadStep } from '../../assistant/readTools';
 import { Frame } from './Frame';
 import { History, ProjectFilter } from './History';
 import { WalkStrip } from './Strip';
@@ -297,7 +297,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     const data = get();
     const turn = prepareTurn(data, scope, text.trim(), last, true);
     const prompt = modelPrompt(data, turn, contextTurn, thread.slice(0, -1));
-    return scopeMode(scope) === 'none' ? prompt : readPrompt(prompt);
+    return scopeMode(scope) === 'none' ? prompt : readPrompt(prompt, availableTools(data, scope).some(t => t.name === 'notes'));
   }
   function ask(useModel: boolean, question = text.trim()) {
     if (!question || job.current) return;
