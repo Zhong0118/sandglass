@@ -4,7 +4,15 @@ import { isTauriRuntime } from '../data/repository';
 export const protocols = ['chat', 'responses', 'anthropic', 'gemini'] as const;
 export type ModelProtocol = typeof protocols[number];
 export type ModelConfig = { endpoint: string; model: string; protocol: ModelProtocol; maxTokens?: number };
-export type ModelResult = { text: string; tokens: number };
+export type ToolDefinition = { name: string; description: string; parameters: Record<string, unknown> };
+export type ToolCall = {
+  id?: string; name: string; arguments: Record<string, unknown>;
+  thoughtSignature?: string;
+  continuation?: { id?: string; encryptedContent: string }[];
+};
+export type ToolRound = { text: string; results: { call: ToolCall; output: object }[] };
+export type ToolTurn = { definitions: ToolDefinition[]; history: ToolRound[] };
+export type ModelResult = { text: string; tokens: number; toolCalls?: ToolCall[] };
 type ModelStatus = { hasKey: boolean; used: number };
 
 // 命令仅接收协议字段。常规对话不附带输出限制。
@@ -70,13 +78,18 @@ export function listModels(config: ModelConfig, key: string, signal: AbortSignal
 
 export function runModel(
   config: ModelConfig, prompt: string, onChunk: (delta: string) => void, signal: AbortSignal,
+  tools?: ToolTurn, checkScope?: () => void,
 ): Promise<ModelResult> {
   const selected = settings(config);
   return cancellable(signal, async id => {
     const onChunkChannel = new Channel<string>();
     onChunkChannel.onmessage = delta => { if (!signal.aborted) onChunk(delta); };
     try {
-      return await native<ModelResult>('assistant_run', { id, config: selected, prompt, onChunk: onChunkChannel });
+      // 登记取消句柄时也可能发生撤权，在真正发送之前再核对一次。
+      checkScope?.();
+      return await native<ModelResult>('assistant_run', {
+        id, config: selected, prompt, onChunk: onChunkChannel, ...(tools && { tools }),
+      });
     } finally {
       onChunkChannel.onmessage = () => {};
     }

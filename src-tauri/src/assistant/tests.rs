@@ -77,7 +77,7 @@ async fn run(
     key: Option<&str>,
     emit: impl FnMut(&str) -> Result<()>,
 ) -> Result<ModelResult> {
-    transport::send(meter, cfg, endpoint(&cfg.endpoint, cfg.protocol)?, key, "ping", emit).await
+    transport::send(meter, cfg, endpoint(&cfg.endpoint, cfg.protocol)?, key, "ping", None, emit).await
 }
 
 #[test]
@@ -109,7 +109,9 @@ fn only_https_or_loopback_and_separate_endpoint_keys() {
     assert_ne!(base, id("https://other.example.org/v1"));
     assert_ne!(id("http://localhost/v1"), id("https://localhost/v1"));
     let remote = endpoint("https://example.org/v1", Protocol::Chat).unwrap();
-    assert!(transport::request(remote, &config("localhost"), None, "ping", Duration::from_secs(1)).is_err());
+    assert!(
+        transport::request(remote, &config("localhost"), None, "ping", None, Duration::from_secs(1)).is_err()
+    );
 }
 
 #[test]
@@ -295,11 +297,12 @@ fn idle_stream_times_out_and_offline_does_not_charge() {
             &cfg,
             None,
             "ping",
+            None,
             Duration::from_millis(300),
         )
         .unwrap();
         let response = req.send().await.unwrap();
-        let err = stream::read(response, None, &cfg, |_| Ok(())).await.unwrap_err();
+        let err = stream::read(response, None, &cfg, false, |_| Ok(())).await.unwrap_err();
         assert!(err.assistant.contains("超时"), "{err:?}");
         join.join().unwrap();
         let dir = tempdir().unwrap();
@@ -648,5 +651,218 @@ fn repeated_model_list_cursor_stops_pagination() {
         let err = transport::list_models(Protocol::Gemini, url, None).await.unwrap_err();
         assert!(err.assistant.contains("列表无效"));
         join.join().unwrap();
+    })
+}
+
+fn tool_turn(history: Value) -> tools::Turn {
+    serde_json::from_value(json!({
+        "definitions":[{"name":"tasks","description":"查任务","parameters":{"type":"object"}}],
+        "history":history
+    }))
+    .unwrap()
+}
+
+#[test]
+fn streamed_tools_round_trip_without_emitting_arguments() {
+    block_on(async {
+        for (protocol, events) in [
+            (
+                Protocol::Chat,
+                vec![
+                    json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"tasks","arguments":"{\"task"}}]}}]}),
+                    json!({"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"Id\":\"t\"}"}}]},"finish_reason":"tool_calls"}]}),
+                    json!({"usage":{"total_tokens":9}}),
+                ],
+            ),
+            (
+                Protocol::Responses,
+                vec![
+                    json!({"type":"response.output_item.done","output_index":0,"item":{"type":"reasoning","id":"r","encrypted_content":"opaque","summary":["private"]}}),
+                    json!({"type":"response.output_item.added","output_index":1,"item":{"type":"function_call","id":"fc1","call_id":"c1","name":"tasks","arguments":""}}),
+                    json!({"type":"response.function_call_arguments.delta","output_index":1,"delta":"{\"taskId\":"}),
+                    json!({"type":"response.function_call_arguments.delta","output_index":1,"delta":"\"t\"}"}),
+                    json!({"type":"response.function_call_arguments.done","output_index":1,"arguments":"{\"taskId\":\"t\"}"}),
+                    json!({"type":"response.completed","response":{"usage":{"total_tokens":9}}}),
+                ],
+            ),
+            (
+                Protocol::Anthropic,
+                vec![
+                    json!({"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"c1","name":"tasks","input":{}}}),
+                    json!({"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"taskId\":"}}),
+                    json!({"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"\"t\"}"}}),
+                    json!({"type":"content_block_stop","index":1}),
+                    json!({"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":9}}),
+                    json!({"type":"message_stop"}),
+                ],
+            ),
+            (
+                Protocol::Gemini,
+                vec![json!({"candidates":[{"content":{"parts":[
+                {"functionCall":{"id":"c1","name":"tasks","args":{"taskId":"t"}},"thoughtSignature":"opaque"}
+            ]},"finishReason":"STOP"}],"usageMetadata":{"totalTokenCount":9}})],
+            ),
+        ] {
+            let (mut cfg, join) = server(move |mut socket, _, body| {
+                let tool = &body["tools"][0];
+                match protocol {
+                    Protocol::Chat => assert_eq!(tool["function"]["name"], "tasks"),
+                    Protocol::Responses => {
+                        assert_eq!(body["store"], false);
+                        assert_eq!(tool["type"], "function");
+                        assert_eq!(tool["name"], "tasks");
+                    }
+                    Protocol::Anthropic => assert_eq!(tool["input_schema"]["type"], "object"),
+                    Protocol::Gemini => assert_eq!(tool["functionDeclarations"][0]["name"], "tasks"),
+                }
+                let mut reply = OK.to_string();
+                for event in events {
+                    reply.push_str(&format!("data: {event}\n\n"));
+                }
+                if protocol == Protocol::Chat {
+                    reply.push_str(DONE);
+                }
+                socket.write_all(reply.as_bytes()).unwrap();
+            });
+            cfg.protocol = protocol;
+            let url = endpoint(&cfg.endpoint, protocol).unwrap();
+            let dir = tempdir().unwrap();
+            let meter = Meter::new(Some(dir.path().to_owned()));
+            let result = transport::send(
+                &meter,
+                &cfg,
+                url.clone(),
+                Some(SECRET),
+                "ping",
+                Some(&tool_turn(json!([]))),
+                |_| panic!("tool arguments must not stream as text"),
+            )
+            .await
+            .unwrap();
+            join.join().unwrap();
+            assert_eq!(result.tokens, 9);
+            assert_eq!(meter.used().await.unwrap(), 9);
+            assert_eq!(result.text, "");
+            let calls = serde_json::to_value(result).unwrap()["toolCalls"].clone();
+            assert_eq!(calls.as_array().unwrap().len(), 1);
+            let call = &calls[0];
+            assert_eq!(call["id"], "c1");
+            assert_eq!(call["arguments"], json!({"taskId":"t"}));
+            let turn = tool_turn(json!([{"text":"","results":[{"call":call,"output":{"done":true}}]}]));
+            let req =
+                transport::request(url, &cfg, Some(SECRET), "ping", Some(&turn), Duration::from_secs(1))
+                    .unwrap()
+                    .build()
+                    .unwrap();
+            let body: Value = serde_json::from_slice(req.body().unwrap().as_bytes().unwrap()).unwrap();
+            assert!(!body.to_string().contains(SECRET));
+            let messages = &body["messages"];
+            match protocol {
+                Protocol::Chat => {
+                    assert_eq!(messages[1]["tool_calls"][0]["function"]["arguments"], r#"{"taskId":"t"}"#);
+                    assert_eq!(messages[2]["tool_call_id"], "c1");
+                    assert_eq!(messages[2]["content"], r#"{"done":true}"#);
+                }
+                Protocol::Responses => {
+                    assert_eq!(
+                        body["input"][1],
+                        json!({"type":"reasoning","id":"r","encrypted_content":"opaque","summary":[]})
+                    );
+                    assert!(!calls.to_string().contains("private"));
+                    assert_eq!(body["input"][2]["call_id"], "c1");
+                    assert_eq!(
+                        body["input"][3],
+                        json!({"type":"function_call_output","call_id":"c1","output":"{\"done\":true}"})
+                    );
+                }
+                Protocol::Anthropic => {
+                    assert_eq!(messages[1]["content"][0]["input"], call["arguments"]);
+                    assert_eq!(messages[2]["content"][0]["tool_use_id"], "c1");
+                }
+                Protocol::Gemini => {
+                    assert_eq!(body["contents"][1]["parts"][0]["thoughtSignature"], "opaque");
+                    assert_eq!(
+                        body["contents"][2]["parts"][0]["functionResponse"],
+                        json!({"id":"c1","name":"tasks","response":{"done":true}})
+                    );
+                }
+            }
+        }
+    })
+}
+
+#[test]
+fn parallel_calls_keep_order_and_reject_duplicate_ids_or_credentials() {
+    let mut calls = tools::Calls::default();
+    let chat = |parts: Value| json!({"choices":[{"delta":{"tool_calls":parts}}]});
+    calls
+        .update(
+            Protocol::Chat,
+            "",
+            &chat(json!([
+                {"index":1,"id":"b","function":{"name":"tasks","arguments":"{\"taskId\":"}},
+                {"index":0,"id":"a","function":{"name":"projects","arguments":"{}"}}
+            ])),
+        )
+        .unwrap();
+    calls
+        .update(
+            Protocol::Chat,
+            "",
+            &chat(json!([
+                {"index":1,"function":{"arguments":"\"t\"}"}}
+            ])),
+        )
+        .unwrap();
+    assert_eq!(
+        serde_json::to_value(calls.finish(Protocol::Chat, true, None).unwrap()).unwrap(),
+        json!([{"id":"a","name":"projects","arguments":{}},{"id":"b","name":"tasks","arguments":{"taskId":"t"}}])
+    );
+    let escaped = r#"quoted"key"#;
+    for parts in [
+        json!([{"functionCall":{"name":"tasks","id":"a"}},{"functionCall":{"name":"tasks","id":"a"}}]),
+        json!([{"functionCall":{"name":"tasks","args":{"query":[escaped]}}}]),
+        json!([{"functionCall":{"name":"tasks"},"thoughtSignature":escaped}]),
+    ] {
+        let mut calls = tools::Calls::default();
+        calls.update(Protocol::Gemini, "", &json!({"candidates":[{"content":{"parts":parts}}]})).unwrap();
+        assert!(calls.finish(Protocol::Gemini, true, Some(escaped)).is_err());
+    }
+}
+
+#[test]
+fn invalid_or_unrequested_tool_streams_never_return_calls() {
+    block_on(async {
+        let dir = tempdir().unwrap();
+        let meter = Meter::new(Some(dir.path().to_owned()));
+        for (prefix, suffix, reason, end, enabled) in [
+            ("{", "}", "tool_calls", "", true),
+            ("{", "}", "length", DONE, true),
+            ("{", "}", "tool_calls", DONE, false),
+            ("{", "", "tool_calls", DONE, true),
+            ("[", "]", "tool_calls", DONE, true),
+            ("{\"query\":\"dummy-only-", "never-store\"}", "tool_calls", DONE, true),
+        ] {
+            let (cfg, join) = server(move |mut socket, _, _| {
+                let start = json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"tasks","arguments":prefix}}]}}]});
+                let stop = json!({"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":suffix}}]},"finish_reason":reason}]});
+                write!(socket, "{OK}data: {start}\n\ndata: {stop}\n\n{end}").unwrap();
+            });
+            let turn = tool_turn(json!([]));
+            let err = transport::send(
+                &meter,
+                &cfg,
+                endpoint(&cfg.endpoint, cfg.protocol).unwrap(),
+                Some(SECRET),
+                "ping",
+                enabled.then_some(&turn),
+                |_| panic!(),
+            )
+            .await
+            .unwrap_err();
+            join.join().unwrap();
+            assert!(!err.assistant.contains(SECRET));
+        }
+        assert_eq!(meter.used().await.unwrap(), 0);
     })
 }

@@ -1,5 +1,5 @@
 use super::{
-    error, loopback, stream, validate_key, Failure, Meter, ModelConfig, ModelResult, Protocol, Result,
+    error, loopback, stream, tools, validate_key, Failure, Meter, ModelConfig, ModelResult, Protocol, Result,
 };
 use reqwest::{header::HeaderValue, Client, Method, RequestBuilder, Response, Url};
 use serde_json::{json, Value};
@@ -105,6 +105,7 @@ pub(super) fn request(
     config: &ModelConfig,
     key: Option<&str>,
     prompt: &str,
+    tools: Option<&tools::Turn>,
     idle: Duration,
 ) -> Result<RequestBuilder> {
     let model = model_id(config.protocol, &config.model)?;
@@ -127,6 +128,9 @@ pub(super) fn request(
             json!({"contents":[{"role":"user", "parts":[{"text":prompt}]}]})
         }
     };
+    if let Some(turn) = tools {
+        turn.apply(config.protocol, prompt, &mut body)?;
+    }
     if let Some(limit) = config.max_tokens {
         match config.protocol {
             Protocol::Chat => body["max_completion_tokens"] = json!(limit),
@@ -146,13 +150,15 @@ pub(super) async fn send(
     url: Url,
     key: Option<&str>,
     prompt: &str,
+    tools: Option<&tools::Turn>,
     emit: impl FnMut(&str) -> Result<()>,
 ) -> Result<ModelResult> {
     if prompt.trim().is_empty() || prompt.len() > 512 * 1024 {
         return Err(error("请填写问题并将本次发送内容限制在 512 KB 以内"));
     }
-    let req = request(url, config, key, prompt, Duration::from_secs(45))?;
-    let result = stream::read(execute(req).await?, key, config, emit).await?;
+    let req = request(url, config, key, prompt, tools, Duration::from_secs(45))?;
+    let result =
+        stream::read(execute(req).await?, key, config, tools.is_some_and(|t| t.enabled()), emit).await?;
     // 用量仅供展示，写入失败也应交付已经收到的回复。
     let _ = meter.record(result.tokens).await;
     Ok(result)

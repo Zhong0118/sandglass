@@ -1,7 +1,8 @@
-// 内置对话没有 MCP 权限，也不读工作台。只发送界面为当前提问组装的纯文本。
+// 内置对话没有 MCP 权限，也不读工作台。仅传输当前提问及可选的结构化工具往返。
 mod stream;
 #[cfg(test)]
 mod tests;
+mod tools;
 mod transport;
 mod usage;
 
@@ -58,6 +59,8 @@ pub struct ModelStatus {
 pub struct ModelResult {
     text: String,
     tokens: i64,
+    #[serde(rename = "toolCalls", skip_serializing_if = "Vec::is_empty")]
+    tool_calls: Vec<tools::Call>,
 }
 
 fn main_window(window: &WebviewWindow) -> Result<()> {
@@ -252,6 +255,7 @@ pub async fn assistant_run(
     id: String,
     config: ModelConfig,
     prompt: String,
+    tools: Option<tools::Turn>,
     on_chunk: Channel<String>,
 ) -> Result<ModelResult> {
     main_window(&window)?;
@@ -260,7 +264,7 @@ pub async fn assistant_run(
             let url = endpoint(&config.endpoint, config.protocol)?;
             let key = request_key(&url, None).await?;
             let meter = Meter::new(window.path().app_local_data_dir().ok());
-            transport::send(&meter, &config, url, key.as_deref(), &prompt, |delta| {
+            transport::send(&meter, &config, url, key.as_deref(), &prompt, tools.as_ref(), |delta| {
                 on_chunk.send(delta.to_owned()).map_err(|_| CANCELLED)
             })
             .await

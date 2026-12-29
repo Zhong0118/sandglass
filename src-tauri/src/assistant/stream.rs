@@ -1,4 +1,4 @@
-use super::{error, transport::TIMEOUT, Failure, ModelConfig, ModelResult, Protocol, Result};
+use super::{error, tools::Calls, transport::TIMEOUT, Failure, ModelConfig, ModelResult, Protocol, Result};
 use futures_util::StreamExt;
 use reqwest::Response;
 use serde_json::Value;
@@ -70,6 +70,7 @@ pub(super) async fn read(
     response: Response,
     key: Option<&str>,
     config: &ModelConfig,
+    tools_enabled: bool,
     mut emit: impl FnMut(&str) -> Result<()>,
 ) -> Result<ModelResult> {
     // 在 SSE 解码前限制字节数，服务一直不发送分隔符也不会无限缓存。
@@ -83,6 +84,7 @@ pub(super) async fn read(
     let mut text = String::new();
     let mut sent = 0;
     let mut usage = Usage::default();
+    let mut calls = Calls::default();
     // 只有连接测试会显式指定上限。推理模型可能在发出可见文字之前就耗尽测试额度。
     let mut reached_limit = false;
     loop {
@@ -110,6 +112,7 @@ pub(super) async fn read(
             return Err(INVALID);
         }
         usage.update(protocol, &value);
+        calls.update(protocol, kind, &value)?;
         let mut append = |delta: &str| -> Result<()> {
             text.push_str(delta);
             if text.len() > 1024 * 1024 {
@@ -179,11 +182,12 @@ pub(super) async fn read(
             }
         }
     }
-    if text.trim().is_empty() && !(config.max_tokens.is_some() && reached_limit) {
+    let tool_calls = calls.finish(protocol, tools_enabled && !reached_limit, key)?;
+    if tool_calls.is_empty() && text.trim().is_empty() && !(config.max_tokens.is_some() && reached_limit) {
         return Err(INVALID);
     }
     if sent < text.len() {
         emit(&text[sent..])?;
     }
-    Ok(ModelResult { text, tokens: usage.total })
+    Ok(ModelResult { text, tokens: usage.total, tool_calls })
 }
