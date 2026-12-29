@@ -23,7 +23,7 @@ export function WeekAttention({ projects, tasks, days, today }: { projects: Proj
         <span className="num text-[var(--ink-muted)]">{days[0].date.slice(5)} – {until.slice(5)}{until === today && ' · 截至今天'}</span>
       </div>
       <div role="table" aria-label="各项目投入记录" className="grid gap-y-2">
-        <div role="row" className={columns + ' text-[11px] text-[var(--ink-muted)]'}>
+        <div role="row" className={columns + ' text-[12px] text-[var(--ink-muted)]'}>
           <span role="columnheader">项目</span><span role="columnheader">记录时长</span>
           <span role="columnheader" className="text-right">投入</span><span role="columnheader" className="text-right">完成</span>
         </div>
@@ -41,7 +41,7 @@ export function WeekAttention({ projects, tasks, days, today }: { projects: Proj
         })}
       </div>
       {rows.length > 5 && <button type="button" className="sg-link mt-2" aria-expanded={all} onClick={() => setAll(!all)}>{all ? '收起' : '查看全部 ' + rows.length + ' 项'}</button>}
-      <p className="mt-3 text-[11.5px] leading-relaxed text-[var(--ink-muted)]">只统计已记录的专注和已完成的任务。没有记录，也可能在别处做了工作。</p>
+      <p className="mt-3 text-[12px] leading-relaxed text-[var(--ink-muted)]">只统计已记录的专注和已完成的任务。没有记录，也可能在别处做了工作。</p>
       {prompts.map(project => (
         <div key={project.id} className="mt-3 flex flex-wrap items-center gap-2.5 rounded-[var(--radius-md)] bg-[var(--accent-soft)] px-3 py-3">
           <Flag className="text-[var(--accent-ink)]" size={15} />

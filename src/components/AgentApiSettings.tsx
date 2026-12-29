@@ -48,15 +48,15 @@ function CopyLine({ label, text }: { label?: string; text: string }) {
   return (
     <div className="flex flex-col gap-1">
       {label && (
-        <span className="text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
+        <span className="text-[12px]" style={{ color: 'var(--ink-muted)' }}>
           {label}
         </span>
       )}
       <div className="flex items-start gap-2 rounded-[var(--radius-md)] px-3 py-2" style={{ background: 'var(--badge-bg)' }}>
-        <code className="font-mono-num min-w-0 flex-1 whitespace-pre-wrap break-all text-[11.5px] leading-relaxed" style={{ color: 'var(--ink-primary)' }}>
+        <code className="font-mono-num min-w-0 flex-1 whitespace-pre-wrap break-all text-[12px] leading-relaxed" style={{ color: 'var(--ink-primary)' }}>
           {text}
         </code>
-        <CopyButton text={text} label={label ? `复制${label}` : '复制'} className="flex min-h-6 items-center gap-1 rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px] text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] motion-safe:transition motion-safe:active:scale-95" />
+        <CopyButton text={text} label={label ? `复制${label}` : '复制'} className="flex min-h-6 items-center gap-1 rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[12px] text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] motion-safe:transition motion-safe:active:scale-95" />
       </div>
     </div>
   );
@@ -136,7 +136,7 @@ function ClientRow({ c, env, enabled, disabled, onChange }: {
           <span className="flex-1 font-medium" style={{ color: 'var(--ink-primary)' }}>
             {c.name}
           </span>
-          <span className="flex items-center gap-1 text-[11.5px]" style={{ color: tone }}>
+          <span className="flex items-center gap-1 text-[12px]" style={{ color: tone }}>
             {good ? <Check size={12} /> : warn ? <CircleAlert size={12} /> : null}
             {status}
           </span>
@@ -154,14 +154,14 @@ function ClientRow({ c, env, enabled, disabled, onChange }: {
         )}
       </div>
       {c.setupResult && (
-        <span role="status" className="pl-5 text-[11.5px]" style={{ color: c.setupResult.ok ? 'var(--success)' : 'var(--danger)' }}>
+        <span role="status" className="pl-5 text-[12px]" style={{ color: c.setupResult.ok ? 'var(--success)' : 'var(--danger)' }}>
           {c.name} · {c.setupResult.message}
         </span>
       )}
       <AnimatePresence initial={false}>
         {open && (
           <motion.div
-            className="flex flex-col gap-2 overflow-hidden pl-5 text-[11.5px]"
+            className="flex flex-col gap-2 overflow-hidden pl-5 text-[12px]"
             initial={reduceMotion ? false : { opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}

@@ -1,3 +1,5 @@
+import { useMarks } from '../../assistant/marks';
+import { DraftBar } from '../../components/DraftMark';
 import { MarkdownField } from '../../components/MarkdownField';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -17,12 +19,14 @@ import {
   ListTodo,
   Package,
 } from 'lucide-react';
+import { GroupButton, GroupLabel } from '../projects/ProjectGroup';
+import { groupSummary, projectGroups } from '../../domain/projectGroups';
 import { WorkSignals } from '../../components/WorkSignals';
 import { StatusMark } from '../../components/StatusMark';
 import { computeProjectDailyPulse, computeProjectHealth } from '../../domain/telemetry';
 import type { Milestone } from '../../domain/types';
 import { openLocalResource } from '../projects/shared';
-import { useSessionState } from '../../hooks/useSessionState';
+import { useSessionScroll, useSessionState } from '../../hooks/useSessionState';
 import { useTaskDefaults } from '../../hooks/useTaskDefaults';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { PhaseReportButton } from '../../components/PhaseReportButton';
@@ -37,7 +41,7 @@ import { Select } from '../../components/Select';
 import { DELIVERABLE_OPTIONS } from '../../components/statusOptions';
 import { EmptyState } from '../../components/EmptyState';
 import { PageAction, PageActionButton, PageStatus } from '../../components/PageHeaderSlots';
-import { computeAttention } from '../../domain/attention';
+import { compareReasons, computeAttention } from '../../domain/attention';
 import { dateRangeLabel } from '../../domain/pageStatus';
 
 interface DragState {
@@ -58,6 +62,18 @@ function dragDates(ms: Milestone, d: DragState): { startDate: string; date: stri
   return { startDate: ms.startDate, date: date < ms.startDate ? ms.startDate : date };
 }
 
+function groupByProject<T extends { projectId: string | null }>(rows: T[]) {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const id = row.projectId;
+    if (!id) continue;
+    const group = groups.get(id);
+    if (group) group.push(row);
+    else groups.set(id, [row]);
+  }
+  return groups;
+}
+
 /** 甘特：项目总条 + 阶段条 + 每日投入点阵，右侧阶段面板。tabs 是页面右上角的「甘特 | 周 | 月」 */
 export function GanttView({ tabs }: { tabs: ReactNode }) {
   const {
@@ -70,6 +86,8 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
     updateMilestone,
     chooseDeliverableStatus,
     openProject,
+    jumpTo,
+    openDeliverable,
     showToast,
     openPhaseSlip,
     editSchedule,
@@ -80,6 +98,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
   const [windowStart, setWindowStart] = useSessionState('calendar.windowStart', () => shiftIso(todayIso(), -10));
   const [expandedProjects, setExpandedProjects] = useSessionState<Record<string, boolean>>('calendar.expanded', {});
   const [showDone, setShowDone] = useSessionState('calendar.showDone', false);
+  const timeline = useSessionScroll('calendar.ganttScroll');
   const [inspectedStage, setInspectedStage] = useSessionState<{
     projectId: string;
     milestoneId: string;
@@ -96,10 +115,27 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
   );
   const doneCount = allHealth.filter((h) => h.project.status === 'done').length;
   const healthList = showDone ? allHealth : allHealth.filter((h) => h.project.status !== 'done');
+  const groups = projectGroups(healthList);
+  const [foldedGroups, setFoldedGroups] = useSessionState<string[]>('calendar.groupFolds', []);
+  // 草案涉及的项目先展开，时间窗够不到时翻过去。只影响这次查看，不改记住的折叠状态。
+  const drafts = useMarks(s => s.dates);
+  const drafted = useMemo(() => new Set(!drafts ? [] : projects.filter(p => drafts.has(`project:${p.id}`) || p.milestones.some(m => drafts.has(`phase:${m.id}`))).map(p => p.id)), [drafts, projects]);
+  const draftKey = drafts ? [...drafted].join() : '';
+  useEffect(() => {
+    const first = useMarks.getState().dates?.values().next().value;
+    if (!draftKey || !first) return;
+    if (first.to < windowStart || daysFromToday(first.to, windowStart) >= spanDays) setWindowStart(shiftIso(first.from, -14));
+    document.querySelector('[data-draft-row]')?.scrollIntoView?.({ block: 'center' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在换了草案对象时翻一次，之后由用户自己翻
+  }, [draftKey]);
+  const ganttRows = groups.flatMap(group => {
+    if (!group.name && groups.length === 1) return group.rows;
+    return foldedGroups.includes(group.name) && !group.rows.some(h => drafted.has(h.project.id)) ? [group] : [group, ...group.rows];
+  });
   const ganttProjectStatus = attention.size ? `${attention.size} 个项目需要注意` : `${healthList.length} 个项目`;
   // 项目多了默认只看项目总条，阶段按需展开；手动展开 / 折叠过的以手动为准
   const collapseByDefault = healthList.length > 4;
-  const isProjectExpanded = (id: string) => expandedProjects[id] ?? !collapseByDefault;
+  const isProjectExpanded = (id: string) => drafted.has(id) || (expandedProjects[id] ?? !collapseByDefault);
   const allExpanded = healthList.every((h) => isProjectExpanded(h.project.id));
   const setAllExpanded = (expanded: boolean) =>
     setExpandedProjects(Object.fromEntries(healthList.map((h) => [h.project.id, expanded])));
@@ -107,7 +143,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
   useEffect(() => {
     if (!inspectedStage) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setInspectedStage(null);
+      if (e.key === 'Escape' && !(e.target instanceof Element && e.target.closest('[role="dialog"]'))) setInspectedStage(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -126,18 +162,20 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
     ? { left: '4px' }
     : todayPercent <= 70 ? { left: `calc(${todayPercent}% + 6px)` } : { right: `calc(${100 - todayPercent}% + 6px)` };
 
-  // 每个项目的每日投入点阵：只随任务 / 专注记录 / 日期范围变化，拖动阶段条时不重算
+  // 翻周时只遍历各项目自己的记录，折叠分组按需计算。
+  const projectTasks = useMemo(() => groupByProject(tasks), [tasks]);
+  const projectSessions = useMemo(() => groupByProject(focusSessions), [focusSessions]);
   const pulseOf = useMemo(() => {
     const cache = new Map<string, ReturnType<typeof computeProjectDailyPulse>>();
     return (id: string) => {
       let pulse = cache.get(id);
       if (!pulse) {
-        pulse = computeProjectDailyPulse(id, tasks, focusSessions, ganttDates);
+        pulse = computeProjectDailyPulse(id, projectTasks.get(id) ?? [], projectSessions.get(id) ?? [], ganttDates);
         cache.set(id, pulse);
       }
       return pulse;
     };
-  }, [focusSessions, ganttDates, tasks]);
+  }, [projectSessions, ganttDates, projectTasks]);
 
   const calcBarGeometry = (startIso: string, endIso: string, keepVisible = false) => {
     const startIdx = daysFromToday(startIso, windowStart);
@@ -151,12 +189,15 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
   };
 
   const inspectedProject = inspectedStage
-    ? projects.find((p) => p.id === inspectedStage.projectId) ?? null
+    ? healthList.find(({ project }) => project.id === inspectedStage.projectId)?.project ?? null
     : null;
   const inspectedMilestone =
     inspectedProject && inspectedStage
       ? inspectedProject.milestones.find((m) => m.id === inspectedStage.milestoneId) ?? null
       : null;
+  const stageTasks = inspectedProject && inspectedMilestone
+    ? projectTasks.get(inspectedProject.id)?.filter(t => t.milestoneId === inspectedMilestone.id) ?? []
+    : [];
   useTaskDefaults(inspectedMilestone ? inspectedProject?.id : undefined, inspectedMilestone?.id);
   const projectPath = inspectedProject?.localPaths.find(p => !p.deliverableOnly);
 
@@ -223,8 +264,8 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
         <PageActionButton icon={Plus} label="新建任务" onClick={() => openTaskDialog()} />
       </PageAction>
       {/* ==================== TOP TOOLBAR ==================== */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {healthList.length > 0 && <div className="mr-auto flex items-center gap-2">
           <button
             onClick={() => setWindowStart(shiftIso(windowStart, -7))}
             className="px-btn flex h-8 w-8 items-center justify-center rounded-[var(--radius-md)]"
@@ -248,6 +289,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
           >
             <ChevronRight size={15} />
           </button>
+          {projects.some(p => p.status !== 'done') && <GroupButton />}
           {healthList.length > 1 && (
             <button
               type="button"
@@ -261,14 +303,17 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
           )}
           {doneCount > 0 && (
             <label className="ml-3 flex cursor-pointer items-center gap-1.5 text-xs" style={{ color: 'var(--ink-muted)' }}>
-              <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} />
+              <input type="checkbox" checked={showDone} onChange={(e) => {
+                if (!e.target.checked && inspectedProject?.status === 'done') setInspectedStage(null);
+                setShowDone(e.target.checked);
+              }} />
               显示已完成项目 {doneCount}
             </label>
           )}
-        </div>
+        </div>}
 
         <div className="flex items-center gap-2">
-          <div className="flex rounded-[var(--radius-md)] p-0.5 text-xs" style={{ background: 'var(--bg-sidebar)' }}>
+          {healthList.length > 0 && <div className="flex rounded-[var(--radius-md)] p-0.5 text-xs" style={{ background: 'var(--bg-sidebar)' }}>
             {([28, 42, 56] as const).map((days) => (
               <button
                 key={days}
@@ -283,7 +328,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                 {days / 7} 周
               </button>
             ))}
-          </div>
+          </div>}
           {tabs}
         </div>
       </div>
@@ -291,6 +336,9 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
       {/* ==================== DUAL-LAYER GANTT + REAL EFFORT PULSE ==================== */}
         <div className="flex items-start gap-4">
           <div
+            ref={timeline}
+            role="region"
+            aria-label="项目时间轴"
             className="min-w-0 flex-1 overflow-x-auto rounded-[var(--radius-lg)]"
             style={{
               background: 'var(--bg-surface)',
@@ -298,7 +346,15 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
               boxShadow: 'var(--shadow-card)',
             }}
           >
-            <div className={inspectedMilestone ? 'min-w-[600px]' : 'min-w-[820px]'}>
+            {!healthList.length ? (
+              <EmptyState icon={CalendarClock} center className="py-16">
+                {doneCount ? '所有项目都已完成' : '新建项目后，就能在这里查看项目和阶段排期。'}
+                <button type="button" className="sg-link mx-auto mt-2 block"
+                  onClick={() => doneCount ? setShowDone(true) : jumpTo('projects')}>
+                  {doneCount ? `显示已完成项目 ${doneCount}` : '项目工作台'}
+                </button>
+              </EmptyState>
+            ) : <div className={inspectedMilestone ? 'min-w-[600px]' : 'min-w-[820px]'}>
               {/* Calendar Header Row */}
               <div
                 className="grid items-center px-4 py-2.5 text-xs"
@@ -312,7 +368,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                   项目 · 阶段 — 计划 / 实际投入
                 </div>
                 <div
-                  className="font-mono-num grid text-[11px]"
+                  className="font-mono-num grid text-[12px]"
                   style={{
                     gridTemplateColumns: `repeat(${spanDays / 7}, minmax(0, 1fr))`,
                     color: 'var(--ink-muted)',
@@ -335,11 +391,46 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
 
               {/* Project + Milestone Rows */}
               <div className="relative">
-                {healthList.map((item) => {
+                {ganttRows.map(item => {
+                  if ('rows' in item) {
+                    const { name, rows } = item;
+                    if (!name) return <div key="group:" className="bg-[var(--bg-elevated)] px-4 py-2 text-xs text-[var(--ink-muted)]">独立项目</div>;
+                    const folded = foldedGroups.includes(name);
+                    const { range, minutes } = groupSummary(rows);
+                    const risks = rows.filter(h => attention.has(h.project.id))
+                      .sort((a, b) => compareReasons(attention.get(a.project.id)!, attention.get(b.project.id)!));
+                    return <div key={'group:' + name} className="grid items-center border-b border-[var(--hairline)] bg-[var(--bg-elevated)] px-4 py-1" style={{ gridTemplateColumns: labelCol }}>
+                      <GroupLabel name={name} count={rows.length} folded={folded} onToggle={() =>
+                        setFoldedGroups(old => folded ? old.filter(g => g !== name) : [...old, name])} />
+                      <div className="min-w-0 border-l border-[var(--hairline)] pl-3">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--ink-muted)]">
+                          <span className="font-mono-num">{range}</span>
+                          <span>投入 {formatHoursShort(minutes)}</span>
+                          {risks.length > 0 && <button type="button" className="flex items-center gap-1 rounded-[var(--radius-sm)] px-2 py-1"
+                            style={{ color: 'var(--' + attention.get(risks[0].project.id)!.tone + ')', background: 'var(--badge-bg)' }}
+                            title={risks.map(h => h.project.title + ' · ' + attention.get(h.project.id)!.head).join('\n')}
+                            onClick={() => {
+                              const id = risks[0].project.id;
+                              const reason = attention.get(id)!;
+                              setFoldedGroups(old => old.filter(g => g !== name));
+                              if (reason.milestoneId) {
+                                setExpandedProjects(old => ({ ...old, [id]: true }));
+                                setInspectedStage({ projectId: id, milestoneId: reason.milestoneId });
+                              } else if (reason.deliverableId) openDeliverable(id, reason.deliverableId);
+                              else openProject(id);
+                            }}><CircleAlert size={13} />{risks.length} 项需注意</button>}
+                        </div>
+                        {folded && <div className="mt-1 space-y-0.5" aria-hidden>{rows.map(({ project: p }) => {
+                          const bar = p.deadline && calcBarGeometry(p.startDate, p.deadline);
+                          return bar && <div key={p.id} className="h-0.5" style={{ marginLeft: bar.leftPct + '%', width: bar.widthPct + '%', background: p.color }} />;
+                        })}</div>}
+                      </div>
+                    </div>;
+                  }
                   const p = item.project;
                   const reason = attention.get(p.id);
-                  const toneColor = reason && `var(--${reason.tone})`;
-                  const toneBackground = reason && `var(--${reason.tone}-soft)`;
+                  // 只有真出问题的整行上色，其余的提醒写在今天那条线旁
+                  const urgent = reason?.tone === 'danger';
                   const isExpanded = isProjectExpanded(p.id);
                   const projBar = p.deadline ? calcBarGeometry(p.startDate, p.deadline) : null;
                   const dailyPulse = pulseOf(p.id);
@@ -347,9 +438,10 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                   return (
                     <div
                       key={p.id}
+                      data-draft-row={drafted.has(p.id) || undefined}
                       style={{
                         borderBottom: '1px solid var(--hairline-strong)',
-                        boxShadow: `inset 3px 0 0 ${toneColor ?? p.color}`,
+                        boxShadow: `inset 3px 0 0 ${urgent ? 'var(--danger)' : p.color}`,
                       }}
                     >
                       {/* Project Summary Track + Real Effort Micro-Pixel Pulse */}
@@ -357,7 +449,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                         className="grid items-center px-4 py-3"
                         style={{
                           gridTemplateColumns: labelCol,
-                          background: toneBackground ?? `color-mix(in srgb, ${p.color} 7%, transparent)`,
+                          background: urgent ? 'var(--danger-soft)' : undefined,
                         }}
                       >
                         <div className="min-w-0 pr-3">
@@ -391,15 +483,15 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                             )}
                             <WorkSignals row={item.work} compact />
                           </div>
-                          <div className="font-mono-num mt-0.5 flex flex-wrap gap-x-2 pl-6 text-[11px] text-[var(--ink-muted)]" title={item.progress.label}>
+                          <div className="font-mono-num mt-0.5 flex flex-wrap gap-x-2 pl-6 text-[12px] text-[var(--ink-muted)]" title={item.progress.label}>
                             <span>{p.tag ? `#${p.tag}` : '未分类'}</span>
                             {p.status === 'blocked' && <span>阻塞</span>}
                             {p.status === 'planned' && <span>规划中</span>}
                             {item.progress.phaseCount > 0 && <span>收尾 {item.work.closed}/{item.progress.phaseCount}</span>}
                             {item.work.total > 0 && <span>任务 {item.work.done}/{item.work.total}</span>}
-                            <span>{formatHoursShort(item.totalFocusMinutes)}</span>
+                            {item.totalFocusMinutes > 0 && <span>{formatHoursShort(item.totalFocusMinutes)}</span>}
                           </div>
-                          {!p.deadline && <div className="pl-6 text-[11px] text-[var(--ink-muted)]">未设项目截止日</div>}
+                          {!p.deadline && <div className="pl-6 text-[12px] text-[var(--ink-muted)]">未设项目截止日</div>}
                         </div>
 
                         {/* Right Dual-Layer Timeline Track */}
@@ -426,7 +518,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                           <div className="relative h-5 w-full">
                             {reason && (
                               <span
-                                className="pointer-events-none absolute top-0 z-20 inline-flex items-center gap-1 overflow-hidden whitespace-nowrap rounded-[var(--radius-sm)] px-1.5 py-px text-[11px] font-semibold"
+                                className="pointer-events-none absolute top-0 z-20 inline-flex items-center gap-1 overflow-hidden whitespace-nowrap rounded-[var(--radius-sm)] px-1.5 py-px text-[12px] font-semibold"
                                 style={{
                                   ...attentionPosition,
                                   // 标签从今天往右排时，停在项目条末尾的「DDL」之前，不把截止日盖住
@@ -435,8 +527,8 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                                     projBar.leftPct + projBar.widthPct > todayPercent && projBar.leftPct + projBar.widthPct <= 100
                                       ? `max(7rem, calc(${projBar.leftPct + projBar.widthPct - todayPercent}% - 84px))`
                                       : undefined,
-                                  background: toneBackground,
-                                  color: toneColor,
+                                  background: urgent ? 'var(--danger-soft)' : 'var(--bg-surface)',
+                                  color: reason.tone === 'accent' ? 'var(--accent-ink)' : `var(--${reason.tone})`,
                                   boxShadow: '0 0 0 2px var(--bg-surface)',
                                 }}
                               >
@@ -464,13 +556,14 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                                   style={{ width: `${item.progressPercent}%`, background: p.color, opacity: 0.5 }}
                                 />
                                 <span
-                                  className="font-mono-num absolute right-1.5 text-[11px] font-bold"
+                                  className="font-mono-num absolute right-1.5 text-[12px] font-bold"
                                   style={{ color: 'var(--ink-primary)' }}
                                 >
                                   {p.deadline ? `DDL ${p.deadline.slice(5)}` : ''}
                                 </span>
                               </div>
                             )}
+                            <DraftBar below mark={`project:${p.id}`} name={p.title} start={p.startDate} place={calcBarGeometry} />
                           </div>
 
                           {/* Lower Layer: Real Daily Effort Micro-Pixel Pulse */}
@@ -479,6 +572,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                             style={{ gridTemplateColumns: `repeat(${spanDays}, minmax(0, 1fr))` }}
                             title="下方点阵反映每日真实投入时长"
                           >
+                            {/* 没投入的日子留白，悬停仍能看到日期 */}
                             {dailyPulse.map((cell) => (
                               <span
                                 key={cell.date}
@@ -487,7 +581,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                                 style={{
                                   background:
                                     cell.level === 0
-                                      ? 'var(--heat-0)'
+                                      ? undefined
                                       : `color-mix(in srgb, ${p.color} ${[0, 32, 55, 78, 100][cell.level]}%, transparent)`,
                                 }}
                               />
@@ -576,7 +670,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                                   <div
                                     onPointerDown={(e) => startDrag(e, p.id, ms.id)}
                                     title={`${ms.startDate} ~ ${ms.date}${overdueDays > 0 ? ` · 已超期 ${overdueDays} 天` : ''}\n拖动整条改起止日期，拖右端改截止日`}
-                                    className="absolute top-0.5 flex h-5 touch-none select-none items-center overflow-hidden rounded-[var(--radius-sm)] px-2 text-[11px] font-semibold"
+                                    className="absolute top-0.5 flex h-5 touch-none select-none items-center overflow-hidden rounded-[var(--radius-sm)] px-2 text-[12px] font-semibold"
                                     style={{
                                       left: `${bar.leftPct}%`,
                                       width: `${bar.widthPct}%`,
@@ -613,6 +707,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                                     />
                                   </div>
                                 )}
+                                <DraftBar mark={`phase:${ms.id}`} name={phaseName(ms.title)} start={ms.startDate} place={calcBarGeometry} />
                               </div>
                             </div>
                           );
@@ -621,7 +716,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                   );
                 })}
               </div>
-            </div>
+            </div>}
           </div>
 
           {/* ==================== 右侧阶段面板：点哪个阶段就在旁边编辑，不用滚到底 ==================== */}
@@ -647,7 +742,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                     <button
                       type="button"
                       onClick={() => openProject(inspectedProject.id, inspectedMilestone.id)}
-                      className="flex max-w-full items-center gap-1.5 text-[11px] font-medium hover:text-[var(--accent-ink)]"
+                      className="flex max-w-full items-center gap-1.5 text-[12px] font-medium hover:text-[var(--accent-ink)]"
                       style={{ color: 'var(--ink-muted)' }}
                       title="进入项目工作台"
                     >
@@ -661,7 +756,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                       </span>
                       {phaseName(inspectedMilestone.title)}
                     </div>
-                    <div className="font-mono-num mt-0.5 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                    <div className="font-mono-num mt-0.5 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
                       {inspectedMilestone.startDate} ~ {inspectedMilestone.date}
                       {inspectedMilestone.done ? ' · 已完成' : ''}
                     </div>
@@ -672,7 +767,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                       <button
                         type="button"
                         onClick={() => openPhaseSlip(inspectedProject.id, inspectedMilestone.id)}
-                        className="font-mono-num mt-1.5 rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-medium hover:opacity-80"
+                        className="font-mono-num mt-1.5 rounded-[var(--radius-sm)] px-2 py-0.5 text-[12px] font-medium hover:opacity-80"
                         style={{ background: 'var(--warning-soft)', color: 'var(--warning)' }}
                       >
                         超期 {phaseOverdueDays(inspectedMilestone, today)} 天 · 延期或收尾
@@ -737,12 +832,10 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                   <div>
                     <div className="sg-label mb-1.5">本阶段任务</div>
                     <div className="flex flex-col gap-0.5">
-                      {tasks.filter((t) => t.milestoneId === inspectedMilestone.id).length === 0 && (
+                      {!stageTasks.length && (
                         <EmptyState icon={ListTodo} className="py-1">还没有任务</EmptyState>
                       )}
-                      {tasks
-                        .filter((t) => t.milestoneId === inspectedMilestone.id)
-                        .map((t) => (
+                      {stageTasks.map((t) => (
                           <div key={t.id} className="flex items-center gap-2 rounded-[var(--radius-sm)] px-1.5 py-1 hover:bg-[var(--bg-hover)]">
                             <button
                               type="button"

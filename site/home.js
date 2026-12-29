@@ -7,18 +7,20 @@ async function syncDownloads() {
   } catch {
     // 网络异常时保留 macOS 固定入口和发布页，Windows 等确认有包再开放。
   }
+  const paths = { dmg: '/downloads/latest.dmg', intel: '/downloads/latest-intel.dmg', exe: '/downloads/latest.exe' };
+  const titles = { dmg: 'Apple Silicon · DMG', intel: 'Intel · DMG', exe: 'Windows 11 / 10 22H2（兼容测试） · x64 · EXE' };
   for (const link of document.querySelectorAll('.downloads [data-file]')) {
     const file = link.dataset.file;
     if (available[file] === true) {
-      link.href = file === 'exe' ? '/downloads/latest.exe' : '/downloads/latest.dmg';
-      link.title = file === 'exe' ? 'Windows 11 x64 · EXE' : 'macOS 12+ · Apple Silicon · DMG';
+      link.href = paths[file];
+      link.title = titles[file];
       link.removeAttribute('aria-disabled');
     } else if (available[file] === false) {
       link.removeAttribute('href');
       link.setAttribute('aria-disabled', 'true');
-      link.textContent = file === 'exe' ? 'Windows 暂缺' : 'macOS 暂缺';
+      link.textContent += ' 暂缺';
       link.title = '最新正式版暂未提供此安装包';
-    } else if (file === 'exe') {
+    } else if (file !== 'dmg') {
       link.title = '暂时无法确认安装包，请在下载与安装区查看 GitHub 发布页';
     }
   }
@@ -144,6 +146,7 @@ syncDownloads();
     let macro = true;
     let remainingSec = 24 * 60 + 52;
     let lastTick = performance.now();
+    let lastFrame = -Infinity;
 
     const syncMeta = () => {
       const m = MOTIF_META[motif] || MOTIF_META.sandglass;
@@ -157,6 +160,7 @@ syncDownloads();
       const rect = wrap.getBoundingClientRect();
       css = Math.max(160, Math.min(rect.width || 300, rect.height || 300));
       dc.resize(css, Math.min(2, window.devicePixelRatio || 1));
+      lastFrame = -Infinity;
       canvas.style.width = `${css}px`;
       canvas.style.height = `${css}px`;
     };
@@ -173,6 +177,7 @@ syncDownloads();
 
     window.addEventListener('sandglass:motif', (e) => {
       motif = e.detail || 'sandglass';
+      lastFrame = -Infinity;
       syncMeta();
       engines[motif]?.burst();
     });
@@ -190,7 +195,6 @@ syncDownloads();
       flipMacro();
     });
 
-    let lastFrame = 0;
     const render = (now) => {
       requestAnimationFrame(render);
       const interval = reduceMotion ? 1000 : 33;
@@ -226,8 +230,37 @@ syncDownloads();
   }
 
   /* ================================================================
-   * 2. 三种项目视图的实际界面
+   * 2. 新功能与项目视图的实际界面
    * ================================================================ */
+  function initHighlights() {
+    const buttons = document.querySelectorAll('[data-feature]');
+    const link = document.querySelector('.feature-shot');
+    const image = link.querySelector('img');
+    const title = link.querySelector('.mac-bar-title');
+    const example = document.getElementById('report-example');
+    let selected = buttons[0];
+
+    function refreshImage() {
+      const motif = currentMotif();
+      link.href = image.src = `img/shots/${selected.dataset.feature}-${motif}.webp`;
+      example.href = `img/shots/sample-${motif}.webp`;
+    }
+
+    buttons.forEach(button => button.addEventListener('click', () => {
+      if (button === selected) return;
+      selected = button;
+      buttons.forEach(item => {
+        item.setAttribute('aria-pressed', String(item === selected));
+        document.getElementById('feature-' + item.dataset.feature).hidden = item !== selected;
+      });
+      title.textContent = selected.textContent;
+      image.alt = '流沙' + selected.textContent + '界面';
+      refreshImage();
+    }));
+    window.addEventListener('sandglass:motif', refreshImage);
+    refreshImage();
+  }
+
   function initPrelude() {
     const buttons = document.querySelectorAll('[data-preview]');
     const image = document.getElementById('view-shot');
@@ -259,7 +292,7 @@ syncDownloads();
     weekly: '复盘与档案 · 自然周周报',
     notes: '笔记 · 分屏 Markdown 与关联',
     tasks: '任务 · 跨项目筛选与排序',
-    cmdk: '效率 · ⌘K 全局命令面板',
+    cmdk: '效率 · 应用内命令面板',
     settings: '设置 · 主题、专注音景与模板',
   };
 
@@ -459,6 +492,7 @@ syncDownloads();
   }
 
   initHeroEngine();
+  initHighlights();
   initPrelude();
   document.querySelectorAll('[data-spotlight]').forEach(mountSpotlight);
   initReveals();

@@ -72,10 +72,7 @@ fn installed_app(exe: &Path) -> bool {
 fn release_matches(expected: &str, version: &str, url: &str) -> bool {
     version == expected
         && !version.contains(['-', '+'])
-        && url.starts_with(&format!(
-            "https://github.com/Zhong0118/sandglass/releases/download/v{version}/"
-        ))
-        && url.ends_with(".app.tar.gz")
+        && url == format!("https://github.com/Zhong0118/sandglass/releases/download/v{version}/Sandglass_{}.app.tar.gz", std::env::consts::ARCH)
 }
 
 fn windows_bundle() -> bool {
@@ -153,8 +150,10 @@ pub async fn install_update(
     }
     let windows = windows_bundle();
     if !windows
-        && !(cfg!(all(target_os = "macos", target_arch = "aarch64"))
-            && std::env::current_exe().is_ok_and(|path| installed_app(&path)))
+        && !(cfg!(all(
+            target_os = "macos",
+            any(target_arch = "aarch64", target_arch = "x86_64")
+        )) && std::env::current_exe().is_ok_and(|path| installed_app(&path)))
     {
         return Err("请先安装流沙，再打开更新");
     }
@@ -306,8 +305,19 @@ mod tests {
 
     #[test]
     fn pinned_to_the_announced_stable_release() {
-        let url = "https://github.com/Zhong0118/sandglass/releases/download/v3.1.0/Sandglass_aarch64.app.tar.gz";
+        let arch = std::env::consts::ARCH;
+        let url = &format!("https://github.com/Zhong0118/sandglass/releases/download/v3.1.0/Sandglass_{arch}.app.tar.gz");
         assert!(release_matches("3.1.0", "3.1.0", url));
+        for other in ["aarch64", "x86_64", "universal"]
+            .into_iter()
+            .filter(|&other| other != arch)
+        {
+            assert!(!release_matches(
+                "3.1.0",
+                "3.1.0",
+                &url.replace(arch, other)
+            ));
+        }
         assert!(!release_matches("3.1.1", "3.1.0", url));
         assert!(!release_matches(
             "3.1.0",

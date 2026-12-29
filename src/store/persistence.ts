@@ -1,9 +1,13 @@
 import { copyImpact, offerCopyCleanup } from './deliveryCopies';
 import { EMPTY_WORK_CONTEXT } from './projectHandoff';
 import { reverseSchedule } from './schedule';
+import { relocatedProjects } from '../domain/localMaterials';
 import type { ScheduleData } from '../domain/schedule';
-import { activitySetter } from './activity';
+import { activitySetter, changes } from './activity';
 import { normalizeSnapshot, sandglassRepository } from '../data/repository';
+import { reverseAssistant } from './assistantUndo';
+import type { AssistantEdit } from './types';
+import { useAssistant, clearAssistantHistory } from '../assistant/state';
 import { createSeedSnapshot } from '../data/seed';
 import { demoCleanup } from '../data/demoCleanup';
 import { withDayGrade } from '../domain/grade';
@@ -253,8 +257,8 @@ export function createPersistence(set: SetStore, get: GetStore) {
     return withOutbox(async () => {
       if (isPopoverWriter()) throw new Error('请在主窗口调整排期');
       await drainPendingOps();
-      const { projects, tasks } = get();
-      const before = { projects, tasks };
+      const snapshot = get();
+      const before = { projects: snapshot.projects, tasks: snapshot.tasks };
       const next = edit(before);
       const undo = reverseSchedule(before, next, drag);
       set(next);
@@ -262,14 +266,72 @@ export function createPersistence(set: SetStore, get: GetStore) {
         await get().persist();
         await get().flushPersist(true);
       } catch (err) {
-        set(reverseSchedule(before, next)(get()));
+        set(reverseAssistant(snapshot, next, get(), true));
         throw err;
       }
       return undo;
     });
   }
 
+  function commitAssistant(edit: AssistantEdit, undo = false) {
+    return withOutbox(async () => {
+      if (isPopoverWriter()) throw new Error('请在主窗口确认草案');
+      await drainPendingOps();
+      await get().flushPersist(true);
+      const before = get();
+      if (before.phase !== 'ready' || (!undo && useAssistant.getState().prefs.mode === 'off')) {
+        throw new Error('工作台或助理已关闭，请重新打开后再确认');
+      }
+      const patch = edit(before);
+      const rows = changes(before, patch, undo ? '流沙助理 · 撤销' : '流沙助理');
+      set({ ...patch, pendingActivity: [...rows, ...before.pendingActivity] });
+      try {
+        void get().persist();
+        await get().flushPersist(true);
+      } catch (error) {
+        set(s => ({ ...reverseAssistant(before, patch, s, true), pendingActivity: s.pendingActivity.filter(r => !rows.includes(r)) }));
+        throw error;
+      }
+      return (live: SandglassStore) => reverseAssistant(before, patch, live);
+    });
+  }
+
   const actions: PersistenceActions = {
+    saveAssistantPlan: async edit => {
+      const reverse = await commitAssistant(edit);
+      let spent = false;
+      return async () => {
+        if (spent) throw new Error('这次调整已经撤销');
+        spent = true;
+        try { await commitAssistant(reverse, true); }
+        catch (error) { spent = false; throw error; }
+      };
+    },
+    relocateMaterials: moves => withOutbox(async () => {
+      if (!moves.length) return;
+      if (isPopoverWriter()) throw new Error('请在主窗口重新定位资料');
+      const before = get().projects;
+      const next = relocatedProjects(before, moves);
+      try {
+        await backupService.safety('relocate', await snapshotForBackup(get));
+      } catch {
+        throw new Error('无法保存操作前备份，已取消更新');
+      }
+      if (get().projects !== before) throw new Error('项目已变化，请重新检查');
+      set({ projects: next });
+      try {
+        await get().persist();
+        await get().flushPersist(true);
+      } catch (error) {
+        const restore = new Map(next.map((p, i) => [p.localPaths, before[i]]));
+        set(s => ({ projects: s.projects.map(p => {
+          const old = restore.get(p.localPaths);
+          if (!old || old.localPaths === p.localPaths) return p;
+          return next.includes(p) ? old : { ...p, localPaths: old.localPaths };
+        }) }));
+        throw error;
+      }
+    }),
     saveSchedule: async (edit, done, drag) => {
       const undo = await commitSchedule(edit, drag);
       if (!done) return;
@@ -378,7 +440,8 @@ export function createPersistence(set: SetStore, get: GetStore) {
           void desktopBridge.emitStateSync(currentWindowLabel());
           await confirmFocus(focusIds);
         } catch (err) {
-          saveDirty = true;
+          // 已排队的保存会读取最新状态。没有后续保存时才需要标记重试。
+          if (savesInFlight === 1) saveDirty = true;
           const failure = new Error(`保存失败：${err instanceof Error ? err.message : String(err)}`);
           set({ saveError: failure.message });
           throw failure;
@@ -409,6 +472,14 @@ export function createPersistence(set: SetStore, get: GetStore) {
       const raw = data as Partial<SandglassSnapshot>;
       if (!Array.isArray(raw.projects) || !Array.isArray(raw.tasks)) {
         return { ok: false, error: '缺少 projects 或 tasks 字段' };
+      }
+      if (Array.isArray(raw.notes)) {
+        const ids = new Set<string>();
+        for (const note of raw.notes) {
+          if (!note?.id || typeof note.id !== 'string') return { ok: false, error: '备份中有笔记缺少有效标识' };
+          if (ids.has(note.id)) return { ok: false, error: '备份中的笔记标识重复，无法安全恢复笔记历史' };
+          ids.add(note.id);
+        }
       }
       // 覆盖前先给当前数据存一份，恢复错了还能找回；存不下就不导入
       const { backupError, saveError } = await overwriteWithBackup('import', () => {
@@ -512,17 +583,23 @@ export function createPersistence(set: SetStore, get: GetStore) {
 
     clearAllData: async () => {
       const removed = get().projects.flatMap(p => p.deliverables);
+      const versions = get().projects.flatMap(p => p.materialVersions ?? []);
       let clearMap = false;
+      let clearScreen = false;
       const ok = await get().requestConfirm({
         title: '清空工作台数据？',
         message: '你添加的内容和演示数据都会被删除，包括项目、阶段、交付物、文件关联、任务、笔记、专注记录、复盘、历史评级、改动记录和到期事项（含缴费记录）。\n' +
-          '保留设置和本地原文件。' + (backupService.available()
-            ? '清空前会自动备份工作台，可在「设置 › 本地备份」恢复。' + copyImpact(get, removed)
+          '本机助理对话也会清空，工作台备份不含这些对话。保留设置和本地原文件。笔记图片仍留在数据目录的 note-images 中。' + (backupService.available()
+            ? '清空前会自动备份工作台，可在「设置 › 本地备份」恢复。' + copyImpact(get, removed, versions)
             : '此操作无法撤销，建议先导出备份。'),
         options: [{
           label: '同时清除文件地图记录',
           hint: '移除常用目录入口、别名和浏览布局。工作台备份不含这些记录，原文件夹不受影响。',
           onChange: checked => { clearMap = checked; },
+        }, {
+          label: '同时清除本机屏幕与键鼠统计',
+          hint: '删除全部统计历史，保留记录偏好。工作台备份不含统计数据。',
+          onChange: checked => { clearScreen = checked; },
         }],
         confirmLabel: '清空',
         cancelLabel: '取消',
@@ -555,14 +632,25 @@ export function createPersistence(set: SetStore, get: GetStore) {
       }
       clearMaterialThumbnails();
       let mapFailed = false;
+      let historyFailed = false;
+      try { await clearAssistantHistory(); }
+      catch { historyFailed = true; }
       if (clearMap) {
         try { await clearFileMapRecords(); }
         catch { mapFailed = true; }
       }
-      get().showToast(mapFailed ? '工作台已清空，文件地图记录未完全清除' :
+      if (clearScreen) {
+        try { await (await import('../platform/screenTime')).clearDevice(); }
+        catch {
+          get().showToast('工作台已清空，附加记录未完全清除');
+          await offerCopyCleanup(get, removed, versions);
+          return false;
+        }
+      }
+      get().showToast(historyFailed ? '工作台已清空，助理对话未完全清除' : mapFailed ? '工作台已清空，文件地图记录未完全清除' :
         clearMap ? '已清空工作台和文件地图记录' : '已清空工作台数据，文件地图记录已保留');
-      await offerCopyCleanup(get, removed);
-      return !mapFailed;
+      await offerCopyCleanup(get, removed, versions);
+      return !mapFailed && !historyFailed;
     },
   };
 

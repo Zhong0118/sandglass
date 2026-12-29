@@ -7,10 +7,11 @@ import { DeliveryHistory } from './DeliveryHistory';
 import { DeliveryChoice, DeliveryClose, Mark } from './DeliveryMaterial';
 import { useDialogCancel } from '../hooks/useDialogKeyboard';
 import { isTauriRuntime } from '../data/repository';
-import { deliverySize, imageType, retainedFiles } from '../domain/delivery';
+import { releaseUnclaimedCopies } from '../store/deliveryCopies';
+import { deliverySize, imageType } from '../domain/delivery';
 import { deliverableMaterials, deliverableNotes, isNoteEvidence, materialName } from '../domain/deliverables';
 import type { Deliverable, FileStamp, NoteItem, Project } from '../domain/types';
-import { captureDelivery, cleanCopies, fileStamp, targetFor } from '../platform/delivery';
+import { captureDelivery, fileStamp, targetFor } from '../platform/delivery';
 import { materialMessage } from '../platform/materials';
 import { useSandglassStore } from '../store/useSandglassStore';
 
@@ -180,10 +181,7 @@ function CheckBody({ project, card, notes, operation, close, initial }: {
       });
       close();
     } catch (err) {
-      if (created.length) {
-        const keep = retainedFiles(get().projects.flatMap(p => p.deliverables));
-        await cleanCopies(created.filter(hash => !keep.has(hash))).catch(() => get().showToast('未能回收临时副本，可在设置中清理'));
-      }
+      await releaseUnclaimedCopies(get, created);
       setFailure(err instanceof Error ? err.message : materialMessage(err));
       if (err !== 'cancelled') setAttempt(n => n + 1);
     } finally {
@@ -195,7 +193,7 @@ function CheckBody({ project, card, notes, operation, close, initial }: {
   return <form className="@container flex min-h-0 flex-col" onSubmit={e => { e.preventDefault(); void confirm(); }}>
     <div className="flex items-start justify-between gap-3 px-5 pb-3 pt-5">
       <div className="min-w-0">
-        <div className="flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
+        <div className="flex items-center gap-1.5 text-[12px] text-[var(--ink-muted)]">
           <span className="h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: project.color }} />
           <span className="truncate">{project.title}{stage && ' / ' + stage.title}</span>
         </div>
@@ -220,7 +218,7 @@ function CheckBody({ project, card, notes, operation, close, initial }: {
           {compare && <Segmented label="材料视图" value={layout} onChange={setLayout}
             options={[{ key: 'list', label: '清单' }, { key: 'grid', label: '并排对照' }]} />}
         </div>
-        {duplicate && <p className="mb-2 text-[11.5px] text-[var(--ink-secondary)]">文件同名，请核对所在目录或预览画面</p>}
+        {duplicate && <p className="mb-2 text-[12px] text-[var(--ink-secondary)]">文件同名，请核对所在目录或预览画面</p>}
         <div data-material-group="" className={'grid gap-2 ' + (grid ? 'grid-cols-2 @max-[440px]:grid-cols-1' : 'grid-cols-1')}>
           {materials.map(m => <DeliveryChoice key={m.id} projectId={project.id} m={m} grid={grid}
             stamp={desktop ? stamps.get(m.id) : '仅记引用'} selected={picked.has(m.id)} kept={kept.has(m.id)}
@@ -242,7 +240,7 @@ function CheckBody({ project, card, notes, operation, close, initial }: {
         <MarkdownField label="验收说明" value={note} onChange={setNote} disabled={busy || stale}
           placeholder="选填，例如确认的版本、交付去向或遗留事项" className="mt-1.5 text-xs" />
       </div>
-      {!!materials.length && <p className="text-[11.5px] leading-relaxed text-[var(--ink-muted)]">{kept.size
+      {!!materials.length && <p className="text-[12px] leading-relaxed text-[var(--ink-muted)]">{kept.size
         ? '副本留在本机，普通备份和导出只含清单。可在设置单独备份，删除时另行确认清理。'
         : '默认只记引用。原件更改或移走后，未留副本的文件无法还原。'}</p>}
     </fieldset>

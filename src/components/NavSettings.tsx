@@ -26,7 +26,7 @@ function NavRowBody({ view, motif, hidden, onToggle }: { view: NavView; motif: M
         </span>
         <span className="truncate">{label}</span>
         {fixed && (
-          <span className="text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
+          <span className="text-[12px]" style={{ color: 'var(--ink-muted)' }}>
             固定在最下面
           </span>
         )}

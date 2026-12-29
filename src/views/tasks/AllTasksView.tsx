@@ -1,3 +1,6 @@
+import { markOf, useMarks } from '../../assistant/marks';
+import { DraftDate } from '../../components/DraftMark';
+import { revealRecord } from '../revealRecord';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useSessionScroll, useSessionState } from '../../hooks/useSessionState';
 import { Check, ChevronDown, ChevronRight, CircleAlert, Plus } from 'lucide-react';
@@ -30,6 +33,7 @@ type Layout = ReturnType<typeof useTaskColumns>;
 
 function TaskRow({ task, project, today, layout, sort }: { sort: TaskOrder; task: Task; project?: Project; today: string; layout: Layout }) {
   const overdue = isOverdue(task, today);
+  const mark = useMarks(s => markOf(s.mark, `task:${task.id}`));
   const phase = project?.milestones.find((m) => m.id === task.milestoneId);
   const projectLabel = project?.title ?? (task.personalTodoLane ? '临时待办' : '未关联项目');
   const path = [projectLabel, phase && phaseName(phase.title)].filter(Boolean).join(' › ');
@@ -38,10 +42,10 @@ function TaskRow({ task, project, today, layout, sort }: { sort: TaskOrder; task
       <button type="button" aria-label={`${task.done ? '取消完成' : '标为完成'}：${task.title}`} onClick={() => void useSandglassStore.getState().toggleTaskDone(task.id)}
         className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--hairline-strong)] text-[var(--success)]">{task.done && <Check size={12} />}</button>
       <div className="flex min-w-0 flex-col items-start gap-1">
-        <button type="button" title={task.title} onClick={() => useSandglassStore.getState().openTaskDialog({ taskId: task.id })}
+        <button type="button" id={'record-' + task.id} title={task.title} onClick={() => useSandglassStore.getState().openTaskDialog({ taskId: task.id })}
           className={`min-w-0 w-full break-words text-left leading-5 hover:underline ${task.done ? 'line-through text-[var(--ink-muted)]' : 'font-medium text-[var(--ink-primary)]'}`}><span className="line-clamp-2">{task.title}</span></button>
-        {(sort === 'oldest' || sort === 'newest') && <span className="text-[11px]">{formatIsoDate(new Date(task.createdAt))} 创建</span>}
-        {(sort === 'shortest' || sort === 'longest') && <span className="text-[11px]">预计 {task.estimatedMinutes} 分钟</span>}
+        {(sort === 'oldest' || sort === 'newest') && <span className="text-[12px]">{formatIsoDate(new Date(task.createdAt))} 创建</span>}
+        {(sort === 'shortest' || sort === 'longest') && <span className="text-[12px]">预计 {task.estimatedMinutes} 分钟</span>}
         {task.waitingFor && <WaitingChip task={task} today={today} />}
       </div>
     </div>,
@@ -49,18 +53,18 @@ function TaskRow({ task, project, today, layout, sort }: { sort: TaskOrder; task
       {project && <i className="mt-1.5 size-1.5 shrink-0 rounded-full" style={{ background: project.color }} />}
       <div className="min-w-0">
         <div className="truncate text-[var(--ink-secondary)]">{projectLabel}</div>
-        {phase && <div className="truncate text-[11px]">{phaseName(phase.title)}</div>}
+        {phase && <div className="truncate text-[12px]">{phaseName(phase.title)}</div>}
       </div>
     </div>,
     priority: <span style={{ color: colors[task.priority] }}>{priorities[task.priority]}</span>,
-    due: <span className="num" style={{ color: overdue ? 'var(--danger)' : undefined }}>{overdue && '逾期 '}{task.dueDate?.slice(5) ?? '—'}</span>,
-    status: <span className="inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-[var(--radius-sm)] px-1 py-0.5 text-[11px] font-medium"
+    due: task.dueDate ? <DraftDate mark={`task:${task.id}`} name={task.title}><span className="num" style={{ color: overdue ? 'var(--danger)' : undefined }}>{overdue && '逾期 '}{task.dueDate.slice(5)}</span></DraftDate> : '—',
+    status: <span className="inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-[var(--radius-sm)] px-1 py-0.5 text-[12px] font-medium"
       style={{ color: TASK_TONE[task.boardStatus].fg, background: TASK_TONE[task.boardStatus].bg }}>
       <StatusMark status={task.boardStatus} size={12} />
       {TASK_BOARD_LABEL[task.boardStatus]}
     </span>,
   };
-  return <div className="grid min-h-11 border-b border-[var(--hairline)] px-2 text-xs text-[var(--ink-muted)] transition-colors duration-100 last:border-b-0 hover:bg-[var(--bg-hover)] focus-within:bg-[var(--bg-hover)] motion-reduce:transition-none" style={{ gridTemplateColumns: layout.template }}>
+  return <div data-mark={mark} className="sg-record-row grid min-h-11 border-b border-[var(--hairline)] px-2 text-xs text-[var(--ink-muted)] transition-colors duration-100 last:border-b-0 hover:bg-[var(--bg-hover)] focus-within:bg-[var(--bg-hover)] motion-reduce:transition-none" style={{ gridTemplateColumns: layout.template }}>
     {layout.order.map((c) => <div key={c} style={{ transform: `var(--task-col-${c}, none)`, transition: `var(--task-col-${c}-transition, none)`,
       background: `var(--task-col-${c}-bg, transparent)`, zIndex: `var(--task-col-${c}-z, auto)` }}
       className={`relative flex min-w-0 flex-col justify-center py-1.5 ${c === 'status' ? 'px-1' : 'px-2'} ${c === 'title' ? 'text-[13px]' : ''}`}>{cells[c]}</div>)}
@@ -80,13 +84,16 @@ export function AllTasksView() {
   const [phase, setPhase] = useSessionState('tasks.phase', 'all');
   const [sort, saveSort] = useLocalPref<TaskOrder>('sandglass.taskTable.sort', 'default', isTaskOrder);
   const [status, setStatus] = useSessionState<typeof states[number]>('tasks.status', 'active');
+  const [query, setQuery] = useSessionState('tasks.query', '');
   const [personalOpen, setPersonalOpen] = useSessionState('tasks.personal', false);
   const [risk, setRisk] = useSessionState('tasks.risk', { high: false, overdue: false, deferred: false });
-  const filtered = status !== 'active' || projectId !== 'all' || phase !== 'all' || Object.values(risk).some(Boolean);
+  const search = query.trim().toLowerCase();
+  const filtered = status !== 'active' || projectId !== 'all' || phase !== 'all' || search !== '' || Object.values(risk).some(Boolean);
   function clearFilters() {
     setProject('all');
     setPhase('all');
     setStatus('active');
+    setQuery('');
     setRisk({ high: false, overdue: false, deferred: false });
     goToPage(1);
   }
@@ -108,6 +115,7 @@ export function AllTasksView() {
   const currentPhases = new Map(active.map(p => [p.id, p.milestones.find(m => !m.done)?.id]));
   const order = new Map(active.map((p, i) => [p.id, i]));
   const matches = (t: Task) => {
+    if (search && !t.title.toLowerCase().includes(search)) return false;
     if (t.done !== (status === 'done')) return false;
     if (status !== 'active' && t.boardStatus !== status) return false;
     if (projectId !== 'all' && projectId !== t.projectId) return false;
@@ -142,6 +150,28 @@ export function AllTasksView() {
     setPage(next);
     if (viewport.current) viewport.current.scrollTop = 0;
   }
+  const target = useSandglassStore(s => s.pendingRow?.view === 'tasks' ? s.pendingRow : undefined);
+  useLayoutEffect(() => {
+    if (!target) return;
+    const task = tasks.find(t => t.id === target.id);
+    if (!task) return;
+    const personalIndex = personal.findIndex(t => t.id === target.id);
+    const index = personalIndex >= 0 ? rows.length + personalIndex : rows.findIndex(t => t.id === target.id);
+    if (index < 0) {
+      // 原筛选挡住目标才重设，保留用户的排序和列布局。
+      setProject('all');
+      setPhase('all');
+      setStatus(task.done ? 'done' : 'active');
+      setQuery('');
+      if (Object.values(risk).some(Boolean)) setRisk({ high: false, overdue: false, deferred: false });
+      return;
+    }
+    if (personalIndex >= 0 && !personalOpen) { setPersonalOpen(true); return; }
+    const wanted = Math.floor(index / PAGE_SIZE) + 1;
+    if (current !== wanted) { setPage(wanted); return; }
+    if (viewport.current) viewport.current.scrollLeft = 0;
+    revealRecord(target);
+  }, [current, personal, personalOpen, risk, rows, setPage, setPersonalOpen, setPhase, setProject, setQuery, setRisk, setStatus, target, tasks, viewport]);
   function changeSort(next: TaskOrder) {
     saveSort(next);
     goToPage(1);
@@ -152,6 +182,14 @@ export function AllTasksView() {
     <PageAction><PageActionButton icon={Plus} label="新建任务" onClick={() => openTaskDialog()} /></PageAction>
     <PageStatus>{rows.length + personal.length} 项</PageStatus>
     <div className="flex shrink-0 flex-wrap items-center gap-2">
+      <input
+        type="search"
+        value={query}
+        onChange={(e) => { setQuery(e.target.value); goToPage(1); }}
+        aria-label="搜索任务名称"
+        placeholder="搜索任务名称…"
+        className="h-8 w-[170px] rounded-[var(--radius-md)] bg-[var(--bg-field)] px-2.5 text-xs focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+      />
       <Select ariaLabel="筛选项目" value={projectId} onChange={(id) => { setProject(id); setPhase('all'); goToPage(1); }} className="max-w-[200px]"
         options={[{ value: 'all', label: '全部项目' }, ...active.map((p) => ({ value: p.id, label: p.title, dot: p.color }))]} />
       <Select ariaLabel="筛选阶段" value={phase} onChange={id => { setPhase(id); goToPage(1); }} className="max-w-[165px]" menuWidth={290}
@@ -180,7 +218,8 @@ export function AllTasksView() {
       <div ref={table} className="isolate w-max min-w-full">
         <TaskTableHeader layout={layout} table={table} order={sort} changeOrder={changeSort} />
         {projectPage.map(renderRow)}
-        {!rows.length && <p className="p-4 text-xs text-[var(--ink-muted)]">{personal.length ? '没有符合条件的项目任务' : '没有符合条件的任务'}
+        {!rows.length && <p className="p-4 text-xs text-[var(--ink-muted)]">
+          {!filtered && !tasks.length ? '还没有任务' : personal.length ? '没有符合条件的项目任务' : '没有符合条件的任务'}
           {filtered && <button type="button" className="sg-link ml-3" onClick={clearFilters}>清空筛选</button>}
         </p>}
         {!!personal.length && <button type="button" aria-expanded={!!personalPage.length} onClick={(event) => {

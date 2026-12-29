@@ -31,6 +31,96 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); store.setState(store.getInitialState(), true); });
 
+const reusePicker = () => screen.queryByRole('combobox', { name: '从其他项目选择' });
+
+it('在本项目选用其他项目的文件或目录，只填草稿，确认绑定时沿用本项目的命名规则', async () => {
+  const pick = vi.spyOn(desktopBridge, 'pickLocalPath').mockResolvedValue(null);
+  const source = writeDeliverable({ ...project, id: 'a', title: '甲项目', localPaths: [
+    { id: 'file', label: '接口资料', path: '~/工作/Report', kind: 'file' },
+    { id: 'dir', label: '接口资料', path: '~/工作/接口', kind: 'folder' },
+    { ...project.localPaths[0], path: 'd:/资料/初稿.pdf' },
+  ] }, [], 'card', { title: '验收', status: 'delivered', materials: [
+    { id: 'file', evidence: true }, { name: '卡片专用', kind: 'file', value: '/底稿.pdf' },
+  ], confirmation: { note: '验收记录', files: [{ id: 'file', sha256: 'a'.repeat(64), size: 42, modified: 1, kept: true }] } }).project;
+  const before = structuredClone(source);
+  const duplicate = { ...project, id: 'c', localPaths: [{ ...source.localPaths[1], path: '~/工作/接口/' }] };
+  store.setState({ projects: [project, source, duplicate] });
+  render(<Panel />);
+  const picker = screen.getByRole('combobox', { name: '从其他项目选择' });
+  const label = screen.getByPlaceholderText('名称（如代码仓）');
+  fireEvent.click(picker);
+  const list = within(screen.getByRole('listbox', { name: '从其他项目选择' }));
+  expect(list.getByText('甲项目')).toBeInTheDocument();
+  expect(list.getAllByRole('option')).toHaveLength(2);
+  fireEvent.click(list.getByRole('option', { name: /接口资料.*文件.*工作\/Report/ }));
+  expect(screen.getByDisplayValue('~/工作/Report')).toBeInTheDocument();
+  expect(label).toHaveValue('Report');
+  expect(current()).toBe(project);
+  click(/采用.*Report（3）/);
+  await act(async () => { click('绑定'); });
+  expect(current().localPaths.at(-1)).toEqual({ id: expect.any(String), path: '~/工作/Report', kind: 'file', label: 'Report（3）' });
+  expect(current().localPaths.at(-1)?.id).not.toBe('file');
+  type(label, '乙项目接口');
+  fireEvent.click(picker);
+  fireEvent.click(screen.getByRole('option', { name: /接口资料.*目录.*工作\/接口/ }));
+  expect(label).toHaveValue('乙项目接口');
+  await act(async () => { click('绑定'); });
+  expect(current().localPaths.at(-1)).toMatchObject({ path: '~/工作/接口', kind: 'folder', label: '乙项目接口' });
+  expect(current().deliverables).toEqual([]);
+  expect(current().links).toEqual(project.links);
+  expect(store.getState().projects[1]).toEqual(before);
+  expect(pick).not.toHaveBeenCalled();
+  expect(reusePicker()).toBeNull();
+});
+
+it('同名文件按路径区分，选第二份再解除绑定不影响来源', async () => {
+  const source = { ...project, id: 'a', localPaths: ['初版', '终版'].map(dir => ({
+    id: dir, label: '图纸.pdf', kind: 'file' as const, path: '/设计/' + dir + '/图纸.pdf',
+  })) };
+  const before = structuredClone(source);
+  store.setState({ projects: [project, source] });
+  render(<Panel />);
+  const picker = screen.getByRole('combobox', { name: '从其他项目选择' });
+  fireEvent.click(picker);
+  const list = within(screen.getByRole('listbox', { name: '从其他项目选择' }));
+  expect(list.getAllByRole('option', { name: /图纸.pdf/ })).toHaveLength(2);
+  fireEvent.click(list.getByRole('option', { name: /终版/ }));
+  expect(current()).toBe(project);
+  await act(async () => { click('绑定'); });
+  const added = current().localPaths.at(-1)!;
+  expect(added.path).toBe('/设计/终版/图纸.pdf');
+  await act(async () => { await store.getState().removeLocalResource(project.id, added.id); });
+  expect(current().localPaths).toEqual(project.localPaths);
+  expect(store.getState().projects[1]).toEqual(before);
+});
+
+it('目标只有交付引用时可加入项目资料，保留已有 ID、名称和引用', async () => {
+  const target = writeDeliverable({ ...project, localPaths: [] }, [], 'b-card', { title: '本项目交付', materials: [
+    { name: '乙项目原名', kind: 'file', value: 'd:/资料/初稿.pdf', evidence: true },
+  ] }).project;
+  store.setState({ projects: [target, { ...project, id: 'a', localPaths: [project.localPaths[0]] }] });
+  render(<Panel />);
+  const picker = screen.getByRole('combobox', { name: '从其他项目选择' });
+  fireEvent.keyDown(picker, { key: 'ArrowDown' });
+  fireEvent.keyDown(picker, { key: 'Enter' });
+  expect(screen.getByRole('status', { name: '资料名称提示' })).toHaveTextContent('沿用已有名称');
+  await act(async () => { click('绑定'); });
+  expect(current().localPaths).toEqual([{ ...target.localPaths[0], deliverableOnly: false }]);
+  expect(current().deliverables).toEqual(target.deliverables);
+  expect(reusePicker()).toBeNull();
+});
+
+it('单项目、仅有链接或交付专用材料时不增加选择入口', () => {
+  store.setState({ projects: [project] });
+  render(<Panel />);
+  expect(reusePicker()).toBeNull();
+  const source = writeDeliverable({ ...project, id: 'a', localPaths: [] }, [], 'card', {
+    title: '仅交付', materials: [{ name: '底稿', kind: 'file', value: '/底稿.pdf' }],
+  }).project;
+  act(() => { store.setState({ projects: [project, source] }); });
+  expect(reusePicker()).toBeNull();
+});
+
 it('重选时自动名称跟随目标，手填名保留，文件与目录共享建议名且仅限本项目', async () => {
   vi.spyOn(desktopBridge, 'pickLocalPath').mockResolvedValueOnce('/工作/旧稿')
     .mockResolvedValueOnce('/工作/Report').mockResolvedValueOnce('/工作/终稿.md');

@@ -1,4 +1,6 @@
 // 快照的纯函数规范化：应用加载数据和 MCP 桥（Node，读数据库）共用，不依赖 Tauri
+import { validNoteVersions } from '../domain/noteHistory';
+import { validEndDate } from '../domain/taskDates';
 import { normalizeActivity } from '../domain/activity';
 import type { AppSettings, FocusSession, Milestone, NoteItem, NoteRef, Project, SandglassSnapshot, Task } from '../domain/types';
 import { isDeliverableLookaheadDays, isSoundTrack } from '../domain/types';
@@ -47,6 +49,7 @@ function normalizeProject(p: RawProject): Project {
   const reviewDate = followUpDate(pause?.reviewDate);
   return {
     id: p.id || `proj-${Math.random().toString(36).slice(2, 8)}`,
+    ...(typeof p.groupName === 'string' && p.groupName.trim() ? { groupName: p.groupName.trim() } : {}),
     title: p.title || '未命名项目',
     description: p.description ?? '',
     stakeholder: p.stakeholder ?? '',
@@ -67,6 +70,11 @@ function normalizeProject(p: RawProject): Project {
     ...(pause && (pause.reviewDate === null || reviewDate) ? {
       attentionPause: { reviewDate, reason: typeof pause.reason === 'string' ? pause.reason.trim().slice(0, 64) : '' },
     } : {}),
+    ...(Array.isArray(p.materialVersions) && { materialVersions: p.materialVersions.filter(v =>
+      typeof v?.id === 'string' && v.id.startsWith('attachment-') && Number.isFinite(v.at) && typeof v.name === 'string' &&
+      v.file?.kept === true && typeof v.file.id === 'string' && typeof v.file.value === 'string' && typeof v.file.name === 'string' &&
+      (v.file.kind === 'path' || v.file.kind === 'file') && /^[a-f0-9]{64}$/.test(v.file.sha256) &&
+      Number.isFinite(v.file.size) && Number.isFinite(v.file.modified)) }),
     ...migrateDeliverables({
       links: Array.isArray(p.links) ? p.links : [],
       localPaths: Array.isArray(p.localPaths) ? p.localPaths : [],
@@ -101,12 +109,19 @@ function normalizeTask(t: Partial<Task>): Task {
     priority: t.priority ?? 'medium',
     dueDate: t.dueDate ?? null,
     scheduledDate: t.scheduledDate ?? null,
+    ...(t.scheduledEndDate && { scheduledEndDate: validEndDate(t) }),
     scheduledStart: t.scheduledStart ?? null,
     scheduledEnd: t.scheduledEnd ?? null,
     estimatedMinutes: t.estimatedMinutes ?? 30,
     ...(t.estimateSource === 'manual' || t.estimateSource === 'default' ? { estimateSource: t.estimateSource } : {}),
     actualMinutes: t.actualMinutes ?? 0,
     deferCount: t.deferCount ?? 0,
+    ...(t.fromStep && typeof t.fromStep.taskId === 'string' && t.fromStep.taskId && t.fromStep.taskId !== t.id &&
+      Number.isSafeInteger(t.fromStep.index) && t.fromStep.index >= 0 ? { fromStep: {
+        taskId: t.fromStep.taskId, index: t.fromStep.index,
+        stepId: typeof t.fromStep.stepId === 'string' ? t.fromStep.stepId : undefined,
+        preceding: Array.isArray(t.fromStep.preceding) ? t.fromStep.preceding.filter(id => typeof id === 'string') : undefined,
+      } } : {}),
     subtasks: Array.isArray(t.subtasks) ? t.subtasks : [],
     recurrence: t.recurrence ?? 'none',
     ...(t.spawnedNext ? { spawnedNext: true } : {}),
@@ -144,7 +159,7 @@ function normalizeNote(n: Partial<NoteItem>): NoteItem {
   const refs = Array.isArray(n.refs)
     ? n.refs.filter((r): r is NoteRef => !!r && typeof r.id === 'string' && NOTE_REF_KINDS.has(r.kind))
     : [];
-  return { ...(n as NoteItem), refs };
+  return { ...(n as NoteItem), refs, ...(n.versions !== undefined && { versions: validNoteVersions(n.versions) }) };
 }
 
 /** 完成的临时待办（没归入项目）保留 14 天，之后读取时清掉，不再无限累积 */
@@ -156,6 +171,7 @@ function staleTodoIds(tasks: Task[], now = Date.now()) {
 
 export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
   const rawSettings: Partial<AppSettings> = snapshot.settings ?? {};
+  const endDay = rawSettings.weeklyReportEndDay;
   const motif: string | undefined = rawSettings.motif;
   const migrateCatalog = (rawSettings.projectCatalogVersion ?? 0) < PROJECT_CATALOG_VERSION;
   const theme = motif === 'ink' ? 'forest' : MOTIF_LIST.find(m => m.key === motif)?.key ?? DEFAULT_SETTINGS.motif;
@@ -166,6 +182,12 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
   const projects = Array.isArray(snapshot.projects) ? snapshot.projects.map(normalizeProject) : [];
   const tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks.map(normalizeTask) : [];
   const expired = staleTodoIds(tasks);
+  if (tasks.some(t => t.fromStep)) {
+    const ids = new Set(tasks.map(t => t.id));
+    for (const t of tasks) {
+      if (t.fromStep && (!ids.has(t.fromStep.taskId) || expired.has(t.fromStep.taskId))) delete t.fromStep;
+    }
+  }
   const notes = Array.isArray(snapshot.notes) ? snapshot.notes.map(normalizeNote) : [];
   // 以前补记计划外产出时按默认 20 / 15 分钟记的专注不是实测，标成补记（R4）
   const quickWinCreatedAt = new Map(tasks.filter((t) => t.isQuickWin).map((t) => [t.id, t.createdAt]));
@@ -202,6 +224,8 @@ export function normalizeSnapshot(snapshot: RawSnapshot): SandglassSnapshot {
     settings: {
       ...DEFAULT_SETTINGS,
       ...rawSettings,
+      weeklyReportEndDay: typeof endDay === 'number' && Number.isInteger(endDay) && endDay >= 0 && endDay <= 6
+        ? endDay : DEFAULT_SETTINGS.weeklyReportEndDay,
       // 3.0 试用版的墨稿由松林替代。未知主题回到默认，避免旧快照导致启动失败。
       motif: theme,
       soundMode,

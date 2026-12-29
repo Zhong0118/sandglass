@@ -6,6 +6,7 @@ import { ResizeHandle } from '../../components/ResizeHandle';
 import { clampWidth, resolveSidebarDrag } from '../../utils/resizable';
 import { PROJECT_SIDEBAR, PROJECT_SIDEBAR_DEFAULT } from './projectListPrefs';
 import { SortableProjectRows, SwitcherRow } from './ProjectTabs';
+import { GroupButton } from './ProjectGroup';
 import { EmptyState } from '../../components/EmptyState';
 
 export type ProjectListLayout = 'tabs' | 'sidebar';
@@ -55,10 +56,9 @@ export function ProjectSidebar({
   if (selectedArchived && !showArchived) setShowArchived(true);
 
   useEffect(() => {
-    if (!selectedId || collapsed) return;
-    const row = listRef.current?.querySelector<HTMLElement>(`[data-prow="${CSS.escape(selectedId)}"]`);
+    const row = listRef.current?.querySelector<HTMLElement>('[aria-current="true"]');
     row?.scrollIntoView({ block: 'nearest' });
-  }, [selectedId, collapsed]);
+  }, [selectedId, shownCollapsed, selectedArchived]);
 
   const handle = (
     <ResizeHandle
@@ -102,7 +102,7 @@ export function ProjectSidebar({
           <button type="button" onClick={() => onCollapsedChange(false)} title="展开项目侧栏" aria-label="展开项目侧栏" className={iconBtn}>
             <PanelLeftOpen size={15} />
           </button>
-          <div className="flex min-h-0 flex-1 flex-col items-center gap-0.5 overflow-y-auto overscroll-contain pt-1">
+          <div ref={listRef} className="flex min-h-0 flex-1 flex-col items-center gap-0.5 overflow-y-auto overscroll-contain pt-1">
             {railItems.map((h) => {
               const selected = h.project.id === selectedId;
               return (
@@ -139,6 +139,7 @@ export function ProjectSidebar({
             <span className="flex-1 truncate text-xs font-medium">
               项目 <span className="font-mono-num">{open.length}</span>
             </span>
+            {open.length > 0 && <GroupButton compact />}
             <button type="button" onClick={onCreate} title="新建项目" aria-label="新建项目" className={iconBtn}>
               <Plus size={15} />
             </button>

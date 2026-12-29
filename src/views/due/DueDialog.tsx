@@ -201,7 +201,7 @@ function DueForm({ item, onClose }: { item: DueItem | null; onClose: () => void 
       {recent.length > 0 && (
         <Row label="付过">
           {recent.map((p) => (
-            <span key={p.index} className="group font-mono-num inline-flex items-center gap-0.5 text-[11.5px]">
+            <span key={p.index} className="group font-mono-num inline-flex items-center gap-0.5 text-[12px]">
               {p.date.slice(5)} {formatMoney(p.amount, p.currency ?? item!.currency)}
               <button
                 type="button"

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { NoteHistory } from '../components/NoteHistory';
 import { NotePreview } from '../components/NotePreview';
 import { Segmented } from '../components/Segmented';
 import { NoteEditor } from '../components/NoteEditor';
@@ -276,7 +277,7 @@ export function NotesView() {
         </div>
         <div className="-mx-1 flex flex-1 flex-col overflow-y-auto">
           {activeOutside && (
-            <p className="px-2 pb-2 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+            <p className="px-2 pb-2 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
               正在编辑的笔记不在当前搜索结果里
             </p>
           )}
@@ -323,7 +324,7 @@ export function NotesView() {
                     </span>
                     <span className="truncate">{n.title || '未命名笔记'}</span>
                   </div>
-                  <div className="num mt-1 flex items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                  <div className="num mt-1 flex items-center justify-between gap-2 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
                     <span className="flex min-w-0 items-center gap-1">
                       {proj ? (
                         <>
@@ -370,6 +371,7 @@ export function NotesView() {
                   aria-label={showSplitList ? '收起笔记列表' : '展开笔记列表'} onClick={() => setShowSplitList(v => !v)}>
                   {showSplitList ? <PanelLeftClose size={14} /> : <PanelLeftOpen size={14} />}
                 </button>}
+                <NoteHistory key={activeNote.id} note={activeNote} select={setSelectedId} />
                 <Segmented label="笔记模式" options={modes} value={editorMode} onChange={mode => {
                   setEditorMode(mode);
                   setShowSplitList(false);

@@ -41,7 +41,7 @@ export function useNoteActions(note: NoteItem, project: Project | undefined, tas
 
   const phase = last?.task.milestoneId && resolveNoteRef({ kind: 'milestone', id: last.task.milestoneId }, project, tasks);
   const notice = last && tasks.includes(last.task) && todoLine(note.content, last.offset)?.line === last.converted && (
-    <div role="status" className="mt-2 flex items-center gap-1.5 border-t border-[var(--hairline)] pt-2 text-[11.5px] text-[var(--ink-muted)]">
+    <div role="status" className="mt-2 flex items-center gap-1.5 border-t border-[var(--hairline)] pt-2 text-[12px] text-[var(--ink-muted)]">
       <CircleCheck size={14} className="shrink-0 text-[var(--success)]" />
       <span className="truncate">已转到 {project?.title ?? '临时待办'}{phase && ' › ' + phase.label}</span>
       <button type="button" className="sg-link flex shrink-0 items-center gap-1 px-1 py-1" onClick={undo}>

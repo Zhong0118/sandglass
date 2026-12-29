@@ -1,4 +1,5 @@
 import { timerIsActive } from './platform/timerService';
+import { AssistantEntry, AssistantHost } from './components/assistant/Entry';
 import { isImeKey } from './utils/ime';
 import { isWindows, keys } from './platform/system';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -47,8 +48,12 @@ import { useAutoBackup } from './hooks/useAutoBackup';
 import { useReminderSync } from './hooks/useReminderSync';
 import { useUpdateCheck } from './hooks/useUpdateCheck';
 import { UpdateBanner } from './components/UpdateBanner';
+import { FocusIdlePrompt } from './components/FocusIdlePrompt';
+import { restoreIdleReminder } from './platform/idleReminder';
 import { GuideDialog } from './components/GuideDialog';
 import { useGuideStore } from './hooks/useGuide';
+import { startDevice } from './platform/screenTime';
+import { restoreCaptureShortcut } from './platform/captureShortcut';
 import { useToday } from './hooks/useToday';
 import { useLocalPref } from './hooks/useLocalPref';
 import { ResizeHandle } from './components/ResizeHandle';
@@ -64,6 +69,7 @@ const VIEW_LOADERS = {
   calendar: () => import('./views/CalendarView').then((m) => ({ default: m.CalendarView })),
   notes: () => import('./views/NotesView').then((m) => ({ default: m.NotesView })),
   files: () => import('./views/FileMapView').then((m) => ({ default: m.FileMapView })),
+  screen: () => import('./views/ScreenTimeView').then(m => ({ default: m.ScreenTimeView })),
   due: () => import('./views/DueView').then((m) => ({ default: m.DueView })),
   settings: () => import('./views/SettingsView').then((m) => ({ default: m.SettingsView })),
 } satisfies Record<NavView, () => Promise<{ default: React.ComponentType }>>;
@@ -74,6 +80,7 @@ const AllTasksView = lazy(VIEW_LOADERS.tasks);
 const CalendarView = lazy(VIEW_LOADERS.calendar);
 const NotesView = lazy(VIEW_LOADERS.notes);
 const FileMapView = lazy(VIEW_LOADERS.files);
+const ScreenTimeView = lazy(VIEW_LOADERS.screen);
 const DueView = lazy(VIEW_LOADERS.due);
 const SettingsView = lazy(VIEW_LOADERS.settings);
 // 主窗口启动时，首页代码与本地数据并行加载，而不是等数据读完再去下载页面
@@ -358,7 +365,16 @@ export default function App() {
   const immersive = view === 'today' && settings.homeMode === 'calm';
   // 跨过午夜：「今天」相关的统计、状态栏文字和页面都要换到新的一天
   const today = useToday();
+  useEffect(() => {
+    if (!isPopoverWindow && phase === 'ready') {
+      restoreCaptureShortcut();
+      restoreIdleReminder();
+    }
+  }, [isPopoverWindow, phase]);
   // 交付到期与每日复盘的系统通知（排程交给 Rust，主窗口负责）
+  useEffect(() => {
+    if (!isPopoverWindow && phase === 'ready') return startDevice();
+  }, [isPopoverWindow, phase]);
   useReminderSync(!isPopoverWindow && phase === 'ready', today);
   // 每日自动备份（保留 7 天）
   useAutoBackup(!isPopoverWindow && phase === 'ready', today);
@@ -492,6 +508,7 @@ export default function App() {
     telemetry: ['复盘', ''],
     notes: ['笔记', `${notes.length} 篇`],
     files: ['文件地图', ''],
+    screen: ['屏幕时间', ''],
     due: ['到期事项', ''],
     settings: ['设置', ''],
   };
@@ -568,7 +585,7 @@ export default function App() {
                       <span className="relative z-10">{item.icon}</span>
                       {item.badge !== undefined && item.badge > 0 && (
                         <span
-                          className="font-mono-num absolute -right-0.5 -top-0.5 z-10 min-w-[16px] rounded-[var(--radius-sm)] px-1 text-center text-[10px] font-semibold leading-[15px]"
+                          className="font-mono-num absolute -right-0.5 -top-0.5 z-10 min-w-[16px] rounded-[var(--radius-sm)] px-1 text-center text-[11px] font-semibold leading-[15px]"
                           style={{
                             background: active ? 'var(--accent-soft)' : 'var(--badge-bg)',
                             color: active ? 'var(--accent-ink)' : 'var(--ink-muted)',
@@ -596,7 +613,7 @@ export default function App() {
                 className="w-12 rounded-[var(--radius-md)] px-1.5 py-2"
                 style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline-strong)', boxShadow: 'var(--shadow-card)' }}
               >
-                <div className="font-mono-num mb-1.5 text-center text-[11px] font-semibold">{formatHoursShort(todayStats.focusMinutes)}</div>
+                <div className="font-mono-num mb-1.5 text-center text-[12px] font-semibold">{formatHoursShort(todayStats.focusMinutes)}</div>
                 <PixelMeter blocks={5} height={5} segments={focusSegments} />
               </div>
             </>
@@ -634,7 +651,7 @@ export default function App() {
                 <Search size={14} />
                 <span>搜索或命令</span>
                 <span
-                  className="font-mono-num ml-auto rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px]"
+                  className="font-mono-num ml-auto rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[12px]"
                   style={{ background: 'var(--bg-window)' }}
                 >
                   {keys.search}
@@ -675,7 +692,7 @@ export default function App() {
                       <span className="relative z-10 flex-1 truncate">{item.label}</span>
                       {item.badge !== undefined && item.badge > 0 && (
                         <span
-                          className="font-mono-num relative z-10 rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px] font-semibold"
+                          className="font-mono-num relative z-10 rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[12px] font-semibold"
                           style={{
                             background: active ? 'var(--accent-soft)' : 'var(--badge-bg)',
                             color: active ? 'var(--accent-ink)' : 'var(--ink-muted)',
@@ -717,13 +734,13 @@ export default function App() {
                 <div className="mb-2">
                   <PixelMeter blocks={16} height={7} segments={focusSegments} />
                 </div>
-                {roundActive && <div className="mb-2 flex items-center gap-1.5 text-[11px]" title={roundName}>
+                {roundActive && <div className="mb-2 flex items-center gap-1.5 text-[12px]" title={roundName}>
                   <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]"
                     style={{ background: roundProject ? roundProject.color : 'var(--accent)' }}/>
                   <span className="shrink-0 text-[var(--ink-secondary)]">{roundLabel}</span>
                   <span className="truncate">{roundName}</span>
                 </div>}
-                <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                <div className="flex flex-wrap items-center justify-between gap-1 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
                   <span>连续 <span className="font-mono-num">{weekly.streakDays}</span> 天</span>
                   <GradeButton g={todayStats.grade} label="评级" size="sm" className="-my-0.5 -mr-1 py-0.5 pl-1 pr-0.5" />
                 </div>
@@ -811,6 +828,7 @@ export default function App() {
                 onClick={() => setPopoverPreviewOpen((v) => !v)}
                 fallback={motif.name}
               />
+              <AssistantEntry />
 
               <button
                 onClick={() =>
@@ -866,6 +884,7 @@ export default function App() {
                 {view === 'calendar' && <CalendarView />}
                 {view === 'notes' && <NotesView />}
                 {view === 'files' && <FileMapView />}
+                {view === 'screen' && <ScreenTimeView />}
                 {view === 'due' && <DueView />}
                 {view === 'settings' && <SettingsView />}
                 <ScrollRestore />
@@ -919,12 +938,14 @@ export default function App() {
       <ConfirmDialog />
 
       {/* ⌘K Command Palette */}
+      <AssistantHost />
       <CommandPalette onTaskDetails={openTaskDetails} />
 
       {/* 点击完成一件事：从点击处喷出主题化小彩带（首页主视觉另有自己的反馈） */}
       <CompletionConfetti tick={celebrateTick} motif={settings.motif} motion={settings.motion} />
 
       <GuideDialog />
+      <FocusIdlePrompt />
       <UpdateBanner />
       {toastNode}
     </MotionConfig>

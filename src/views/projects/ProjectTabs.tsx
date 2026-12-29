@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -8,7 +8,12 @@ import type { ProjectStatus } from '../../domain/types';
 import { PROJECT_STATUS_TONE } from '../../components/statusOptions';
 import { StatusMark } from '../../components/StatusMark';
 import { nextStep } from '../../domain/workProgress';
-import { isoDateOfTs } from '../../utils/date';
+import { computeAttention } from '../../domain/attention';
+import { useSandglassStore } from '../../store/useSandglassStore';
+import { formatHoursShort, todayIso, isoDateOfTs } from '../../utils/date';
+import { useSessionState } from '../../hooks/useSessionState';
+import { GroupButton, GroupLabel } from './ProjectGroup';
+import { groupSummary, projectGroups } from '../../domain/projectGroups';
 import { isImeKey } from '../../utils/ime';
 
 const STATUS_SHORT: Record<ProjectStatus, string> = { planned: '规划中', active: '推进中', blocked: '阻塞', done: '已归档' };
@@ -49,6 +54,7 @@ export function SwitcherRow({
         title={sortable ? '点击打开；按住上下拖动调整顺序' : '点击打开'}
         className="sg-menu-item relative w-full text-left"
         data-active={selected || undefined}
+        aria-current={selected || undefined}
         style={{
           cursor: sort.isDragging ? 'grabbing' : undefined,
           background: sort.isDragging ? 'var(--bg-surface)' : undefined,
@@ -73,7 +79,7 @@ export function SwitcherRow({
         <span className={`min-w-0 flex-1 ${selected ? 'line-clamp-2 whitespace-normal break-all font-semibold' : 'truncate'}`} title={h.project.title}>
           {h.project.title}
         </span>
-        <span className="font-mono-num shrink-0 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+        <span className="font-mono-num shrink-0 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
           {meta}
         </span>
       </button>
@@ -93,18 +99,51 @@ function projectMeta(h: ProjectHealthItem): ReactNode {
   </span>;
 }
 
+function FoldedSummary({ rows, onPick }: { rows: ProjectHealthItem[]; onPick: (id: string) => void }) {
+  const tasks = useSandglassStore(s => s.tasks);
+  const days = useSandglassStore(s => s.settings.deliverableLookaheadDays);
+  const { minutes, range } = groupSummary(rows);
+  const risks = computeAttention(rows, tasks, todayIso(), days);
+  return <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 pl-6 text-[12px] text-[var(--ink-muted)]">
+    <span className="font-mono-num">{range}</span><span>投入 {formatHoursShort(minutes)}</span>
+    {risks.length > 0 && <button type="button" className="sg-link" onClick={() => onPick(risks[0].health.project.id)}
+      title={risks.map(r => r.health.project.title + ' · ' + r.reasons[0].head).join('\n')}>
+      {risks.length} 项需注意
+    </button>}
+  </div>;
+}
+
 /** 可上下拖动排序的未归档项目列表（页头切换菜单和竖排侧栏共用） */
 export function SortableProjectRows({
   items,
+  searching = false,
   selectedId,
   onPick,
   onMove,
 }: {
   items: ProjectHealthItem[];
+  searching?: boolean;
   selectedId: string | null;
   onPick: (id: string) => void;
   onMove: (activeId: string, overId: string) => void;
 }) {
+  const [collapsed, setCollapsed] = useSessionState<string[]>('projects.groupFolds', []);
+  // 搜索结果按原顺序平铺，保持回车打开的始终是第一项。
+  if (searching) return <ProjectOrder items={items} selectedId={selectedId} onPick={onPick} onMove={onMove} />;
+  const groups = projectGroups(items);
+  return groups.map(({ name, rows }) => {
+    const folded = collapsed.includes(name);
+    return <div key={name}>
+      {name ? <GroupLabel name={name} count={rows.length} folded={folded}
+        onToggle={() => setCollapsed(old => old.includes(name) ? old.filter(v => v !== name) : [...old, name])} />
+        : groups.length > 1 && <div className="sg-menu-group">独立项目</div>}
+      {folded ? <FoldedSummary rows={rows} onPick={onPick} /> : <ProjectOrder items={rows} selectedId={selectedId} onPick={onPick} onMove={onMove} />}
+    </div>;
+  });
+}
+
+// 每一组独立排序，拖动不能意外改变归属。
+function ProjectOrder({ items, selectedId, onPick, onMove }: Parameters<typeof SortableProjectRows>[0]) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   const onDragEnd = (event: DragEndEvent) => {
     const a = String(event.active.id);
@@ -149,16 +188,21 @@ export function ProjectSwitcherMenu({
   onCreate: () => void;
 }) {
   const [show, setShow] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const results = useRef<HTMLDivElement>(null);
   const [statusFilter, setStatusFilter] = useState<SwitcherFilter>('all');
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
-  const matches = (h: ProjectHealthItem) => !q || h.project.title.toLowerCase().includes(q);
+  const matches = (h: ProjectHealthItem) => !q || h.project.title.toLowerCase().includes(q) || !!h.project.groupName?.toLowerCase().includes(q) ||
+    !!h.project.milestones.find(m => !m.done)?.title.toLowerCase().includes(q);
   const visibleOpen = (statusFilter === 'all' ? open : open.filter(({ project }) => project.status === statusFilter)).filter(matches);
   const visibleArchived = statusFilter === 'all' || statusFilter === 'done' ? archived.filter(matches) : [];
   const selectedId = current.project.id;
   const close = () => {
     setShow(false);
     setQuery('');
+    trigger.current?.focus({ preventScroll: true });
   };
   const pick = (id: string) => {
     onSelect(id);
@@ -180,11 +224,12 @@ export function ProjectSwitcherMenu({
     <div
       className="relative flex min-w-0"
       onKeyDown={(e) => {
-        if (isImeKey(e.nativeEvent)) return;
+        if (!e.currentTarget.contains(e.target as Node) || isImeKey(e.nativeEvent)) return;
         if (e.key === 'Escape') close();
       }}
     >
       <button
+        ref={trigger}
         type="button"
         onClick={() => (show ? close() : setShow(true))}
         aria-expanded={show}
@@ -215,15 +260,18 @@ export function ProjectSwitcherMenu({
               <div className="flex items-center gap-1.5 px-2.5 pt-2.5">
                 <Search size={13} aria-hidden="true" className="shrink-0" style={{ color: 'var(--ink-muted)' }} />
                 <input
+                  ref={search}
                   autoFocus
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => {
-                    if (isImeKey(e.nativeEvent)) return;
-                    const first = visibleOpen[0] ?? visibleArchived[0];
-                    if (e.key === 'Enter' && first) pick(first.project.id);
+                    if (e.key !== 'Enter' || isImeKey(e.nativeEvent)) return;
+                    e.preventDefault();
+                    // 折叠的分组没有项目行，回车只打开列表里看得见的第一项。
+                    const first = results.current?.querySelector<HTMLElement>('[data-prow]')?.dataset.prow;
+                    if (first) pick(first);
                   }}
-                  placeholder="搜索项目"
+                  placeholder="搜索项目、当前阶段或分组"
                   aria-label="搜索项目"
                   className="min-w-0 flex-1 rounded-[var(--radius-md)] px-2 py-1.5 text-xs outline-none"
                 />
@@ -238,7 +286,7 @@ export function ProjectSwitcherMenu({
                       role="radio"
                       aria-checked={on}
                       onClick={() => setStatusFilter(f)}
-                      className="flex h-6 items-center gap-1 rounded-[var(--radius-btn)] px-2 text-[11.5px] font-medium transition-colors"
+                      className="flex h-6 items-center gap-1 rounded-[var(--radius-btn)] px-2 text-[12px] font-medium transition-colors"
                       style={{
                         background: on ? 'var(--accent-soft)' : 'var(--badge-bg)',
                         color: on ? 'var(--accent-ink)' : 'var(--ink-secondary)',
@@ -254,17 +302,24 @@ export function ProjectSwitcherMenu({
                   );
                 })}
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-1.5" style={{ borderTop: '1px solid var(--hairline)' }}>
+              <div ref={results} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-1.5" style={{ borderTop: '1px solid var(--hairline)' }}>
                 {visibleOpen.length === 0 && visibleArchived.length === 0 && (
-                  <p className="px-2 py-3 text-xs text-[var(--ink-muted)]">{q ? '没有名称里带这个词的项目' : '没有符合此状态的项目'}</p>
+                  <p className="px-2 py-3 text-xs text-[var(--ink-muted)]">
+                    没有符合条件的项目
+                    <button type="button" className="sg-link ml-3" onClick={() => {
+                      setQuery('');
+                      setStatusFilter('all');
+                      search.current?.focus();
+                    }}>清空筛选</button>
+                  </p>
                 )}
                 {visibleOpen.length > 0 && (
                   <div className="sg-menu-group flex items-center justify-between pt-2">
                     <span>未归档 {visibleOpen.length}</span>
-                    <span>按住拖动排序</span>
+                    <GroupButton />
                   </div>
                 )}
-                <SortableProjectRows items={visibleOpen} selectedId={selectedId} onPick={pick} onMove={onMove} />
+                <SortableProjectRows items={visibleOpen} searching={!!q} selectedId={selectedId} onPick={pick} onMove={onMove} />
                 {visibleArchived.length > 0 && (
                   <div
                     className="sg-menu-group mt-1 pt-2"

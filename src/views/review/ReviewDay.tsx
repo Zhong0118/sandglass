@@ -1,5 +1,6 @@
+import { markOf, useMarks } from '../../assistant/marks';
 import { useMemo, type CSSProperties } from 'react';
-import { Activity, ArrowRight, BatteryLow, Check, Clock, CloudRain, Copy, Download, Focus, Heart, Sparkles, Waves, Zap } from 'lucide-react';
+import { Activity, ArrowRight, BatteryLow, Check, ChevronRight, Clock, CloudRain, Copy, Download, Focus, Heart, Sparkles, Waves, Zap } from 'lucide-react';
 import { MarkdownField } from '../../components/MarkdownField';
 import { PageAction } from '../../components/PageHeaderSlots';
 import { setSessionState } from '../../hooks/useSessionState';
@@ -52,6 +53,7 @@ export function ReviewDay({ date, isToday }: { date: string; isToday: boolean })
   const upsert = useSandglassStore((s) => s.upsertDailyReview);
   const toast = useSandglassStore((s) => s.showToast);
   const jumpTo = useSandglassStore((s) => s.jumpTo);
+  const mark = useMarks((s) => s.mark);
   const motif = MOTIFS[settings.motif];
   const past = useMemo(
     () => (isToday ? null : computeTodayStats(tasks, projects, sessions, settings.dailyGoalHours, endOfDay(date))),
@@ -87,7 +89,7 @@ export function ReviewDay({ date, isToday }: { date: string; isToday: boolean })
       <div className="@container">
         <div className="grid items-start gap-4 @min-[640px]:grid-cols-[minmax(0,1fr)_minmax(270px,32%)]">
           <section className="sg-l1 min-w-0 p-5" aria-label="当天的复盘" data-motion={settings.motion}>
-            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+            <div data-mark={markOf(mark, `review:${date}`)} data-room className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="sg-section-title">当天的复盘</h2>
               <span className="flex items-center gap-1 text-xs text-[var(--ink-muted)]"><Clock size={12} aria-hidden="true" />自动保存</span>
             </div>
@@ -100,7 +102,7 @@ export function ReviewDay({ date, isToday }: { date: string; isToday: boolean })
                     const on = mood === n;
                     return (
                       <button key={label} type="button" aria-pressed={on} onClick={() => void upsert(date, { mood: on ? null : n })}
-                        className="sg-feeling grid justify-items-center gap-1 rounded-[var(--radius-md)] py-3 text-[11px]"
+                        className="sg-feeling grid justify-items-center gap-1 rounded-[var(--radius-md)] py-3 text-[12px]"
                         style={{ '--tone': moodColor(n) } as CSSProperties}>
                         <MoodIcon mood={n} size={24} named={false} />
                         {label}
@@ -144,7 +146,7 @@ export function ReviewDay({ date, isToday }: { date: string; isToday: boolean })
           <aside aria-label={title} className="min-w-0 rounded-[var(--radius-lg)] bg-[var(--bg-chamber)] px-5 py-4 text-[var(--ink-on-dark)] shadow-[var(--shadow-chamber)]">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="sg-display text-lg">{title}</h2>
-              <span className="font-mono-num text-[11px] text-[var(--ink-on-dark-accent)]">{date}</span>
+              <span className="font-mono-num text-[12px] text-[var(--ink-on-dark-accent)]">{date}</span>
             </div>
             <div className="mb-4 mt-3">
               {grade ? (
@@ -154,16 +156,16 @@ export function ReviewDay({ date, isToday }: { date: string; isToday: boolean })
                     <span>推进评级{grade.grade && ` · ${grade.score} 分`}</span>
                   </div>
                   {grade.grade ? <GradeTerms g={grade} onDark />
-                    : <p className="text-[11.5px] leading-relaxed text-[var(--ink-on-dark-muted)]">{isToday ? REST_NOTE : '这天没有安排，也没有专注和推进，不评级'}</p>}
+                    : <p className="text-[12px] leading-relaxed text-[var(--ink-on-dark-muted)]">{isToday ? REST_NOTE : '这天没有安排，也没有专注和推进，不评级'}</p>}
                 </>
-              ) : <p className="text-[11.5px] text-[var(--ink-on-dark-muted)]">这天没有评级记录</p>}
+              ) : <p className="text-[12px] text-[var(--ink-on-dark-muted)]">这天没有评级记录</p>}
             </div>
             <p className="sg-display mb-4 break-words text-[15px] leading-relaxed">{card.summary}</p>
-            <div className="flex items-baseline justify-between text-xs text-[var(--ink-on-dark-muted)]"><span>{isToday ? '今日投入' : '当天投入'}</span><span className="num">目标 {card.goalMinutes} 分钟</span></div>
+            <div data-mark={markOf(mark, `focus:${date}`)} data-dark data-room className="flex items-baseline justify-between text-xs text-[var(--ink-on-dark-muted)]"><span>{isToday ? '今日投入' : '当天投入'}</span><span className="num">目标 {card.goalMinutes} 分钟</span></div>
             <div className="my-2 flex h-3 overflow-hidden rounded-[var(--radius-sm)] bg-[color-mix(in_srgb,var(--ink-on-dark)_12%,transparent)]" aria-hidden="true">
               {card.strata.map((s) => <span key={s.projectId ?? 'general'} style={{ width: `${s.width * 100}%`, background: s.color }} />)}
             </div>
-            <div className="mb-3 grid gap-1 text-[11.5px] text-[var(--ink-on-dark-muted)]">
+            <div className="mb-3 grid gap-1 text-[12px] text-[var(--ink-on-dark-muted)]">
               {card.strata.map((s) => (
                 <div key={s.projectId ?? 'general'} className="flex items-baseline gap-1.5">
                   <i className="h-2 w-2 shrink-0 self-center rounded-[var(--radius-dot)]" style={{ background: s.color }} />
@@ -177,8 +179,8 @@ export function ReviewDay({ date, isToday }: { date: string; isToday: boolean })
                 <dd className="font-mono-num text-right text-base font-semibold">{value}</dd>
                 {label === '完成' && stats.completedToday.length > 0 && (
                   <dd className="col-span-2 mt-1 text-xs text-[var(--ink-on-dark-muted)]">
-                    <details>
-                      <summary className="cursor-pointer py-1">查看完成的 {stats.completedToday.length} 项</summary>
+                    <details className="group">
+                      <summary className="flex cursor-pointer list-none items-center gap-1 py-1 [&::-webkit-details-marker]:hidden"><ChevronRight size={13} className="shrink-0 transition-transform group-open:rotate-90" />查看完成的 {stats.completedToday.length} 项</summary>
                       <ul className="mt-1 space-y-1">
                         {stats.completedToday.map((task) => {
                           const project = projects.find((p) => p.id === task.projectId);
@@ -194,7 +196,7 @@ export function ReviewDay({ date, isToday }: { date: string; isToday: boolean })
                     </details>
                   </dd>
                 )}
-                {detail && <dd className="col-span-2 mt-1 break-words text-right text-[11.5px] text-[var(--ink-on-dark-muted)]">{detail}</dd>}
+                {detail && <dd className="col-span-2 mt-1 break-words text-right text-[12px] text-[var(--ink-on-dark-muted)]">{detail}</dd>}
               </div>
             ))}</dl>
             {/* 日历管安排、复盘管状态：从这里去日历看那天排了什么，能「← 回到」 */}

@@ -106,7 +106,7 @@ export function AssignToProject({
         aria-expanded={open}
         aria-label={`归入项目：${title}`}
         title="归入项目和阶段"
-        className={`flex shrink-0 items-center gap-1 rounded-[var(--radius-sm)] text-[11px] font-medium transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--accent-ink)] ${
+        className={`flex shrink-0 items-center gap-1 rounded-[var(--radius-sm)] text-[12px] font-medium transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--accent-ink)] ${
           compact ? 'h-6 w-6 justify-center' : 'h-6 px-1.5'
         }`}
         style={{ color: open ? 'var(--accent-ink)' : 'var(--ink-muted)', background: open ? 'var(--accent-soft)' : undefined }}
@@ -138,7 +138,7 @@ export function AssignToProject({
                   <button
                     type="button"
                     onClick={() => setProject(null)}
-                    className="flex items-center gap-1.5 px-2.5 py-2 text-left text-[11.5px] font-medium hover:bg-[var(--bg-hover)]"
+                    className="flex items-center gap-1.5 px-2.5 py-2 text-left text-[12px] font-medium hover:bg-[var(--bg-hover)]"
                     style={{ color: 'var(--ink-secondary)', borderBottom: '1px solid var(--hairline)' }}
                   >
                     <ChevronLeft size={13} aria-hidden="true" />
@@ -157,14 +157,14 @@ export function AssignToProject({
                         style={{ opacity: m.done ? 0.55 : 1 }}
                       >
                         <span
-                          className="font-mono-num shrink-0 rounded-[var(--radius-sm)] px-1 text-[10.5px]"
+                          className="font-mono-num shrink-0 rounded-[var(--radius-sm)] px-1 text-[11px]"
                           style={{ border: `1px solid ${project.color}`, color: 'var(--ink-secondary)' }}
                         >
                           {phaseCode(i)}
                         </span>
                         <span className="min-w-0 flex-1 truncate">{phaseName(m.title)}</span>
-                        {i === currentIdx && <span className="shrink-0 text-[10.5px] text-[var(--accent-ink)]">当前</span>}
-                        {m.done && <span className="shrink-0 text-[10.5px] text-[var(--ink-muted)]">已完成</span>}
+                        {i === currentIdx && <span className="shrink-0 text-[11px] text-[var(--accent-ink)]">当前</span>}
+                        {m.done && <span className="shrink-0 text-[11px] text-[var(--ink-muted)]">已完成</span>}
                       </button>
                     ))}
                     <button

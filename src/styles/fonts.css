@@ -23,9 +23,9 @@
 
 :root[data-ui-size] .text-\[10px\] { --ui-base: 10px; }
 :root[data-ui-size] .text-\[10\.5px\] { --ui-base: 10.5px; }
-:root[data-ui-size] :is(.text-\[11px\], .sg-label, .sg-chip, .sg-menu-group) { --ui-base: 11px; }
+:root[data-ui-size] .text-\[11px\] { --ui-base: 11px; }
 :root[data-ui-size] .text-\[11\.5px\] { --ui-base: 11.5px; }
-:root[data-ui-size] :is(.text-xs, .text-\[12px\], .sg-link, .sg-empty, .sg-note-convert) { --ui-base: 12px; }
+:root[data-ui-size] :is(.text-xs, .text-\[12px\], .sg-label, .sg-chip, .sg-menu-group, .sg-link, .sg-empty, .sg-note-convert) { --ui-base: 12px; }
 :root[data-ui-size] :is(.text-\[12\.5px\], .sg-menu-item) { --ui-base: 12.5px; }
 :root[data-ui-size] :is(.text-\[13px\], .sg-prose table) { --ui-base: 13px; }
 :root[data-ui-size] .text-\[13\.5px\] { --ui-base: 13.5px; }

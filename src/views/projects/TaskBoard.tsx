@@ -1,4 +1,7 @@
-import { useMemo, useState } from 'react';
+import { markOf, useMarks } from '../../assistant/marks';
+import { DraftDate, DraftSteps } from '../../components/DraftMark';
+import { revealRecord } from '../revealRecord';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DndContext, DragOverlay, PointerSensor, useDndContext, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { Flag, GripVertical, Play, Plus, Star } from 'lucide-react';
@@ -60,6 +63,7 @@ function TaskBoardCard({
   const upstream = task.waitingOn;
   const wait = task.waitingFor && !task.done && <WaitingChip task={task} today={today} currentProjectId={task.projectId} projects={projects} />;
   const doneSubs = task.subtasks.filter((s) => s.done).length;
+  const mark = useMarks(s => markOf(s.mark, `task:${task.id}`));
 
   const badges = milestoneLabel || (!task.done && (task.isFocus || task.priority === 'high'));
   const handle = (
@@ -77,15 +81,16 @@ function TaskBoardCard({
   return (
     <div
       ref={setNodeRef}
+      data-mark={mark}
       style={{
         background: 'var(--bg-surface)',
         border: '1px solid var(--hairline)',
         opacity: isDragging ? 0.35 : 1,
       }}
-      className="group min-w-0 rounded-[var(--radius-md)] p-2 transition-shadow hover:shadow-[var(--shadow-card)] motion-reduce:transition-none @min-[930px]:p-3"
+      className="sg-record-row group min-w-0 rounded-[var(--radius-md)] p-2 transition-shadow hover:shadow-[var(--shadow-card)] motion-reduce:transition-none @min-[930px]:p-3"
     >
       {badges && <div className="mb-1 flex items-center gap-1.5">
-        {milestoneLabel && <span title={milestoneLabel} className="flex min-w-0 items-center gap-1 text-[11px] text-[var(--ink-muted)]">
+        {milestoneLabel && <span title={milestoneLabel} className="flex min-w-0 items-center gap-1 text-[12px] text-[var(--ink-muted)]">
           <Flag size={11} className="shrink-0" style={{ color }} />
           <span className="truncate">{milestoneLabel}</span>
         </span>}
@@ -97,6 +102,7 @@ function TaskBoardCard({
       <div className="mb-1 flex items-start justify-between gap-2 @min-[930px]:mb-2">
         <button
           type="button"
+          id={'record-' + task.id}
           onClick={onEdit}
           aria-description={milestoneLabel ?? undefined}
           className={`min-w-0 break-words text-left text-[13.5px] font-semibold leading-snug hover:text-[var(--accent-ink)] ${
@@ -120,9 +126,10 @@ function TaskBoardCard({
           <DeliverableChip label={deliverableLabel} />
         </div>
       )}
+      <DraftSteps taskId={task.id} />
 
       <div
-        className="font-mono-num flex flex-wrap items-center justify-between gap-1 pt-1 text-[11px] @min-[930px]:pt-2"
+        className="font-mono-num flex flex-wrap items-center justify-between gap-1 pt-1 text-[12px] @min-[930px]:pt-2"
         style={{ borderTop: '1px solid var(--hairline)', color: 'var(--ink-muted)' }}
       >
         <div className="flex items-center gap-2">
@@ -132,7 +139,7 @@ function TaskBoardCard({
             </span>
           )}
           <span>{task.actualMinutes > 0 ? `${task.actualMinutes}m` : `${task.estimatedMinutes}m`}</span>
-          {task.dueDate && <span>{task.dueDate.slice(5)}</span>}
+          {task.dueDate && <DraftDate mark={`task:${task.id}`} name={task.title}><span>{task.dueDate.slice(5)}</span></DraftDate>}
         </div>
         {canMove && (
           <Select ariaLabel={`移动任务：${task.title}`} display="移至" variant="ghost" align="end"
@@ -187,6 +194,13 @@ function TaskBoardColumn({
   const [showOlder, setShowOlder] = useState(false);
   const cutoff = Date.now() - RECENT_DONE_DAYS * 86_400_000;
   const older = status === 'done' ? tasks.filter((t) => (t.completedAt ?? 0) < cutoff) : [];
+  const target = useSandglassStore(s => s.pendingRow?.view === 'projects' ? s.pendingRow : undefined);
+  const targetHidden = !!target && !showOlder && older.some(t => t.id === target.id);
+  useLayoutEffect(() => {
+    if (!target || !active || !tasks.some(t => t.id === target.id)) return;
+    if (targetHidden) { setShowOlder(true); return; }
+    revealRecord(target);
+  }, [active, target, tasks, targetHidden]);
   const shown = showOlder || older.length === 0 ? tasks : tasks.filter((t) => (t.completedAt ?? 0) >= cutoff);
   return (
     <div
@@ -239,7 +253,7 @@ function TaskBoardColumn({
           <button
             type="button"
             onClick={() => setShowOlder((v) => !v)}
-            className="w-full rounded-[var(--radius-md)] py-2 text-center text-[11.5px] hover:bg-[var(--bg-hover)]"
+            className="w-full rounded-[var(--radius-md)] py-2 text-center text-[12px] hover:bg-[var(--bg-hover)]"
             style={{ color: 'var(--ink-muted)' }}
           >
             {showOlder ? '只看最近一周完成的' : `更早完成的 ${older.length} 项`}
@@ -248,7 +262,7 @@ function TaskBoardColumn({
 
         {tasks.length === 0 && (
           <div
-            className="rounded-[var(--radius-md)] py-8 text-center text-[11.5px]"
+            className="rounded-[var(--radius-md)] py-8 text-center text-[12px]"
             style={{ color: 'var(--ink-muted)', border: '1px dashed var(--hairline-strong)' }}
           >
             <span className="@max-[432px]:hidden">拖入卡片切至「{TASK_BOARD_LABEL[status]}」</span>
@@ -289,7 +303,10 @@ export function TaskBoard({
     if (target?.kind !== 'tab' || !target.sourceId) return;
     return projectTasks.find(t => 'board-wait-' + t.id === target.sourceId)?.boardStatus;
   });
-  const active = selected ?? BOARD_COLS.find(status => columns[status].length) ?? 'todo';
+  const pendingId = useSandglassStore(s => s.pendingRow?.view === 'projects' ? s.pendingRow.id : undefined);
+  const targetStatus = pendingId ? projectTasks.find(t => t.id === pendingId)?.boardStatus : undefined;
+  useLayoutEffect(() => { if (targetStatus) setSelected(targetStatus); }, [targetStatus]);
+  const active = targetStatus ?? selected ?? BOARD_COLS.find(status => columns[status].length) ?? 'todo';
   // 两列时整行都空，只给它留出标题和拖放区。
   const top = columns.todo.length + columns.doing.length;
   const bottom = columns.review.length + columns.done.length;

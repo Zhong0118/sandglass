@@ -40,19 +40,24 @@ export const AGENT_TOOLS: AgentTool[] = [
     name: 'list_projects',
     write: false,
     description:
-      '列出项目：状态与阻塞原因、是否为重点项目、按阶段算的进度、当前阶段、超期的阶段、未完成 / 逾期任务数、截止日与剩余天数、停滞天数、累计专注、停手现场。默认不含已归档（已完成）的项目。',
+      '列出项目分组、状态与阻塞原因、是否为重点项目、按阶段算的进度、当前阶段、超期的阶段、未完成 / 逾期任务数、截止日与剩余天数、停滞天数、累计专注、停手现场。默认不含已归档（已完成）的项目。',
     inputSchema: obj({ include_archived: b('是否包含已完成（已归档）的项目') }),
   },
   {
     name: 'get_project',
     write: false,
-    description: '项目概况、各阶段、交付物、未完成任务、最近 7 天完成的任务、笔记、链接与本地路径。列表按 limit / offset 分页，paging 含每个列表的总数和下一页偏移。',
-    inputSchema: obj({ project_id: s('项目 id，或完整的项目名称'), ...PAGE }, ['project_id']),
+    description: '项目概况、各阶段、交付物、未完成任务、最近 7 天完成的任务、笔记、链接与本地路径。项目和阶段的 scheduleLinks 是显式关联顺延目标，分组和日期相邻不表示关联。列表按 limit / offset 分页，paging 含每个列表的总数和下一页偏移。',
+    inputSchema: obj({
+      project_id: s('项目 id，或完整的项目名称'),
+      confirmed_from: s('确认交付起日（本地 YYYY-MM-DD，含）。给任一日期时另返回 confirmations，按确认时间倒序独立分页，仅计有确认时间的版本。'),
+      confirmed_to: s('确认交付止日（本地 YYYY-MM-DD，含）。日期仅筛选 confirmations，交付物名称、阶段和 currentStatus 均为当前值。'),
+      ...PAGE,
+    }, ['project_id']),
   },
   {
     name: 'get_task',
     write: false,
-    description: '一个任务的详情：备注、子步骤、所在阶段的起止与超期、支撑的交付物、顺延次数、相关笔记。',
+    description: '一个任务的备注、子步骤、所在阶段的起止与超期、支撑的交付物、顺延次数、相关笔记。子步骤转成的独立任务用 fromStep.taskId 指向原任务。',
     inputSchema: obj({ task_id: s('任务 id') }, ['task_id']),
   },
   {
@@ -71,7 +76,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'focus_stats',
     write: false,
-    description: '最近 N 天的专注统计：每天分钟数、按项目汇总、活跃天数、完成任务数。',
+    description: '最近 N 天已结束的专注按结束日统计，含每天分钟数、按项目 ID 汇总、活跃天数、完成任务数。同名项目按 projectId 区分。',
     inputSchema: obj({ days: n('天数，默认 7，最多 90') }),
   },
   {
@@ -90,7 +95,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     name: 'get_report',
     write: false,
     description:
-      '取流沙按数据生成的汇报 Markdown：kind=week 是某一周的周报（默认本周），kind=project 是项目汇报（给 phase_id 就是阶段汇报）。用户要「写成能发给导师 / 客户的文字」时先取这个，只用里面的事实改写。',
+      '取流沙按数据生成的汇报 Markdown：kind=week 按复盘里设置的截止日生成周报（默认本周），kind=project 是项目汇报（给 phase_id 就是阶段汇报）。用户要「写成能发给导师 / 客户的文字」时先取这个，只用里面的事实改写。',
     inputSchema: obj(
       { kind: e(['week', 'project'], '周报或项目 / 阶段汇报'), week_start: s('那一周里的任意一天 YYYY-MM-DD'), project_id: s('项目 id 或名称'), phase_id: s('阶段 id 或名称'), include_links: b('项目或阶段汇报附上网页链接，默认只列名称') },
       ['kind'],
@@ -144,8 +149,23 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'complete_task',
     write: true,
-    description: `把一个任务标为完成${RUNNING}。`,
+    description: `把主任务标为完成，保留子步骤原状态。有未完成的步骤时会返回提示，确认做完后可用 update_subtask 补勾${RUNNING}。`,
     inputSchema: obj({ task_id: s('任务 id') }, ['task_id']),
+  },
+  {
+    name: 'claim_task',
+    write: true,
+    description: `接取任务：把任务调整为进行中；可在计时器空闲时同时开始一轮专注，已有计时会保留${RUNNING}。`,
+    inputSchema: obj({ task_id: s('任务 id'), start_focus: b('是否同时开始一轮专注') }, ['task_id']),
+  },
+  {
+    name: 'reopen_task',
+    write: true,
+    description: `重新开启一个已完成的任务，默认回到进行中；可指定待开始 / 进行中 / 待验收${RUNNING}。`,
+    inputSchema: obj({
+      task_id: s('任务 id'),
+      board_status: e(['todo', 'doing', 'review'], '重新开启后的状态，默认 doing'),
+    }, ['task_id']),
   },
   {
     name: 'delete_task',
@@ -159,6 +179,13 @@ export const AGENT_TOOLS: AgentTool[] = [
     description:
       `给任务追加子步骤（1–8 条，和已有的重名会跳过）。拆任务时拆成 3–5 步：第一步 10 分钟内就能动手、不用先做决定或等别人；每步动词开头、做完有看得见的产出${RUNNING}。`,
     inputSchema: obj({ task_id: s('任务 id'), steps: { type: 'array', items: { type: 'string' }, description: '子步骤，按执行顺序' } }, ['task_id', 'steps']),
+  },
+  {
+    name: 'update_subtask',
+    write: true,
+    description: `勾选或取消勾选一个子步骤，已完成的任务也可修正，不改变主任务状态${RUNNING}。`,
+    inputSchema: obj({ task_id: s('任务 id'), subtask_id: s('get_task 返回的 subtaskList 中的 id'), done: b('是否已完成') },
+      ['task_id', 'subtask_id', 'done']),
   },
   {
     name: 'log_unplanned',
@@ -240,7 +267,7 @@ export const AGENT_TOOLS: AgentTool[] = [
         title: s('新名称'),
         start_date: s('开始日 YYYY-MM-DD'),
         end_date: s('新的截止日 YYYY-MM-DD'),
-        shift_later: b('后面未完成的阶段是否一起移动，推迟截止时默认 true'),
+        shift_later: b('仅移动同项目内后续未完成阶段，推迟截止时默认 true。不会按 scheduleLinks 联动其他项目，需要关联顺延时请在流沙内预览'),
         extend_deadline: b('超出项目截止日时是否一并顺延，推迟截止时默认 true'),
         goal: s('阶段目标、背景和范围'),
         summary: s('阶段结论'),
@@ -332,5 +359,6 @@ export const AGENT_INSTRUCTIONS = [
   '6. 写汇报：先 get_report 取 Markdown，只用里面的事实，不编数字、不替用户承诺材料里没有的计划。',
   '7. 停手现场（update_project 的 resume_note）：一两句话，先说停在哪、结论是什么，再说下次回来的第一个具体动作。',
   '8. 删除任务、归档项目或修改跨项目共享的资料位置时，可能返回 pending；等用户在流沙处理确认框，不要重复提交。',
+  '9. 接取任务用 claim_task。完成前用 get_task 核对子步骤，按实际进度用 update_subtask 更新。已完成的任务也可以修正子步骤，确实要恢复主任务时才用 reopen_task。',
   '写操作需要流沙正在运行并打开了「本地 Agent 接口」；流沙没开时只能读最近一次保存的数据。',
 ].join('\n');

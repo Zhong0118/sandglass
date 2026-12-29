@@ -5,6 +5,7 @@ import { computeProjectHealth } from '../domain/telemetry';
 import { useLocalPref } from '../hooks/useLocalPref';
 import { useTaskDefaults } from '../hooks/useTaskDefaults';
 import { useSandglassStore } from '../store/useSandglassStore';
+import { blankScope, useAssistant } from '../assistant/state';
 import type { OverviewReturn, ProjectTarget } from '../store/types';
 import { isWidthIn } from '../utils/resizable';
 import { ProjectTemplateDialog } from './projects/ProjectTemplateDialog';
@@ -106,6 +107,11 @@ export function ProjectsView() {
     typeof memo?.phase === 'string' && activeProject?.milestones.some((m) => m.id === memo.phase) ? memo.phase :
       !memo && currentPhase ? currentPhase.id : 'all';
   useTaskDefaults(activeId ?? null, milestoneFilter === 'all' ? undefined : milestoneFilter);
+  useLayoutEffect(() => {
+    if (!activeId) return;
+    useAssistant.setState({ current: { projects: [activeId], notes: [], phaseId: milestoneFilter === 'all' ? undefined : milestoneFilter } });
+    return () => useAssistant.setState({ current: blankScope() });
+  }, [activeId, milestoneFilter]);
   const remember = (projectId: string, next: { tab: StudioTab; phase: string }) =>
     setProjectViews({ ...projectViews, [projectId]: next });
 
@@ -156,7 +162,7 @@ export function ProjectsView() {
     <>
       {!activeProject || !activeHealth ? (
         <EmptyState icon={FolderKanban} center className="py-20">
-          还没有项目。一个长期目标（一篇论文、一次交付、一门课）就是一条项目轨道。
+          从一个长期目标开始，比如写一篇论文或完成一门课。
           <button
             type="button"
             onClick={() => setShowCreateProject(true)}
@@ -169,7 +175,7 @@ export function ProjectsView() {
         </EmptyState>
       ) : (
         <>
-          <ProjectHeader key={'header-' + activeProject.id} compact={studioTab === 'milestones'} health={activeHealth} onOpenContext={() => changeStudioTab('context')}
+          <ProjectHeader key={'header-' + activeProject.id} health={activeHealth} onOpenContext={() => changeStudioTab('context')}
             resourceOrigin={{ label: activeProject.title, projectTarget: { kind: 'tab', tab: studioTab, phase: milestoneFilter } }} />
           <ResumePromptBand />
           {studioTab !== 'milestones' && toolbar}
@@ -244,7 +250,7 @@ export function ProjectsView() {
           )}
         </PageTitle>
       )}
-      {activeProject?.status !== 'done' && <PageAction>
+      {activeProject && activeProject.status !== 'done' && <PageAction>
         <PageActionButton icon={Plus} label="新建任务" onClick={() => openTaskDialog()} />
       </PageAction>}
       {sidebarMode ? (

@@ -17,6 +17,8 @@
   .sg-work-body .sg-phase-strip { display: none; }
 }
 @container desk (min-width: 760px) {
+  /* 左侧已经列出阶段，工具栏不再放一份阶段筛选 */
+  .sg-work-actions[data-rail=true] .sg-phase-pick { display: none; }
   .sg-work-body[data-rail=true] {
     grid-template-columns: clamp(160px, 19cqi, 226px) minmax(0,1fr);
     gap: 0; border-radius: var(--radius-lg); background: var(--bg-elevated);
@@ -59,7 +61,7 @@
   overflow: hidden; border: 1px solid var(--hairline); border-radius: var(--radius-sm);
 }
 .sg-material-thumb img { width: 100%; height: 100%; object-fit: contain; min-height: 0; }
-.sg-material-directory, .sg-material-time { display: block; font-size: 11.5px; color: var(--ink-secondary); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sg-material-directory, .sg-material-time { display: block; font-size: 12px; color: var(--ink-secondary); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sg-material-directory { font-weight: 500; }
 .sg-material-time { color: var(--ink-muted); }
 .sg-material-row[data-grid=true][data-image=true] > div:first-child { align-items: end; position: relative; flex-wrap: wrap; }
@@ -73,7 +75,7 @@
   .sg-material-row > div:first-child { padding: 5px; gap: 2px; }
   .sg-material-row button[data-source] { gap: 6px; }
   .sg-material-row .sg-material-thumb { width: 76px; }
-  .sg-material-row .sg-material-time { font-size: 10.5px; }
+  .sg-material-row .sg-material-time { font-size: 11px; }
 }
 .sg-material-time span::after { content: ' · '; }
 .sg-map-node .sg-material-row[data-grid=true] .sg-material-thumb { height: 76px; }

@@ -1,8 +1,11 @@
 import { fileManager, isWindows, keys, trayName } from '../platform/system';
 import { CopyBackupRow } from '../components/CopyBackupRow';
+import { CaptureShortcutRow } from '../components/CaptureShortcutRow';
+import { IdleReminderRow } from '../components/FocusIdlePrompt';
 import { FontSettings } from '../components/FontSettings';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { motion } from 'framer-motion';
+import { Row, Toggle } from '../components/SettingsControls';
+import { DeviceSettings } from '../components/DeviceSettings';
 import { Bell, Check, Download, FolderOpen, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { MOTIF_LIST, type MotifCopy } from '../domain/motifs';
 import { buildElasticStatusBarText } from '../domain/telemetry';
@@ -30,6 +33,7 @@ import { AboutLinks } from '../components/AboutUpdateRows';
 import { UpdateButton } from '../components/UpdateButton';
 import { AgentHistory } from '../components/ProjectTimeline';
 import { AgentApiDetails } from '../components/AgentApiSettings';
+import { AssistantSettings } from '../components/assistant/AssistantSettings';
 import { useUpdateStatusText } from '../hooks/useUpdateCheck';
 import { APP_VERSION } from '../platform/updateService';
 import { HeroScene } from '../components/hero/HeroScene';
@@ -69,24 +73,6 @@ function Section({ title, toc, hint, children }: { title: string; toc?: string; 
       </div>
       <div className="flex flex-col">{children}</div>
     </section>
-  );
-}
-
-function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
-  return (
-    <div className="sg-row flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
-      <div className="min-w-0">
-        <div className="text-[13px]" style={{ color: 'var(--ink-primary)' }}>
-          {label}
-        </div>
-        {hint && (
-          <div className="mt-0.5 text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
-            {hint}
-          </div>
-        )}
-      </div>
-      <div className="shrink-0">{children}</div>
-    </div>
   );
 }
 
@@ -135,28 +121,6 @@ function DeliverableLookaheadField() {
       />
       <span aria-hidden="true">天</span>
     </label>
-  );
-}
-
-function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className="relative h-[22px] w-[38px] rounded-full transition-colors"
-      style={{ background: checked ? 'var(--accent)' : 'var(--hairline-strong)' }}
-    >
-      <motion.span
-        layout
-        transition={{ duration: 0.16 }}
-        className="absolute top-[3px] h-4 w-4 rounded-full"
-        style={{ left: checked ? 19 : 3, background: 'var(--bg-surface)', boxShadow: '0 1px 2px rgba(0,0,0,0.2)' }}
-      />
-    </button>
   );
 }
 
@@ -269,7 +233,7 @@ export function SettingsView() {
     try { payload = backupPayload(await snapshotForBackup(useSandglassStore.getState)); }
     catch (error) { showToast('未能保存最新改动，已取消导出。' + String(error)); return; }
     const saved = await desktopBridge.saveTextFile(`sandglass-backup-${todayIso()}.json`, payload);
-    if (saved) showToast(`已导出完整备份：${saved}`);
+    if (saved) showToast(`已导出工作台 JSON 备份：${saved}`);
   };
 
   const handleExportIcs = async () => {
@@ -374,6 +338,7 @@ export function SettingsView() {
             onChange={(v) => void updateSettings({ dailyGoalHours: v })}
           />
         </Row>
+        {desktopBridge.isDesktop() && <IdleReminderRow />}
         <Row label="小条时长单位" hint="自动：不到 1 小时写分钟，满 1 小时写几小时几分">
           <Segmented<AppSettings['orbUnit']>
             value={settings.orbUnit}
@@ -393,6 +358,10 @@ export function SettingsView() {
       {/* ==================== 侧栏 ==================== */}
       <Section title="侧栏" hint={`拖动调整顺序，点眼睛显示或隐藏；隐藏的页面仍可以用 ${keys.search} 打开`}>
         <NavSettings />
+      </Section>
+
+      <Section title="屏幕时间与首页" toc="屏幕时间" hint="记录只留在本机，不随工作台备份或发送给助手">
+        <DeviceSettings />
       </Section>
 
       {/* ==================== 项目分类与模板 ==================== */}
@@ -507,6 +476,7 @@ export function SettingsView() {
 
       {/* ==================== 桌面与数据 ==================== */}
       <Section title="桌面与数据" hint="所有数据只保存在本机。">
+        {desktopBridge.isDesktop() && <CaptureShortcutRow />}
         <Row label={isWindows ? '关闭窗口后驻留系统托盘' : '关闭窗口后驻留状态栏'} hint="计时会在后台继续">
           <Toggle
             checked={settings.closeToTray}
@@ -521,7 +491,7 @@ export function SettingsView() {
             onChange={(v) => void desktopBridge.setAutoLaunch(v).then((res) => updateSettings({ autoLaunch: res }))}
           />
         </Row>
-        <Row label="备份与迁移" hint="JSON 含项目、任务、专注记录、笔记、设置和交付清单，文件副本需单独备份">
+        <Row label="备份与迁移" hint="JSON 与本地备份包含笔记正文和图片引用，笔记图片、交付物副本需单独备份">
           <div className="flex flex-wrap items-center gap-1">
             <button type="button" onClick={() => void handleExportJson()} className={quietBtn}>
               <Download size={13} />
@@ -551,7 +521,7 @@ export function SettingsView() {
           </span>
         </Row>
         {desktopBridge.isDesktop() && (
-          <Row label="数据目录">
+          <Row label="数据目录" hint="首次粘贴笔记图片后会生成 note-images。换机请复制整个文件夹，保留原文件名，合并时保留已有图片。">
             <button type="button" onClick={() => void desktopBridge.openDataDirectory()} className={quietBtn}>
               <FolderOpen size={13} />
               在{fileManager}中打开
@@ -569,6 +539,10 @@ export function SettingsView() {
             e.target.value = '';
           }}
         />
+      </Section>
+
+      <Section title="项目助理" hint="只在你提问时工作。模型配置与外部 MCP 授权相互独立。">
+        <AssistantSettings />
       </Section>
 
       {/* ==================== 本地 Agent ==================== */}
@@ -607,7 +581,7 @@ export function SettingsView() {
             恢复演示
           </button>
         </Row>
-        <Row label="清空工作台" hint="删除全部项目、任务、笔记、到期事项与记录。保留设置和本地原文件">
+        <Row label="清空工作台" hint="删除全部项目、任务、笔记、到期事项与记录。保留设置、本地原文件和笔记图片">
           <button
             type="button"
             onClick={() => void clearAllData()}

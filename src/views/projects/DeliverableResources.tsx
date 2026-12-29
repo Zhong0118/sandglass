@@ -30,7 +30,7 @@ export const DeliverableResources = memo(function DeliverableResources({ project
         <ProjectLinkKind kind={m.linkKind} />
         <span className="min-w-0 flex-1 truncate">{m.name}</span>
         {onChoose && <MaterialReuse projectId={project.id} kind={m.kind} value={m.value} />}
-        <span className="font-mono-num max-w-[45%] shrink-0 truncate text-[10.5px] text-[var(--ink-muted)]">{displayUrl(m.value)}</span>
+        <span className="font-mono-num max-w-[45%] shrink-0 truncate text-[11px] text-[var(--ink-muted)]">{displayUrl(m.value)}</span>
       </button>
         {!onChoose && <MaterialReuse projectId={project.id} kind={m.kind} value={m.value} origin={origin ?? { label: project.title, projectTarget: { kind: 'context' } }} />}
       </div>)}

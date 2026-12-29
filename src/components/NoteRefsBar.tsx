@@ -74,7 +74,7 @@ export function NoteRefsBar({ note, onOpenDeliverable, returnId, returnButton }:
         value={note.projectId ?? ''}
         options={projectOptions}
         menuWidth={280}
-        className="h-6 max-w-[240px] px-2 text-[11.5px]"
+        className="h-6 max-w-[240px] px-2 text-[12px]"
         onChange={(id) => {
           // 关联只在同一项目内有意义：换项目时清掉旧项目的关联
           const hadRefs = note.refs.length > 0 || note.content.includes('](#sg/');
@@ -87,7 +87,7 @@ export function NoteRefsBar({ note, onOpenDeliverable, returnId, returnButton }:
 
   if (!project && !resolved.length) {
     return (
-      <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
+      <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
         {projectPicker}
         <span className="ml-1">选择所属项目后，可以把这篇笔记关联到它的阶段、任务或交付物。</span>
       </div>
@@ -107,12 +107,12 @@ export function NoteRefsBar({ note, onOpenDeliverable, returnId, returnButton }:
       <span aria-hidden="true" className="mx-1.5 h-3.5 w-px" style={{ background: 'var(--hairline-strong)' }} />
       <span className="sg-label mr-1">关联</span>
       {resolved.length === 0 && (
-        <span className="text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
+        <span className="text-[12px]" style={{ color: 'var(--ink-muted)' }}>
           还没关联——挂到阶段 / 任务 / 交付物上，复盘和阶段汇报会自动带上它
         </span>
       )}
       {visible.map(({ ref, label }) => (
-        <span key={`${ref.kind}:${ref.id}`} className="group inline-flex min-w-0 max-w-[min(220px,42%)] items-center">
+        <span key={`${ref.kind}:${ref.id}`} className="group inline-flex min-w-0 max-w-[min(200px,42%)] items-center">
           {ref.kind === 'milestone' ? (
             <MilestoneChip label={label} color={project?.color ?? 'var(--accent)'} />
           ) : ref.kind === 'deliverable' ? (
@@ -148,7 +148,7 @@ export function NoteRefsBar({ note, onOpenDeliverable, returnId, returnButton }:
           ref={buttonRef}
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
-          className="flex h-6 items-center gap-1 rounded-[var(--radius-sm)] px-2 text-[11.5px] font-medium hover:bg-[var(--bg-hover)]"
+          className="flex h-6 items-center gap-1 rounded-[var(--radius-sm)] px-2 text-[12px] font-medium hover:bg-[var(--bg-hover)]"
           style={{ color: 'var(--accent-ink)' }}
         >
           <Plus size={12} />

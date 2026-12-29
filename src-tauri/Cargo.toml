@@ -1,6 +1,6 @@
 [package]
 name = "sandglass"
-version = "3.12.0"
+version = "3.25.0"
 description = "Sandglass — Local-first desktop execution, telemetry, and daily review workbench"
 authors = ["Sandglass"]
 edition = "2021"
@@ -13,11 +13,18 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 calamine = "0.40"
 csv = "1.4"
+futures-util = "0.3"
+keyring = { version = "3.6", features = ["apple-native", "windows-native"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+sse-stream = { version = "0.3", default-features = false, features = ["memchr"] }
 roxmltree = "0.21"
 zip = { version = "9.1", default-features = false, features = ["deflate"] }
 getrandom = "0.4"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.10"
@@ -27,28 +34,32 @@ tauri = { version = "2", features = ["tray-icon", "macos-private-api", "image-pn
 tauri-plugin-autostart = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
+tauri-plugin-global-shortcut = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-shell = "2"
 tauri-plugin-sql = { version = "2", features = ["sqlite"] }
 tauri-plugin-updater = "2.12"
 toml = "1.2"
+unicode-normalization = "0.1"
 uuid = { version = "1", features = ["v4"] }
 
 # 悬浮小条（2.7.7 U7）：收起 / 展开工作台的窗口动画用 AppKit；这几个包 Tauri 已经在用，只开需要的部分
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAnimation", "NSAnimationContext", "NSControl", "NSFont", "NSFontDescriptor", "NSFontManager", "NSResponder", "NSScreen", "NSWindow"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSGeometry"] }
-objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFURL", "CFCGTypes"] }
-objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGBitmapContext", "CGColorSpace", "CGContext", "CGImage", "CGPDFDocument", "CGPDFPage", "CGAffineTransform"] }
+block2 = "0.6"
+objc2-local-authentication = { version = "0.3", default-features = false, features = ["std", "LAContext", "block2"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAnimation", "NSAnimationContext", "NSControl", "NSEvent", "NSFont", "NSFontDescriptor", "NSFontManager", "NSGraphicsContext", "NSImage", "NSImageRep", "NSResponder", "NSScreen", "NSWindow", "NSWorkspace", "NSRunningApplication", "objc2-core-graphics"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSDictionary", "NSFileManager", "NSGeometry", "NSString"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFURL", "CFCGTypes", "CFString", "CFNumber"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGBitmapContext", "CGColorSpace", "CGContext", "CGImage", "CGPDFDocument", "CGPDFPage", "CGAffineTransform", "CGSession", "CGEventSource", "CGEventTypes", "CGDirectDisplay", "CGDisplayConfiguration", "libc"] }
 png = "0.18"
 
 [target.'cfg(windows)'.dependencies]
 dunce = "1"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
-windows = { version = "0.62", features = ["Data_Pdf", "Storage_Streams", "Win32_Graphics_DirectWrite", "Win32_System_WinRT", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Threading"] }
+windows = { version = "0.62", features = ["Data_Pdf", "Storage_Streams", "Win32_Graphics_DirectWrite", "Win32_Graphics_Imaging", "Win32_System_Com", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Registry", "Win32_UI_Shell", "Win32_System_WinRT", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_Devices_HumanInterfaceDevice", "Win32_System_LibraryLoader", "Win32_System_SystemInformation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(windows)'.dev-dependencies]
 png = "0.18"

@@ -1,6 +1,7 @@
 import { keys } from '../../platform/system';
 import { ResumePromptBand } from '../../components/ResumePromptBand';
 import { FocusSoundMenu } from '../../components/Soundscapes';
+import { AssistantEntry } from '../../components/assistant/Entry';
 import { motion } from 'framer-motion';
 import { ArrowDown, Moon, Sun } from 'lucide-react';
 import { useSandglassStore } from '../../store/useSandglassStore';
@@ -37,11 +38,12 @@ export function CalmHome({ m, onExpand }: { m: HomeModel; onExpand: () => void }
           {copy.name}
         </div>
         <div className="flex items-center gap-1.5">
+          <AssistantEntry />
           <FocusSoundMenu surface="calm" />
           <button
             type="button"
             onClick={() => setCmdkOpen(true)}
-            className="font-mono-num h-7 rounded-[var(--radius-sm)] px-2 text-[11px] hover:bg-[var(--bg-hover)]"
+            className="font-mono-num h-7 rounded-[var(--radius-sm)] px-2 text-[12px] hover:bg-[var(--bg-hover)]"
             style={{ border: '1px solid var(--hairline-strong)', color: 'var(--ink-muted)' }}
             aria-label="搜索或命令"
           >
@@ -123,7 +125,7 @@ export function CalmHome({ m, onExpand }: { m: HomeModel; onExpand: () => void }
           variants={tm.item}
           type="button"
           onClick={onExpand}
-          className="absolute bottom-7 right-7 hidden text-[11px] md:block"
+          className="absolute bottom-7 right-7 hidden text-[12px] md:block"
           style={{ color: 'var(--ink-muted)' }}
         >
           滚动或 ↓ 展开

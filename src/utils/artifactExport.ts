@@ -15,7 +15,7 @@ import {
   type DeliveryRecord,
   type Task,
 } from '../domain/types';
-import { formatHoursShort, formatTimeHHMM, isoDateOfTs, todayIso } from './date';
+import { formatHoursShort, formatTimeHHMM, isoDateOfTs, shiftIso, todayIso } from './date';
 import { notesForPhase, resolveNoteRef } from '../domain/noteRefs';
 import { deliverableMaterials, deliverableNotes, externalUrl, isNoteEvidence, materialName, type Material } from '../domain/deliverables';
 import { resolveCssColor } from '../domain/projectColors';
@@ -189,7 +189,7 @@ export function buildMarkdownDailyReport(
     '',
     ...(grade ? gradeMarkdown(grade) : []),
     `- **有效专注**：${formatHoursShort(todayStats.focusMinutes)}${todayStats.manualMinutes > 0 ? `（含补记 ${formatHoursShort(todayStats.manualMinutes)}）` : ''}`,
-    `- **完成任务**：${past ? `${todayStats.doneCount} 项` : `${todayStats.doneCount} / ${todayStats.totalCount} (${todayStats.completionRate}%)`}`,
+    `- **完成任务**：${past || !todayStats.totalCount ? `${todayStats.doneCount} 项` : `${todayStats.doneCount} / ${todayStats.totalCount} (${todayStats.completionRate}%)`}`,
     '',
     past ? '## 当天完成清单' : '## 今日完成清单',
   ];
@@ -235,6 +235,7 @@ export function buildIcsExport(tasks: Task[]): string {
       lines.push(`DTEND:${compactDate}T${endTime}`);
     } else {
       lines.push(`DTSTART;VALUE=DATE:${compactDate}`);
+      if (t.scheduledEndDate) lines.push('DTEND;VALUE=DATE:' + shiftIso(t.scheduledEndDate, 1).replace(/-/g, ''));
     }
     lines.push(`SUMMARY:${t.title.replace(/\n/g, ' ')}`);
     if (t.notes) lines.push(`DESCRIPTION:${t.notes.replace(/\n/g, '\\n')}`);

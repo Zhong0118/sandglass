@@ -26,7 +26,7 @@ const settleLabel = (item: DueItem) =>
 const buttonClass = 'px-btn flex h-7 shrink-0 items-center rounded-[var(--radius-btn)] px-2.5 text-xs font-medium';
 
 /** 「已续费 / 已还 / 已处理」：金额固定的点了直接滚到下一期；金额不固定的先问这期多少 */
-export function SettleButton({ item, className = '' }: { item: DueItem; className?: string }) {
+export function SettleButton({ item, className = '', quiet }: { item: DueItem; className?: string; quiet?: boolean }) {
   const settle = useSandglassStore((s) => s.settleDueItem);
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -47,8 +47,8 @@ export function SettleButton({ item, className = '' }: { item: DueItem; classNam
         type="button"
         aria-expanded={ask ? open : undefined}
         onClick={() => (ask ? setOpen(!open) : settle(item.id))}
-        className={`${buttonClass} ${className}`}
-        style={{ background: 'var(--bg-surface)', borderColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+        className={quiet ? 'sg-link flex h-7 shrink-0 items-center' : `${buttonClass} ${className}`}
+        style={quiet ? undefined : { background: 'var(--bg-surface)', borderColor: 'var(--accent)', color: 'var(--accent-ink)' }}
       >
         {label}
       </button>
@@ -74,7 +74,7 @@ export function SettleButton({ item, className = '' }: { item: DueItem; classNam
               />
             </label>
             <div className="mt-2 flex items-center justify-between gap-2">
-              <span className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>{item.cycle === 'none' ? '不填也行，只标为已处理' : '不填也行，只滚到下一期'}</span>
+              <span className="text-[12px]" style={{ color: 'var(--ink-muted)' }}>{item.cycle === 'none' ? '不填也行，只标为已处理' : '不填也行，只滚到下一期'}</span>
               <button type="submit" disabled={!valid} className="disabled:opacity-50 px-btn-primary h-7 rounded-[var(--radius-btn)] px-2.5 text-xs font-semibold" style={{ background: 'var(--accent)' }}>
                 记下
               </button>

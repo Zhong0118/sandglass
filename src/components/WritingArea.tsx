@@ -1,13 +1,15 @@
 import { useImperativeHandle, useLayoutEffect, useMemo, useRef, type Ref } from 'react';
-import { Compartment, EditorState, type Line, type Range } from '@codemirror/state';
+import { Compartment, EditorState, type Extension, type Line, type Range } from '@codemirror/state';
 import { Decoration, EditorView, keymap, placeholder, ViewPlugin, WidgetType, type ViewUpdate } from '@codemirror/view';
 import { history, historyKeymap, standardKeymap } from '@codemirror/commands';
 import { syntaxTree } from '@codemirror/language';
 import { markdownKeymap, markdownLanguage } from '@codemirror/lang-markdown';
 import { isImeKey } from '../utils/ime';
+import { liveTable } from './liveTable';
 import type { MarkdownFieldProps } from './MarkdownField';
 
 export interface MarkdownWidgets {
+  image: (text: string) => WidgetType | undefined;
   link: (text: string, pos: number) => WidgetType | undefined;
   todo: (line: Line, pos: number, singleLine: boolean) => { check?: WidgetType; action?: WidgetType } | undefined;
 }
@@ -38,7 +40,7 @@ class CheckMark extends WidgetType {
   }
 }
 
-// 只修饰可见文本，不把 HTML、图片或链接当作可以执行或加载的节点。
+// 只修饰可见文本，笔记可额外解析本机附件。
 function layout(view: EditorView, widgets?: MarkdownWidgets) {
   const { state } = view;
   const marks: Range<Decoration>[] = [];
@@ -59,7 +61,8 @@ function layout(view: EditorView, widgets?: MarkdownWidgets) {
         hide(from, to);
       } else if (name === 'Link' || name === 'Image') {
         if (state.doc.lineAt(from).to < to) return;
-        const link = widgets && name === 'Link' && widgets.link(state.sliceDoc(from, to), from);
+        const link = widgets && (name === 'Link' ? widgets.link(state.sliceDoc(from, to), from)
+          : widgets.image(state.sliceDoc(from, to)));
         if (link) {
           hidden.push(Decoration.replace({ widget: link }).range(from, to));
           return false;
@@ -94,7 +97,7 @@ function layout(view: EditorView, widgets?: MarkdownWidgets) {
   return { marks: Decoration.set([...marks, ...hidden], true), hidden: Decoration.set(hidden, true) };
 }
 
-const liveMarkdown = (widgets?: MarkdownWidgets) => ViewPlugin.fromClass(class {
+const liveMarkdown = (widgets?: MarkdownWidgets) => [liveTable, ViewPlugin.fromClass(class {
   current;
   constructor(view: EditorView) { this.current = layout(view, widgets); }
   update(update: ViewUpdate) {
@@ -105,19 +108,20 @@ const liveMarkdown = (widgets?: MarkdownWidgets) => ViewPlugin.fromClass(class {
 }, {
   decorations: plugin => plugin.current.marks,
   provide: plugin => EditorView.atomicRanges.of(view => view.plugin(plugin)?.current.hidden ?? Decoration.none),
-});
+})];
 
 const formatting = new Compartment();
-const plain: [] = [];
+const plain: Extension[] = [];
 const live = liveMarkdown();
 
 interface WritingAreaProps extends MarkdownFieldProps {
   source: boolean;
+  extension?: Extension;
   widgets?: MarkdownWidgets;
   ref?: Ref<EditorView>;
 }
 
-export default function WritingArea({ value, onChange, label, placeholder: hint, autoFocus, source, maxLength, widgets, ref }: WritingAreaProps) {
+export default function WritingArea({ value, onChange, label, placeholder: hint, autoFocus, source, maxLength, widgets, extension, ref }: WritingAreaProps) {
   const mode = useMemo(() => source ? plain : widgets ? liveMarkdown(widgets) : live, [source, widgets]);
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorView | null>(null);
@@ -127,6 +131,7 @@ export default function WritingArea({ value, onChange, label, placeholder: hint,
   const extensions = useMemo(() => [
     EditorView.contentAttributes.of({ 'aria-label': label, 'aria-multiline': 'true', tabindex: '0', spellcheck: 'false' }),
     EditorView.lineWrapping, history(), markdownLanguage,
+    extension ?? [],
     keymap.of([...markdownKeymap, ...historyKeymap, ...standardKeymap]),
     hint ? placeholder(hint) : [],
     maxLength ? EditorState.changeFilter.of(tr =>
@@ -136,7 +141,7 @@ export default function WritingArea({ value, onChange, label, placeholder: hint,
       const text = update.state.doc.toString();
       latest.current.onChange(latest.current.value.includes('\r\n') ? text.replaceAll('\n', '\r\n') : text);
     }),
-  ], [label, hint, maxLength]);
+  ], [label, hint, maxLength, extension]);
 
   useLayoutEffect(() => {
     const view = new EditorView({ parent: host.current!, doc: latest.current.value, extensions: [extensions, formatting.of(latest.current.mode)] });

@@ -47,7 +47,7 @@ function Summary({ item, open }: { item: ProjectHealthItem; open: () => void }) 
     <span className="flex items-center gap-2 font-semibold group-hover:text-[var(--accent-ink)]">
       <i className="size-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: project.color }} />
       <span className="line-clamp-2 text-sm [overflow-wrap:anywhere]">{project.title}</span>
-      <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-[11px] font-medium">
+      <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-[12px] font-medium">
         <StatusMark status={project.status} size={12} />{PROJECT_STATUS_LABEL[project.status]}
       </span><ArrowUpRight size={13} className="shrink-0" />
     </span>
@@ -101,7 +101,7 @@ function Connections({ peer, filter, origin, trace }: {
             {index ? targetButton : taskButton}
             <button type="button" className="sg-link inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-1.5 py-1 hover:bg-[var(--accent-soft)]"
               aria-label={'追查等待：' + task.title} title="在原图追查等待" data-trace={taskWaitKey(task)} onClick={() => trace(waitStep(task))}>
-              <Arrow aria-hidden size={15}/><span className="text-[11px]">追查</span>
+              <Arrow aria-hidden size={15}/><span className="text-[12px]">追查</span>
             </button>
             {index ? taskButton : targetButton}
           </div>;

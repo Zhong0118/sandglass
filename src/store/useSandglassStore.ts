@@ -1,3 +1,4 @@
+import { updateReview } from '../domain/dailyReview';
 import { MOTIFS } from '../domain/motifs';
 import { create } from 'zustand';
 import { DEFAULT_SETTINGS } from '../data/seed';
@@ -5,7 +6,7 @@ import { buildStatusBarContext, computeTodayStats } from '../domain/telemetry';
 import { NAV_LABEL } from '../domain/nav';
 import { todayTodoCount } from '../domain/projectStatus';
 import { uid } from '../domain/taskPatch';
-import { unlinkNote } from '../domain/noteLinks';
+import { editNote } from '../domain/noteHistory';
 import type { NavView, NoteItem, NoteTemplate } from '../domain/types';
 import { currentWindowLabel, desktopBridge, type WindowLabel } from '../platform/desktop';
 import { IDLE_TIMER, timerService } from '../platform/timerService';
@@ -130,17 +131,35 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     },
 
     setView: view => set(s => view === 'files' && s.view === view ? s : {
-      view, fileMapTarget: undefined, pendingProjectTarget: null, pendingNoteId: null, pendingNoteReturn: null, backStack: [], pendingScroll: null,
+      view, fileMapTarget: undefined, pendingRow: undefined, pendingProjectTarget: null, pendingNoteId: null, pendingNoteReturn: null, backStack: [], pendingScroll: null,
     }),
     jumpTo: view => set(s => view === 'files' && s.view === view ? s : {
-      view, fileMapTarget: undefined, pendingProjectTarget: null, pendingNoteId: null, pendingNoteReturn: null, backStack: pushBack(s, view),
+      view, fileMapTarget: undefined, pendingRow: undefined, pendingProjectTarget: null, pendingNoteId: null, pendingNoteReturn: null, backStack: pushBack(s, view),
     }),
+    openRecord: (kind, id) => {
+      const s = get();
+      const task = kind === 'task' ? s.tasks.find(t => t.id === id) : undefined;
+      if (!task && !(kind === 'due' && s.dueItems.some(item => item.id === id))) {
+        s.showToast('这条记录已移除');
+        return;
+      }
+      const project = task?.projectId && s.projects.find(p => p.id === task.projectId);
+      const view = project ? 'projects' : task ? 'tasks' : 'due';
+      set({
+        view, pendingRow: { view, id }, pendingScroll: null, fileMapTarget: undefined,
+        pendingNoteId: null, pendingNoteReturn: null,
+        selectedProjectId: project ? project.id : s.selectedProjectId,
+        pendingProjectTarget: project ? { kind: 'tab', tab: 'board',
+          phase: project.milestones.find(m => m.id === task?.milestoneId)?.id ?? 'all' } : null,
+        backStack: pushBack(s, view),
+      });
+    },
     goBack: () => {
       const { backStack, selectedProjectId } = get();
       const entry = backStack[backStack.length - 1];
       if (!entry) return;
       set({
-        view: entry.view,
+        view: entry.view, pendingRow: undefined,
         fileMapTarget: entry.fileMapTarget,
         selectedProjectId: entry.projectId ?? selectedProjectId,
         pendingProjectTarget: entry.projectTarget ?? null,
@@ -235,31 +254,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     },
 
     upsertDailyReview: async (date, patch, agent) => {
-      const now = Date.now();
-      (agent ? activitySetter(set, agent) : set)((s) => {
-        const existing = s.dailyReviews.find((r) => r.date === date);
-        if (existing) {
-          return {
-            dailyReviews: s.dailyReviews.map((r) =>
-              r.date === date ? { ...r, ...patch, updatedAt: now } : r,
-            ),
-          };
-        }
-        return {
-          dailyReviews: [
-            {
-              date,
-              winNote: patch.winNote ?? '',
-              blockerNote: patch.blockerNote ?? '',
-              nextStepNote: patch.nextStepNote ?? '',
-              mood: patch.mood ?? null,
-              emotions: patch.emotions ?? [],
-              updatedAt: now,
-            },
-            ...s.dailyReviews,
-          ],
-        };
-      });
+      (agent ? activitySetter(set, agent) : set)(s => ({ dailyReviews: updateReview(s.dailyReviews, date, patch) }));
       await get().persist();
     },
 
@@ -302,11 +297,15 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     },
 
     updateNote: async (id, patch, agent) => {
+      // 老版本可能已载入含重复标识的备份，不能把同一份正文和历史写进多篇笔记。
+      if (get().notes.filter(n => n.id === id).length > 1) {
+        get().showToast('笔记标识重复，未保存修改。请导出备份后检查重复笔记');
+        return;
+      }
       (agent ? activitySetter(set, agent) : set)((s) => ({
         notes: s.notes.map((n) => {
           if (n.id !== id) return n;
-          const next = { ...n, ...patch, updatedAt: Date.now() };
-          return next.projectId === n.projectId ? next : { ...next, refs: [], content: unlinkNote(next.content) };
+          return editNote(n, patch, Date.now(), !!agent);
         }),
       }));
       await get().persist();
@@ -317,7 +316,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
       if (!note) return false;
       const ok = await get().requestConfirm({
         title: `删除笔记「${note.title || '未命名'}」？`,
-        message: '此操作无法撤销。',
+        message: note.versions?.length ? '同时移除这篇笔记的 ' + note.versions.length + ' 个历史版本。此操作无法撤销。' : '此操作无法撤销。',
         confirmLabel: '删除',
         danger: true,
       });

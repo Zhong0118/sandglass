@@ -14,7 +14,7 @@ function Conditions({ record }: { record: DeliveryRecord }) {
       {c.checkedOn ? <Check size={14} className="mt-px shrink-0 text-[var(--success)]"/> :
         <Circle size={12} className="mt-0.5 shrink-0 text-[var(--warning)]"/>}
       <span className="min-w-0 flex-1">{c.title}</span>
-      <span className="shrink-0 text-[11px]" style={{ color: c.checkedOn ? 'var(--ink-muted)' : 'var(--warning)' }}>
+      <span className="shrink-0 text-[12px]" style={{ color: c.checkedOn ? 'var(--ink-muted)' : 'var(--warning)' }}>
         {c.checkedOn ? '已勾选 · ' + c.checkedOn : '未勾选'}
       </span>
     </li>)}
@@ -26,7 +26,7 @@ function Comparison({ previous, record }: { previous: DeliveryRecord; record: De
   return <div className="space-y-2">
     <p className="text-[var(--ink-muted)]">上次 → 本次 · {changes.length ? changes.length + ' 处变化' : '可对比的记录没有变化'}</p>
     {changes.map((c, i) => <div key={i}>
-      <p className="mb-1 text-[11px] text-[var(--ink-muted)]">{c.field}</p>
+      <p className="mb-1 text-[12px] text-[var(--ink-muted)]">{c.field}</p>
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 whitespace-pre-wrap">
         <span className="min-w-0">{c.before || '—'}</span><ArrowRight size={13} className="text-[var(--ink-muted)]"/>
         <span className="min-w-0 text-[var(--accent-ink)]">{c.after || '—'}</span>
@@ -53,10 +53,10 @@ function Source({ source }: { source: DeliveryTrace['sources'][number] }) {
   useDialogEscape(open && !!record, () => { setOpen(false); origin.current?.focus({ preventScroll: true }); });
   const label = source.projectTitle + ' › ' + source.title;
   return <div>
-    <p className="text-[11px] text-[var(--ink-muted)]">「{source.taskTitle}」曾等待的上游交付</p>
+    <p className="text-[12px] text-[var(--ink-muted)]">「{source.taskTitle}」曾等待的上游交付</p>
     {record ? <button type="button" ref={origin} aria-expanded={open} className="sg-link flex items-center gap-1 py-1 text-left"
       onClick={() => setOpen(!open)}><span className="min-w-0">{label}</span>
-        {record.confirmedAt != null && <span className="shrink-0 text-[11px] text-[var(--ink-muted)]">{deliveryTime(record.confirmedAt)}</span>}
+        {record.confirmedAt != null && <span className="shrink-0 text-[12px] text-[var(--ink-muted)]">{deliveryTime(record.confirmedAt)}</span>}
         {open ? <ChevronDown size={13}/> : <ChevronRight size={13}/>}</button>
       : <p className="mt-1">{label} · 上游清单已移除</p>}
     {open && record && <div className="mt-1 space-y-2 border-l-2 border-[var(--hairline-strong)] pl-3">
@@ -85,7 +85,7 @@ function Trace({ trace }: { trace: DeliveryTrace }) {
         const then = t.projectTitle + ' › ' + t.title;
         return <div key={t.id} className="flex flex-wrap items-baseline justify-between gap-1">
           <span>{then}</span>
-          <span className="text-[11px] text-[var(--ink-muted)]">{!task ? '任务已移除' :
+          <span className="text-[12px] text-[var(--ink-muted)]">{!task ? '任务已移除' :
             '当前 · ' + (now !== then ? now + ' · ' : '') + (task.done ? '已完成' : task.waitingFor ? '等待中' : '未完成')}</span>
         </div>;
       })}

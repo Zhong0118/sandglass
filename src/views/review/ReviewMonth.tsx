@@ -52,7 +52,7 @@ export function ReviewMonth({ first, today }: { first: string; today: string }) 
             </div>
           </div>
           <div className="px-3 pb-3">
-            <div className="sg-month-weekdays text-[11.5px]">
+            <div className="sg-month-weekdays text-[12px]">
               {WEEKDAYS.map((w) => <span key={w}>周{w}</span>)}
             </div>
             <div className="grid grid-cols-7 gap-1.5">
@@ -93,7 +93,7 @@ export function ReviewMonth({ first, today }: { first: string; today: string }) 
                 );
               })}
             </div>
-            <div className="mt-3 flex items-center gap-1 text-[11px] text-[var(--ink-muted)]" aria-hidden="true">
+            <div className="mt-3 flex items-center gap-1 text-[12px] text-[var(--ink-muted)]" aria-hidden="true">
               少
               {HEAT.map((_, i) => <i key={i} className="h-2.5 w-2.5 rounded-[2px] border border-[var(--hairline)]" style={{ background: heat(i + 1) }} />)}
               到每日目标

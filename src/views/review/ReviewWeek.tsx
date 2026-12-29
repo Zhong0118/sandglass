@@ -76,7 +76,7 @@ export function ReviewWeek({ start, today }: { start: string; today: string }) {
                   <button key={d.date} type="button" disabled={d.date > today} onClick={() => openReview('day', d.date)}
                     className="grid min-w-0 content-start gap-1.5 rounded-[var(--radius-md)] bg-[var(--bg-elevated)] px-2 py-2 text-left transition-[background-color,transform] duration-150 hover:bg-[var(--bg-hover)] active:scale-[0.98] disabled:opacity-45 disabled:hover:bg-[var(--bg-elevated)] disabled:active:scale-100"
                     style={d.date === today ? { boxShadow: 'inset 0 0 0 1px var(--accent)' } : undefined}>
-                    <span className="flex flex-wrap gap-x-1 text-[11px] text-[var(--ink-muted)]"><span>{weekdayShort(d.date)}</span><span className="num">{Number(d.date.slice(5, 7))}/{Number(d.date.slice(8))}</span></span>
+                    <span className="flex flex-wrap gap-x-1 text-[12px] text-[var(--ink-muted)]"><span>{weekdayShort(d.date)}</span><span className="num">{Number(d.date.slice(5, 7))}/{Number(d.date.slice(8))}</span></span>
                     <span className="font-mono-num text-[17px] font-semibold leading-tight text-[var(--ink-primary)]">{d.minutes ? formatHoursShort(d.minutes) : '—'}</span>
                     <StrataBar strata={d.strata} scale={Math.max(goal, d.minutes)} className="h-1 rounded-[var(--radius-bar)]" track="var(--badge-bg)" />
                     <span className="flex min-h-[20px] flex-wrap items-center gap-1">

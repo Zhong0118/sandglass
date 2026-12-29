@@ -72,6 +72,12 @@
   transform: translateY(-10%) rotate(45deg);
 }
 .sg-writing-bullet::before { content: '•'; font-size: 13px; color: var(--accent-ink); }
+.sg-writing-table { padding-block: 6px; overflow-x: auto; cursor: text; }
+.sg-writing-table table { border-collapse: collapse; min-width: min(100%, 420px); font-size: 0.94em; line-height: 1.55; }
+.sg-writing-table :is(th, td) { padding: 5px 12px 5px 0; border-bottom: 1px solid var(--hairline); text-align: left; vertical-align: top; }
+.sg-writing-table :is(th, td) + :is(th, td) { padding-left: 12px; }
+.sg-writing-table th { border-color: var(--hairline-strong); font-weight: 600; color: var(--ink-secondary); }
+.sg-writing-table tr:not(:first-child):hover td { background: var(--bg-hover); }
 .sg-writing-edge { display: flex; position: relative; height: 16px; }
 .sg-writing-grip {
   flex: 1;

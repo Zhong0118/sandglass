@@ -56,14 +56,14 @@ export function RelatedNotes({
               >
                 <Icon size={12} className="shrink-0" style={{ color: 'var(--ink-muted)' }} />
                 <span className="min-w-0 flex-1 truncate">{n.title || '未命名笔记'}</span>
-                <span className="num shrink-0 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                <span className="num shrink-0 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
                   {isoDateOfTs(n.updatedAt).slice(5)} {formatTimeHHMM(n.updatedAt)}
                 </span>
               </button>
             );
           })}
           {notes.length > limit && (
-            <span className="pt-1 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+            <span className="pt-1 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
               还有 {notes.length - limit} 篇，可在笔记页「按项目」查看
             </span>
           )}

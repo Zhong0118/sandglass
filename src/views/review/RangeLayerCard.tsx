@@ -21,7 +21,7 @@ function Row({ label, value, foot, children }: { label: string; value?: ReactNod
         <span className="text-xs text-[var(--ink-on-dark-muted)]">{label}</span>
         {value !== undefined && <span className="font-mono-num text-base font-semibold">{value}</span>}
       </div>
-      {foot && <div className="mt-0.5 text-right text-[11.5px] text-[var(--ink-on-dark-muted)]">{foot}</div>}
+      {foot && <div className="mt-0.5 text-right text-[12px] text-[var(--ink-on-dark-muted)]">{foot}</div>}
       {children}
     </div>
   );
@@ -43,7 +43,7 @@ export function RangeLayerCard({ title, code, range, unit, spend }: {
     <aside aria-label={title} className="min-w-0 rounded-[var(--radius-lg)] bg-[var(--bg-chamber)] px-5 py-4 text-[var(--ink-on-dark)] shadow-[var(--shadow-chamber)]">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="sg-display text-lg">{title}</h2>
-        <span className="font-mono-num text-[11px] text-[var(--ink-on-dark-accent)]">{code}</span>
+        <span className="font-mono-num text-[12px] text-[var(--ink-on-dark-accent)]">{code}</span>
       </div>
       <Row label="专注" value={formatHoursShort(range.focusMinutes)} foot={[
         range.prevFocusMinutes ? `比上${unit} ${delta >= 0 ? '+' : '−'}${formatHoursShort(Math.abs(delta))}` : `上${unit}没有专注记录`,
@@ -54,7 +54,7 @@ export function RangeLayerCard({ title, code, range, unit, spend }: {
         {range.projects.length > 0 && (
           <>
             <StrataBar strata={range.projects} scale={range.focusMinutes} className="mt-2 h-1.5 gap-0.5 rounded-[var(--radius-bar)]" track="transparent" />
-            <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[var(--ink-on-dark-muted)]">
+            <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-[var(--ink-on-dark-muted)]">
               {range.projects.map((s) => (
                 <span key={s.projectId ?? 'general'} className="inline-flex min-w-0 items-center gap-1">
                   <i className="h-[7px] w-[7px] shrink-0 rounded-[var(--radius-dot)]" style={{ background: s.color }} />
@@ -67,7 +67,7 @@ export function RangeLayerCard({ title, code, range, unit, spend }: {
       </Row>
       <Row label="交付验收" value={range.delivered} foot={`上${unit} ${range.prevDelivered}`} />
       <Row label="评级">
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11.5px]">
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px]">
           {range.gradeDays.length ? range.gradeDays.map(({ grade, days }) => (
             <span key={grade ?? 'rest'} className="font-mono-num inline-flex items-center gap-1">
               <GradeBadge g={{ grade }} onDark size="sm" />{days}
@@ -78,7 +78,7 @@ export function RangeLayerCard({ title, code, range, unit, spend }: {
       <Row label="心情">
         <div className="mt-2 flex flex-wrap gap-3">
           {range.moodDays.map((days, i) => (
-            <span key={i} className="font-mono-num inline-flex items-center gap-1 text-[11.5px]" style={{ color: days ? undefined : 'var(--ink-on-dark-muted)' }}>
+            <span key={i} className="font-mono-num inline-flex items-center gap-1 text-[12px]" style={{ color: days ? undefined : 'var(--ink-on-dark-muted)' }}>
               <span style={{ opacity: days ? 1 : 0.5 }}><MoodIcon mood={i + 1} size={16} onDark /></span>{days}
             </span>
           ))}

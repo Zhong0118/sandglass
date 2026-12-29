@@ -12,7 +12,7 @@ export function MaterialReuse({ projectId, kind, value, origin }: {
   const anchor = useRef<HTMLButtonElement>(null);
   const matches = alsoUsedIn(projects, projectId, kind, value);
   const destinations = new Map(matches.map(m => [m.projectId, m.projectTitle]));
-  const style = 'shrink-0 text-[11px] text-[var(--ink-muted)]';
+  const style = 'shrink-0 text-[12px] text-[var(--ink-muted)]';
   if (!destinations.size) return null;
   if (!origin) return <span className={style}>也用于 {destinations.size}</span>;
   const go = (id: string) => {

@@ -1,4 +1,5 @@
 import { keys } from '../platform/system';
+import { names, useAssistant } from '../assistant/state';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -15,6 +16,7 @@ import {
   FolderTree,
   Maximize2,
   Minimize2,
+  Monitor,
   Moon,
   NotebookPen,
   Play,
@@ -24,6 +26,7 @@ import {
   Settings,
   Sun,
   CircleHelp,
+  MessagesSquare,
 } from 'lucide-react';
 import { MOTIF_LIST } from '../domain/motifs';
 import { phaseName } from '../domain/phase';
@@ -83,6 +86,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
     timer,
   } = useSandglassStore();
   const appearance = useAppearance();
+  const { animal, mode } = useAssistant(s => s.prefs);
   const pickingNext = cmdkSwitch && !timerIsActive(timer);
 
   const [query, setQuery] = useState('');
@@ -141,6 +145,13 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
         icon: <Plus size={15} />,
         run: newTask,
       },
+      ...(mode === 'off' ? [] : [{
+        id: 'act-assistant', group: '操作', label: '问问' + names[animal], hint: '项目助理 · AI · Ctrl / ⌘ J',
+        icon: <MessagesSquare size={15} />, run: () => { close(); useAssistant.getState().open(); },
+      }, {
+        id: 'act-assistant-history', group: '操作', label: '对话记录', hint: '查找、置顶或归档话题',
+        icon: <MessagesSquare size={15} />, run: () => { close(); useAssistant.getState().open({ history: true }); },
+      }]),
       {
         id: 'act-triage',
         group: '操作',
@@ -236,6 +247,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
       { id: 'nav-telemetry', group: '页面', label: '复盘', icon: <BarChart3 size={15} />, run: go('telemetry') },
       { id: 'nav-notes', group: '页面', label: '笔记', icon: <FileText size={15} />, run: go('notes') },
       { id: 'nav-files', group: '页面', label: '文件地图', icon: <FolderTree size={15} />, run: go('files') },
+      { id: 'nav-screen', group: '页面', label: '屏幕时间 · 应用与键鼠', icon: <Monitor size={15} />, run: go('screen') },
       { id: 'nav-due', group: '页面', label: '到期事项', icon: <CalendarClock size={15} />, run: go('due') },
       { id: 'nav-settings', group: '页面', label: '设置', icon: <Settings size={15} />, run: go('settings') },
     ];
@@ -361,6 +373,8 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
     updateSettings,
     cmdkSwitch,
     pickingNext,
+    animal,
+    mode,
   ]);
 
   const filtered = useMemo(() => {
@@ -399,7 +413,12 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
       },
     };
     const matches = [...byTitle, ...rest].sort((a, b) => Number(!!a.archived) - Number(!!b.archived));
-    return [...matches.slice(0, 30), capture];
+    const ask = actions.find(a => a.id === 'act-assistant');
+    const quick = ask && /[?？]|怎么|哪些|什么|如何|几点|多久|建议|规划|有空|分钟/.test(title) && !matches.includes(ask) ? [{
+      ...ask, label: ask.label + '「' + title + '」', hint: '先打开快问',
+      run: () => { close(); useAssistant.getState().open({ text: title }); },
+    }] : [];
+    return [...matches.slice(0, 30), ...quick, capture];
   }, [actions, close, cmdkSwitch, query, timer.taskId]);
 
   const activeIndex = Math.min(active, Math.max(0, filtered.length - 1));
@@ -470,7 +489,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
                 className="flex-1 bg-transparent text-sm outline-none"
                 style={{ color: 'var(--ink-primary)' }}
               />
-              <span className="font-mono-num rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px]" style={{ border: '1px solid var(--hairline-strong)', color: 'var(--ink-muted)' }}>
+              <span className="font-mono-num rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[12px]" style={{ border: '1px solid var(--hairline-strong)', color: 'var(--ink-muted)' }}>
                 ESC
               </span>
             </div>
@@ -508,13 +527,13 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
                       </span>
                       <span className="min-w-0 flex-1" style={{ color: 'var(--ink-primary)' }}>
                         <span className="block truncate">{item.label}
-                          {item.hint && <span className="ml-2 text-[11.5px] text-[var(--ink-muted)]">{item.hint}</span>}
+                          {item.hint && <span className="ml-2 text-[12px] text-[var(--ink-muted)]">{item.hint}</span>}
                         </span>
                         {item.note && <NoteMatch raw={item.note.raw} query={query.trim()} />}
                       </span>
-                      {item.archived && <span className="shrink-0 text-[11px] text-[var(--ink-muted)]">已归档</span>}
+                      {item.archived && <span className="shrink-0 text-[12px] text-[var(--ink-muted)]">已归档</span>}
                       {item.openDetails ? (
-                        <span className="flex shrink-0 flex-col text-right text-[10px] text-[var(--ink-muted)]">
+                        <span className="flex shrink-0 flex-col text-right text-[11px] text-[var(--ink-muted)]">
                           {item.group === '已完成任务' && <span>已完成</span>}
                           {item.group === '专注' && <span><kbd>↵</kbd> {pickingNext ? '选择' : cmdkSwitch ? '换任务' : '开始专注'}</span>}
                           {item.group !== '专注' ? <span><kbd>↵</kbd> 打开详情</span> : <span><kbd>{keys.submit}</kbd> 详情</span>}
@@ -525,7 +544,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
                 })
               )}
             </div>
-            <div className="flex gap-3 px-4 py-2 text-[11px]" style={{ borderTop: '1px solid var(--hairline)', color: 'var(--ink-muted)' }}>
+            <div className="flex gap-3 px-4 py-2 text-[12px]" style={{ borderTop: '1px solid var(--hairline)', color: 'var(--ink-muted)' }}>
               <span>↑↓ 选择</span>
               {cmdkSwitch ? (
                 <>
@@ -555,7 +574,7 @@ function NoteMatch({ raw, query }: { raw: string; query: string }) {
   const start = match.index;
   const end = start + match[0].length;
   return (
-    <span className="mt-0.5 block line-clamp-2 break-words text-[11.5px] leading-relaxed text-[var(--ink-secondary)]">
+    <span className="mt-0.5 block line-clamp-2 break-words text-[12px] leading-relaxed text-[var(--ink-secondary)]">
       {start > 22 && '…'}{raw.slice(Math.max(0, start - 22), start)}
       <mark className="rounded-[var(--radius-sm)] bg-[var(--accent-soft)] font-semibold text-[var(--accent-ink)]">{match[0]}</mark>
       {raw.slice(end, end + 36)}{end + 36 < raw.length && '…'}

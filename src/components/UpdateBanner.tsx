@@ -30,7 +30,7 @@ export function UpdateBanner() {
           <div className="pr-5 text-[13px] font-semibold" style={{ color: 'var(--ink-primary)' }}>
             流沙 {banner.version} {ready ? '已安装' : phase === 'downloaded' ? '已下载' : idle ? '可以更新了' : phase === 'failed' ? '更新失败' : '正在更新'}
           </div>
-          {idle && <div className="font-mono-num mt-0.5 text-[11px]" style={{ color: 'var(--ink-muted)' }}>当前 {APP_VERSION}</div>}
+          {idle && <div className="font-mono-num mt-0.5 text-[12px]" style={{ color: 'var(--ink-muted)' }}>当前 {APP_VERSION}</div>}
           {(!idle || banner.summary) && (
             <p className="mt-2 line-clamp-3 whitespace-pre-line leading-relaxed" style={{ color: error ? 'var(--danger)' : 'var(--ink-secondary)' }}>
               {idle ? banner.summary : status}

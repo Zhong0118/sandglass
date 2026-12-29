@@ -1,0 +1,184 @@
+import { execFile, execFileSync } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { modelMaterials, prepareTurn } from '../assistant/answer';
+import { reportFor } from '../assistant/insights';
+import { AGENT_READ_METHODS, AGENT_TOOLS, AGENT_WRITE_METHODS } from '../domain/agentTools';
+import { handleAgentRequest } from '../platform/agentService';
+import { useSandglassStore } from '../store/useSandglassStore';
+import { agentFixture } from './agentFixture';
+import schemas from './mcpTools.json';
+
+const { data, projectId, yesterday } = agentFixture();
+const project = { project_id: projectId };
+const reads = {
+  list_projects: {}, get_project: project, get_task: { task_id: 'child' }, get_today: {},
+  list_deliverables: {}, focus_stats: { days: 2 }, search_notes: { ...project, query: '评审' },
+  get_note: { note_id: 'note' }, get_report: { kind: 'project', ...project },
+};
+const writes = Object.keys(schemas).filter(name => !Object.hasOwn(reads, name));
+const initial = useSandglassStore.getState();
+let dir: string;
+
+beforeAll(() => {
+  // 和安装包使用同一份构建脚本，单独跑 Vitest 也不会误用旧桥。
+  execFileSync(process.execPath, ['scripts/build-mcp.mjs']);
+  dir = mkdtempSync(join(tmpdir(), 'sandglass MCP '));
+  useSandglassStore.setState({ ...data, phase: 'ready' });
+});
+afterAll(() => {
+  useSandglassStore.setState(initial, true);
+  if (dir) rmSync(dir, { recursive: true, force: true });
+});
+
+type Request = { method: string; params?: object };
+function call(name: string, args: object = {}): Request {
+  return { method: 'tools/call', params: { name, arguments: args } };
+}
+
+async function bridge(requests: Request[]) {
+  const run = promisify(execFile)(process.execPath, ['dist-mcp/sandglass-mcp.mjs', '--data-dir', dir], {
+    env: { ...process.env, SANDGLASS_MCP_LIVE_ONLY: '0' }, timeout: 10_000,
+  });
+  run.child.stdin!.end(requests.map((request, id) => JSON.stringify({ jsonrpc: '2.0', id, ...request })).join('\n') + '\n');
+  const { stdout } = await run;
+  // 各次查询独立完成，按 JSON-RPC id 对齐。
+  const rows = stdout.trim().split('\n').map(line => JSON.parse(line)).sort((a, b) => a.id - b.id);
+  expect(rows.map(row => row.id)).toEqual(requests.map((_, id) => id));
+  return rows.map(row => row.result);
+}
+
+it('发布的 27 个工具保留名称、读写分类、必填参数、类型和嵌套枚举', async () => {
+  const [hello, list] = await bridge([{ method: 'initialize', params: { protocolVersion: '2024-11-05' } }, { method: 'tools/list' }]);
+  expect(hello).toMatchObject({ protocolVersion: '2024-11-05', serverInfo: { name: 'sandglass', version: __APP_VERSION__ } });
+  expect(hello.instructions).toContain('先读后写');
+  expect([...AGENT_READ_METHODS].sort()).toEqual(Object.keys(reads).sort());
+  expect([...AGENT_WRITE_METHODS].sort()).toEqual([...writes].sort());
+  expect(list.tools).toEqual(AGENT_TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })));
+  // 允许修订说明文字，保留名为 description 的业务参数。
+  const published = Object.fromEntries(AGENT_TOOLS.map(({ name, inputSchema }) => [name, inputSchema]));
+  const contract = JSON.stringify(published, (key, v) => key === 'description' && typeof v === 'string' ? undefined : v);
+  expect(JSON.parse(contract)).toEqual(schemas);
+});
+
+const queries = [
+  ...Object.entries(reads).map(([name, args]) => call(name, args)),
+  call('get_project', { ...project, confirmed_from: yesterday, confirmed_to: yesterday, limit: 1 }),
+];
+
+function checkFacts(results: { isError?: boolean; content: { type: string; text: string }[] }[], offline: boolean) {
+  const [projects, legacy, task, today, cards, focus, notes, note, report, dated] = results.map(result => {
+    const [{ type, text }] = result.content;
+    expect(result.isError, text).toBeFalsy();
+    expect(type).toBe('text');
+    expect(text.includes('最近一次保存的内容，只读')).toBe(offline);
+    return JSON.parse(offline ? text.slice(0, text.lastIndexOf('\n')) : text);
+  });
+  expect(projects).toEqual(expect.arrayContaining(data.projects.map(p => expect.objectContaining({ id: p.id, title: '论文' }))));
+  expect(legacy).toMatchObject({ id: projectId, groupName: '研究', scheduleLinks: [{ projectId: data.projects[1].id }] });
+  const materials = modelMaterials(data, { projects: [projectId], notes: [] }).项目资料![0];
+  expect(legacy.paging.openTasks).toEqual({ total: 2, nextOffset: null });
+  expect(legacy.phases).toContainEqual(expect.objectContaining({ id: data.tasks[0].milestoneId, tasks: '0/2', current: true }));
+  expect(materials).toMatchObject({ 进度: legacy.progress, 任务数: 2, 非周期任务: 2, 已完成任务: 0, 任务节选: expect.arrayContaining([
+    expect.objectContaining({ 任务: task.title, 转出自: '整理表格', 关联交付物: task.deliverable.title,
+      安排日期: task.scheduledDate, 安排结束: task.scheduledEndDate, 截止: task.dueDate }),
+  ]) });
+  expect(legacy).not.toHaveProperty('confirmations');
+  expect(legacy.paging).not.toHaveProperty('confirmations');
+  expect(task).toMatchObject({ id: 'child', projectId, fromStep: { taskId: 'parent', stepId: 's1', index: 0 } });
+  expect(today.todo).toContainEqual(expect.objectContaining({ id: 'child', scheduledDate: yesterday,
+    scheduledEndDate: data.tasks[0].scheduledEndDate, dueDate: data.tasks[0].dueDate }));
+  if (offline) expect(today).not.toHaveProperty('timer');
+  else expect(today.timer.state).toBe('idle');
+  expect(notes).toMatchObject([{ id: 'note', snippet: '第二条需补单位' }]);
+  expect(note).toMatchObject({ id: 'note', projectId, content: '第二条需补单位' });
+  expect(report).toMatchObject({ kind: 'project', project: '论文', markdown: expect.any(String) });
+  expect(cards).toContainEqual(expect.objectContaining({ projectId, id: 'form', status: 'review' }));
+  expect(dated).toMatchObject({
+    confirmations: [{ projectId, deliverableId: 'pdf', currentStatus: 'rework', recordId: 'v2', version: 2, date: yesterday }],
+    paging: { confirmations: { total: 1, nextOffset: null }, deliverables: { total: 2, nextOffset: 1 } },
+  });
+  expect(focus).toMatchObject({ totalMinutes: 30, byProject: [{ projectId, minutes: 30 }],
+    daily: [{ date: yesterday, minutes: 30 }, { minutes: 0 }] });
+}
+
+it('未开启 MCP 时沙雀仍按项目查交付，专注在午夜拆分', () => {
+  const scope = { projects: [projectId], notes: [] };
+  const local = (question: string) => reportFor(data, scope, prepareTurn(data, scope, question).report!, 0);
+  const result = local('昨天哪些交付待验收，哪些验收过？');
+  expect(result.summary).toEqual({ 当前待验收数: 1, 确认交付数: 1 });
+  expect(result.rows.map(row => [row.project, row.id])).toEqual([[projectId, 'form'], [projectId, 'pdf']]);
+  expect(local('昨天专注多久？').summary?.专注秒数).toBe(15 * 60);
+});
+
+it('在线经过应用的读取入口，旧调用省略日期，确认请求不提前删除', async () => {
+  const file = join(dir, 'agent.json');
+  const server = createServer(async (req, res) => {
+    try {
+      if (req.url !== '/rpc' || req.headers.authorization !== 'Bearer test') throw new Error('登记不匹配');
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const { method, args } = JSON.parse(body);
+      const result = await handleAgentRequest(method, args);
+      res.end(JSON.stringify({ ok: true, data: result }));
+    } catch (err) {
+      res.end(JSON.stringify({ ok: false, error: String(err) }));
+    }
+  });
+  server.listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    const addr = server.address();
+    if (!addr || typeof addr === 'string') throw new Error('无法获取测试端口');
+    writeFileSync(join(dir, 'agent-access'), 'enabled');
+    writeFileSync(file, JSON.stringify({ token: 'test', port: addr.port, pid: process.pid }));
+    const rows = await bridge([...queries, call('delete_task', { task_id: 'child' })]);
+    const confirmation = rows.pop();
+    checkFacts(rows, false);
+    expect(JSON.parse(confirmation.content[0].text)).toMatchObject({ id: 'child', pending: true });
+    expect(useSandglassStore.getState().confirmDialog).toBeTruthy();
+    expect(useSandglassStore.getState().tasks).toEqual(data.tasks);
+  } finally {
+    useSandglassStore.getState().resolveConfirm(false);
+    server.close();
+    rmSync(file, { force: true });
+  }
+});
+
+it('离线时 18 个动作全部拒写，撤权后读写均拒绝', async () => {
+  const access = join(dir, 'agent-access');
+  writeFileSync(access, 'enabled');
+  for (const result of await bridge(writes.map(name => call(name)))) {
+    expect(result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('写入需要') }] });
+  }
+  writeFileSync(access, 'disabled');
+  for (const result of await bridge([...queries, ...writes.map(name => call(name))])) {
+    expect(result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('关着') }] });
+  }
+});
+
+// 与桥一致，macOS 用系统 sqlite3，Windows 离线读取要求 Node 22.13+ 或 23.6+。
+const sqlite = process.platform === 'win32' ? process.getBuiltinModule('node:sqlite') : undefined;
+it.runIf(sqlite || existsSync('/usr/bin/sqlite3'))('离线时 9 个读取工具使用同一快照，标注只读且不修改数据库', async () => {
+  const dbPath = join(dir, 'sandglass.db');
+  const create = 'CREATE TABLE sandglass_kv (key TEXT PRIMARY KEY, value TEXT);';
+  const json = JSON.stringify(data);
+  if (sqlite) {
+    const db = new sqlite.DatabaseSync(dbPath);
+    try {
+      db.exec(create);
+      db.prepare("INSERT INTO sandglass_kv VALUES ('snapshot', ?)").run(json);
+    } finally { db.close(); }
+  } else {
+    execFileSync('/usr/bin/sqlite3', [dbPath], { input: create + "INSERT INTO sandglass_kv VALUES ('snapshot','" + json.replaceAll("'", "''") + "');" });
+  }
+  const before = readFileSync(dbPath);
+  writeFileSync(join(dir, 'agent-access'), 'enabled');
+  checkFacts(await bridge(queries), true);
+  expect(readFileSync(dbPath)).toEqual(before);
+});

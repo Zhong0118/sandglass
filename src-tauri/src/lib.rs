@@ -1,5 +1,6 @@
 mod agent;
 mod agent_env;
+mod assistant;
 mod backup;
 mod database;
 mod desktop;
@@ -7,6 +8,7 @@ mod fonts;
 mod materials;
 mod orb;
 mod reminders;
+mod screen_time;
 mod timer;
 mod updater;
 
@@ -20,9 +22,11 @@ pub fn run() {
     let app = builder
         .manage(desktop::DesktopState::default())
         .manage(orb::OrbState::default())
+        .manage(screen_time::Activity::default())
         .manage(timer::TimerStore::default())
         .manage(reminders::ReminderStore::default())
         .manage(agent::AgentState::default())
+        .manage(assistant::Requests::default())
         .manage(materials::Media::default())
         .manage(updater::UpdateState::default())
         .register_asynchronous_uri_scheme_protocol("sgvideo", materials::stream)
@@ -35,6 +39,8 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             desktop::setup_tray(app)?;
+            // 快捷键服务不可用时仍可从托盘录入。
+            let _ = app.handle().plugin(tauri_plugin_global_shortcut::Builder::new().build());
             #[cfg(windows)]
             {
                 use tauri::Manager;
@@ -53,6 +59,13 @@ pub fn run() {
             agent_env::agent_env_check,
             agent_env::agent_setup,
             agent_env::agent_selftest,
+            assistant::assistant_model_status,
+            assistant::assistant_save_key,
+            assistant::assistant_clear_key,
+            assistant::assistant_prepare,
+            assistant::assistant_list_models,
+            assistant::assistant_run,
+            assistant::assistant_cancel,
             backup::backup_write,
             backup::backup_list,
             backup::backup_read,
@@ -62,6 +75,7 @@ pub fn run() {
             desktop::set_close_to_tray,
             desktop::show_main_window_cmd,
             desktop::hide_popover_cmd,
+            desktop::set_capture_shortcut,
             orb::orb_collapse_cmd,
             orb::orb_hide_cmd,
             desktop::open_data_directory,
@@ -71,12 +85,17 @@ pub fn run() {
             materials::delivery::probe_material,
             materials::delivery::capture_delivery,
             materials::delivery::cancel_delivery,
+            materials::delivery::package::package_delivery,
+            materials::delivery::package::clear_package_locations,
             materials::delivery::backup::transfer_copies,
             materials::delivery::backup::unused_copies,
             materials::delivery::backup::clean_copies,
             materials::map::file_map_roots,
+            materials::match_material_paths,
             materials::inspect_material,
             materials::material_content,
+            materials::note_images::save_note_image,
+            materials::note_images::read_note_image,
             materials::release_video,
             desktop::set_tray_labels,
             updater::set_popover_draft,
@@ -84,6 +103,11 @@ pub fn run() {
             updater::install_update,
             updater::finish_windows_update,
             updater::restart_after_update,
+            screen_time::screen_read,
+            screen_time::screen_configure,
+            screen_time::screen_clear,
+            screen_time::screen_app_icons,
+            screen_time::screen_keymap_permission,
             timer::timer_get,
             timer::timer_start,
             timer::timer_toggle,
@@ -91,6 +115,8 @@ pub fn run() {
             timer::timer_finish,
             timer::timer_reset,
             timer::timer_log_distraction,
+            timer::idle::timer_watch_idle,
+            timer::idle::timer_review_idle,
             timer::timer_take_completion,
             timer::timer_unconfirmed,
             timer::timer_confirm,
@@ -101,5 +127,10 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("failed to build Sandglass");
 
-    app.run(desktop::handle_run_event);
+    app.run(|app, event| {
+        if matches!(event, tauri::RunEvent::Exit) {
+            screen_time::finish(app);
+        }
+        desktop::handle_run_event(app, event);
+    });
 }

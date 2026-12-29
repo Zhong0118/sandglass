@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { ArrowRight, CalendarClock, ChevronDown, ChevronRight, Link2, Minus, Plus, X } from 'lucide-react';
-import { applySchedule, cycleKeys, editLinks, keyOf, planSchedule, sameSchedule, scheduleGraph } from '../domain/schedule';
-import type { Choices, ScheduleData, SchedulePlan, ScheduleRequest, ScheduleRow, Scope } from '../domain/schedule';
+import { cycleKeys, editLinks, keyOf, planSchedule, scheduleGraph } from '../domain/schedule';
+import type { Choices, ScheduleData, SchedulePlan, ScheduleRequest, Scope } from '../domain/schedule';
+import { commitSchedule, initialChoice } from '../domain/scheduleDraft';
 import { shiftIso, todayIso } from '../utils/date';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { Dialog } from './Dialog';
@@ -104,13 +105,6 @@ function Details({ plan, choice, flip, setFields }: {
   </>;
 }
 
-function initialChoice(root: ScheduleRow | undefined, request: ScheduleRequest): Choices {
-  const soon = shiftIso(root?.end || todayIso(), 3);
-  const date = request.date ?? (soon > todayIso() ? soon : todayIso());
-  const scope = request.scope ?? (request.target.taskId ? 'only' : root?.links.length ? 'linked' : request.target.milestoneId ? 'later' : 'only');
-  return { date, scope, fields: new Set(), toggleDeadline: new Set(), skip: new Set() };
-}
-
 function snapshot() {
   const { projects, tasks } = useSandglassStore.getState();
   return { projects, tasks };
@@ -148,25 +142,27 @@ export default function ScheduleDialog({ request }: { request: ScheduleRequest }
     setError('');
     try {
       const commit = (current: ScheduleData) => {
-        const changed = current.projects !== base.projects || current.tasks !== base.tasks;
-        if (changed && (links ? current.projects !== base.projects :
-          (drag && !current.projects.includes(drag.after)) || !sameSchedule(plan!, planSchedule(scheduleGraph(current, request), choice)))) {
+        if (!links) {
+          try { return commitSchedule(current, request, choice, plan!); }
+          catch (err) { setBase(current); throw err; }
+        }
+        if (current.projects !== base.projects) {
           setBase(current);
           setLinks(null);
           throw new Error('数据有变化，已刷新预览，请核对后再应用');
         }
-        if (links) {
-          const targets = [...graph.nodes.values()].filter(r => links.has(r.key));
-          const blocked = cycleKeys(graph);
-          if (targets.some(t => blocked.has(t.key))) throw new Error('请取消会形成循环的关联');
-          return editLinks(current, target, targets.map(t => t.target));
-        }
-        return applySchedule(current, plan!);
+        const targets = [...graph.nodes.values()].filter(r => links.has(r.key));
+        const blocked = cycleKeys(graph);
+        if (targets.some(t => blocked.has(t.key))) throw new Error('请取消会形成循环的关联');
+        return editLinks(current, target, targets.map(t => t.target));
       };
-      await useSandglassStore.getState().saveSchedule(commit, links ? '' : `已调整 ${plan!.moves.size} 项排期`, drag);
+      const store = useSandglassStore.getState();
+      const done = links ? '' : `已调整 ${plan!.moves.size} 项排期`;
+      await store.saveSchedule(commit, done, drag);
       if (!links) { close(); return; }
       setBase(snapshot());
-      setChoice(prev => ({ ...prev, scope: links.size ? 'linked' : 'only', skip: new Set(), fields: new Set(), toggleDeadline: new Set() }));
+      setChoice(prev => ({ ...prev, scope: links.size ? 'linked' : 'only',
+        skip: new Set<string>(), fields: new Set<string>(), toggleDeadline: new Set<string>() }));
       setLinks(null);
       body.current?.scrollTo?.(0, 0);
     } catch (err) {

@@ -47,14 +47,14 @@ function SlipBody({ project, ms, onDone }: { project: Project; ms: Milestone; on
     <div className="flex flex-col">
       <div className="flex items-start justify-between gap-3 px-6 pb-3 pt-5">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+          <div className="flex items-center gap-1.5 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
             <span className="h-2 w-2 rounded-[var(--radius-dot)]" style={{ background: project.color }} />
             <span className="truncate">{project.title}</span>
           </div>
           <div className="mt-1 text-sm font-semibold">
             「{label(ms)}」{overdue > 0 ? <>已超期 <span style={{ color: 'var(--danger)' }}>{overdue} 天</span></> : '调整截止日'}
           </div>
-          <div className="font-mono-num mt-0.5 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+          <div className="font-mono-num mt-0.5 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
             {ms.startDate} ~ {ms.date} · 还有 {openTasks.length} 个任务没做完
           </div>
         </div>
@@ -89,7 +89,7 @@ function SlipBody({ project, ms, onDone }: { project: Project; ms: Milestone; on
               <span>
                 后面的阶段一起顺延{plan && plan.delta !== 0 ? ` ${plan.delta} 天` : ''}
                 {cascade && plan && plan.shifted.length > 0 && (
-                  <span className="mt-1 block font-mono-num text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                  <span className="mt-1 block font-mono-num text-[12px]" style={{ color: 'var(--ink-muted)' }}>
                     {plan.shifted.map((m) => `${phaseName(m.title)} → ${m.startDate.slice(5)}~${m.date.slice(5)}`).join('；')}
                   </span>
                 )}

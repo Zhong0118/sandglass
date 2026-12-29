@@ -1,4 +1,6 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { markOf, useMarks } from '../assistant/marks';
+import { revealRecord } from './revealRecord';
+import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { CalendarClock, ChevronRight, ExternalLink, Plus, RefreshCw, X } from 'lucide-react';
 import { EmptyState } from '../components/EmptyState';
 import { PageAction, PageActionButton, PageStatus } from '../components/PageHeaderSlots';
@@ -43,6 +45,7 @@ export function DueView() {
   const [editing, setEditing] = useState<string | null>(null);
   const [showEnded, setShowEnded] = useState(false);
   const today = useToday();
+  const mark = useMarks(s => s.mark);
   const [scope, setScope] = useState<'all' | 'manual' | 'auto'>('all');
   const [day, setDay] = useState('');
 
@@ -62,6 +65,18 @@ export function DueView() {
   }
   const selected = upcoming.get(day);
   const visible = selected ?? scoped;
+  const target = useSandglassStore(s => s.pendingRow?.view === 'due' ? s.pendingRow : undefined);
+  useLayoutEffect(() => {
+    if (!target) return;
+    if (ended.some(item => item.id === target.id)) {
+      if (!showEnded) { setShowEnded(true); return; }
+    } else if (!visible.some(item => item.id === target.id)) {
+      if (scope !== 'all') setScope('all');
+      if (day) setDay('');
+      return;
+    }
+    revealRecord(target);
+  }, [target, ended, showEnded, visible, scope, day]);
   const editingItem = editing && editing !== 'new' ? items.find((i) => i.id === editing) ?? null : null;
   const openNew = () => setEditing('new');
 
@@ -109,7 +124,7 @@ export function DueView() {
               {selected ? <button type="button" className="sg-link flex items-center gap-1 text-xs" aria-label="清除日期筛选" onClick={() => setDay('')}>
                 {day.slice(5)} · {selected.length} 项 <X size={12} aria-hidden />
               </button> : scope === 'manual' && <span className="text-xs text-[var(--ink-muted)]">已到提醒期或已过期，需手动处理</span>}
-              {upcoming.size > 0 && <span className="ml-auto text-[11.5px] text-[var(--ink-muted)]">未来两周 · 点击有标记的日期筛选</span>}
+              {upcoming.size > 0 && <span className="ml-auto text-[12px] text-[var(--ink-muted)]">未来两周 · 点击有标记的日期筛选</span>}
             </div>
             {upcoming.size > 0 && <div className="sg-l1 grid grid-cols-[repeat(14,minmax(0,1fr))] gap-0.5 p-1.5" role="group" aria-label="未来两周的下次到期日">
               {dates.map(date => {
@@ -119,7 +134,7 @@ export function DueView() {
                 return <button type="button" key={date} disabled={!list} aria-pressed={on}
                   aria-label={label + '，' + (list?.length ?? 0) + ' 项到期'}
                   title={list ? list.map(i => i.title).join('、') : undefined} onClick={() => setDay(on ? '' : date)}
-                  className="flex flex-col items-center gap-0.5 rounded-[var(--radius-md)] py-1 text-[11px] text-[var(--ink-muted)] hover:enabled:bg-[var(--bg-hover)] aria-pressed:bg-[var(--accent-soft)]"
+                  className="flex flex-col items-center gap-0.5 rounded-[var(--radius-md)] py-1 text-[12px] text-[var(--ink-muted)] hover:enabled:bg-[var(--bg-hover)] aria-pressed:bg-[var(--accent-soft)]"
                   style={on ? { boxShadow: 'inset 0 0 0 1px var(--accent)' } : undefined}>
                   <span className={date === today ? 'font-semibold text-[var(--accent-ink)]' : ''}>{date === today ? '今天' : weekdayShort(date)}</span>
                   <span className={'font-mono-num text-[13px] ' + (list ? 'font-bold text-[var(--ink-primary)]' : '')}>
@@ -171,9 +186,9 @@ export function DueView() {
               {showEnded && (
                 <div className="sg-l1 mt-1.5 overflow-hidden">
                   {ended.map((item, i) => (
-                    <div key={item.id} className="flex items-center gap-3.5 px-4 py-2.5" style={{ borderTop: i ? '1px solid var(--hairline)' : undefined, color: 'var(--ink-muted)' }}>
+                    <div key={item.id} data-mark={markOf(mark, `due:${item.id}`)} className="sg-record-row flex items-center gap-3.5 px-4 py-2.5" style={{ borderTop: i ? '1px solid var(--hairline)' : undefined, color: 'var(--ink-muted)' }}>
                       <DueIcon category={item.category} />
-                      <button type="button" onClick={() => setEditing(item.id)} className="min-w-0 flex-1 truncate text-left text-[13px] hover:text-[var(--accent-ink)]">
+                      <button type="button" id={'record-' + item.id} onClick={() => setEditing(item.id)} className="min-w-0 flex-1 truncate text-left text-[13px] hover:text-[var(--accent-ink)]">
                         {item.title}
                       </button>
                       <span className="font-mono-num text-xs">{item.endedAt!.slice(5)} 结束</span>
@@ -205,7 +220,7 @@ function Stat({ label, how, value, sub, children }: { label: string; how?: strin
           <span className="font-mono-num text-[22px] font-bold">{value}</span>
         </div>
       )}
-      {sub && <div className="mt-0.5 text-[11.5px] leading-relaxed" style={{ color: 'var(--ink-muted)' }}>{sub}</div>}
+      {sub && <div className="mt-0.5 text-[12px] leading-relaxed" style={{ color: 'var(--ink-muted)' }}>{sub}</div>}
       {children}
     </section>
   );
@@ -220,7 +235,7 @@ function CategoryShare({ share }: { share: Array<{ category: DueItem['category']
       <div aria-hidden="true" className="mb-2 mt-2.5 flex h-2 gap-0.5 overflow-hidden rounded-[var(--radius-bar)]">
         {share.map(s => <span key={s.category} style={{ width: `${(s.cny / total) * 100}%`, background: DUE_COLOR[s.category] }} />)}
       </div>
-      <div className="grid grid-cols-2 gap-x-3.5 gap-y-0.5 text-[11.5px]" style={{ color: 'var(--ink-secondary)' }}>
+      <div className="grid grid-cols-2 gap-x-3.5 gap-y-0.5 text-[12px]" style={{ color: 'var(--ink-secondary)' }}>
         {share.map(s => (
           <span key={s.category} className="flex min-w-0 items-center gap-1.5">
             <i className="h-[7px] w-[7px] shrink-0 rounded-[var(--radius-dot)]" style={{ background: DUE_COLOR[s.category] }} />
@@ -237,15 +252,18 @@ function DueRow({ item, today, first, onOpen }: { item: DueItem; today: string; 
   const left = dueDaysLeft(item, today);
   const price = priceLabel(item);
   const urgent = inRemindWindow(item, today);
+  const mark = useMarks(s => markOf(s.mark, `due:${item.id}`));
   return (
     <div
-      className="group grid grid-cols-[26px_minmax(0,1fr)_112px_120px_88px] items-center gap-3.5 px-4 py-2.5 hover:bg-[var(--bg-hover)]"
+      data-mark={mark}
+      data-room
+      className="sg-record-row group grid grid-cols-[26px_minmax(0,1fr)_112px_120px_88px] items-center gap-3.5 px-4 py-2.5 hover:bg-[var(--bg-hover)]"
       style={{ borderTop: first ? undefined : '1px solid var(--hairline)' }}
     >
       <DueIcon category={item.category} />
       <div className="min-w-0">
         <div className="flex min-w-0 items-center gap-1">
-          <button type="button" onClick={onOpen} className="truncate text-left text-[13px] font-semibold hover:text-[var(--accent-ink)]">
+          <button type="button" id={'record-' + item.id} onClick={onOpen} className="truncate text-left text-[13px] font-semibold hover:text-[var(--accent-ink)]">
             {item.title}
           </button>
           {item.url && (
@@ -261,7 +279,7 @@ function DueRow({ item, today, first, onOpen }: { item: DueItem; today: string; 
             </button>
           )}
         </div>
-        <div className="truncate text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
+        <div className="truncate text-[12px]" style={{ color: 'var(--ink-muted)' }}>
           {DUE_CATEGORY_LABEL[item.category]}
           {item.note && ` · ${item.note}`}
         </div>
@@ -271,11 +289,11 @@ function DueRow({ item, today, first, onOpen }: { item: DueItem; today: string; 
       </div>
       <div className="flex flex-col items-end text-xs leading-snug">
         <span className="font-mono-num">{item.dueDate.slice(5)} {weekdayShort(item.dueDate)}</span>
-        <span className="text-[11.5px]" style={left < 0 ? { color: 'var(--danger)', fontWeight: 600 } : { color: 'var(--ink-muted)' }}>{dueRelative(left)}</span>
+        <span className="text-[12px]" style={left < 0 ? { color: 'var(--danger)', fontWeight: 600 } : { color: 'var(--ink-muted)' }}>{dueRelative(left)}</span>
       </div>
       <div className="flex justify-end">
         {item.autoRenew ? (
-          <span className="flex items-center gap-1 text-[11.5px] text-[var(--ink-muted)]"><RefreshCw size={11} />自动续费</span>
+          <span className="flex items-center gap-1 text-[12px] text-[var(--ink-muted)]"><RefreshCw size={11} />自动续费</span>
         ) : (
           <span className={urgent ? undefined : 'opacity-0 focus-within:opacity-100 group-hover:opacity-100'}>
             <SettleButton item={item} />

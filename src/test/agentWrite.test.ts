@@ -5,6 +5,7 @@ import { createStressSnapshot } from '../data/stressSeed';
 import { AgentInputError, getProject, getToday, runAgentRead } from '../domain/agentApi';
 import { AGENT_INSTRUCTIONS, AGENT_TOOLS, AGENT_WRITE_METHODS } from '../domain/agentTools';
 import { handleAgentRequest } from '../platform/agentService';
+import { timerService } from '../platform/timerService';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { daysFromToday, shiftIso } from '../utils/date';
 
@@ -89,7 +90,7 @@ describe('工具清单', () => {
         await expect(result, t.name).rejects.not.toThrow(/未知/);
       }
     }
-    expect(AGENT_TOOLS).toHaveLength(24);
+    expect(AGENT_TOOLS).toHaveLength(27);
     expect(AGENT_INSTRUCTIONS).toContain('先读后写');
   });
 
@@ -123,11 +124,76 @@ describe('写：任务', () => {
   });
   const openTask = () => st().tasks.find((t) => !t.done && t.recurrence === 'none' && t.projectId)!;
 
+  it('接取、完成和重开保留原任务，允许直接完成，不能把已完成任务直接接走', async () => {
+    const t = openTask();
+    const args = { task_id: t.id };
+    await expect(call('claim_task', { ...args, start_focus: 'yes' })).rejects.toThrow('start_focus');
+    await expect(call('reopen_task', args)).rejects.toThrow('还没有完成');
+    expect(await call('claim_task', args)).toMatchObject({ boardStatus: 'doing', focusStarted: false });
+    await call('complete_task', args);
+    await expect(call('claim_task', args)).rejects.toThrow('reopen_task');
+    await expect(call('reopen_task', { ...args, board_status: 'done' })).rejects.toThrow('board_status');
+    const reopened = await call('reopen_task', { ...args, board_status: 'review' });
+    expect(reopened).toMatchObject({ id: t.id, boardStatus: 'review', done: false });
+    expect(st().tasks.find(x => x.id === t.id)).toMatchObject({ completedAt: null, done: false, subtasks: t.subtasks });
+    await call('complete_task', args);
+    expect(await call('reopen_task', args)).toMatchObject({ boardStatus: 'doing' });
+  });
+
+  it('接取时不抢占已有计时，计时器没启动时不会报成功', async () => {
+    const t = openTask();
+    const timer = st().timer;
+    const startFocus = st().startFocus;
+    const start = vi.fn(async () => {});
+    useSandglassStore.setState({ startFocus: start, timer: { ...timer, running: true, taskId: 'other' } });
+    try {
+      const claim = () => call('claim_task', { task_id: t.id, start_focus: true });
+      expect(await claim()).toMatchObject({ focusStarted: false, warning: expect.any(String) });
+      expect(start).not.toHaveBeenCalled();
+      useSandglassStore.setState({ timer: { ...timer, running: false, startedAt: null, resumedAt: null, accumulatedMs: 0 } });
+      expect(await claim()).toMatchObject({ focusStarted: false, warning: expect.any(String) });
+      expect(start).toHaveBeenCalledTimes(1);
+      start.mockImplementationOnce(async () => {
+        useSandglassStore.setState({ timer: { ...st().timer, running: true, taskId: t.id, revision: timer.revision + 1 } });
+      });
+      expect(await claim()).toMatchObject({ focusStarted: true });
+      expect(start).toHaveBeenLastCalledWith(t.id, undefined, undefined, timer.revision);
+      expect(st().activity[0]).toMatchObject({ object: 'focus', objectId: t.id });
+    } finally {
+      useSandglassStore.setState({ startFocus, timer });
+    }
+  });
+
+  it('子步骤按 ID 幂等更新，主任务完成后仍能补勾，保留完成时间', async () => {
+    const t = openTask();
+    const args = { task_id: t.id };
+    await call('add_subtasks', { ...args, steps: ['复核成本', '确认报价'] });
+    const detail = await call('get_task', args);
+    const [a, b] = (detail.subtaskList as typeof t.subtasks).slice(-2);
+    expect(a.id).toBeTruthy();
+    const setStep = (id: string, done: unknown) => call('update_subtask', { ...args, subtask_id: id, done });
+    await expect(setStep('missing', true)).rejects.toThrow('找不到子步骤');
+    await expect(setStep(a.id, 'false')).rejects.toThrow('true 或 false');
+    expect(await setStep(a.id, true)).toMatchObject({ id: t.id, subtask: { id: a.id, title: a.title, done: true } });
+    await setStep(a.id, true);
+    const result = await call('complete_task', args);
+    expect(result).toMatchObject({ done: true, warning: expect.stringContaining('确认报价') });
+    expect(result.warning).not.toContain('复核成本');
+    const read = () => st().tasks.find(x => x.id === t.id)!;
+    const completedAt = read().completedAt;
+    expect(completedAt).toBeTruthy();
+    expect(await setStep(b.id, true)).toMatchObject({ progress: expect.stringMatching(/^\d+\/\d+$/) });
+    await setStep(a.id, false);
+    expect(read().subtasks.slice(-2)).toEqual([{ ...a, done: false }, { ...b, done: true }]);
+    expect(read()).toMatchObject({ done: true, completedAt });
+    expect(await call('complete_task', args)).toMatchObject({ alreadyDone: true, warning: expect.stringContaining('复核成本') });
+  });
+
   it('add_subtasks：追加、跳过重名，数量有上限', async () => {
     const t = openTask();
     const before = t.subtasks.length;
     const res = await call('add_subtasks', { task_id: t.id, steps: ['打开数据目录', '打开数据目录', '列出三个指标'] });
-    expect(res.added).toEqual(['打开数据目录', '列出三个指标']);
+    expect(res).toMatchObject({ id: t.id, added: ['打开数据目录', '列出三个指标'], skippedDuplicates: 1 });
     expect(st().tasks.find((x) => x.id === t.id)!.subtasks.length).toBe(before + 2);
     await expect(call('add_subtasks', { task_id: t.id, steps: Array(9).fill('x') })).rejects.toThrow('1–8');
   });
@@ -139,7 +205,8 @@ describe('写：任务', () => {
     expect(st().tasks.find((x) => x.id === t.id)).toMatchObject({ dueDate: '2026-12-02', deferCount: 1, scheduledDate: '2026-11-28' });
     const p = st().projects.find((x) => x.id === t.projectId)!;
     const other = p.milestones.find((m) => m.id !== t.milestoneId)!;
-    await call('update_task', { task_id: t.id, due_date: '', scheduled_date: '', board_status: 'review', phase_id: other.id, title: '改个名' });
+    const updated = await call('update_task', { task_id: t.id, due_date: '', scheduled_date: '', board_status: 'review', phase_id: other.id, title: '改个名' });
+    expect(updated).toMatchObject({ id: t.id, title: '改个名', board: 'review', phaseId: other.id, dueDate: null, scheduledDate: null });
     expect(st().tasks.find((x) => x.id === t.id)).toMatchObject({ dueDate: null, scheduledDate: null, scheduledStart: null, boardStatus: 'review', milestoneId: other.id, title: '改个名' });
     await expect(call('update_task', { task_id: t.id })).rejects.toThrow('至少改一项');
     await expect(call('update_task', { task_id: t.id, board_status: 'done' })).rejects.toThrow('board_status');
@@ -261,7 +328,7 @@ describe('写：项目、阶段、交付物', () => {
     await call('update_project', { project_id: id, status: 'blocked', blocked_reason: '等数据' });
     expect(st().projects.find((p) => p.id === id)).toMatchObject({ status: 'blocked', blockedReason: '等数据' });
     const done = await call('update_project', { project_id: id, status: 'done' });
-    expect(done.pending).toBeTruthy();
+    expect(done).toMatchObject({ id, pending: expect.stringContaining('确认') });
     await flush();
     expect(st().projects.find((p) => p.id === id)!.status).toBe('done');
     await expect(call('add_task', { title: 'x', project_id: id })).rejects.toThrow('归档');
@@ -341,7 +408,8 @@ describe('写：笔记与专注', () => {
     const n = await call('write_note', { content: '# 组会纪要\n- 结论 A', project_id: p.id, template: 'meeting', refs: [{ kind: 'milestone', id: ms.id }] });
     const note = st().notes.find((x) => x.id === n.id)!;
     expect(note).toMatchObject({ title: '组会纪要', template: 'meeting', projectId: p.id, refs: [{ kind: 'milestone', id: ms.id }] });
-    await call('write_note', { note_id: n.id, content: '- 补充 B' });
+    await expect(call('write_note', { note_id: n.id, content: '- 补充 B' }))
+      .resolves.toMatchObject({ id: n.id, title: '组会纪要', appended: true });
     expect(st().notes.find((x) => x.id === n.id)!.content).toBe('# 组会纪要\n- 结论 A\n\n- 补充 B');
     await expect(call('write_note', { content: 'x', refs: [{ kind: 'task', id: 'nope' }] })).rejects.toThrow('project_id');
   });
@@ -349,6 +417,17 @@ describe('写：笔记与专注', () => {
   it('focus：没在计时时暂停会报错', async () => {
     await expect(call('focus', { action: 'pause' })).rejects.toThrow('没有在计时');
     await expect(call('focus', { action: 'jump' })).rejects.toThrow('action');
+  });
+
+  it('focus：空闲时受托开始计时，回执与工作台的任务和状态一致', async () => {
+    const taskId = st().tasks.find(t => !t.done && t.projectId === st().projects[0].id)!.id;
+    try {
+      await expect(call('focus', { action: 'start', task_id: taskId, minutes: 25 }))
+        .resolves.toMatchObject({ action: 'start', state: 'running', taskId });
+      expect(st().timer).toMatchObject({ running: true, taskId, targetSeconds: 1500 });
+    } finally {
+      useSandglassStore.setState({ timer: await timerService().reset() });
+    }
   });
 
   it('写方法清单与说明一致', () => {

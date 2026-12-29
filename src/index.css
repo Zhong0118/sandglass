@@ -212,7 +212,7 @@ button {
 }
 .sg-menu-group {
   padding: 4px 8px 4px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-muted);
   border-color: var(--hairline);
   letter-spacing: var(--label-track, 0.04em);
@@ -267,13 +267,18 @@ button {
   font-size: 12px;
   color: var(--ink-primary);
 }
+.sg-calendar .sg-schedule-deadline .rdp-day_button { position: relative; }
+.sg-calendar .sg-schedule-deadline .rdp-day_button::after {
+  content: ''; position: absolute; top: 1px; right: 1px; width: 7px; height: 8px;
+  background: currentColor; clip-path: polygon(0 0,100% 0,75% 28%,100% 58%,20% 58%,20% 100%,0 100%);
+}
 .sg-calendar .rdp-month_caption {
   padding-left: 4px;
   font-size: 12.5px;
   font-weight: 600;
 }
 .sg-calendar .rdp-weekday {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 400;
   color: var(--ink-muted);
 }
@@ -541,7 +546,7 @@ button {
 }
 .sg-label {
   font-family: var(--label-font);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: var(--label-track);
   text-transform: var(--label-case);
   color: var(--ink-muted);
@@ -601,7 +606,7 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 12px;
   padding: 1px 7px;
   border-radius: var(--radius-sm);
   background: var(--accent-soft);
@@ -615,3 +620,66 @@ button {
   cursor: col-resize !important;
   user-select: none !important;
 }
+
+/* 从工作台的引用跳转后，标出整条记录，焦点离开即恢复。 */
+.sg-record-row:has([data-located]:focus) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 100vmax var(--accent-soft);
+}
+
+/* 助理指到某一行时：编号贴在行首，草案日期写在原日期旁边。各页只加 data-mark，不关心助理怎么展示。 */
+[data-mark] {
+  position: relative;
+  border-radius: var(--radius-md);
+  background-color: var(--accent-soft) !important;
+  outline: 1.5px solid var(--accent);
+}
+:is(.sg-phase-list [data-mark], [data-mark][data-room]) { padding-right: 28px; }
+[data-mark]::before {
+  content: attr(data-mark);
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 0;
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 0 var(--radius-sm) 0 var(--radius-sm);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: 700 12px/20px var(--font-mono);
+  text-align: center;
+  text-indent: 0;
+}
+.sg-cite {
+  display: inline-block;
+  position: relative;
+  min-width: 17px;
+  margin: 0 1px 0 3px;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font: 600 12px/17px var(--font-mono);
+  text-align: center;
+  vertical-align: 1px;
+}
+.sg-cite::after { content: ''; position: absolute; inset: -4px; }
+.sg-cite:is(:hover:enabled, [aria-current]) { background: var(--accent); color: var(--on-accent); }
+.sg-draft {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  /* 深色主题的浅底是半透明的，压在甘特条上时要垫一层实色。 */
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--bg-surface);
+  color: var(--ink-muted);
+  font: 12px/1.6 var(--font-mono);
+  white-space: nowrap;
+}
+[data-mark][data-dark] { background-color: color-mix(in srgb, var(--ink-on-dark) 14%, transparent) !important; }
+.sg-record-row .sg-draft { flex-wrap: wrap; white-space: normal; }
+.sg-shift { flex: none; margin-right: 4px; padding: 0 4px; border-radius: var(--radius-sm); background: var(--accent); color: var(--on-accent); font: 600 11px/16px var(--font-mono); }
+.sg-draft b { color: var(--accent-ink); font-weight: 600; }
+.sg-draft[data-off] b { color: var(--ink-muted); text-decoration: line-through; }

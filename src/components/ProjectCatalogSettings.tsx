@@ -64,7 +64,7 @@ function TagManager() {
         <span key={t} className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] py-0.5 pl-1 pr-1 text-xs" style={{ background: 'var(--badge-bg)' }}>
           <span style={{ color: 'var(--ink-muted)' }}>#</span>
           <CommitInput value={t} ariaLabel={`重命名分类 ${t}`} className="w-[5.5em] !border-transparent !bg-transparent !px-0.5" onCommit={(v) => void renameProjectTag(t, v)} />
-          <span className="font-mono-num whitespace-nowrap text-[10.5px]" style={{ color: 'var(--ink-muted)' }}>
+          <span className="font-mono-num whitespace-nowrap text-[11px]" style={{ color: 'var(--ink-muted)' }}>
             {projectTagUsage(t, projects, templates).label}
           </span>
           <button type="button" onClick={() => void deleteProjectTag(t)} aria-label={`删除分类 ${t}`} className="rounded p-0.5 hover:bg-[var(--bg-hover)]" style={{ color: 'var(--ink-muted)' }}>
@@ -103,7 +103,7 @@ function TemplateCard({ tpl, onChange, onDelete }: { tpl: ProjectTemplate; onCha
     <div className="rounded-[var(--radius-md)] p-3" style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline)' }}>
       <div className="flex items-center gap-2">
         <CommitInput value={tpl.name} ariaLabel="模板名称" className="min-w-0 flex-1 font-semibold" onCommit={(v) => onChange({ ...tpl, name: v })} />
-        <span className="font-mono-num shrink-0 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+        <span className="font-mono-num shrink-0 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
           {tpl.phases.length} 段 · {templateDays(tpl)} 天
         </span>
         <button type="button" onClick={onDelete} aria-label={`删除模板 ${tpl.name}`} className="rounded p-1 hover:bg-[var(--bg-hover)]" style={{ color: 'var(--ink-muted)' }}>
@@ -113,7 +113,7 @@ function TemplateCard({ tpl, onChange, onDelete }: { tpl: ProjectTemplate; onCha
       <ol className="mt-2 flex flex-col gap-1.5">
         {tpl.phases.map((p, i) => (
           <li key={`${i}-${p.title}`} className="flex items-center gap-2 text-xs">
-            <span className="font-mono-num w-5 shrink-0 text-right text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+            <span className="font-mono-num w-5 shrink-0 text-right text-[12px]" style={{ color: 'var(--ink-muted)' }}>
               {i + 1}
             </span>
             <CommitInput value={p.title} ariaLabel={`第 ${i + 1} 段名称`} className="min-w-0 flex-1" onCommit={(v) => setPhase(i, { title: v })} />
@@ -124,7 +124,7 @@ function TemplateCard({ tpl, onChange, onDelete }: { tpl: ProjectTemplate; onCha
               className="font-mono-num w-16 text-right"
               onCommit={(v) => setPhase(i, { days: normalizePhaseDays(v) })}
             />
-            <span className="shrink-0 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+            <span className="shrink-0 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
               天
             </span>
             <button
@@ -142,7 +142,7 @@ function TemplateCard({ tpl, onChange, onDelete }: { tpl: ProjectTemplate; onCha
       <button
         type="button"
         onClick={() => onChange({ ...tpl, phases: [...tpl.phases, { title: `阶段 ${tpl.phases.length + 1}`, days: 7 }] })}
-        className="mt-2 inline-flex items-center gap-1 pl-7 text-[11.5px] hover:text-[var(--accent-ink)]"
+        className="mt-2 inline-flex items-center gap-1 pl-7 text-[12px] hover:text-[var(--accent-ink)]"
         style={{ color: 'var(--ink-muted)' }}
       >
         <Plus size={12} />
@@ -198,7 +198,7 @@ export function ProjectCatalogSettings() {
         <div className="mb-2 text-[13px]" style={{ color: 'var(--ink-primary)' }}>
           分类
         </div>
-        <div className="mb-2.5 text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
+        <div className="mb-2.5 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
           分类会显示在甘特图和 {keys.search} 里。点名称可改名，使用该分类的项目和模板会一起更新。
         </div>
         <TagManager />
@@ -207,7 +207,7 @@ export function ProjectCatalogSettings() {
         <div className="mb-2 text-[13px]" style={{ color: 'var(--ink-primary)' }}>
           阶段模板
         </div>
-        <div className="mb-2.5 text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
+        <div className="mb-2.5 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
           新建项目或追加阶段时可预览排期。模板里的交付物在各阶段最后一天到期。
         </div>
         <TemplateManager />

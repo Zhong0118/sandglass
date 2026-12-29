@@ -86,19 +86,23 @@ try {
     if (!$app.HasExited) { $app.Kill(); $app.WaitForExit() }
 }
 
+function Start-TestablePreview {
+    # Elevated hosted runners ignore WebView2 environment overrides. Apply only to
+    # this test executable on the disposable VM, only while creating its webviews.
+    $key = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+    if (!(Test-Path $key)) { New-Item -Path $key -Force | Out-Null }
+    New-ItemProperty -Path $key -Name sandglass.exe -Value '--remote-debugging-port=9248' -PropertyType String | Out-Null
+    try { Start-Preview $true }
+    finally { Remove-ItemProperty -Path $key -Name sandglass.exe }
+}
+
 # Only this disposable, initially empty CI profile is opted in. Never read or print the token.
 Set-Content $access enabled -NoNewline -Encoding utf8NoBOM
 $env:SANDGLASS_MCP_LIVE_ONLY = '1'
 $project = 'Windows CI 资料'
 $task = '重启后复查'
 try {
-    # Elevated hosted runners ignore WebView2 environment overrides. Apply only to
-    # this test executable on the disposable VM, only while creating its webviews.
-    $key = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
-    if (!(Test-Path $key)) { New-Item -Path $key -Force | Out-Null }
-    New-ItemProperty -Path $key -Name sandglass.exe -Value '--remote-debugging-port=9248' -PropertyType String | Out-Null
-    try { $app = Start-Preview $true }
-    finally { Remove-ItemProperty -Path $key -Name sandglass.exe }
+    $app = Start-TestablePreview
     $acl = Get-Acl $config
     $rules = $acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])
     $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
@@ -115,8 +119,10 @@ try {
     Test-Bridge add_task @{ project_id = $project; title = $task } 'id'
     $app.Kill()
     $app.WaitForExit()
-    $app = Start-Preview $true
+    $app = Start-TestablePreview
     Test-Bridge get_project @{ project_id = $project } $task
+    node ./scripts/check-windows-preview.mjs $bridge --restart
+    if ($LASTEXITCODE -ne 0 -or ![PreviewWindow]::FindWorkbench($app.Id)) { throw 'Assistant restart checks failed' }
     $app.Kill()
     $app.WaitForExit()
     Remove-Item Env:SANDGLASS_MCP_LIVE_ONLY

@@ -9,6 +9,8 @@ import { computeAttention, pauseLabel, type AttentionItem } from '../../domain/a
 import { onHomeTracks } from '../../domain/projectStatus';
 import { resumeTaskOf } from '../../domain/resume';
 import type { ProjectHealthItem, TodayStats } from '../../domain/telemetry';
+import { useDevice } from '../../platform/screenTime';
+import { DeviceSummary } from '../../components/DeviceSummary';
 import type { DueItem, Project, Task } from '../../domain/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { GradeButton } from '../../components/Grade';
@@ -17,7 +19,18 @@ import { desktopBridge } from '../../platform/desktop';
 import { DueIcon, SettleButton } from '../due/dueUi';
 
 const borderTop = '1px solid var(--hairline)';
-const actionClass = 'px-btn flex h-7 items-center rounded-[var(--radius-btn)] px-2.5 text-xs font-medium';
+
+/** 每行一个操作：出了问题的用按钮，其余是文字链接，一眼看出先处理哪几行 */
+function RowAction({ urgent, title, onClick, children }: { urgent?: boolean; title?: string; onClick: () => void; children: string }) {
+  return (
+    <button type="button" onClick={onClick} title={title}
+      className={urgent
+        ? 'px-btn flex h-7 shrink-0 items-center rounded-[var(--radius-btn)] !border-[var(--accent)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--accent-ink)]'
+        : 'sg-link flex h-7 shrink-0 items-center'}>
+      {children}
+    </button>
+  );
+}
 
 function PauseDetail({ project, today, withTitle }: { project: Project; today: string; withTitle?: boolean }) {
   const openProject = useSandglassStore(s => s.openProject);
@@ -86,15 +99,12 @@ function AttentionRow({ item, tasks, first, today }: { item: AttentionItem; task
               <span className="font-semibold" style={{ color: reason.tone === 'accent' ? 'var(--accent-ink)' : `var(--${reason.tone})` }}>{reason.head}</span>{reason.tail}
             </span>
             {others.length > 0 && (
-              <span className="shrink-0 text-[11.5px]" style={{ color: 'var(--ink-muted)' }} title={others.map((r) => r.head).join('\n')}>另有 {others.length} 处</span>
+              <span className="shrink-0 text-[12px]" style={{ color: 'var(--ink-muted)' }} title={others.map((r) => r.head).join('\n')}>另有 {others.length} 处</span>
             )}
           </div>
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          <button type="button" className={actionClass} onClick={onClick} title={resumeTask ? `接着做：${resumeTask.title}` : undefined}
-            style={{ background: 'var(--bg-surface)', borderColor: 'var(--accent)', color: 'var(--accent-ink)' }}>
-            {label}
-          </button>
+        <div className="ml-auto flex shrink-0 items-center gap-4">
+          <RowAction urgent={reason.tone === 'danger'} onClick={onClick} title={resumeTask ? `接着做：${resumeTask.title}` : undefined}>{label}</RowAction>
           {reason.kind === 'stale' && <AttentionPlanButton project={project} pause />}
         </div>
       </div>
@@ -106,7 +116,7 @@ function AttentionRow({ item, tasks, first, today }: { item: AttentionItem; task
 /** 首页最多列几项快到期的到期事项（F8） */
 const DUE_LIMIT = 3;
 
-function DueAttentionRow({ item, today, first }: { item: DueItem; today: string; first: boolean }) {
+function DueAttentionRow({ item, today }: { item: DueItem; today: string }) {
   const jumpTo = useSandglassStore((s) => s.jumpTo);
   const endDueItem = useSandglassStore((s) => s.endDueItem);
   const left = dueDaysLeft(item, today);
@@ -117,29 +127,17 @@ function DueAttentionRow({ item, today, first }: { item: DueItem; today: string;
     ? `${item.amount === null ? '' : ` ${formatMoney(item.amount, item.currency)}`}，不想续记得取消`
     : detail ? ` · ${detail}` : '';
   return (
-    <div className="flex items-center gap-3.5 px-4 py-3" style={{ borderTop: first ? undefined : borderTop }}>
-      <span className="-mx-[7px]"><DueIcon category={item.category} size={22} /></span>
-      <div className="min-w-0 flex-1">
-        <button type="button" onClick={() => jumpTo('due')} className="block max-w-full truncate text-left text-[13px] font-semibold hover:text-[var(--accent-ink)]">
-          {item.title}
-        </button>
-        <div className="mt-0.5 truncate text-[12.5px]" style={{ color: 'var(--ink-secondary)' }} title={head + tail}>
-          <span className="font-semibold" style={{ color: left < 0 ? 'var(--danger)' : 'var(--warning)' }}>{head}</span>{tail}
-        </div>
-      </div>
-      {!item.autoRenew ? (
-        <SettleButton item={item} />
-      ) : item.url ? (
-        <button type="button" className={actionClass} onClick={() => void desktopBridge.openExternal(item.url)}
-          style={{ background: 'var(--bg-surface)', borderColor: 'var(--accent)', color: 'var(--accent-ink)' }}>
-          去管理页
-        </button>
-      ) : (
-        <button type="button" className={actionClass} onClick={() => endDueItem(item.id)}
-          style={{ background: 'var(--bg-surface)', borderColor: 'var(--accent)', color: 'var(--accent-ink)' }}>
-          不再续
-        </button>
-      )}
+    <div className="flex items-center gap-2.5 px-4 py-1.5 text-[12.5px]">
+      <DueIcon category={item.category} size={20} />
+      <button type="button" onClick={() => jumpTo('due')} className="max-w-[45%] shrink-0 truncate text-left font-medium hover:text-[var(--accent-ink)]" title={item.title}>
+        {item.title}
+      </button>
+      <span className="min-w-0 flex-1 truncate" style={{ color: 'var(--ink-secondary)' }} title={head + tail}>
+        <span className="font-semibold" style={{ color: left < 0 ? 'var(--danger)' : 'var(--warning)' }}>{head}</span>{tail}
+      </span>
+      {!item.autoRenew ? <SettleButton item={item} quiet={left >= 0} />
+        : item.url ? <RowAction onClick={() => void desktopBridge.openExternal(item.url)}>去管理页</RowAction>
+        : <RowAction onClick={() => endDueItem(item.id)}>不再续</RowAction>}
     </div>
   );
 }
@@ -157,9 +155,10 @@ export function AttentionColumn({ health, tasks, todayStats, lookaheadDays, vari
   const openProject = useSandglassStore((s) => s.openProject);
   const items = useMemo(() => computeAttention(health, tasks, todayStats.todayDate, lookaheadDays), [health, tasks, todayStats.todayDate, lookaheadDays]);
   const dueItems = useSandglassStore((s) => s.dueItems);
+  const showDue = useDevice(s => s.prefs.due);
   const due = useMemo(
-    () => dueItems.filter((i) => inRemindWindow(i, todayStats.todayDate)).sort((a, b) => a.dueDate.localeCompare(b.dueDate)),
-    [dueItems, todayStats.todayDate],
+    () => !showDue ? [] : dueItems.filter((i) => inRemindWindow(i, todayStats.todayDate)).sort((a, b) => a.dueDate.localeCompare(b.dueDate)),
+    [dueItems, todayStats.todayDate, showDue],
   );
   const openGantt = () => {
     replaceSessionState('calendar.viewMode', 'week', 'gantt');
@@ -219,12 +218,15 @@ export function AttentionColumn({ health, tasks, todayStats, lookaheadDays, vari
                 {showAll ? '收起项目提醒' : `查看全部 · 还有 ${items.length - 5} 个项目需要注意`} <ChevronDown size={12} className={showAll ? 'rotate-180' : ''} />
               </button>
             )}
-            {due.slice(0, DUE_LIMIT).map((item, i) => <DueAttentionRow key={item.id} item={item} today={todayStats.todayDate} first={items.length === 0 && i === 0} />)}
-            {due.length > DUE_LIMIT && (
-              <button type="button" className="flex w-full items-center gap-1.5 px-4 py-2.5 text-[12.5px]" style={{ borderTop, color: 'var(--accent-ink)' }} onClick={() => jumpTo('due')}>
-                还有 {due.length - DUE_LIMIT} 项快到期 <ArrowRight size={12} />
-              </button>
-            )}
+            {due.length > 0 && <div className="py-2" style={{ borderTop: items.length ? borderTop : undefined }}>
+              <div className="flex items-baseline gap-1.5 px-4 pb-0.5 text-xs text-[var(--ink-muted)]">
+                到期事项 <span className="font-mono-num">{due.length}</span>
+                {due.length > DUE_LIMIT && <button type="button" className="sg-link ml-auto inline-flex items-center gap-1" onClick={() => jumpTo('due')}>
+                  还有 {due.length - DUE_LIMIT} 项快到期 <ArrowRight size={12} />
+                </button>}
+              </div>
+              {due.slice(0, DUE_LIMIT).map(item => <DueAttentionRow key={item.id} item={item} today={todayStats.todayDate} />)}
+            </div>}
             {pauseList}
             <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 text-[12.5px]" style={{ borderTop, background: 'var(--bg-elevated)', color: 'var(--ink-muted)' }}>
               {normalCount > 0 && <><CircleCheck size={13} style={{ color: 'var(--success)' }} />{items.length > 0 ? '其余 ' : ''}{normalCount} 个项目暂无提醒</>}
@@ -244,10 +246,16 @@ export function AttentionColumn({ health, tasks, todayStats, lookaheadDays, vari
           </div>
         ) : (
           <EmptyState icon={FolderKanban} className="py-4">
-            还没有推进中的项目。到「项目工作台」新建一个长期项目，或把「规划中」的项目切到「推进中」，它就会出现在这里。
+            {health.some(({ project }) => project.status === 'planned')
+              ? '把规划中的项目切到「推进中」，就能在这里查看提醒。'
+              : '新建项目后，阶段和交付提醒会出现在这里。'}
+            <button type="button" className="sg-link mt-2 flex items-center gap-1" onClick={() => jumpTo('projects')}>
+              项目工作台 <ArrowRight size={13} aria-hidden />
+            </button>
           </EmptyState>
         )}
       </motion.div>
+      <DeviceSummary place="home" date={todayStats.todayDate} scope="day" />
     </section>
   );
 }

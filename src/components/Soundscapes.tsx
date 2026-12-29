@@ -70,7 +70,7 @@ export function SoundscapePicker() {
                 </span>
                 <span className="min-w-0">
                   <span className="block truncate text-[13px] font-medium">{name}</span>
-                  <span className="mt-0.5 block truncate text-[11px] text-[var(--ink-muted)]">{detail}</span>
+                  <span className="mt-0.5 block truncate text-[12px] text-[var(--ink-muted)]">{detail}</span>
                 </span>
               </button>
               <button type="button" aria-pressed={listening} aria-label={(listening ? '停止试听' : '试听') + name}

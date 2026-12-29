@@ -122,7 +122,7 @@ function Row({ project, item, editing, onEdit, onSave, onCancel, onRemove }: {
               <ProjectLinkKind kind={item.kind} label />
               <span className="truncate font-semibold">{item.label}</span>
             </span>
-            <span className="font-mono-num block truncate text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+            <span className="font-mono-num block truncate text-[12px]" style={{ color: 'var(--ink-muted)' }}>
               {link ? displayUrl(link.url) : value}
             </span>
           </button>}

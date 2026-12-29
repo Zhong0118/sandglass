@@ -1,6 +1,6 @@
 name: Release
 
-# 两端独立构建和签名，验收后只生成一次更新清单和一个草稿。
+# 每种架构单独构建和签名，安装验收后生成一份更新清单和发布草稿。
 on:
   push:
     tags: ['v*']
@@ -17,11 +17,15 @@ jobs:
       matrix:
         include:
           - os: macos-latest
-            platform: macos
-            command: dist:mac
+            platform: macos-aarch64
+            arch: aarch64
+            macho: arm64
+          - os: macos-latest
+            platform: macos-x86_64
+            arch: x86_64
+            macho: x86_64
           - os: windows-latest
             platform: windows
-            command: dist:win
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -33,25 +37,38 @@ jobs:
           node-version: 22
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
+      - name: Install Mac target
+        if: runner.os == 'macOS'
+        run: rustup target add ${{ matrix.arch }}-apple-darwin
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          key: ${{ matrix.platform }}
       - run: npm ci
       - name: Build signed updater bundles
+        shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
-        run: npm run ${{ matrix.command }} -- --config src-tauri/tauri.updater.conf.json
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            npm run dist:mac -- --target ${{ matrix.arch }}-apple-darwin --config src-tauri/tauri.updater.conf.json
+          else
+            npm run dist:win -- --config src-tauri/tauri.updater.conf.json
+          fi
       - name: Collect installers and signatures
         shell: bash
         run: |
           set -eu
           mkdir packages
           if [[ "$RUNNER_OS" == macOS ]]; then
-            cd src-tauri/target/release/bundle
-            cp dmg/*.dmg "$GITHUB_WORKSPACE/packages/"
-            cp macos/Sandglass.app.tar.gz "$GITHUB_WORKSPACE/packages/Sandglass_aarch64.app.tar.gz"
-            cp macos/Sandglass.app.tar.gz.sig "$GITHUB_WORKSPACE/packages/Sandglass_aarch64.app.tar.gz.sig"
+            arch="${{ matrix.arch }}"
+            cd "src-tauri/target/$arch-apple-darwin/release/bundle"
+            test "$(lipo -archs macos/Sandglass.app/Contents/MacOS/sandglass)" = "${{ matrix.macho }}"
+            codesign --verify --deep --strict macos/Sandglass.app
+            cp dmg/*.dmg "$GITHUB_WORKSPACE/packages/Sandglass_${GITHUB_REF_NAME#v}_${arch}.dmg"
+            cp macos/Sandglass.app.tar.gz "$GITHUB_WORKSPACE/packages/Sandglass_${arch}.app.tar.gz"
+            cp macos/Sandglass.app.tar.gz.sig "$GITHUB_WORKSPACE/packages/Sandglass_${arch}.app.tar.gz.sig"
           else
             cp src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe{,.sig} packages/
           fi
@@ -76,6 +93,11 @@ jobs:
         with:
           name: signed-windows
           path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis
+      - name: Test Windows 10 detection and report the actual runner
+        shell: powershell
+        run: |
+          ./scripts/check-windows-runtime.test.ps1
+          ./scripts/check-windows-runtime.ps1
       - name: Exercise the signed Windows installer
         run: ./scripts/smoke-windows.ps1
 

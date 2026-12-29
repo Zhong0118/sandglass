@@ -1,6 +1,8 @@
 import type { StoreApi } from 'zustand';
 import type { ScheduleData, ScheduleRequest } from '../domain/schedule';
+import type { Relocation } from '../domain/localMaterials';
 import type { PlanItem } from '../domain/timePlan';
+import type { PhaseTemplate } from '../domain/projectTemplates';
 import type { NewTaskInput } from '../domain/taskPatch';
 import type { NoteConversion } from '../domain/noteLinks';
 import type { DeliverableInput } from '../domain/deliverables';
@@ -127,6 +129,8 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   backStack: BackEntry[];
   /** 回到原页后要恢复的滚动位置，新页面挂上后由 App 套用 */
   pendingScroll: number | null;
+  pendingRow?: { view: 'due' | 'tasks' | 'projects'; id: string };
+  openRecord: (kind: 'due' | 'task', id: string) => void;
   /** 逾期整理弹窗 */
   triageOpen: boolean;
   reviewTab: 'day' | 'data' | 'archive';
@@ -235,6 +239,7 @@ export interface BackEntry extends NavigationOrigin {
 
 export interface TaskActions {
   convertNoteTodo: (note: NoteItem, offset: number) => NoteConversion | null;
+  promoteStep: (id: string, stepId: string, dueDate: string | null) => Promise<{ task: Task & { fromStep: NonNullable<Task['fromStep']> }; undo: () => boolean }>;
   undoNoteConversion: (conversion: NoteConversion) => boolean;
   addTask: (input: NewTaskInput) => Promise<Task>;
   applyPersonalTodoAction: (action: PersonalTodoAction) => Promise<string>;
@@ -251,7 +256,7 @@ export interface TaskActions {
   toggleSubtask: (taskId: string, subtaskId: string) => Promise<void>;
   breakdownTaskQuick: (taskId: string) => Promise<void>;
   setTriageOpen: (open: boolean) => void;
-  arrangeEndDay: (ids: string[], action: 'tomorrow' | 'clear') => Promise<void>;
+  arrangeEndDay: (ids: string[], action: 'tomorrow' | 'clear' | 'defer') => Promise<void>;
   /** 逾期整理：把一批任务的截止日改到 dueDate（null = 去掉截止日） */
   rescheduleTasks: (ids: string[], dueDate: string | null) => Promise<void>;
 }
@@ -269,8 +274,10 @@ export interface ProjectActions {
     status?: ProjectStatus;
     /** 设置里的阶段模板 id；null / 找不到 = 不预设阶段 */
     templateId?: string | null;
+    /** 仅覆盖本次套用的阶段，不写回模板 */
+    templatePhases?: PhaseTemplate[];
   }) => Promise<Project>;
-  appendProjectTemplate: (projectId: string, templateId: string, startDate: string, prefix?: string) => Promise<boolean>;
+  appendProjectTemplate: (projectId: string, templateId: string, startDate: string, prefix?: string, templatePhases?: PhaseTemplate[]) => Promise<boolean>;
   /** 新增分类；返回清洗后的名字（已存在也返回它），空输入返回 null */
   addProjectTag: (tag: string) => Promise<string | null>;
   /** 重命名分类：设置里的列表与用到它的项目一起改 */
@@ -296,6 +303,7 @@ export interface ProjectActions {
   savePhasePlan: (projectId: string, milestones: Milestone[], deadline: string | null, wrapUp?: { milestoneId: string; moveTo: string | null }) => Promise<number>;
   /** 切换项目状态：阻塞要带原因；已完成先确认，记下完成时间并移到「已归档」 */
   setProjectStatus: (id: string, status: ProjectStatus, reason?: string, patch?: Partial<Project>) => Promise<boolean>;
+  saveProjectGroup: (original: string | null, name: string, members: string[]) => boolean;
   /** 拖拽排序：把 activeId 移到 overId 的位置（项目标签、甘特图、首页轨道共用这一顺序） */
   moveProject: (activeId: string, overId: string) => Promise<void>;
   deleteProject: (id: string) => Promise<boolean>;
@@ -349,6 +357,7 @@ export interface FocusActions {
   /** 设为专注目标：空闲时只切换目标；进行中会保存当前一轮并为新目标开始计时 */
   setFocusTarget: (taskId: string) => Promise<void>;
   logDistraction: (reason: string) => Promise<void>;
+  reviewIdle: (startedAt: number, seconds: number, finished: boolean, choice: import('../platform/idleReminder').IdleChoice) => Promise<void>;
   finishFocusSession: (markTaskDone?: boolean, toggle?: TaskActions['toggleTaskDone']) => Promise<void>;
   completeFocusedTask: (taskId: string) => Promise<void>;
   resetFocusTimer: () => Promise<void>;
@@ -372,6 +381,8 @@ export interface DueActions {
 }
 
 export interface PersistenceActions {
+  relocateMaterials: (moves: Relocation[]) => Promise<void>;
+  saveAssistantPlan: (edit: AssistantEdit) => Promise<() => Promise<void>>;
   saveSchedule: (edit: (data: ScheduleData) => ScheduleData, done: string, drag?: ScheduleRequest['drag']) => Promise<void>;
   hydrate: () => Promise<void>;
   /** 防抖保存（立即返回）；失败时弹出提示 */
@@ -392,3 +403,6 @@ export interface PersistenceActions {
 
 export type SetStore = StoreApi<SandglassStore>['setState'];
 export type GetStore = StoreApi<SandglassStore>['getState'];
+
+export type AssistantPatch = Partial<Pick<SandglassStore, 'projects' | 'tasks' | 'dailyReviews' | 'dueItems'>>;
+export type AssistantEdit = (state: SandglassStore) => AssistantPatch;

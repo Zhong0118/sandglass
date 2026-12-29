@@ -1,4 +1,5 @@
 import type { PersonalTodoLane, Task, TaskBoardStatus } from './types';
+import { shiftPlan, validEndDate } from './taskDates';
 import { patchWaiters, releaseWaiters } from './waiting';
 import { deferCountAfter } from './reschedule';
 import { daysFromToday, shiftIso, shiftMonthIso, todayIso } from '../utils/date';
@@ -22,6 +23,7 @@ export interface NewTaskInput {
   followUpDate?: string | null;
   dueDate?: string | null;
   scheduledDate?: string | null;
+  scheduledEndDate?: string | null;
   scheduledStart?: string | null;
   scheduledEnd?: string | null;
   estimatedMinutes?: number;
@@ -53,6 +55,7 @@ export function buildTask(input: NewTaskInput, id: string, now: number): Task {
     priority: input.priority ?? 'medium',
     dueDate: input.dueDate !== undefined ? input.dueDate : null,
     scheduledDate: input.scheduledDate ?? null,
+    ...(input.scheduledEndDate && { scheduledEndDate: validEndDate(input) }),
     scheduledStart: input.scheduledStart ?? null,
     scheduledEnd: input.scheduledEnd ?? null,
     estimatedMinutes: input.estimatedMinutes ?? 30,
@@ -100,6 +103,9 @@ export function applyTaskPatch(
   if (!target) return { tasks, newlyDone: false, released: [] };
   const merged: Task = { ...target, ...patch, updatedAt: now };
   if (merged.projectId && merged.personalTodoLane) merged.personalTodoLane = null;
+  if (patch.scheduledDate !== undefined && patch.scheduledEndDate === undefined && target.scheduledEndDate)
+    merged.scheduledEndDate = shiftPlan(target, merged.scheduledDate);
+  if (merged.scheduledEndDate) merged.scheduledEndDate = validEndDate(merged);
   if (patch.dueDate !== undefined) merged.deferCount = deferCountAfter(target, patch.dueDate);
   if (patch.boardStatus !== undefined) {
     merged.done = patch.boardStatus === 'done';
@@ -132,6 +138,7 @@ export function applyTaskPatch(
         waitingFor: null,
         followUpDate: null,
         spawnedNext: false,
+        fromStep: undefined,
         completedAt: null,
         dueDate: nextDue,
         scheduledDate: nextDue && rolled && rolled > nextDue ? nextDue : rolled,
@@ -153,4 +160,11 @@ export function applyTaskPatch(
   return {
     tasks: updated, released: released.filter(t => !t.done), newlyDone,
   };
+}
+
+/** 当时排在前面的步骤中，只计仍留在原处的项。旧版没有前序记录，沿用原下标。 */
+export function stepPosition(rows: (Task | { id: string })[], link: NonNullable<Task['fromStep']>) {
+  if (!link.preceding) return link.index;
+  const preceding = new Set(link.preceding);
+  return rows.filter(r => preceding.has(('boardStatus' in r ? r.fromStep?.stepId : r.id) ?? '')).length;
 }

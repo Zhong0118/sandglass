@@ -1,9 +1,12 @@
 # Windows x64 适配路线图
 
-本轮以 Windows 11 x64 为目标。沿用 [桌面平台适配约定](../DESIGN.md#桌面平台适配)，共享工作台、四套主题、计时逻辑、SQLite 快照、交付记录和 MCP 工具。只在平台接口和构建配置里处理系统差异。
+Windows 11 x64 和 **Windows 10 22H2 x64（19045，兼容测试中）** 共用同一个当前用户 NSIS 安装包、业务代码和更新通道。沿用 [桌面平台适配约定](../DESIGN.md#桌面平台适配)。Windows 10 实机验收待完成，范围不含旧版 Windows 10、32 位系统和 ARM64 模拟运行。
+
+[Windows 10 22H2 常规支持](https://learn.microsoft.com/en-us/windows/release-health/release-information) 已于 2025 年 10 月 14 日结束。微软仍将为该版本提供 [Edge 和 WebView2 更新](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-supported-operating-systems)，至少持续到 2028 年 10 月，接收这两项更新无需加入 ESU。操作系统的安全更新另有条件。
 
 ## 版本和进度
 
+- **Windows 10 兼容预览**　2026-12-26，[基于 3.12.0 的 `abd6df2` 安装验收](https://github.com/Zhong0118/sandglass/actions/runs/51889228249)通过。前端 909 项、Windows Rust 84 项。两个 Windows Server 2025 x64 环境（构建 26100、WebView2 158）均通过 PowerShell 5.1 预检用例、安装和交互测试，分别使用 Node 22.24.0、24.15.0。两台均正确报告 `Win10Target=False`。仍需在 Windows 10 22H2 标准账户验证安装、旧运行时更新和实际交互。
 - **Preview 2 已通过**　[`8e21d08` 的 Windows 验收](https://github.com/Zhong0118/sandglass/actions/runs/49535272559)覆盖 712 项前端、57 项 Rust 测试。Node 22 和 24.15 的安装版均通过设置页自测、授权与离线检查、从计时数字快慢拖和单击展开。已修复引导页换主题重复入场，调整 Windows 默认字体回退。
 - **Preview 3 已通过**　[`c07b4a6` 构建与安装验收](https://github.com/Zhong0118/sandglass/actions/runs/49548951189)覆盖 741 项前端、69 项 Windows Rust、Node 22 和 24.15 双版本安装测试。复用设置与启动检查，只接受匹配的 Windows 包并验证签名。无对应包时明确说明渠道状态。未签名预览包不用于自动安装。
 - **3.7 两端共用**　已合入文件和目录的绑定名称、重复目标与交付选择、本机字体设置和按助手登记与断开。测试 MCP 桥与客户端实际授权分开验收。已有手动配置继续可用。
@@ -13,7 +16,32 @@
 
 ## 正式版与预览版
 
-3.7.0 起，macOS Apple Silicon 和 Windows 11 x64 共用 `main`，推送版本标签后分别打包，合并更新清单并生成一个 GitHub Release 草稿。Windows 在 [Releases](https://github.com/Zhong0118/sandglass/releases/latest) 下载 `Sandglass_<版本>_x64-setup.exe`。应用更新包使用流沙的更新密钥签名，Windows 发布者证书另行处理。
+3.7.0 起，macOS 和 Windows x64 共用 `main`，推送版本标签后分别打包，合并更新清单并生成一个 GitHub Release 草稿。Windows 在 [Releases](https://github.com/Zhong0118/sandglass/releases/latest) 下载 `Sandglass_<版本>_x64-setup.exe`。应用更新包使用流沙的更新密钥签名，Windows 发布者证书另行处理。
+
+### 安装前检查
+
+用准备运行流沙的标准账户检查系统和 **WebView2 Evergreen Runtime**。普通使用无需 Node、Rust 或开发工具。已有源码时，在仓库根目录用 Windows PowerShell 5.1 或 PowerShell 7 执行以下可选命令，安装或修复运行时后可再执行一次。
+
+```powershell
+.\scripts\check-windows-runtime.ps1 | Format-List
+```
+
+[预检脚本](../scripts/check-windows-runtime.ps1) 仅读取系统构建号、工作站类型、处理器架构和 [微软指定的两处 WebView2 版本值](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution)。无需提权，不联网，不启动流沙，不访问工作台数据。若策略禁止运行脚本，可用 `winver`、系统“关于”和“应用和功能”手工核对。
+
+- `Win10Target=True` 表示命中 19045 x64 工作站。Windows 11 和托管 Server 都应为 `False`。虚拟机与实体机需另外注明。
+- `WebView2Machine` 和 `WebView2User` 分别报告机器与当前账户的注册版本。`WebView2Registered` 只说明至少一处有有效版本，`WebView2AtBaseline` 只说明至少一处达到 111。两处不一致时保留两项结果，实际加载情况以启动和交互为准。
+- 两处都为 `missing` 时，首次正常安装会[联网下载引导程序](https://v2.tauri.app/distribute/windows-installer/#downloaded-bootstrapper)。离线、代理受限或运行时损坏时，先从[微软下载页](https://developer.microsoft.com/en-us/microsoft-edge/webview2/)取得 **Evergreen Standalone Installer x64** 并安装或修复。Edge 浏览器版本不能代替运行时版本。
+- `invalid` 包括 `0.0.0.0` 和格式异常的值，`unreadable` 表示无法读取。非空残值可能让安装器跳过首次补装。若没有可用版本，先修复或联系管理员，不要手改注册表，也不要依赖应用内升级补装。
+
+### WebView2 版本依据
+
+[Windows 配置](../src-tauri/tauri.windows.conf.json) 使用 [Tauri 的 minimumWebview2Version](https://v2.tauri.app/reference/config/#minimumwebview2version-1) 请求更新低于 `111.0.0.0` 的运行时。该值依据 [Tailwind CSS 4 的 Chromium 基线](https://tailwindcss.com/docs/compatibility) 和命令面板使用的 [color-mix()](https://developer.chrome.com/docs/css-ui/css-color-mix)。实际部署建议使用最新 Evergreen。
+
+仅重新构建的安装器包含这项变化。按 [Tauri CLI 2.12.6 的 NSIS 模板](https://github.com/tauri-apps/tauri/blob/tauri-cli-v2.12.6/crates/tauri-bundler/src/bundle/windows/nsis/installer.nsi#L591-L681)，旧版更新依赖 EdgeUpdate、网络和权限，可能提示提权、重试或忽略。缺少更新程序时可能跳过，应用内 `/UPDATE` 也会跳过缺失运行时的首次补装。安装结束后仍需复查，应用启动时没有增加版本拦截。
+
+从 `v3.12.0` 标签构建前端，在隔离的 Chromium 中模拟 Windows 用户代理，视口 1280×840。98 忽略 [CSS 分层](https://developer.chrome.com/blog/new-in-chrome-99)，引导按钮顶部落在 1414 px，99 恢复到 673 px。110 下 Ctrl+K 遮罩仍全透明，159 下为 30% 不透明度。复测时从全新引导进入空白工作台，检查按钮可见、主题按网格排布、Ctrl+K 面板居中且背景变暗。这些结果仅覆盖浏览器渲染。
+
+另对 [3.12.0 正式包](https://github.com/Zhong0118/sandglass/releases/tag/v3.12.0) 核对了发布 SHA-256 和 PE 导入表。NSIS 引导程序为 x86，包内 `sandglass.exe` 为 x64，含 MCP 桥。未发现必须使用 Windows 11 的直接导入。主窗口用原生标题栏，无框快捷面板和专注条不依赖 Mica。[托盘定位](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shell_notifyicongetrect)、[DirectWrite](https://learn.microsoft.com/en-us/windows/win32/api/dwrite/nf-dwrite-dwritecreatefactory) 和 [PDF 兼容预览](https://learn.microsoft.com/en-us/uwp/api/windows.data.pdf.pdfdocument) 所用接口在 Windows 10 已有。静态核对无法验证动态加载、窗口合成和系统策略。
 
 ### 如何拿到测试包
 
@@ -21,17 +49,18 @@
 
 测试包沿用项目版本号，按当前账户安装，未签名，Windows 可能提示未知发布者。Preview 2 需要手动安装。Preview 3 的应用内更新仅面向正式签名包，测试包不进入更新清单。验证使用全新测试账户和合成数据，不要覆盖已有工作台。数据库在 `%APPDATA%\com.sandglass.workbench\sandglass.db`。切换电脑时分别迁移 JSON 和 `Sandglass-Copies`，原件路径需要在目标机器重新指定。
 
-## 验收方式
+## 构建与自动验收
 
-- Windows 构建环境使用 Node 22、Rust stable MSVC、C++ Build Tools、Windows SDK 和 WebView2。在仓库根目录依次运行 `npm ci`、`npm run dist:win`、`cargo test --release --locked --target x86_64-pc-windows-msvc --manifest-path src-tauri/Cargo.toml`、`npm test`。安装器位于 `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`。
+- 构建机按 [Tauri Windows 前置要求](https://v2.tauri.app/start/prerequisites/) 安装 C++ Build Tools（使用 C++ 的桌面开发，含 MSVC x64 和 Windows SDK）与 WebView2。用 `node --version` 核对 CI 同系列的 Node 22.x，Office 预览依赖要求至少 22.18。用 `rustc -vV` 和 `rustup target list --installed` 确认 Rust stable MSVC 至少 1.90（Tauri 2.12.7）且已安装 [x86_64-pc-windows-msvc](https://doc.rust-lang.org/rustc/platform-support.html) 目标。构建机可用较新系统。
+- 在仓库根目录依次运行 `npm ci`、`npm run dist:win`、`cargo test --release --locked --target x86_64-pc-windows-msvc --manifest-path src-tauri/Cargo.toml`、`npm test`。安装器位于 `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`。
+- `.\scripts\check-windows-runtime.test.ps1` 用合成数据核对目标识别及注册版本边界。预检报告记录运行器实际环境。仅对对应提交的绿色运行认定自动化通过。托管 Server 的安装测试、模拟用户代理和真实 Windows 10 桌面分开记录。
 - [测试工作流](../.github/workflows/windows-preview.yml) 仅由测试分支推送触发。安装检查脚本只在干净的 Windows CI 账户运行，拒绝已有数据目录。它安装到含中文和空格的路径，等待主窗口标题、数据库与授权标记，检查重复启动、默认拒绝和令牌文件权限。脚本只改临时账户的授权标记，通过安装包内置桥创建合成项目和任务，强制结束进程，重启后查询，再检查离线只读与撤销授权。同时检查字体枚举、字号切换、恢复主题字体及快慢拖动。日志不输出令牌、字体列表或快照。
 - Preview 3 本地已通过 741 项前端及 65 项 macOS Rust 测试。退出前重新检查主窗与托盘草稿、暂停与运行中的计时、配置登记、交付副本和数据库写入。安装器交接期间冻结输入，启动失败可重试。正式签名升级和 Windows 真机交互仍需单独验收。
 - macOS 回归使用 `npm run check`、`cargo test --locked --manifest-path src-tauri/Cargo.toml`。用独立临时构建目录执行 `CARGO_TARGET_DIR="$(mktemp -d)" npm run build:desktop -- --no-sign`，避免覆盖之前的构建包。不启动个人工作台。
-- 只针对对应提交的绿色运行认定自动化验收通过。托管运行器上的安装和进程检查不能代替 Windows 11 交互验收。
 
 ## 适配进度与下一步
 
-| 范围 | 首轮实现及自动化覆盖 | 待 Windows 11 真机核对 |
+| 范围 | 首轮实现及自动化覆盖 | 待 Windows 10 和 11 分别核对 |
 | --- | --- | --- |
 | 托盘和专注条 | 复用 Rust 计时，Windows 用悬停提示。按工作区摆放快捷面板，测试 100%、125%、150%、200% 缩放与负坐标。专注条在本次运行中记住拖动位置，展开时先显示工作台 | 上下及侧边任务栏、隐藏图标区、混合 DPI 跨屏、拔掉显示器、置顶和右键操作、休眠恢复 |
 | 材料和交付 | 保留绑定原文，支持盘符、共享路径、主目录和中文。检查目录下钻、越界、目录联接、大小写不同的文件与副本摘要。用默认程序打开、在资源管理器定位 | 网络盘断开、云占位符、超长路径、占用文件、真实跨机导入及副本恢复 |
@@ -44,6 +73,7 @@
 
 ## 真机与后续验收
 
-1. 使用真实 Windows 11 x64 标准账户完成上述操作，记录系统版本、WebView2 版本、缩放、复现步骤和结果。
-2. 用合成数据验证异常退出、备份轮换、恢复失败、跨版本升级和回退。安装更新前先处理编辑、运行中的专注、交付写入和 MCP 退出。
-3. 后续验证 Windows 发布者证书与真实跨版本更新。当前 Windows 仅提供 x64 NSIS，不提供 MSI、ARM64 或商店渠道。
+1. 在 Windows 10 19045 x64 和 Windows 11 x64 分别用全新标准账户、同一安装包和合成数据验收。记录系统构建号、实体机或虚拟机、安装包版本与 SHA-256、WebView2 版本、缩放和每项结果。不要在个人账户运行 `smoke-windows.ps1`。
+2. 已装 Evergreen 时断网安装并冷启动。缺失、旧版、更新被拒场景仅在可还原的隔离环境验证，记录联网补装、失败提示及手动修复后的复测结果。不要卸载日常系统共享的运行时。
+3. 首次引导后创建中文任务，关窗进托盘、再次启动唤回同一主窗。验证快捷面板失焦收起、透明专注条数字拖动与单击展开、混合缩放及侧边任务栏。缺少 Segoe UI Variable 时核对 Segoe UI 和中文字体回退。再按上表检查跨盘路径、PDF、交付和可选 MCP。
+4. 用合成数据验证异常退出、备份轮换和恢复。另用两个正式签名版本验收升级，核对编辑、计时、交付写入和 MCP 退出保护，升级后复查任务、附件和单实例。签名升级与 Windows 发布者证书分别验收。

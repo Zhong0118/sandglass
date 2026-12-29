@@ -1,4 +1,5 @@
 import { daysFromToday, shiftIso, todayIso } from '../utils/date';
+import { shiftPlan } from './taskDates';
 import { phaseName, sortPhases } from './phase';
 import { deferCountAfter } from './reschedule';
 import type { Project, ScheduleLink, Task } from './types';
@@ -9,6 +10,7 @@ export type ScheduleRequest = {
   target: Target;
   date?: string;
   scope?: Scope;
+  assistant?: { skip: string[] };
   /** 甘特拖动已提交，预览仍从拖动前的阶段顺序和日期算起。 */
   drag?: { before: Project; after: Project };
 };
@@ -247,7 +249,7 @@ export function applySchedule(data: ScheduleData, plan: SchedulePlan): ScheduleD
   });
   const tasks = data.tasks.map(t => {
     const move = plan.moves.get(keyOf(taskRef(t)));
-    return move ? { ...t, scheduledDate: move.nextStart, dueDate: move.nextEnd, deferCount: deferCountAfter(t, move.nextEnd), updatedAt: now } : t;
+    return move ? { ...t, scheduledDate: move.nextStart, ...(t.scheduledEndDate && { scheduledEndDate: shiftPlan(t, move.nextStart) }), dueDate: move.nextEnd, deferCount: deferCountAfter(t, move.nextEnd), updatedAt: now } : t;
   });
   return { projects, tasks };
 }

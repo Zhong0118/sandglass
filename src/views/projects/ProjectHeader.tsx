@@ -1,6 +1,9 @@
+import { markOf, useMarks } from '../../assistant/marks';
+import { DraftDate } from '../../components/DraftMark';
 import { ProjectLinkKind } from '../../components/ProjectLinkKind';
 import { useDialogEscape } from '../../hooks/useDialogKeyboard';
 import { LocalMaterial } from './LocalMaterial';
+import { MaterialVersions } from './MaterialVersions';
 import { MaterialChecks } from './MaterialChecks';
 import { MaterialReuse } from './MaterialReuse';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -9,9 +12,10 @@ import { projectMaterialCount } from '../../domain/deliverables';
 import type { NavigationOrigin } from '../../store/types';
 import { DeliverableResources } from './DeliverableResources';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Archive, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Copy, FileSearch, Flag, FolderOpen, PanelLeft, Plus, X } from 'lucide-react';
+import { Archive, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Copy, FileSearch, Flag, FolderOpen, History, PanelLeft, Plus, X } from 'lucide-react';
 import { PhaseReportButton } from '../../components/PhaseReportButton';
 import { Dialog } from '../../components/Dialog';
+import { useLocalPref } from '../../hooks/useLocalPref';
 import { useToday } from '../../hooks/useToday';
 import { needsFollowUp } from '../../domain/projectStatus';
 import { PinButton } from '../../components/PinButton';
@@ -42,6 +46,7 @@ const Sep = () => <span style={{ color: 'var(--ink-faint, var(--ink-muted))' }}>
 /** 「资料 N」：本地路径和外部链接收进一个下拉，目录原位查看，链接在外部打开 */
 export function ResourceMenu({ project, onBind, origin }: { project: Project; onBind: () => void; origin?: NavigationOrigin }) {
   const [open, setOpen] = useState(false);
+  const [versions, setVersions] = useState(false);
   const [checking, setChecking] = useState(false);
   const [alignRight, setAlignRight] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -110,7 +115,7 @@ export function ResourceMenu({ project, onBind, origin }: { project: Project; on
                   <ProjectLinkKind kind={lnk.kind} />
                   <span className="min-w-0 flex-1 truncate">{lnk.label}</span>
                   <MaterialReuse projectId={project.id} kind={'link'} value={lnk.url} />
-                  <span className="font-mono-num max-w-[45%] shrink-0 truncate text-[10.5px] text-[var(--ink-muted)]">{displayUrl(lnk.url)}</span>
+                  <span className="font-mono-num max-w-[45%] shrink-0 truncate text-[11px] text-[var(--ink-muted)]">{displayUrl(lnk.url)}</span>
                 </button>
               ))}
               <DeliverableResources project={project} origin={origin} onChoose={() => setOpen(false)} />
@@ -118,6 +123,10 @@ export function ResourceMenu({ project, onBind, origin }: { project: Project; on
                 <button type="button" role="menuitem" onClick={() => run(() => setChecking(true))}
                   className="sg-menu-item flex w-full items-center gap-2 text-left text-[var(--ink-muted)]">
                   <FileSearch size={13} />检查本地资料
+                </button>
+                <button type="button" role="menuitem" onClick={() => run(() => setVersions(true))}
+                  className="sg-menu-item flex w-full items-center gap-2 text-left text-[var(--ink-muted)]">
+                  <History size={13} />附件版本
                 </button>
                 <button
                   type="button"
@@ -133,17 +142,19 @@ export function ResourceMenu({ project, onBind, origin }: { project: Project; on
           </>
         )}
       </AnimatePresence>
+      {versions && <MaterialVersions key={project.id} project={project} onClose={() => { setVersions(false); trigger.current?.focus(); }} />}
       {checking && <MaterialChecks projectId={project.id} onClose={() => { setChecking(false); trigger.current?.focus(); }} />}
     </div>
   );
 }
 
-/** 项目头一行：状态 · 起止 · 阶段与任务 · 交付验收 · 投入 · 资料；右边重点项目标记和复制汇报。阻塞原因、已归档另起一行 */
-export function ProjectHeader({ health, onOpenContext, resourceOrigin, compact }: { compact?: boolean; health: ProjectHealthItem; onOpenContext: () => void; resourceOrigin?: NavigationOrigin }) {
+/** 项目头一行：状态 · 上次停在 · 资料。点「项目概况」换成起止、进度、投入、重点标记和复制汇报。阻塞原因、已归档另起一行 */
+export function ProjectHeader({ health, onOpenContext, resourceOrigin }: { health: ProjectHealthItem; onOpenContext: () => void; resourceOrigin?: NavigationOrigin }) {
   const project = health.project;
+  const mark = useMarks(s => markOf(s.mark, `project:${project.id}`));
   const today = useToday();
-  const [details, setDetails] = useState(false);
-  const brief = compact && !details;
+  const [details, setDetails] = useLocalPref('sandglass.project.details', false, (v): v is boolean => typeof v === 'boolean');
+  const brief = !details;
   const quietWait = !!project.blockedFollowUpDate && !needsFollowUp(project.blockedFollowUpDate, today);
   const setProjectStatus = useSandglassStore((s) => s.setProjectStatus);
   // 「阻塞」原因输入框；带上项目 id
@@ -154,7 +165,7 @@ export function ProjectHeader({ health, onOpenContext, resourceOrigin, compact }
   return (
     <>
       <section className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-xs" style={{ color: 'var(--ink-secondary)' }}>
+        <div data-mark={mark} data-room className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-xs" style={{ color: 'var(--ink-secondary)' }}>
           <Select
             ariaLabel="项目状态"
             variant="pill"
@@ -167,6 +178,8 @@ export function ProjectHeader({ health, onOpenContext, resourceOrigin, compact }
             title={STATUS_HINT[project.status]}
             menuWidth={200}
           />
+          {brief && project.status !== 'done' && <PinButton projectId={project.id} pinned={project.pinned} />}
+          <DraftDate mark={`project:${project.id}`} name={project.title + ' 截止日'} />
           {brief ? <div className="min-w-0 flex-1"><ResumeRow key={project.id} project={project} origin={resourceOrigin} /></div> : <>
             <span className="font-mono-num" style={{ color: 'var(--ink-muted)' }}>{range}</span>
             {project.milestones.length > 0 && <>
@@ -202,10 +215,10 @@ export function ProjectHeader({ health, onOpenContext, resourceOrigin, compact }
               复制项目汇报
             </PhaseReportButton>
           </div>}
-          {compact && <button type="button" aria-expanded={details}
+          <button type="button" aria-expanded={details}
             onClick={() => setDetails(!details)} className="sg-link inline-flex items-center gap-1 px-1 py-1">
             项目概况<ChevronDown size={14} className={details ? 'rotate-180' : ''}/>
-          </button>}
+          </button>
         </div>
 
         {project.status === 'blocked' && (
@@ -356,14 +369,14 @@ export function ProjectToolbar({
                   />
                 )}
                 {tab.label}
-                {tab.count !== null && <span className="font-mono-num text-[10.5px] font-normal opacity-80 @max-[510px]:hidden">{tab.count}</span>}
+                {tab.count !== null && <span className="font-mono-num text-[11px] font-normal opacity-80 @max-[510px]:hidden">{tab.count}</span>}
               </button>
             );
           })}
         </div>
 
         {(studioTab === 'board' || studioTab === 'milestones') && project.milestones.length > 0 && (
-          <div className="flex min-w-[108px] flex-1 items-center gap-0.5 @max-[432px]:basis-full">
+          <div className="sg-phase-pick flex min-w-[108px] flex-1 items-center gap-0.5 @max-[432px]:basis-full">
             <Select
               ariaLabel="按阶段筛选"
               title={selected.label}

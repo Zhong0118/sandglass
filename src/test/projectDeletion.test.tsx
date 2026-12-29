@@ -32,8 +32,10 @@ beforeEach(() => {
   vi.spyOn(sandglassRepository, 'save').mockResolvedValue();
   render(<ConfirmDialog />);
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  // 阶段和交付物的延迟保存应在本用例的仓库模拟仍生效时完成。
+  await get().flushPersist(true);
   vi.restoreAllMocks();
   store.setState(initial, true);
 });

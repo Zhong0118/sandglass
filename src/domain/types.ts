@@ -5,7 +5,7 @@ export type MotifKey = 'sandglass' | 'tide' | 'meridian' | 'forest';
 export type MotionMode = 'system' | 'full' | 'reduce';
 export type SoundMode = keyof typeof SOUND_LABEL;
 export type SoundTrack = Exclude<SoundMode, 'off'>;
-export type NavView = 'today' | 'projects' | 'tasks' | 'calendar' | 'telemetry' | 'notes' | 'files' | 'due' | 'settings';
+export type NavView = 'today' | 'projects' | 'tasks' | 'calendar' | 'telemetry' | 'screen' | 'notes' | 'files' | 'due' | 'settings';
 
 export type ProjectStatus = 'planned' | 'active' | 'blocked' | 'done';
 export type TaskPriority = 'low' | 'medium' | 'high';
@@ -96,6 +96,8 @@ export interface Milestone {
 }
 
 export interface Project {
+  /** 可选的一层展示分组，与项目分类、排期关联无关。 */
+  groupName?: string;
   scheduleLinks?: ScheduleLink[];
   id: string;
   title: string;
@@ -121,6 +123,7 @@ export interface Project {
   attentionPause?: { reviewDate: string | null; reason: string };
   links: ProjectLink[];
   localPaths: LocalResource[];
+  materialVersions?: MaterialVersion[];
   deliverables: Deliverable[];
   milestones: Milestone[];
   createdAt: number;
@@ -136,8 +139,16 @@ export interface Subtask {
 /** 临时待办只有「今天」一栏；旧数据里的「以后」读取时并回今天（2.7.6 U6） */
 export type PersonalTodoLane = 'today';
 
+export interface CaptureFields {
+  original: string;
+  projectId?: string;
+  scheduledDate: string;
+  estimatedMinutes?: number;
+  priority?: TaskPriority;
+}
+
 export type PersonalTodoAction =
-  | { kind: 'add'; title: string }
+  | { kind: 'add'; title: string; capture?: CaptureFields }
   | { kind: 'complete'; taskId: string }
   | { kind: 'assign'; taskId: string; projectId: string; milestoneId: string | null };
 
@@ -158,6 +169,7 @@ export interface Task {
   priority: TaskPriority;
   dueDate: string | null;
   scheduledDate: string | null;
+  scheduledEndDate?: string | null; // 未定时任务的最后一个计划日（含），与截止日独立
   scheduledStart: string | null; // HH:mm
   scheduledEnd: string | null; // HH:mm
   estimatedMinutes: number;
@@ -166,6 +178,8 @@ export interface Task {
   actualMinutes: number;
   deferCount: number;
   subtasks: Subtask[];
+  /** 转出的独立任务单向记录来源，原任务反查，不重复存进度。 */
+  fromStep?: { taskId: string; index: number; stepId?: string; preceding?: string[] };
   recurrence: RecurrenceRule;
   /** 重复任务的这一期已经生成过下一期：重开再完成不再生成 */
   spawnedNext?: boolean;
@@ -218,7 +232,24 @@ export interface NoteRef {
   evidence?: boolean;
 }
 
+export interface MaterialVersion {
+  id: string;
+  at: number;
+  name: string;
+  file: DeliveryMaterial & DeliveryFile;
+}
+
+export interface NoteVersion {
+  id: string;
+  at: number;
+  name?: string;
+  title: string;
+  content: string;
+  projectId: string | null;
+}
+
 export interface NoteItem {
+  versions?: NoteVersion[];
   id: string;
   title: string;
   content: string;
@@ -284,6 +315,8 @@ export interface AppSettings {
   nav: NavPrefs;
   /** 周报里带上本周的心情概况 */
   weeklyReportMood: boolean;
+  /** 周报截止日，0 为周日，1–6 为周一至周六 */
+  weeklyReportEndDay: number;
 }
 
 export const MAX_DELIVERABLE_LOOKAHEAD_DAYS = 365;
@@ -381,6 +414,7 @@ export interface TimerSnapshot {
   startedAt: number | null;
   distractions: number;
   distractionReasons: string[];
+  idleSeconds?: number;
   revision: number;
 }
 
@@ -394,6 +428,7 @@ export interface CompletedFocus {
   startedAt: number;
   endedAt: number;
   elapsedSeconds: number;
+  idleSeconds?: number;
   distractions: number;
   distractionReasons: string[];
   auto: boolean;

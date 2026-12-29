@@ -53,7 +53,7 @@ export function FocusBand({ m }: { m: HomeModel }) {
           </button>
 
           <div className="flex shrink-0 items-center gap-1">
-          <div className="relative flex shrink-0 rounded-[var(--radius-md)] p-0.5 text-[11.5px]" style={{ background: 'var(--badge-bg)' }}>
+          <div className="relative flex shrink-0 rounded-[var(--radius-md)] p-0.5 text-[12px]" style={{ background: 'var(--badge-bg)' }}>
             {(['pomodoro', 'stopwatch'] as FocusMode[]).map((mode) => {
               const on = clock.timer.mode === mode;
               return (
@@ -181,7 +181,7 @@ export function FocusBand({ m }: { m: HomeModel }) {
               segments={todayStats.strata.map((seg) => ({ percent: seg.percent, color: seg.color }))}
             />
           </div>
-          <div className="mt-2.5 flex flex-col gap-1 text-[11.5px]" style={{ color: 'var(--ink-secondary)' }}>
+          <div className="mt-2.5 flex flex-col gap-1 text-[12px]" style={{ color: 'var(--ink-secondary)' }}>
             {todayStats.strata.length === 0 ? (
               <span style={{ color: 'var(--ink-muted)' }}>开始第一轮专注后，这里按项目分层</span>
             ) : (

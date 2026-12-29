@@ -8,7 +8,7 @@ import { uid } from './taskPatch';
 import { isoDateOfTs } from '../utils/date';
 
 export type Change = { field: string; before: string; after: string };
-const objects = ['project', 'phase', 'delivery', 'task', 'note', 'review', 'focus'] as const;
+const objects = ['project', 'phase', 'delivery', 'task', 'note', 'review', 'focus', 'due'] as const;
 const actions = ['submit', 'resubmit', 'reject', 'deliver', 'finish', 'reopen', 'create', 'edit', 'remove', 'steps'] as const;
 export type Activity = {
   id: string;
@@ -63,7 +63,7 @@ export function normalizeActivity(rows: unknown): Activity[] {
         !(r.projectId === null || typeof r.projectId === 'string') || !(r.phaseId === null || typeof r.phaseId === 'string') ||
         !Array.isArray(r.changes) || !r.changes.every((c: Change) => c && typeof c.field === 'string' && typeof c.before === 'string' && typeof c.after === 'string')) continue;
     seen.add(r.id);
-    result.push({ id: r.id, at: r.at, agent: r.agent ? agentLabel(r.agent) : undefined, projectId: r.projectId,
+    result.push({ id: r.id, at: r.at, agent: r.agent === '流沙助理' || r.agent === '流沙助理 · 撤销' ? r.agent : r.agent ? agentLabel(r.agent) : undefined, projectId: r.projectId,
       phaseId: r.phaseId, object: r.object, objectId: r.objectId, title: r.title, action: r.action,
       note: typeof r.note === 'string' ? r.note : undefined, changes: r.changes.map(({ field, before, after }: Change) => ({ field, before, after })),
       recordId: typeof r.recordId === 'string' ? r.recordId : undefined,
@@ -183,7 +183,7 @@ export function taskChanges(t: Task, old: Task | undefined, projects: Project[],
     ? waiting(x) + ' · ' + (x.waitingOn.kind === 'task' ? '任务' : '交付物') + ' ' + x.waitingOn.id
     : waiting(x);
   const changes = [
-    ...diff('截止日期', old?.dueDate, t.dueDate), ...diff('排期', old?.scheduledDate, t.scheduledDate),
+    ...diff('截止日期', old?.dueDate, t.dueDate), ...diff('排期', old?.scheduledDate, t.scheduledDate), ...diff('计划结束', old?.scheduledEndDate, t.scheduledEndDate),
     ...diff('状态', old && board[old.boardStatus], board[t.boardStatus]),
     ...diff('名称', old?.title, t.title), ...diff('优先级', old && priority[old.priority], priority[t.priority]),
     ...relation('所属项目', old?.projectId, t.projectId, previous?.title, project?.title),

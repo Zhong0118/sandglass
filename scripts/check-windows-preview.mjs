@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { normalize, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
+import { checkAssistant, checkAfterRestart, testPreferences } from './check-windows-assistant.mjs';
 
 if (process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_OS !== 'Windows' ||
     process.env.RUNNER_ENVIRONMENT !== 'github-hosted') throw Error('Hosted Windows CI only');
@@ -57,13 +58,32 @@ public class Mouse {
 }
 
 const main = await connect('/');
+if (process.argv[3] === '--restart') {
+  await checkAfterRestart(interaction);
+  process.exit(0);
+}
 const orb = await connect('/orb.html');
 const env = await main(`window.__TAURI_INTERNALS__.invoke('agent_env_check').then(({node, bridgePath}) =>
   node.ok && node.version === ${JSON.stringify(process.version)} && node.path === ${JSON.stringify(process.execPath)}
   && bridgePath === ${JSON.stringify(normalize(process.argv[2]))})`);
 const check = await main(`window.__TAURI_INTERNALS__.invoke('agent_selftest')`);
 console.log('Installed self-test', { node: process.version, pathsMatch: env, ok: check.ok, tools: check.toolCount, ms: check.millis });
-if (!env || !check.ok || !(check.toolCount > 0)) throw Error('Installed bridge or self-test failed');
+if (!env || !check.ok || check.toolCount !== 27) throw Error('Installed bridge or self-test failed');
+
+// Resolve a running program from a Unicode install path, then decode its icon in WebView2.
+const icon = await main(`(async () => {
+  const icons = await window.__TAURI_INTERNALS__.invoke('screen_app_icons', { names: ['sandglass', 'unknown-sandglass-app'] });
+  if (!icons.sandglass || icons['unknown-sandglass-app']) return false;
+  const image = new Image();
+  image.src = 'data:image/png;base64,' + btoa(String.fromCharCode(...icons.sandglass));
+  await image.decode();
+  const ctx = document.createElement('canvas').getContext('2d');
+  ctx.drawImage(image, 0, 0);
+  return image.naturalWidth === 64 && image.naturalHeight === 64 &&
+    ctx.getImageData(0, 0, 64, 64).data.some((v, i) => i % 4 === 3 && v > 0);
+})()`);
+if (!icon) throw Error('Installed application icon missing or empty');
+console.log('Screen Time: installed EXE icon decoded in WebView2, unknown app omitted');
 const fonts = await main(`getComputedStyle(document.body).fontFamily`);
 if (!fonts.includes('Segoe UI Variable') || !fonts.includes('Microsoft YaHei UI')) throw Error('Missing Windows fonts');
 
@@ -122,7 +142,8 @@ for (const gesture of ['slow', 'fast']) {
 await main(`window.__TAURI_INTERNALS__.invoke('timer_reset').then(() => true)`);
 
 // Reuse the same installed UI controls, without accessing the app's store directly.
-const interaction = actions => main(`(async () => {
+function interaction(actions) {
+  return main(`(async () => {
   async function until(read, label) {
     for (let i = 0; i < 120; i++) {
       const result = read();
@@ -139,6 +160,7 @@ const interaction = actions => main(`(async () => {
     return 'ok';
   } catch (stage) { return typeof stage === 'string' ? stage : 'interaction'; }
 })()`);
+}
 
 // Edit the disposable runner's example note in the installed WebView2, including Windows shortcuts.
 const writing = await interaction(`
@@ -192,6 +214,7 @@ const months = await interaction(`
 `);
 if (months !== 'ok') throw Error('Installed monthly views failed at ' + months);
 console.log('Installed daily mood sizing, review calendar, monthly schedule and day panel passed');
+await checkAssistant(interaction);
 
 // Bind a local folder containing a repeated Word header and a sectioned PowerPoint deck.
 writeFileSync(resolve('scripts/fixtures/Office 样例/说明.md'), '# 地图验收\n\n' + 'A'.repeat(33000));
@@ -268,4 +291,45 @@ const map = await interaction(`
 `);
 if (map !== 'ok') throw Error('Installed file map check failed at ' + map);
 console.log('Installed file map: project location, three layouts, long Markdown, PDF page content, selection and Ctrl wheel passed');
+
+// Reuse the folder bound in the Office check, without opening a file picker again.
+const reuse = await interaction(`
+    await until(() => !button('关闭预览'), 'close PDF');
+    await click('项目工作台');
+    const path = ${JSON.stringify(resolve('scripts/fixtures/Office 样例'))};
+    const type = async (selector, value) => {
+      const input = await until(() => document.querySelector(selector), selector);
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const choose = async (label, text) => {
+      await click(label);
+      (await until(() => [...document.querySelectorAll('[role="option"]')].find(o => o.textContent.includes(text)), label)).click();
+    };
+    await click('新建项目');
+    await type('input[placeholder="例如 CRM 系统"]', '跨项目资料复用');
+    await choose('阶段模板', '系统开发交付');
+    await click('调整本次阶段');
+    await type('input[aria-label="第 1 段名称"]', '第一轮设计');
+    await click('创建项目');
+    await until(() => !button('创建项目') && document.body.textContent.includes('第一轮设计'), 'custom phase');
+    await click('阶段管理');
+    await click('从模板追加');
+    await choose('阶段模板', '系统开发交付');
+    await click('调整本次阶段');
+    await until(() => document.querySelector('input[aria-label="第 1 段名称"]')?.value === '需求与原型', 'original template');
+    await type('input[aria-label="第 1 段名称"]', '第二轮设计');
+    await click('确认追加');
+    await until(() => !button('确认追加') && document.body.textContent.includes('第二轮设计'), 'appended phase');
+    await click('资料与设置');
+    await choose('从其他项目选择', path);
+    const input = await until(() => document.querySelector('input[placeholder*="绝对路径"]'), 'target path');
+    await until(() => input.value === path, 'reused draft');
+    input.form.requestSubmit();
+    await until(() => [...document.querySelectorAll('button[data-source]')].some(b => b.title === path), 'reused folder');
+`);
+if (reuse !== 'ok') throw Error('Installed project check failed at ' + reuse);
+console.log('Installed project creation, per-use template changes, append and cross-project reuse passed');
+// Exercise migration from preferences saved before protocol selection was added.
+await main(`localStorage.setItem('sandglass.assistant.preferences.v1', JSON.stringify(${JSON.stringify(testPreferences)}))`);
 process.exit(0);

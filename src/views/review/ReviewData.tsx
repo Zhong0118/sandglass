@@ -128,7 +128,7 @@ export function ReviewData() {
               <HowButton label={kpi.label} how={kpi.how} />
             </div>
             <div className="font-mono-num mt-0.5 text-[24px] tracking-tight text-[var(--ink-primary)]">{kpi.val}</div>
-            <div className="font-mono-num mt-0.5 text-[11.5px] text-[var(--ink-muted)]">{kpi.sub}</div>
+            <div className="font-mono-num mt-0.5 text-[12px] text-[var(--ink-muted)]">{kpi.sub}</div>
           </motion.div>
         ))}
       </div>
@@ -208,7 +208,7 @@ export function ReviewData() {
                     <>
                       <TipRow label="累计专注" value={formatHoursShort(win)} />
                       <TipRow label="占这段专注" value={`${Math.round((win / Math.max(1, polarTotal)) * 100)}%`} />
-                      <span className="pt-1 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                      <span className="pt-1 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
                         连续两小时里专注最多的时段，适合安排最难的任务
                       </span>
                     </>
@@ -253,7 +253,7 @@ export function ReviewData() {
         <DataCard title={`${range.label}投入与产出`} sub={`柱 = 专注分钟 · ${trend.length <= 31 ? '点' : '折线'} = 完成任务`} note={stats.notes.trend}
           how={`柱是每天的专注分钟（含补记），${trend.length <= 31 ? '点' : '折线'}是当天完成的任务数。结论比较最近 3 天和这段时间其他日子的日均专注，差三成以上算明显；日子不够时和前一段比。`}>
           <div className="grid grid-cols-[34px_minmax(0,1fr)] items-end gap-2">
-            <div className="num flex h-[172px] flex-col justify-between pb-5 text-right text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+            <div className="num flex h-[172px] flex-col justify-between pb-5 text-right text-[12px]" style={{ color: 'var(--ink-muted)' }}>
               <span>{maxTrendMins}m</span>
               <span>{Math.round(maxTrendMins / 2)}m</span>
               <span>0m</span>
@@ -319,7 +319,7 @@ export function ReviewData() {
                   <TipRow label="完成任务" value={`${trend[trendTip.tip.data.idx].completedTasks} 项`} color="var(--ink-primary)" />
                 </ChartTooltip>
               )}
-              <div className="num mt-1.5 flex justify-between text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+              <div className="num mt-1.5 flex justify-between text-[12px]" style={{ color: 'var(--ink-muted)' }}>
                 {[0, 1, 2, 3].map((i) => <span key={i}>{trend[Math.round((i * (trend.length - 1)) / 3)]?.label}</span>)}
               </div>
             </div>
@@ -346,7 +346,7 @@ export function ReviewData() {
                       <i className="block h-full opacity-60" style={{ width: `${(p.minutes / stats.projects[0].minutes) * 100}%`, background: p.color }} />
                     </span>
                     <span className="font-mono-num w-12 text-right font-semibold text-[var(--ink-primary)]">{formatHoursShort(p.minutes)}</span>
-                    <span className="font-mono-num w-12 text-right text-[11px] text-[var(--ink-muted)]">{p.delta === 0 ? '—' : `${p.delta > 0 ? '+' : '−'}${formatHoursShort(Math.abs(p.delta))}`}</span>
+                    <span className="font-mono-num w-12 text-right text-[12px] text-[var(--ink-muted)]">{p.delta === 0 ? '—' : `${p.delta > 0 ? '+' : '−'}${formatHoursShort(Math.abs(p.delta))}`}</span>
                   </div>
                 ))}
               </div>
@@ -373,7 +373,7 @@ export function ReviewData() {
         <DataCard title="近 13 周专注热力图" sub={`91 天 · 连续记录 ${stats.streakDays} 天`} note={stats.notes.heat}
           how="近 13 周每天的专注分钟加完成任务（每项算 20 分钟）定颜色深浅，不跟着上面的范围变。连续记录是有专注或完成任务的日子，从今天往前连着数，今天还没有也不算断。">
           <div ref={heatTip.ref} className="relative grid max-w-[26rem] grid-cols-[18px_minmax(0,1fr)] gap-1.5" onMouseLeave={heatTip.hide}>
-            <div className="flex flex-col justify-between py-0.5 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+            <div className="flex flex-col justify-between py-0.5 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
               <span>一</span>
               <span>四</span>
               <span>日</span>
@@ -429,7 +429,7 @@ export function ReviewData() {
               </ChartTooltip>
             )}
           </div>
-          <div className="mt-2.5 flex max-w-[26rem] items-center justify-end gap-1.5 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+          <div className="mt-2.5 flex max-w-[26rem] items-center justify-end gap-1.5 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
             <span>少</span>
             {[0, 1, 2, 3, 4].map((lvl) => (
               <span key={lvl} className="h-2.5 w-2.5 rounded-[var(--radius-dot)]" style={{ background: `var(--heat-${lvl})` }} />

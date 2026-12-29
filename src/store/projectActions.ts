@@ -7,7 +7,7 @@ import { orphanWaiters, patchWaiters, releaseWaiters, releasedMessage } from '..
 import { externalUrl, LINK_HINT, materialKey, materialName, moveSharedMaterials, sharedMaterialMoves, type DeliverableInput, needsDeliveryCheck, pruneMaterials, writeDeliverable } from '../domain/deliverables';
 import { countsForProgress } from '../domain/telemetry';
 import { projectDateError } from '../domain/projectDates';
-import { cleanTagInput, instantiateTemplate, projectTagUsage, templateFromProject } from '../domain/projectTemplates';
+import { cleanTagInput, instantiateTemplate, projectTagUsage, templateFromProject, type PhaseTemplate, type ProjectTemplate } from '../domain/projectTemplates';
 import { phaseName, sortPhases } from '../domain/phase';
 import { MAX_PINNED } from '../domain/projectStatus';
 import { unlinkSchedule } from '../domain/schedule';
@@ -34,7 +34,44 @@ function sameMembers<T>(before: T[], after: T[]) {
   return before.length === after.length && before.every((item, i) => item === after[i]);
 }
 
+export function buildProject(input: Parameters<ProjectActions['addProject']>[0], template?: ProjectTemplate): Project {
+  const now = Date.now();
+  const today = todayIso();
+  const startDate = input.startDate || today;
+  const dateError = projectDateError(startDate, input.deadline ?? null);
+  if (dateError) throw new Error(dateError);
+  return {
+    id: uid('proj'),
+    title: input.title.trim(),
+    description: input.description?.trim() ?? '',
+    stakeholder: input.stakeholder?.trim() ?? '',
+    tag: cleanTagInput(input.tag ?? template?.tag),
+    color: input.color ?? 'var(--proj-1)',
+    status: input.status ?? 'active',
+    startDate,
+    deadline: input.deadline ?? null,
+    resumeNote: input.resumeNote?.trim() ?? '',
+    resumeTaskId: null,
+    resumeNoteId: null,
+    resumeDeliverableId: null,
+    blockedReason: '',
+    blockedFollowUpDate: null,
+    completedAt: null,
+    pinned: false,
+    links: [],
+    localPaths: [],
+    ...(template ? instantiateTemplate(template, startDate) : { milestones: [], deliverables: [] }),
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
 export function createProjectActions(set: SetStore, get: GetStore, overwriteWithBackup: Persistence['overwriteWithBackup'], agent?: string): ProjectActions {
+  function resolveTemplate(id?: string | null, phases?: PhaseTemplate[]) {
+    const template = get().settings.projectTemplates.find((t) => t.id === id);
+    return template && phases ? { ...template, phases } : template;
+  }
+
   type Moves = ReturnType<typeof sharedMaterialMoves>;
   async function confirmMoves(moves: Moves) {
     const confirmed: Moves = [];
@@ -123,36 +160,7 @@ export function createProjectActions(set: SetStore, get: GetStore, overwriteWith
 
   return {
     addProject: async (input) => {
-      const now = Date.now();
-      const today = todayIso();
-      const startDate = input.startDate || today;
-      const dateError = projectDateError(startDate, input.deadline ?? null);
-      if (dateError) throw new Error(dateError);
-      const template = input.templateId ? get().settings.projectTemplates.find((t) => t.id === input.templateId) : undefined;
-      const proj: Project = {
-        id: uid('proj'),
-        title: input.title.trim(),
-        description: input.description?.trim() ?? '',
-        stakeholder: input.stakeholder?.trim() ?? '',
-        tag: cleanTagInput(input.tag ?? template?.tag),
-        color: input.color ?? 'var(--proj-1)',
-        status: input.status ?? 'active',
-        startDate,
-        deadline: input.deadline ?? null,
-        resumeNote: input.resumeNote?.trim() ?? '',
-        resumeTaskId: null,
-        resumeNoteId: null,
-        resumeDeliverableId: null,
-        blockedReason: '',
-        blockedFollowUpDate: null,
-        completedAt: null,
-        pinned: false,
-        links: [],
-        localPaths: [],
-        ...(template ? instantiateTemplate(template, startDate) : { milestones: [], deliverables: [] }),
-        createdAt: now,
-        updatedAt: now,
-      };
+      const proj = buildProject(input, resolveTemplate(input.templateId, input.templatePhases));
       set((s) => ({
         projects: [proj, ...s.projects],
         settings: proj.tag && !s.settings.projectTags.includes(proj.tag)
@@ -164,8 +172,8 @@ export function createProjectActions(set: SetStore, get: GetStore, overwriteWith
       return proj;
     },
 
-    appendProjectTemplate: async (projectId, templateId, startDate, prefix) => {
-      const template = get().settings.projectTemplates.find((t) => t.id === templateId);
+    appendProjectTemplate: async (projectId, templateId, startDate, prefix, templatePhases) => {
+      const template = resolveTemplate(templateId, templatePhases);
       if (!template?.phases.length || !get().projects.some((p) => p.id === projectId)) return false;
       const added = instantiateTemplate(template, startDate, prefix);
       set((s) => ({
@@ -372,6 +380,39 @@ export function createProjectActions(set: SetStore, get: GetStore, overwriteWith
       return true;
     },
 
+    saveProjectGroup: (original, name, members) => {
+      const group = name.trim();
+      const projects = get().projects;
+      if (group && original !== group && projects.some(p => p.groupName === group)) {
+        get().showToast('已有同名分组，请换一个名字');
+        return false;
+      }
+      const chosen = new Set(members);
+      const changes = new Map<string, { before?: string; after?: string }>();
+      for (const p of projects) {
+        const belonged = !!original && p.groupName === original;
+        // 归档项目只跟随原组改名或解散，恢复时回到该组。
+        const included = p.status === 'done' ? belonged : chosen.has(p.id);
+        if (!included && !belonged) continue;
+        const after = included && group ? group : undefined;
+        if (after !== p.groupName) changes.set(p.id, { before: p.groupName, after });
+      }
+      if (!changes.size) return true;
+      function apply(undo: boolean) {
+        set(s => ({ projects: s.projects.map(p => {
+          const change = changes.get(p.id);
+          if (!change || (undo && p.groupName !== change.after)) return p;
+          return { ...p, groupName: undo ? change.before : change.after };
+        }) }));
+        void get().persist();
+      }
+      apply(false);
+      get().showToast(group ? '已保存分组「' + group + '」' : '已解散分组，项目全部保留', {
+        label: '撤销', run: () => { apply(true); get().showToast('已撤销分组修改'); },
+      });
+      return true;
+    },
+
     moveProject: async (activeId, overId) => {
       const list = [...get().projects];
       const from = list.findIndex((p) => p.id === activeId);
@@ -405,7 +446,7 @@ export function createProjectActions(set: SetStore, get: GetStore, overwriteWith
         title: `删除项目「${proj.title}」？`,
         message: `将移除 ${proj.milestones.length} 个阶段、${proj.deliverables.length} 个交付物及验收记录，解除文件和链接绑定。原文件与历史专注记录保留。\n` +
           (backupService.available() ? '删除前自动备份工作台，可在「设置 › 本地备份」恢复。' : '无法撤销，建议先导出备份。') +
-          copyImpact(get, proj.deliverables),
+          copyImpact(get, proj.deliverables, proj.materialVersions),
         options, confirmLabel: '删除项目', cancelLabel: '取消', danger: true,
       });
       if (!ok) return false;
@@ -428,7 +469,8 @@ export function createProjectActions(set: SetStore, get: GetStore, overwriteWith
           return {
             projects: unlinkSchedule(remaining, { projectId: id }),
             tasks: s.tasks.filter(t => !deleteTasks || t.projectId !== id).map(t => {
-              const next = t.waitingOn?.projectId === id ? { ...t, waitingOn: null } : t;
+              let next = t.waitingOn?.projectId === id ? { ...t, waitingOn: null } : t;
+              if (t.fromStep && removed.has(t.fromStep.taskId)) next = { ...next, fromStep: undefined };
               return next.projectId === id ? { ...next, projectId: null, milestoneId: null, deliverableId: null } : next;
             }),
             notes: s.notes.filter(n => !deleteNotes || n.projectId !== id).map(n => {
@@ -448,7 +490,7 @@ export function createProjectActions(set: SetStore, get: GetStore, overwriteWith
       }, id);
       if (backupError) { get().showToast(`未删除项目，${backupError}`); return false; }
       if (saveError) { get().showToast(saveError); return false; }
-      await offerCopyCleanup(get, proj.deliverables);
+      await offerCopyCleanup(get, proj.deliverables, proj.materialVersions);
       return true;
     },
 

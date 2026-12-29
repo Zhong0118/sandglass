@@ -7,7 +7,6 @@ import {
   Folder,
   Flag,
   PackageCheck,
-  Calendar,
   Clock,
   Repeat,
   Star,
@@ -15,6 +14,8 @@ import {
   Check,
   Trash2,
   Columns3,
+  ArrowUpRight,
+  CornerDownRight,
   ChevronDown,
 } from 'lucide-react';
 import {
@@ -28,16 +29,17 @@ import {
 import { useSandglassStore, uid } from '../store/useSandglassStore';
 import { shiftIso, todayIso } from '../utils/date';
 import { Dialog } from './Dialog';
+import { names, useAssistant } from '../assistant/state';
 import { useDialogCancel } from '../hooks/useDialogKeyboard';
 import { WaitingField } from './WaitingField';
 import { waitersOf } from '../domain/waiting';
 import { DateField } from './DateField';
-import { TimeField } from './TimeField';
+import { TaskSchedule } from './TaskSchedule';
 import { phaseCode, phaseName } from '../domain/phase';
 import { RelatedNotes } from './RelatedNotes';
 import { notesLinkedTo } from '../domain/noteRefs';
 import { taskDraftChanges } from '../domain/taskDraft';
-import { buildTask } from '../domain/taskPatch';
+import { buildTask, stepPosition } from '../domain/taskPatch';
 import { defaultProjectForNewTask } from '../domain/projectStatus';
 import { isImeKey } from '../utils/ime';
 
@@ -77,6 +79,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     [allNotes, taskDialog.taskId],
   );
   const navigating = useRef(false);
+  const assistant = useAssistant(s => s.prefs);
   const saveThen = async (go?: (savedId: string) => Promise<void> | void) => {
     if (navigating.current) return;
     navigating.current = true;
@@ -108,6 +111,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
   const [priority, setPriority] = useState<TaskPriority>('medium');
   const [dueDate, setDueDate] = useState('');
   const [scheduledDate, setScheduledDate] = useState<string>('');
+  const [planEnd, setPlanEnd] = useState('');
   const [scheduledStart, setScheduledStart] = useState<string>('');
   const [scheduledEnd, setScheduledEnd] = useState<string>('');
   const [estimateSource, setEstimateSource] = useState<Task['estimateSource']>();
@@ -120,6 +124,19 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
   const [followUpDate, setFollowUpDate] = useState('');
   const [isFocus, setIsFocus] = useState<boolean>(false);
   const [subtasks, setSubtasks] = useState<Subtask[]>([]);
+  const [splitting, setSplitting] = useState<string | null>(null);
+  const [stepDue, setStepDue] = useState('');
+  const source = editingTask?.fromStep && tasks.find(t => t.id === editingTask.fromStep!.taskId);
+  const stepRows = useMemo(() => {
+    const rows: (Task | Subtask)[] = [...subtasks];
+    if (editingTask) {
+      // 逆着转出顺序放回链接，因此连续转出相邻步骤也保留原位置。
+      const linked = tasks.filter(t => t.fromStep?.taskId === editingTask.id).reverse().sort((a, b) => b.createdAt - a.createdAt);
+      for (const task of linked) rows.splice(stepPosition(rows, task.fromStep!), 0, task);
+    }
+    return rows;
+  }, [tasks, editingTask, subtasks]);
+  const firstUnfinished = subtasks.find(s => !s.done)?.id;
   const [newSubText, setNewSubText] = useState('');
   const [showMore, setShowMore] = useState(false);
   const [activePopover, setActivePopover] = useState<'project' | 'milestone' | 'deliverable' | 'schedule' | null>(null);
@@ -127,6 +144,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
   useEffect(() => {
     if (!taskDialog.open) return;
     setActivePopover(null);
+    setSplitting(null);
     setNewSubText('');
     pendingSaveId.current = null;
 
@@ -149,6 +167,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     setPriority(initial.priority);
     setDueDate(initial.dueDate ?? '');
     setScheduledDate(initial.scheduledDate ?? '');
+    setPlanEnd(initial.scheduledEndDate ?? '');
     setScheduledStart(initial.scheduledStart ?? '');
     setScheduledEnd(initial.scheduledEnd ?? '');
     setEstimatedMinutes(initial.estimatedMinutes);
@@ -186,6 +205,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     milestoneId: selectedProject ? milestoneId : null,
     deliverableId: selectedProject ? deliverableId : null,
     boardStatus, priority, dueDate: dueDate || null, scheduledDate: scheduledDate || null,
+    scheduledEndDate: !scheduledStart && recurrence === 'none' && planEnd > scheduledDate && scheduledDate ? planEnd : null,
     scheduledStart: (scheduledDate && scheduledStart) || null,
     scheduledEnd: (scheduledDate && scheduledStart && scheduledEnd) || null,
     estimatedMinutes, ...(estimateSource && { estimateSource }), recurrence, waitingOn, waitingFor: waitingFor.trim() || null,
@@ -273,12 +293,62 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     if (useSandglassStore.getState().tasks.some((t) => t.id === id)) store.openTaskDialog({ taskId: id });
   });
 
+  const openRelated = (targetId: string) => void saveThen(id => {
+    const store = useSandglassStore.getState();
+    if (taskDialog.fromCard && store.backStack.at(-1)?.taskId === targetId) store.goBack();
+    else if (store.tasks.some(t => t.id === targetId)) store.openTaskDialog({ taskId: targetId, origin: taskOrigin(id) });
+  });
+
+  const promote = async (step: Subtask) => {
+    if (!editingTask || navigating.current || saving) return;
+    navigating.current = true;
+    try {
+      if (!await handleSave(true)) return;
+      setSaving(true);
+      const { task, undo } = await useSandglassStore.getState().promoteStep(editingTask.id, step.id, stepDue || null);
+      const sync = (restore: boolean) => {
+        const current = useSandglassStore.getState();
+        if (current.taskDialog.taskId !== editingTask.id) return;
+        const parent = current.tasks.find(t => t.id === editingTask.id);
+        if (!parent) return;
+        const original = initialTaskRef.current;
+        if (original?.id === parent.id) initialTaskRef.current = { ...original, subtasks: parent.subtasks };
+        if (!restore) return setSubtasks(parent.subtasks);
+        // 撤销时保留用户在转出后刚勾选或新加的步骤。
+        setSubtasks(old => {
+          const rows = old.filter(s => s.id !== step.id);
+          rows.splice(stepPosition(rows, task.fromStep), 0, step);
+          return rows;
+        });
+      };
+      sync(false);
+      setSplitting(null);
+      showToast('「' + task.title + '」已转为独立任务', { label: '撤销', run: () => {
+        const dialog = useSandglassStore.getState().taskDialog;
+        if (dialog.open && dialog.taskId === task.id) return showToast('正在编辑这项任务，已保留');
+        if (!undo()) return showToast('任务已变化，保留为独立任务');
+        sync(true);
+        showToast('已恢复子步骤');
+      } });
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '未能转为任务，请重试');
+    } finally {
+      setSaving(false);
+      navigating.current = false;
+    }
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (isImeKey(e.nativeEvent)) return;
     // 下拉菜单开着时 Esc 只收起菜单，不关掉整个弹窗（否则草稿会丢）
     if (e.key === 'Escape' && activePopover) {
       e.stopPropagation();
       setActivePopover(null);
+      return;
+    }
+    if (e.key === 'Escape' && splitting) {
+      e.stopPropagation();
+      setSplitting(null);
       return;
     }
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
@@ -296,7 +366,6 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
 
   const today = todayIso();
   const tomorrow = shiftIso(today, 1);
-  const nextWeek = shiftIso(today, 7);
   const dateShortcut = 'rounded-[var(--radius-sm)] bg-[var(--badge-bg)] px-2 py-1 font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] aria-pressed:bg-[var(--accent-soft)] aria-pressed:text-[var(--accent-ink)]';
 
   return (
@@ -332,7 +401,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
             </button>}
             {editingTask && editingTask.deferCount >= 3 && (
               <span
-                className="font-mono-num rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-semibold"
+                className="font-mono-num rounded-[var(--radius-sm)] px-2 py-0.5 text-[12px] font-semibold"
                 style={{ background: 'var(--warning-soft)', color: 'var(--warning)' }}
               >
                 顺延 {editingTask.deferCount} 次
@@ -350,6 +419,9 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
           </button>
         </div>
 
+        {source && <button type="button" className="sg-link mx-6 mb-1 flex max-w-[calc(100%-3rem)] items-center gap-1 self-start text-xs" onClick={() => openRelated(source.id)}>
+          <CornerDownRight size={13} /><span className="line-clamp-2 break-all text-left">来自「{source.title}」</span>
+        </button>}
         {editingTask && waiters.length > 0 && <div className="flex flex-wrap gap-x-2 px-6 pb-1 text-[12px] text-[var(--ink-muted)]">
           有 {waiters.length} 项在等它
           {editingTask.dueDate && dueDate === editingTask.dueDate && !editingTask.done && (
@@ -505,7 +577,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
                         className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left text-xs font-medium hover:bg-[var(--bg-hover)]"
                       >
                         <span className="truncate">{`${phaseCode(idx)} · ${phaseName(ms.title)}`}</span>
-                        <span className="font-mono-num shrink-0 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                        <span className="font-mono-num shrink-0 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
                           {ms.date.slice(5)}
                         </span>
                       </button>
@@ -584,85 +656,23 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
               }}
             >
               <Star size={12} fill={isFocus ? 'currentColor' : 'none'} />
-              <span>{isFocus ? '今日主推' : '常规队列'}</span>
+              <span>{isFocus ? '今日主推' : '设为今日主推'}</span>
             </button>
 
           </div>
 
           <div className="mt-4 flex flex-col gap-3 border-t border-[var(--hairline)] pt-4 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 font-medium text-[var(--ink-secondary)]">
-                <Clock size={13} />安排时间
-              </span>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button type="button" aria-expanded={activePopover === 'schedule'}
-                  onClick={() => setActivePopover(activePopover === 'schedule' ? null : 'schedule')}
-                  className="sg-link font-mono-num mr-1 text-xs">
-                  {scheduledStart ? scheduledStart + (scheduledEnd ? '–' + scheduledEnd : '') : '添加时段'}
-                </button>
-                {['今天', '明天'].map((label, index) => {
-                  const date = index ? tomorrow : today;
-                  return <button key={date} type="button" aria-label={'安排到' + label} aria-pressed={scheduledDate === date}
-                    onClick={() => setScheduledDate(date)}
-                    className={dateShortcut}>
-                    {label}
-                  </button>;
-                })}
-                <DateField label="排期日期" value={scheduledDate} onChange={value => {
-                  setScheduledDate(value);
-                  if (!value) { setScheduledStart(''); setScheduledEnd(''); }
-                }} />
-              </div>
-            </div>
-            {activePopover === 'schedule' && (
-              <div className="grid grid-cols-2 gap-3 rounded-[var(--radius-md)] bg-[var(--badge-bg)] p-3">
-                <div>
-                  <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
-                    开始时间
-                  </label>
-                  <TimeField
-                    label="开始时间"
-                    allowEmpty
-                    value={scheduledStart}
-                    onChange={(v) => {
-                      setScheduledStart(v);
-                      if (!v) setScheduledEnd('');
-                      if (v && !scheduledDate) setScheduledDate(today);
-                    }}
-                    className="font-mono-num w-full rounded-[var(--radius-sm)] px-2 py-1 text-xs outline-none"
-                    style={{ background: 'var(--bg-surface)', color: 'var(--ink-primary)' }}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block font-medium" style={{ color: 'var(--ink-muted)' }}>
-                    结束时间
-                  </label>
-                  <TimeField
-                    label="结束时间"
-                    allowEmpty
-                    value={scheduledEnd}
-                    onChange={setScheduledEnd}
-                    className="font-mono-num w-full rounded-[var(--radius-sm)] px-2 py-1 text-xs outline-none"
-                    style={{ background: 'var(--bg-surface)', color: 'var(--ink-primary)' }}
-                  />
-                </div>
-              </div>
-            )}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 font-medium text-[var(--ink-secondary)]">
-                <Calendar size={13} />截止日期
-              </span>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {[{ label: '今天', val: today }, { label: '明天', val: tomorrow }, { label: '一周后', val: nextWeek }].map(opt => (
-                  <button key={opt.label} type="button" aria-label={opt.label + '截止'} aria-pressed={dueDate === opt.val}
-                    onClick={() => setDueDate(opt.val)}
-                    className={dateShortcut}>
-                    {opt.label}
-                  </button>
-                ))}
-                <DateField label="截止日期" value={dueDate} onChange={setDueDate} />
-              </div>
-            </div>
+            <TaskSchedule key={taskDialog.taskId ?? 'new'}
+              plan={{ date: scheduledDate, last: planEnd, start: scheduledStart, end: scheduledEnd }}
+              due={dueDate} setDue={setDueDate}
+              canSpan={recurrence === 'none' && !initialTaskRef.current?.personalTodoLane}
+              open={activePopover === 'schedule'} setOpen={show => setActivePopover(show ? 'schedule' : null)}
+              change={next => {
+                setScheduledDate(next.date);
+                setPlanEnd(next.last);
+                setScheduledStart(next.start);
+                setScheduledEnd(next.end);
+              }} />
 
             {/* Priority & Estimate */}
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -702,7 +712,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
                 更多属性
               </span>
               {!showMore && (
-                <span className="font-mono-num truncate text-[11px]">
+                <span className="font-mono-num truncate text-[12px]">
                   {TASK_BOARD_LABEL[boardStatus]} · 预估 {estimatedMinutes}m · {RECURRENCES.find((x) => x.key === recurrence)?.label}
                 </span>
               )}
@@ -833,20 +843,29 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
             </div>
 
             <div className="flex flex-col gap-1.5">
-              {subtasks.map((st) => (
+              {stepRows.map((st) => 'boardStatus' in st ? (
+                <button type="button" key={'task:' + st.id} onClick={() => openRelated(st.id)}
+                  className="flex items-center gap-2 rounded-[var(--radius-sm)] bg-[var(--accent-soft)] px-2 py-2 text-left text-xs text-[var(--accent-ink)] hover:bg-[var(--accent-soft-hover)]">
+                  <CornerDownRight size={14} className="shrink-0" /><span className="min-w-0 flex-1 break-all">{st.title}</span>
+                  <span className="shrink-0">{st.done ? '已完成' : st.dueDate ? st.dueDate.slice(5) + ' 截止' : TASK_BOARD_LABEL[st.boardStatus]}</span>
+                  <ArrowUpRight size={14} className="shrink-0" />
+                </button>
+              ) : (
+                <div key={st.id}>
                 <div
-                  key={st.id}
                   className="group flex items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
                 >
                   <button
                     type="button"
-                    onClick={() =>
+                    aria-label={(st.done ? '重开步骤 ' : '完成步骤 ') + st.title}
+                    onClick={() => {
+                      if (st.id === splitting) setSplitting(null);
                       setSubtasks((prev) =>
                         prev.map((item) =>
                           item.id === st.id ? { ...item, done: !item.done } : item,
                         ),
-                      )
-                    }
+                      );
+                    }}
                     className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border"
                     style={{
                       borderColor: st.done ? 'var(--accent)' : 'var(--hairline-strong)',
@@ -857,20 +876,41 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
                     {st.done && <Check size={10} strokeWidth={3} />}
                   </button>
                   <span
-                    className={`flex-1 text-xs ${st.done ? 'line-through opacity-60' : ''}`}
+                    className={`min-w-0 flex-1 break-all text-xs ${st.done ? 'line-through opacity-60' : ''}`}
                     style={{ color: 'var(--ink-primary)' }}
                   >
                     {st.title}
                   </span>
+                  {!st.done && editingTask && selectedProject && selectedProject.status !== 'done' && (
+                    <button type="button" className="sg-link flex shrink-0 items-center gap-1 text-xs" title="转为任务"
+                      aria-expanded={splitting === st.id} aria-label={'将' + st.title + '转为任务'}
+                      onClick={() => { setStepDue(''); setSplitting(splitting === st.id ? null : st.id); }}>
+                      <ArrowUpRight size={14} /><span className={(splitting ?? firstUnfinished) === st.id ? '' : 'hidden group-hover:inline group-focus-within:inline'}>{splitting === st.id ? '收起' : '转为任务'}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => setSubtasks((prev) => prev.filter((item) => item.id !== st.id))}
+                    onClick={() => { if (splitting === st.id) setSplitting(null); setSubtasks(prev => prev.filter(item => item.id !== st.id)); }}
                     className="rounded p-1 opacity-0 transition-opacity hover:bg-[var(--danger-soft)] group-hover:opacity-100"
                     style={{ color: 'var(--danger)' }}
                     aria-label="移除子步骤"
                   >
                     <X size={12} />
                   </button>
+                </div>
+                {splitting === st.id && <div className="space-y-3 rounded-[var(--radius-md)] bg-[var(--bg-elevated)] p-3 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span>新任务截止日</span>
+                    <DateField label="新任务截止日" value={stepDue} onChange={setStepDue} />
+                    {[['', '不设截止'], [today, '今天'], [tomorrow, '明天']].map(([date, label]) =>
+                      <button key={label} type="button" className={dateShortcut} aria-pressed={stepDue === date} onClick={() => setStepDue(date)}>{label}</button>)}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="min-w-0 flex-1 text-[var(--ink-muted)]">保存当前修改，原处保留任务链接</span>
+                    <button type="button" onClick={() => setSplitting(null)}>取消转出</button>
+                    <button type="button" className="px-btn-primary rounded-[var(--radius-btn)] bg-[var(--accent)] px-3 py-1.5 text-[var(--on-accent)]" onClick={() => void promote(st)}>转为任务</button>
+                  </div>
+                </div>}
                 </div>
               ))}
 
@@ -951,7 +991,12 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="font-mono-num hidden text-[11px] sm:inline" style={{ color: 'var(--ink-muted)' }}>
+            {editingTask && assistant.mode !== 'off' && <button type="button" className="sg-link text-xs"
+              onClick={() => void saveThen(id => {
+                const task = useSandglassStore.getState().tasks.find(t => t.id === id);
+                if (task) useAssistant.getState().open({ scope: { taskId: task.id, projects: task.projectId ? [task.projectId] : [], notes: [] } });
+              })}>保存并问{names[assistant.animal]}</button>}
+            <span className="font-mono-num hidden text-[12px] sm:inline" style={{ color: 'var(--ink-muted)' }}>
               {keys.submit} 保存
             </span>
             <button

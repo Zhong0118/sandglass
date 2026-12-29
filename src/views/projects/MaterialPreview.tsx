@@ -269,7 +269,7 @@ export function MaterialPreview({ selection, onClose, peek }: {
     <div className="flex shrink-0 items-center gap-1 border-b border-[var(--hairline)] px-3 py-2">
       <div className="min-w-0 flex-1" title={target.copy ? '流沙留存 · 已核对内容摘要' : path}>
         <h3 className="truncate text-sm font-semibold">{!compact && prefix}{name}</h3>
-        <p className="truncate text-[11px] text-[var(--ink-muted)]">{compact ? prefix + hint + (folder && !target.copy ? ' · ' + folder : '') : target.copy ? '流沙留存 · 已核对内容摘要' : path}</p>
+        <p className="truncate text-[12px] text-[var(--ink-muted)]">{compact ? prefix + hint + (folder && !target.copy ? ' · ' + folder : '') : target.copy ? '流沙留存 · 已核对内容摘要' : path}</p>
       </div>
       {peek && <button type="button" className="sg-menu-item" title={compact ? '放大预览' : '返回小窗'} onClick={peek.toggleSize}>
         {compact ? <Maximize2 size={15}/> : <Minimize2 size={15}/>}

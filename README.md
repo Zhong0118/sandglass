@@ -4,8 +4,8 @@
 
 <p align="center">
   <a href="https://github.com/Zhong0118/sandglass/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/Zhong0118/sandglass?display_name=tag&style=flat-square&color=b0602a&label=release"></a>
-  <img alt="macOS · Apple Silicon" src="https://img.shields.io/badge/macOS-Apple%20Silicon-2a2219?style=flat-square&logo=apple&logoColor=white">
-  <img alt="Windows 11 · x64" src="https://img.shields.io/badge/Windows%2011-x64-2057a5?style=flat-square">
+  <img alt="macOS · Apple Silicon 和 Intel" src="https://img.shields.io/badge/macOS-Apple%20Silicon%20%26%20Intel-2a2219?style=flat-square&logo=apple&logoColor=white">
+  <img alt="Windows · x64" src="https://img.shields.io/badge/Windows-x64-2057a5?style=flat-square">
   <img alt="数据只存在本机" src="https://img.shields.io/badge/data-local--first-605241?style=flat-square">
   <a href="./LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-13807d?style=flat-square"></a>
 </p>
@@ -47,6 +47,7 @@
 <img src="./site/img/shots/today-sandglass.webp" width="100%" alt="首页的跨项目安排建议，先用 5 分钟确认反馈，再用 40 分钟写论文">
 
 - **两种形态**：「意境态」显示今天的累计投入和当前任务，点「开始专注」直接进入全屏专注。往下滚切到「推进态」，查看需要注意的项目、今天要做的任务和临近交付。
+- **快速录入**　在首页或快捷面板输入 `跑实验 @论文 明天 45m !高`，预览识别结果后保存。可在设置中开启全局快捷键。
 - **现在做什么**　选一段可用时间，比较「均衡推进」和「深度专注」。例如先用 5 分钟确认反馈，让另外两项工作能继续，再用 40 分钟写论文。可以只开始第一项，或把整段安排存进日历。
 - **专注计时**：番茄钟或正计时，计时由系统层负责，窗口收起、合盖再打开都不会丢。八种离线音景可试听，跟随专注计时播放。在首页和全屏专注均可切换声音、调音量。
 - 切回项目时，从**上次停在**查看关联交付的返工和助手改过的日期。等待解除后，点**现在可继续**，自己决定哪件事排到今天。
@@ -75,8 +76,9 @@
 - 项目支持按类型区分外链，能直接浏览文件夹，预览 Word 文档（DOCX）、PowerPoint 幻灯片（PPTX）、XLSX、CSV、TSV、PDF、图片、Markdown、文本和视频。Word 和 PowerPoint 支持缩放和切换纯文本。PDF 默认适应宽度，有文字层的页面可拖选和复制。
 - 在文件地图、项目资料或交付物上悬停约 0.4 秒，把鼠标移进小窗就能翻页、缩放、阅读 Markdown 或切换工作表。左右方向键可切换同组文件。放大预览保留当前页，按 Esc 关闭。
 - 从侧栏打开**文件地图**，按需展开本机目录，切换向下导图、侧向树和大纲。可从文件查看关联项目和交付物，也可从项目定位到原件。拖动排布和编辑显示名都不会改动磁盘文件。
-- 点**检查本地资料**，可以查看本项目或全部项目中有变化、找不到或暂时无法访问的原件。重新定位前会列出受影响的交付物，历史验收记录保持不变。
-- 分类和阶段模板都可以自定义（「设置 › 项目分类与模板」），也能把现成项目的阶段「存为模板」，下次新建直接套用。
+- 点**检查本地资料**，可以查看本项目或全部项目中有变化、找不到或暂时无法访问的原件。换机后可按原目录和新目录批量重新定位，预览并勾选要更新的引用，历史验收记录保持不变。
+- 分类和阶段模板都可以自定义（「设置 › 项目分类与模板」），也能把现成项目的阶段「存为模板」，下次新建直接套用。点「调整本次阶段」只改这一次的名称、天数或阶段数量。
+- 在「资料与设置」点「从其他项目选择」，可以绑定已经在用的本地文件或目录。不同项目各自命名，引用同一份原件。
 
 ### 甘特时间轴
 
@@ -92,8 +94,9 @@
 
 - 24 小时专注分布、近 14 天投入与产出、近 13 周热力图，悬停能看到当天每个项目花了多少时间。
 - **今日沉淀卡**：导出 PNG 或 Markdown 日报；晚上花一分钟写「最有进展的事、卡点、明天第一步」。
-- **周报**：按自然周汇总投入、完成的任务、各项目的阶段与交付物变化、本周笔记和复盘摘录，复制成 Markdown 就能发。
+- **周报**：可选每周的截止日，按七天汇总投入、完成的任务、各项目的阶段与交付物变化、本周笔记和复盘摘录，复制成 Markdown 就能发。
 - 阶段性总结与交付档案按项目筛选、分页翻看。
+- **屏幕时间**　按需开启本机统计，按日、周、月对比同期，结合专注记录回顾。四种主题长图可预览再保存，名称默认隐藏。
 
 ### 笔记
 
@@ -101,11 +104,13 @@
 
 笔记默认边写边排版，也能切到 Markdown 源码、分屏或阅读。支持随手记、会议纪要、实验记录、文献摘录四种模板。笔记可以关联到阶段、任务或交付物，任务弹窗、阶段页和阶段汇报里都能反向看到它。输入 `@` 快速关联，直接把待办行转成任务，完成后原文会自动打勾。
 
+支持粘贴 PNG、JPEG、WebP 静态图片。普通备份只包含图片引用，换机时请另行复制数据目录中的 `note-images` 文件夹。
+
 项目说明、阶段目标与结论、任务描述和复盘也能直接写 Markdown。拖动输入框底边可调高，双击恢复自动高度。
 
 ### 状态栏、提醒与主题
 
-- **菜单栏与系统托盘**：显示什么由你挑（专注倒计时、今日进度、置顶项目截止倒计时……）；左键弹出快捷面板，能开始专注、勾掉任务、记临时待办并归入项目；右键可以直接「记一条临时待办」。
+- **菜单栏与系统托盘**：显示什么由你挑（专注倒计时、今日进度、置顶项目截止倒计时……）；左键弹出快捷面板，列出今天所有待完成的任务，能开始专注、勾掉任务、记临时待办并归入项目；右键可以直接「记一条临时待办」。
 - **提醒**：每天早上汇总今天、明天到期和已逾期的交付物；晚上复盘还没写会提醒一次。窗口收进菜单栏后照样准点。
 - **本地 Agent（MCP）**：在设置里打开后，Claude Code、Codex、OpenCode、Antigravity、WorkBuddy、Pi 等本机 AI 助手可以读写你的项目、阶段、任务、交付物、笔记和专注计时。设置页会检测本机路径、助手及登记状态，七类助手可逐个或批量登记，OpenCode 与 WorkBuddy 仍需手动配置。登记后按助手提示完成授权。接入后直接说「今天先做什么」「这个任务帮我拆一下」就能用。接口只对本机开放，默认关闭，关着时什么也读不到。
 - **助手改动**保存在本机，打开「设置 › 本地 Agent › 最近改动」即可查看。点「后续改动」可核对自己后来调整的截止日期和子步骤。
@@ -114,15 +119,17 @@
 
 ## 下载与安装
 
-### Windows 11 x64
+### Windows x64
 
 从 [Releases](https://github.com/Zhong0118/sandglass/releases/latest) 下载 `Sandglass_<版本>_x64-setup.exe`，按当前用户安装。安装器未做 Windows 发布者签名，系统可能提示未知发布者。请核对下载来源。
 
+Windows 11 与 Windows 10 22H2（兼容测试）共用一个安装包。安装器会尝试把低于 111 的 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 更新到新版。离线安装前请先装好最新运行时。详见 [Windows 兼容与验收说明](./docs/winroadmap.md)。
+
 在「设置 › 关于与更新」点「检查更新」。有新版时，下载并通过更新签名校验后，先保存当前工作，再点「退出并安装」。
 
-### macOS · Apple Silicon
+### macOS 12+ · Apple Silicon 和 Intel
 
-1. 在 [Releases](https://github.com/Zhong0118/sandglass/releases/latest) 下载 `Sandglass_<版本>_aarch64.dmg`，把流沙拖进「应用程序」。
+1. 在 [Releases](https://github.com/Zhong0118/sandglass/releases/latest) 按「关于本机」里显示的芯片选择安装包。M 系列下载 `Sandglass_<版本>_aarch64.dmg`，Intel 下载 `Sandglass_<版本>_x86_64.dmg`。打开后把流沙拖进「应用程序」。
 2. 安装包没有经过 Apple 公证，第一次打开会被拦下。任选一种方式放行：
    - 在「应用程序」里**右键流沙 › 打开**，再点一次「打开」；
    - 或在终端执行：
@@ -135,8 +142,6 @@
 
 4. 怎么用：应用里侧栏底部的「使用指南」，或者在线读 [使用指南](./docs/guide.md)。
 5. 在「设置 › 关于与更新」点「检查并更新」，或在新版提示里点「立即更新」。安装后可稍后重启。3.0.0 及更早版本需先手动覆盖安装一次。
-
-系统要求：Apple Silicon（M 系列芯片），macOS 12 或更新。Intel Mac 可以按下面的步骤自己构建。
 
 ## 数据与隐私
 
@@ -160,11 +165,13 @@ npm install
 npm run dev            # 浏览器预览（http://localhost:1430，没有菜单栏与通知）
 npm run dev:desktop    # 启动 Tauri 桌面端，含菜单栏、通知与自动备份
 npm run check          # ESLint + Vitest + TypeScript + 构建
-npm run dist:mac       # 打包 .app 与 .dmg
+rustup target add aarch64-apple-darwin x86_64-apple-darwin  # 仅 macOS，首次打包前执行
+npm run dist:mac -- --target aarch64-apple-darwin  # M 系列
+npm run dist:mac -- --target x86_64-apple-darwin   # Intel
 npm run dist:win       # 在 Windows 打包 x64 NSIS 安装器
 ```
 
-macOS 产物位于 `src-tauri/target/release/bundle/`，Windows 产物位于 `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`。技术栈：Tauri 2、React 19、TypeScript、Tailwind CSS v4、Framer Motion、Zustand、SQLite。设计规范与取舍记录在 [DESIGN.md](./DESIGN.md)。
+指定架构的 macOS 产物位于 `src-tauri/target/<架构>-apple-darwin/release/bundle/`，Windows 产物位于 `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`。技术栈：Tauri 2、React 19、TypeScript、Tailwind CSS v4、Framer Motion、Zustand、SQLite。设计规范与取舍记录在 [DESIGN.md](./DESIGN.md)。
 
 ## 致谢
 
