@@ -2,6 +2,7 @@ import { todayIso } from '../utils/date';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createSeedSnapshot } from '../data/seed';
+import { agentFixture } from './agentFixture';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { blankScope, useAssistant, type Scope } from '../assistant/state';
 import { modelPrompt, prepareTurn } from '../assistant/answer';
@@ -381,6 +382,31 @@ it('可以从发送范围中排除上轮回复，不影响当前项目引用', a
   expect(runModel).toHaveBeenCalledTimes(1);
 });
 
+it('同名项目只发送所选事实，移除评审笔记后下一次实际请求不带正文和旧回复', async () => {
+  const { data, projectId } = agentFixture();
+  useSandglassStore.setState(data);
+  useAssistant.getState().update({ mode: 'model', config });
+  vi.mocked(runModel).mockResolvedValueOnce({ text: '上次评审的摘录', tokens: 8 })
+    .mockResolvedValueOnce({ text: '已重新盘点', tokens: 5 });
+  mount({ projects: [projectId], notes: ['note'] });
+  click('AI 模型');
+  fill('这个项目怎么排？');
+  click('发送');
+  await screen.findByText('上次评审的摘录');
+  const calls = vi.mocked(runModel).mock.calls;
+  expect(calls[0][1]).toContain('第二条需补单位');
+  fireEvent.click(screen.getByTitle('移除引用 · 评审意见'));
+  fill('还有什么建议？');
+  click('发送');
+  await screen.findByText('已重新盘点');
+  expect(calls).toHaveLength(2);
+  for (const [, prompt] of calls) {
+    expect(prompt).toContain('待审表格');
+    expect(prompt).not.toMatch(/另一个项目的表格|验收私注|https:\/\/|~\/Projects/);
+  }
+  expect(calls[1][1]).not.toMatch(/评审意见|第二条需补单位|上次评审的摘录/);
+});
+
 it('已引用的项目被移除后范围不会扩展为全部项目，也不附带上一轮', async () => {
   vi.mocked(runModel).mockResolvedValueOnce({ text: '第一轮内容', tokens: 10 });
   sendFirst();
@@ -520,7 +546,7 @@ it('先查本机统计再切换模型，授权分析后可以追问，改引用�
   vi.mocked(runModel).mockResolvedValueOnce({ text: '统计建议甲', tokens: 3 });
   click('让模型分析汇总');
   expect(await screen.findByText('统计建议甲')).toBeVisible();
-  click('接着聊并保存');
+  await act(async () => { click('接着聊并保存'); });
   expect(vi.mocked(saveTopic).mock.calls.at(-1)![0].turns.at(-1)?.text).toBe('统计建议甲');
   fill('请继续');
   click('查看发送内容');

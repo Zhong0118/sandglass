@@ -173,6 +173,7 @@ describe('Agent 写接口（应用内）', () => {
       phaseId: string;
     };
     const task = useSandglassStore.getState().tasks.find((t) => t.id === res.id)!;
+    expect(res).toMatchObject({ title: task.title, projectId: p.id, phaseId: task.milestoneId });
     expect(task.title).toBe('补一张消融表');
     expect(task.projectId).toBe(p.id);
     expect(task.milestoneId).toBe(p.milestones.find((m) => !m.done)?.id);
@@ -195,11 +196,13 @@ describe('Agent 写接口（应用内）', () => {
     expect(await handleAgentRequest('complete_task', { task_id: open.id })).toMatchObject({ alreadyDone: true });
 
     const sessions = useSandglassStore.getState().focusSessions.length;
-    await handleAgentRequest('log_unplanned', { title: '帮同学看了代码', minutes: 30 });
+    await expect(handleAgentRequest('log_unplanned', { title: '帮同学看了代码', minutes: 30 }))
+      .resolves.toMatchObject({ title: '帮同学看了代码', projectId: null, minutes: 30 });
     expect(useSandglassStore.getState().focusSessions.length).toBe(sessions + 1);
     expect(useSandglassStore.getState().tasks[0]).toMatchObject({ title: '帮同学看了代码', isQuickWin: true, done: true });
 
-    await handleAgentRequest('write_review', { date: '2026-11-20', win: '跑通了基线', mood: 4 });
+    await expect(handleAgentRequest('write_review', { date: '2026-11-20', win: '跑通了基线', mood: 4 }))
+      .resolves.toMatchObject({ date: '2026-11-20', winNote: '跑通了基线', mood: 4 });
     const r = useSandglassStore.getState().dailyReviews.find((x) => x.date === '2026-11-20')!;
     expect(r.winNote).toBe('跑通了基线');
     expect(r.mood).toBe(4);

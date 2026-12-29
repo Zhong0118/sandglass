@@ -1,0 +1,283 @@
+{
+  "list_projects": {
+    "type": "object",
+    "properties": {
+      "include_archived": {"type":"boolean"}
+    }
+  },
+  "get_project": {
+    "type": "object",
+    "properties": {
+      "project_id": {"type":"string"},
+      "confirmed_from": {"type":"string"},
+      "confirmed_to": {"type":"string"},
+      "limit": {"type":"number"},
+      "offset": {"type":"number"}
+    },
+    "required": ["project_id"]
+  },
+  "get_task": {
+    "type": "object",
+    "properties": {
+      "task_id": {"type":"string"}
+    },
+    "required": ["task_id"]
+  },
+  "get_today": {
+    "type": "object",
+    "properties": {
+      "limit": {"type":"number"},
+      "offset": {"type":"number"}
+    }
+  },
+  "list_deliverables": {
+    "type": "object",
+    "properties": {
+      "within_days": {"type":"number"}
+    }
+  },
+  "focus_stats": {
+    "type": "object",
+    "properties": {
+      "days": {"type":"number"}
+    }
+  },
+  "search_notes": {
+    "type": "object",
+    "properties": {
+      "query": {"type":"string"},
+      "project_id": {"type":"string"},
+      "limit": {"type":"number"}
+    }
+  },
+  "get_note": {
+    "type": "object",
+    "properties": {
+      "note_id": {"type":"string"}
+    },
+    "required": ["note_id"]
+  },
+  "get_report": {
+    "type": "object",
+    "properties": {
+      "kind": {"type":"string","enum":["week","project"]},
+      "week_start": {"type":"string"},
+      "project_id": {"type":"string"},
+      "phase_id": {"type":"string"},
+      "include_links": {"type":"boolean"}
+    },
+    "required": ["kind"]
+  },
+  "add_task": {
+    "type": "object",
+    "properties": {
+      "title": {"type":"string"},
+      "project_id": {"type":"string"},
+      "phase_id": {"type":"string"},
+      "notes": {"type":"string"},
+      "due_date": {"type":"string"},
+      "scheduled_date": {"type":"string"},
+      "priority": {"type":"string","enum":["low","medium","high"]},
+      "estimated_minutes": {"type":"number"}
+    },
+    "required": ["title"]
+  },
+  "update_task": {
+    "type": "object",
+    "properties": {
+      "task_id": {"type":"string"},
+      "title": {"type":"string"},
+      "notes": {"type":"string"},
+      "due_date": {"type":"string"},
+      "scheduled_date": {"type":"string"},
+      "priority": {"type":"string","enum":["low","medium","high"]},
+      "estimated_minutes": {"type":"number"},
+      "board_status": {"type":"string","enum":["todo","doing","review"]},
+      "phase_id": {"type":"string"},
+      "waiting_on": {"anyOf":[{"type":"object","properties":{"kind":{"type":"string","enum":["task","deliverable"]},"id":{"type":"string"},"project_id":{"type":"string"}},"required":["kind","id"]},{"type":"null"}]},
+      "waiting_for": {"type":"string"},
+      "follow_up_date": {"type":"string"}
+    },
+    "required": ["task_id"]
+  },
+  "complete_task": {
+    "type": "object",
+    "properties": {
+      "task_id": {"type":"string"}
+    },
+    "required": ["task_id"]
+  },
+  "claim_task": {
+    "type": "object",
+    "properties": {
+      "task_id": {"type":"string"},
+      "start_focus": {"type":"boolean"}
+    },
+    "required": ["task_id"]
+  },
+  "reopen_task": {
+    "type": "object",
+    "properties": {
+      "task_id": {"type":"string"},
+      "board_status": {"type":"string","enum":["todo","doing","review"]}
+    },
+    "required": ["task_id"]
+  },
+  "delete_task": {
+    "type": "object",
+    "properties": {
+      "task_id": {"type":"string"}
+    },
+    "required": ["task_id"]
+  },
+  "add_subtasks": {
+    "type": "object",
+    "properties": {
+      "task_id": {"type":"string"},
+      "steps": {"type":"array","items":{"type":"string"}}
+    },
+    "required": ["task_id","steps"]
+  },
+  "update_subtask": {
+    "type": "object",
+    "properties": {
+      "task_id": {"type":"string"},
+      "subtask_id": {"type":"string"},
+      "done": {"type":"boolean"}
+    },
+    "required": ["task_id","subtask_id","done"]
+  },
+  "log_unplanned": {
+    "type": "object",
+    "properties": {
+      "title": {"type":"string"},
+      "project_id": {"type":"string"},
+      "minutes": {"type":"number"}
+    },
+    "required": ["title"]
+  },
+  "write_review": {
+    "type": "object",
+    "properties": {
+      "date": {"type":"string"},
+      "win": {"type":"string"},
+      "blocker": {"type":"string"},
+      "next_step": {"type":"string"},
+      "mood": {"type":"number"},
+      "emotions": {"type":"array","items":{"type":"string","enum":["平静","专注","满足","兴奋","焦虑","疲惫","烦躁","低落"]}}
+    }
+  },
+  "create_project": {
+    "type": "object",
+    "properties": {
+      "title": {"type":"string"},
+      "template": {"type":"string"},
+      "start_date": {"type":"string"},
+      "deadline": {"type":"string"},
+      "tag": {"type":"string"},
+      "description": {"type":"string"},
+      "stakeholder": {"type":"string"},
+      "status": {"type":"string","enum":["planned","active"]}
+    },
+    "required": ["title"]
+  },
+  "update_project": {
+    "type": "object",
+    "properties": {
+      "project_id": {"type":"string"},
+      "title": {"type":"string"},
+      "description": {"type":"string"},
+      "stakeholder": {"type":"string"},
+      "deadline": {"type":"string"},
+      "resume_note": {"type":"string"},
+      "status": {"type":"string","enum":["planned","active","blocked","done"]},
+      "blocked_reason": {"type":"string"},
+      "blocked_follow_up_date": {"type":"string"},
+      "pinned": {"type":"boolean"}
+    },
+    "required": ["project_id"]
+  },
+  "add_phase": {
+    "type": "object",
+    "properties": {
+      "project_id": {"type":"string"},
+      "title": {"type":"string"},
+      "start_date": {"type":"string"},
+      "end_date": {"type":"string"},
+      "goal": {"type":"string"},
+      "summary": {"type":"string"}
+    },
+    "required": ["project_id","title","start_date","end_date"]
+  },
+  "update_phase": {
+    "type": "object",
+    "properties": {
+      "project_id": {"type":"string"},
+      "phase_id": {"type":"string"},
+      "title": {"type":"string"},
+      "start_date": {"type":"string"},
+      "end_date": {"type":"string"},
+      "shift_later": {"type":"boolean"},
+      "extend_deadline": {"type":"boolean"},
+      "goal": {"type":"string"},
+      "summary": {"type":"string"},
+      "done": {"type":"boolean"},
+      "move_open_tasks_to": {"type":"string"}
+    },
+    "required": ["project_id","phase_id"]
+  },
+  "add_deliverable": {
+    "type": "object",
+    "properties": {
+      "project_id": {"type":"string"},
+      "title": {"type":"string"},
+      "phase_id": {"type":"string"},
+      "status": {"type":"string","enum":["not_started","in_progress","review","delivered","rework"]},
+      "target_date": {"type":"string"},
+      "outcome_note": {"type":"string"},
+      "materials": {"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"kind":{"type":"string","enum":["link","file","folder","path"]},"value":{"type":"string"},"evidence":{"type":"boolean"}},"anyOf":[{"required":["id"]},{"required":["name","kind","value"]}]}},
+      "criteria": {"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string"},"checked":{"type":"boolean"}},"required":["title"]}},
+      "evidence_note_ids": {"type":"array","items":{"type":"string"}},
+      "confirm_incomplete": {"type":"boolean"}
+    },
+    "required": ["project_id","title"]
+  },
+  "update_deliverable": {
+    "type": "object",
+    "properties": {
+      "project_id": {"type":"string"},
+      "deliverable_id": {"type":"string"},
+      "title": {"type":"string"},
+      "status": {"type":"string","enum":["not_started","in_progress","review","delivered","rework"]},
+      "target_date": {"type":"string"},
+      "outcome_note": {"type":"string"},
+      "materials": {"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"kind":{"type":"string","enum":["link","file","folder","path"]},"value":{"type":"string"},"evidence":{"type":"boolean"}},"anyOf":[{"required":["id"]},{"required":["name","kind","value"]}]}},
+      "criteria": {"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string"},"checked":{"type":"boolean"}},"required":["title"]}},
+      "evidence_note_ids": {"type":"array","items":{"type":"string"}},
+      "confirm_incomplete": {"type":"boolean"},
+      "phase_id": {"type":"string"}
+    },
+    "required": ["project_id","deliverable_id"]
+  },
+  "write_note": {
+    "type": "object",
+    "properties": {
+      "note_id": {"type":"string"},
+      "title": {"type":"string"},
+      "content": {"type":"string"},
+      "project_id": {"type":"string"},
+      "template": {"type":"string","enum":["quick","meeting","experiment","literature"]},
+      "refs": {"type":"array","items":{"type":"object","properties":{"kind":{"type":"string","enum":["milestone","task","deliverable"]},"id":{"type":"string"}},"required":["kind","id"]}}
+    }
+  },
+  "focus": {
+    "type": "object",
+    "properties": {
+      "action": {"type":"string","enum":["start","pause","resume","finish"]},
+      "task_id": {"type":"string"},
+      "minutes": {"type":"number"},
+      "mark_task_done": {"type":"boolean"}
+    },
+    "required": ["action"]
+  }
+}
