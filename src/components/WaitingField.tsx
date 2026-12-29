@@ -30,7 +30,7 @@ export function WaitingField({ value, waitingOn, tasks, taskId, projects, curren
     return <div className={'flex items-center gap-1.5 ' + field}>
       <Icon size={14} className="shrink-0" />
       <button type="button" disabled={!target} onClick={() => onOpen(waitingOn)} className={'truncate text-left text-[13px]' + (target?.done ? ' line-through text-[var(--ink-muted)]' : '')}>{target?.title ?? value}</button>
-      {target && target.projectId !== currentProjectId && <small className="text-[11px] text-[var(--ink-muted)]">· {target.projectTitle}</small>}
+      {target && target.projectId !== currentProjectId && <small className="text-[12px] text-[var(--ink-muted)]">· {target.projectTitle}</small>}
       <span className="ml-auto shrink-0 text-xs text-[var(--ink-muted)]">{task ? TASK_BOARD_LABEL[task.boardStatus] : card ? DELIVERABLE_STATUS_LABEL[card.status] : ''}</span>
       {clear}
     </div>;
@@ -70,7 +70,7 @@ export function WaitingField({ value, waitingOn, tasks, taskId, projects, curren
             key={item ? JSON.stringify([item.kind, item.projectId, item.id]) : 'text'} onMouseDown={e => e.preventDefault()} onClick={() => choose(index)}
             className={'flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1 text-left text-[13px] hover:bg-[var(--bg-hover)]' + (selected === index ? ' bg-[var(--bg-hover)]' : '')}>
             {item && <Icon size={14} className="shrink-0" />}<span>{item?.title ?? '只写文字'}
-              {item && item.projectId !== currentProjectId && <small className="block text-[11px] text-[var(--ink-muted)]">{item.projectTitle}</small>}
+              {item && item.projectId !== currentProjectId && <small className="block text-[12px] text-[var(--ink-muted)]">{item.projectTitle}</small>}
             </span>
           </button>;
         })}

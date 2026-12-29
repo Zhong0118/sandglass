@@ -43,7 +43,7 @@ export function ScheduleChart({ plan, toggle }: { plan: SchedulePlan; toggle: (i
       </div>
     </div>
     <div style={{ '--marker': pos(origin.nextEnd!) + scale + '%', '--step': 100 / ticks + '%' } as CSSProperties}>
-      <div className="shift-line bg-[var(--bg-elevated)] text-[11px] text-[var(--ink-muted)]">
+      <div className="shift-line bg-[var(--bg-elevated)] text-[12px] text-[var(--ink-muted)]">
         <div className="px-2.5 py-2">{sameMonth ? first.slice(0, 7) : sameYear ? first.slice(0, 4) + ' 年' : '日期'}</div>
         <div className="shift-axis font-mono-num">
           {Array.from({ length: ticks }, (_, i) => {
@@ -63,14 +63,14 @@ export function ScheduleChart({ plan, toggle }: { plan: SchedulePlan; toggle: (i
             canPick ? <Mark checked={checked} /> : <Link2Off size={16} className="shrink-0 text-[var(--ink-muted)]" />}
           <span className="min-w-0 [overflow-wrap:anywhere]">
             <strong className="block text-[13px]">{row.name}</strong>
-            {other && <span className="block text-[11px] text-[var(--ink-muted)]">{row.project?.title}</span>}
-            <span className="font-mono-num mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-[var(--ink-muted)]">
+            {other && <span className="block text-[12px] text-[var(--ink-muted)]">{row.project?.title}</span>}
+            <span className="font-mono-num mt-0.5 flex flex-wrap items-center gap-1 text-[12px] text-[var(--ink-muted)]">
               {span(row.start, row.end)}
               {active && <><ArrowRight size={12} /><b className="text-[var(--ink-primary)]">{span(row.nextStart, row.nextEnd)}</b></>}
               {why && <span>· {why}</span>}
             </span>
             {row.via && row.via !== origin.name && row.via !== '后续阶段' &&
-              <span className="block text-[11px] text-[var(--ink-muted)]">跟随 {row.via}</span>}
+              <span className="block text-[12px] text-[var(--ink-muted)]">跟随 {row.via}</span>}
           </span>
         </>;
         return <div key={row.key} className={'shift-line' + (current ? ' shift-origin' : '')}

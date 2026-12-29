@@ -83,7 +83,7 @@ export function MonthView({ tabs, panel, anchor, setAnchor, selectedDay, onPickD
         <div className="col-start-1 row-start-1 min-w-0 overflow-x-auto"><div className="min-w-[550px]">
         <div className="sg-l1 sg-planner" data-motion={motion}>
           <MonthLoad key={anchor.slice(0, 7)} days={load} selectedDay={selectedDay} onPickDay={onPickDay} />
-          <div className="sg-month-weekdays text-[11.5px]">
+          <div className="sg-month-weekdays text-[12px]">
             {WEEKDAYS.map((d) => <span key={d}>周{d}</span>)}
           </div>
           <div className="sg-planner-grid">

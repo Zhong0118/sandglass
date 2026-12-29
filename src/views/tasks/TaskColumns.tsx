@@ -67,7 +67,7 @@ export function TaskTableHeader({ layout, table, order, changeOrder }: HeaderPro
     if (from > 0 && to > 0 && from !== to) layout.saveOrder(arrayMove(layout.order, from, to));
   }}>
     <SortableContext items={layout.order.slice(1)} strategy={horizontalListSortingStrategy}>
-      <div className="sticky top-0 z-10 grid border-b border-[var(--hairline)] bg-[var(--bg-sidebar)] px-2 text-[11.5px] font-semibold text-[var(--ink-muted)]" style={{ gridTemplateColumns: layout.template }}>
+      <div className="sticky top-0 z-10 grid border-b border-[var(--hairline)] bg-[var(--bg-sidebar)] px-2 text-[12px] font-semibold text-[var(--ink-muted)]" style={{ gridTemplateColumns: layout.template }}>
         {layout.order.map((c) => <HeaderCell key={c} col={c} layout={layout} table={table} order={order} changeOrder={changeOrder} />)}
       </div>
     </SortableContext>

@@ -186,7 +186,7 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
           style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline-strong)', boxShadow: 'var(--shadow-card)' }}
         >
           <div className="sg-week-top grid" style={{ gridTemplateColumns: COLS }}>
-            <div className="self-center text-center text-[11px] text-[var(--ink-muted)]">全天<br />期限</div>
+            <div className="self-center text-center text-[12px] text-[var(--ink-muted)]">全天<br />期限</div>
             <PlanWeek days={days} tasks={projected} projects={projectById} limit={UNTIMED_LIMIT}
               today={today} drag={drag} selectedDay={selectedDay} onPickDay={onPickDay} />
           </div>
@@ -196,13 +196,13 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
             <div className="relative grid" style={{ gridTemplateColumns: `${GUTTER}px minmax(0, 1fr)`, height: 24 * PH }}>
               <div className="relative">
                 {hourLabels.map((h) => (
-                  <span key={h} className="font-mono-num absolute right-1.5 text-[10px]" style={{ top: h * PH - 7, color: 'var(--ink-muted)' }}>
+                  <span key={h} className="font-mono-num absolute right-1.5 text-[11px]" style={{ top: h * PH - 7, color: 'var(--ink-muted)' }}>
                     {h}:00
                   </span>
                 ))}
                 {timedTarget && (
                   <span
-                    className="font-mono-num absolute right-1 z-10 rounded-[var(--radius-sm)] px-1 text-[10px] font-semibold"
+                    className="font-mono-num absolute right-1 z-10 rounded-[var(--radius-sm)] px-1 text-[11px] font-semibold"
                     style={{ top: (timedTarget.start / 60) * PH - 7, background: 'var(--accent)', color: 'var(--on-accent)' }}
                   >
                     {hhmm(timedTarget.start)}
@@ -305,7 +305,7 @@ function BlockFace({ task, label, due, height, color, late, lifted, ghost, resiz
   const compact = height < (late ? 54 : 34);
   return (
     <div
-      className={`h-full overflow-hidden rounded-[var(--radius-sm)] pl-1.5 ${due ? 'pr-4' : 'pr-1'} text-[11px] leading-[1.35] ${compact ? 'flex items-center gap-1' : 'py-1'}`}
+      className={`h-full overflow-hidden rounded-[var(--radius-sm)] pl-1.5 ${due ? 'pr-4' : 'pr-1'} text-[12px] leading-[1.35] ${compact ? 'flex items-center gap-1' : 'py-1'}`}
       style={ghost
         ? { border: '1.5px dashed var(--hairline-strong)', color: 'var(--ink-muted)' }
         : {
@@ -322,19 +322,19 @@ function BlockFace({ task, label, due, height, color, late, lifted, ghost, resiz
         aria-label={`晚于截止 ${task.dueDate?.slice(5)}`} />}
       {compact ? (
         <div className="truncate">
-          <span className="font-mono-num mr-1 text-[10px]" style={{ color: accent ? 'var(--accent-ink)' : 'var(--ink-muted)', fontWeight: accent ? 700 : 400 }}>{lifted || resizing ? label : label.slice(0,5)}</span>
+          <span className="font-mono-num mr-1 text-[11px]" style={{ color: accent ? 'var(--accent-ink)' : 'var(--ink-muted)', fontWeight: accent ? 700 : 400 }}>{lifted || resizing ? label : label.slice(0,5)}</span>
           <DraftShift mark={`task:${task.id}`} planned/><span className={task.done ? 'line-through' : ''}>{task.title}</span>
         </div>
       ) : (
         <>
-          <div className="font-mono-num truncate text-[10px]" style={{ color: accent ? 'var(--accent-ink)' : 'var(--ink-muted)', fontWeight: accent ? 700 : 400 }}><DraftShift mark={`task:${task.id}`} planned/>{label}</div>
+          <div className="font-mono-num truncate text-[11px]" style={{ color: accent ? 'var(--accent-ink)' : 'var(--ink-muted)', fontWeight: accent ? 700 : 400 }}><DraftShift mark={`task:${task.id}`} planned/>{label}</div>
           <div className={`break-words ${task.done ? 'line-through' : ''}`} style={{ display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: Math.max(1, Math.floor((height - 26 - (late ? 18 : 0)) / 15)), overflow: 'hidden' }}>
             {task.title}
           </div>
         </>
       )}
       {late && !compact && (
-        <span className="mt-0.5 inline-flex rounded-[var(--radius-sm)] px-1 text-[10px] font-semibold" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
+        <span className="mt-0.5 inline-flex rounded-[var(--radius-sm)] px-1 text-[11px] font-semibold" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
           晚于截止 {task.dueDate?.slice(5)}
         </span>
       )}
@@ -399,7 +399,7 @@ function WeekBlock({ task, date, start, end, lane, color, ghost, resizing, onOpe
         </span>
       )}
       {resizing && (
-        <span className="pointer-events-none absolute -bottom-5 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-[var(--radius-sm)] px-1.5 text-[10px] font-semibold" style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}>
+        <span className="pointer-events-none absolute -bottom-5 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-[var(--radius-sm)] px-1.5 text-[11px] font-semibold" style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}>
           共 {formatLength(end - start)}
         </span>
       )}

@@ -66,7 +66,7 @@ export function OverdueTriageDialog() {
     void rescheduleTasks(ids, due);
   };
 
-  const quick = 'rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-medium hover:bg-[var(--bg-hover)]';
+  const quick = 'rounded-[var(--radius-sm)] px-2 py-0.5 text-[12px] font-medium hover:bg-[var(--bg-hover)]';
 
   return (
     <Dialog open={open} onClose={close} size="lg" ariaLabel="整理逾期任务">

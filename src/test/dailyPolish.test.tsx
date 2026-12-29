@@ -98,7 +98,7 @@ it('预估时长保留快捷项，也能自填 5–480 分钟', async () => {
 
 it('存为模板只保护已改的名称，收起管理后仍保护，清空则解除', () => {
   render(<PhasesPanel project={project} projectTasks={[]} focusedTarget={null} />);
-  const toggle = () => fireEvent.click(screen.getByRole('button', { name: '阶段管理' }));
+  const toggle = () => fireEvent.click(screen.getByRole('button', { name: '模板' }));
   toggle();
   fireEvent.click(screen.getByRole('button', { name: '存为模板' }));
   expect(document.querySelector('[data-unsaved]')).toBeNull();

@@ -48,9 +48,9 @@ export function useQuickCapture(todo: boolean, projects: Project[], today: strin
       },
     },
     preview: todo && <>
-      {notice && <div role="status" className="mt-1 truncate px-1 text-[11px] text-[var(--ink-muted)]">{notice}</div>}
+      {notice && <div role="status" className="mt-1 truncate px-1 text-[12px] text-[var(--ink-muted)]">{notice}</div>}
       {parsed && (
-        <div className="mt-1 flex min-w-0 items-center gap-2 px-1 text-[11px] text-[var(--ink-muted)]">
+        <div className="mt-1 flex min-w-0 items-center gap-2 px-1 text-[12px] text-[var(--ink-muted)]">
           {capture ? (
             <div className="min-w-0 flex-1">
               <div className="flex gap-1.5">

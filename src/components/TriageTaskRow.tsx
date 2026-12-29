@@ -11,9 +11,9 @@ export function TriageTaskRow({ task, reason, overdue, children }: { task: Task;
       <button type="button" onClick={() => void toggleTaskDone(task.id)} aria-label={`已经做完：${task.title}`} title="其实已经做完了"
         className="h-4 w-4 shrink-0 rounded-[var(--radius-sm)] border-[1.5px] hover:bg-[var(--accent-soft)]" style={{ borderColor: overdue ? 'var(--danger)' : 'var(--hairline-strong)' }} />
       <button type="button" onClick={() => openTaskDialog({ taskId: task.id })} className="min-w-0 flex-1 truncate text-left text-[12.5px] hover:text-[var(--accent-ink)]">{task.title}</button>
-      <span className="font-mono-num text-[11px]" style={{ color: overdue ? 'var(--danger)' : 'var(--ink-muted)' }}>{reason}</span>
+      <span className="font-mono-num text-[12px]" style={{ color: overdue ? 'var(--danger)' : 'var(--ink-muted)' }}>{reason}</span>
       <div className="flex w-full shrink-0 flex-wrap items-center gap-1 pl-6 sm:w-auto sm:pl-0">{children}</div>
-      {!task.waitingFor && task.deferCount >= 3 && <button type="button" onClick={() => openTaskDialog({ taskId: task.id })} className="flex w-full items-center gap-1 pl-6 text-left text-[11px] text-[var(--warning)]">
+      {!task.waitingFor && task.deferCount >= 3 && <button type="button" onClick={() => openTaskDialog({ taskId: task.id })} className="flex w-full items-center gap-1 pl-6 text-left text-[12px] text-[var(--warning)]">
         <Scissors size={11} />已经顺延 {task.deferCount} 次，可能太大了：拆成几个 10 分钟能开始的子步骤
       </button>}
     </div>

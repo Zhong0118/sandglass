@@ -199,7 +199,7 @@ function SelectInner<V extends string>(
   const variantClass: Record<SelectVariant, string> = {
     field: 'h-8 rounded-[var(--radius-md)] border px-2.5 text-xs hover:border-[var(--field-border-hover)]',
     pill: 'h-8 rounded-[var(--radius-btn)] px-2.5 text-xs font-medium hover:brightness-[0.97]',
-    chip: 'h-[22px] rounded-[var(--radius-sm)] px-1.5 text-[11px] font-semibold hover:brightness-[0.96]',
+    chip: 'h-[22px] rounded-[var(--radius-sm)] px-1.5 text-[12px] font-semibold hover:brightness-[0.96]',
     ghost: 'h-7 rounded-[var(--radius-sm)] px-1.5 text-xs font-semibold hover:bg-[var(--bg-hover)]',
   };
   const variantStyle: Record<SelectVariant, CSSProperties> = {
@@ -289,7 +289,7 @@ function SelectInner<V extends string>(
                           <span className="h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: o.dot }} />
                         ) : null)}
                         <span className={`min-w-0 flex-1 truncate ${isSel ? 'font-semibold' : ''}`}>{o.label}</span>
-                        {o.hint && <span title={o.hint} className="font-mono-num max-w-[62%] shrink-0 whitespace-normal break-all text-[11px] text-[var(--ink-muted)]">{o.hint}</span>}
+                        {o.hint && <span title={o.hint} className="font-mono-num max-w-[62%] shrink-0 whitespace-normal break-all text-[12px] text-[var(--ink-muted)]">{o.hint}</span>}
                         <Check
                           size={13}
                           aria-hidden="true"

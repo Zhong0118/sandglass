@@ -79,7 +79,7 @@ export function SwitcherRow({
         <span className={`min-w-0 flex-1 ${selected ? 'line-clamp-2 whitespace-normal break-all font-semibold' : 'truncate'}`} title={h.project.title}>
           {h.project.title}
         </span>
-        <span className="font-mono-num shrink-0 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+        <span className="font-mono-num shrink-0 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
           {meta}
         </span>
       </button>
@@ -104,7 +104,7 @@ function FoldedSummary({ rows, onPick }: { rows: ProjectHealthItem[]; onPick: (i
   const days = useSandglassStore(s => s.settings.deliverableLookaheadDays);
   const { minutes, range } = groupSummary(rows);
   const risks = computeAttention(rows, tasks, todayIso(), days);
-  return <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 pl-6 text-[11px] text-[var(--ink-muted)]">
+  return <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 pl-6 text-[12px] text-[var(--ink-muted)]">
     <span className="font-mono-num">{range}</span><span>投入 {formatHoursShort(minutes)}</span>
     {risks.length > 0 && <button type="button" className="sg-link" onClick={() => onPick(risks[0].health.project.id)}
       title={risks.map(r => r.health.project.title + ' · ' + r.reasons[0].head).join('\n')}>
@@ -286,7 +286,7 @@ export function ProjectSwitcherMenu({
                       role="radio"
                       aria-checked={on}
                       onClick={() => setStatusFilter(f)}
-                      className="flex h-6 items-center gap-1 rounded-[var(--radius-btn)] px-2 text-[11.5px] font-medium transition-colors"
+                      className="flex h-6 items-center gap-1 rounded-[var(--radius-btn)] px-2 text-[12px] font-medium transition-colors"
                       style={{
                         background: on ? 'var(--accent-soft)' : 'var(--badge-bg)',
                         color: on ? 'var(--accent-ink)' : 'var(--ink-secondary)',

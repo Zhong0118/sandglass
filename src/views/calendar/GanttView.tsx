@@ -368,7 +368,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                   项目 · 阶段 — 计划 / 实际投入
                 </div>
                 <div
-                  className="font-mono-num grid text-[11px]"
+                  className="font-mono-num grid text-[12px]"
                   style={{
                     gridTemplateColumns: `repeat(${spanDays / 7}, minmax(0, 1fr))`,
                     color: 'var(--ink-muted)',
@@ -429,8 +429,8 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                   }
                   const p = item.project;
                   const reason = attention.get(p.id);
-                  const toneColor = reason && `var(--${reason.tone})`;
-                  const toneBackground = reason && `var(--${reason.tone}-soft)`;
+                  // 只有真出问题的整行上色，其余的提醒写在今天那条线旁
+                  const urgent = reason?.tone === 'danger';
                   const isExpanded = isProjectExpanded(p.id);
                   const projBar = p.deadline ? calcBarGeometry(p.startDate, p.deadline) : null;
                   const dailyPulse = pulseOf(p.id);
@@ -441,7 +441,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                       data-draft-row={drafted.has(p.id) || undefined}
                       style={{
                         borderBottom: '1px solid var(--hairline-strong)',
-                        boxShadow: `inset 3px 0 0 ${toneColor ?? p.color}`,
+                        boxShadow: `inset 3px 0 0 ${urgent ? 'var(--danger)' : p.color}`,
                       }}
                     >
                       {/* Project Summary Track + Real Effort Micro-Pixel Pulse */}
@@ -449,7 +449,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                         className="grid items-center px-4 py-3"
                         style={{
                           gridTemplateColumns: labelCol,
-                          background: toneBackground ?? `color-mix(in srgb, ${p.color} 7%, transparent)`,
+                          background: urgent ? 'var(--danger-soft)' : undefined,
                         }}
                       >
                         <div className="min-w-0 pr-3">
@@ -483,15 +483,15 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                             )}
                             <WorkSignals row={item.work} compact />
                           </div>
-                          <div className="font-mono-num mt-0.5 flex flex-wrap gap-x-2 pl-6 text-[11px] text-[var(--ink-muted)]" title={item.progress.label}>
+                          <div className="font-mono-num mt-0.5 flex flex-wrap gap-x-2 pl-6 text-[12px] text-[var(--ink-muted)]" title={item.progress.label}>
                             <span>{p.tag ? `#${p.tag}` : '未分类'}</span>
                             {p.status === 'blocked' && <span>阻塞</span>}
                             {p.status === 'planned' && <span>规划中</span>}
                             {item.progress.phaseCount > 0 && <span>收尾 {item.work.closed}/{item.progress.phaseCount}</span>}
                             {item.work.total > 0 && <span>任务 {item.work.done}/{item.work.total}</span>}
-                            <span>{formatHoursShort(item.totalFocusMinutes)}</span>
+                            {item.totalFocusMinutes > 0 && <span>{formatHoursShort(item.totalFocusMinutes)}</span>}
                           </div>
-                          {!p.deadline && <div className="pl-6 text-[11px] text-[var(--ink-muted)]">未设项目截止日</div>}
+                          {!p.deadline && <div className="pl-6 text-[12px] text-[var(--ink-muted)]">未设项目截止日</div>}
                         </div>
 
                         {/* Right Dual-Layer Timeline Track */}
@@ -518,7 +518,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                           <div className="relative h-5 w-full">
                             {reason && (
                               <span
-                                className="pointer-events-none absolute top-0 z-20 inline-flex items-center gap-1 overflow-hidden whitespace-nowrap rounded-[var(--radius-sm)] px-1.5 py-px text-[11px] font-semibold"
+                                className="pointer-events-none absolute top-0 z-20 inline-flex items-center gap-1 overflow-hidden whitespace-nowrap rounded-[var(--radius-sm)] px-1.5 py-px text-[12px] font-semibold"
                                 style={{
                                   ...attentionPosition,
                                   // 标签从今天往右排时，停在项目条末尾的「DDL」之前，不把截止日盖住
@@ -527,8 +527,8 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                                     projBar.leftPct + projBar.widthPct > todayPercent && projBar.leftPct + projBar.widthPct <= 100
                                       ? `max(7rem, calc(${projBar.leftPct + projBar.widthPct - todayPercent}% - 84px))`
                                       : undefined,
-                                  background: toneBackground,
-                                  color: toneColor,
+                                  background: urgent ? 'var(--danger-soft)' : 'var(--bg-surface)',
+                                  color: reason.tone === 'accent' ? 'var(--accent-ink)' : `var(--${reason.tone})`,
                                   boxShadow: '0 0 0 2px var(--bg-surface)',
                                 }}
                               >
@@ -556,14 +556,14 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                                   style={{ width: `${item.progressPercent}%`, background: p.color, opacity: 0.5 }}
                                 />
                                 <span
-                                  className="font-mono-num absolute right-1.5 text-[11px] font-bold"
+                                  className="font-mono-num absolute right-1.5 text-[12px] font-bold"
                                   style={{ color: 'var(--ink-primary)' }}
                                 >
                                   {p.deadline ? `DDL ${p.deadline.slice(5)}` : ''}
                                 </span>
                               </div>
                             )}
-                            <DraftBar mark={`project:${p.id}`} name={p.title} start={p.startDate} place={calcBarGeometry} />
+                            <DraftBar below mark={`project:${p.id}`} name={p.title} start={p.startDate} place={calcBarGeometry} />
                           </div>
 
                           {/* Lower Layer: Real Daily Effort Micro-Pixel Pulse */}
@@ -572,6 +572,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                             style={{ gridTemplateColumns: `repeat(${spanDays}, minmax(0, 1fr))` }}
                             title="下方点阵反映每日真实投入时长"
                           >
+                            {/* 没投入的日子留白，悬停仍能看到日期 */}
                             {dailyPulse.map((cell) => (
                               <span
                                 key={cell.date}
@@ -580,7 +581,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                                 style={{
                                   background:
                                     cell.level === 0
-                                      ? 'var(--heat-0)'
+                                      ? undefined
                                       : `color-mix(in srgb, ${p.color} ${[0, 32, 55, 78, 100][cell.level]}%, transparent)`,
                                 }}
                               />
@@ -669,7 +670,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                                   <div
                                     onPointerDown={(e) => startDrag(e, p.id, ms.id)}
                                     title={`${ms.startDate} ~ ${ms.date}${overdueDays > 0 ? ` · 已超期 ${overdueDays} 天` : ''}\n拖动整条改起止日期，拖右端改截止日`}
-                                    className="absolute top-0.5 flex h-5 touch-none select-none items-center overflow-hidden rounded-[var(--radius-sm)] px-2 text-[11px] font-semibold"
+                                    className="absolute top-0.5 flex h-5 touch-none select-none items-center overflow-hidden rounded-[var(--radius-sm)] px-2 text-[12px] font-semibold"
                                     style={{
                                       left: `${bar.leftPct}%`,
                                       width: `${bar.widthPct}%`,
@@ -741,7 +742,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                     <button
                       type="button"
                       onClick={() => openProject(inspectedProject.id, inspectedMilestone.id)}
-                      className="flex max-w-full items-center gap-1.5 text-[11px] font-medium hover:text-[var(--accent-ink)]"
+                      className="flex max-w-full items-center gap-1.5 text-[12px] font-medium hover:text-[var(--accent-ink)]"
                       style={{ color: 'var(--ink-muted)' }}
                       title="进入项目工作台"
                     >
@@ -755,7 +756,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                       </span>
                       {phaseName(inspectedMilestone.title)}
                     </div>
-                    <div className="font-mono-num mt-0.5 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                    <div className="font-mono-num mt-0.5 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
                       {inspectedMilestone.startDate} ~ {inspectedMilestone.date}
                       {inspectedMilestone.done ? ' · 已完成' : ''}
                     </div>
@@ -766,7 +767,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                       <button
                         type="button"
                         onClick={() => openPhaseSlip(inspectedProject.id, inspectedMilestone.id)}
-                        className="font-mono-num mt-1.5 rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-medium hover:opacity-80"
+                        className="font-mono-num mt-1.5 rounded-[var(--radius-sm)] px-2 py-0.5 text-[12px] font-medium hover:opacity-80"
                         style={{ background: 'var(--warning-soft)', color: 'var(--warning)' }}
                       >
                         超期 {phaseOverdueDays(inspectedMilestone, today)} 天 · 延期或收尾

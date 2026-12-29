@@ -100,7 +100,7 @@ export function ProjectTagMenu({ projectId, tag }: { projectId: string; tag: str
         onClick={() => setOpen((v) => !v)}
         title="分类：用于首页筛选，点击更换"
         aria-expanded={open}
-        className="rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-semibold transition-opacity hover:opacity-80"
+        className="rounded-[var(--radius-sm)] px-2 py-0.5 text-[12px] font-semibold transition-opacity hover:opacity-80"
         style={tag ? { background: 'var(--accent-soft)', color: 'var(--accent-ink)' } : { border: '1px dashed var(--hairline)', color: 'var(--ink-muted)' }}
       >
         {tag ? `#${tag}` : '未分类'}
@@ -120,7 +120,7 @@ export function ProjectTagMenu({ projectId, tag }: { projectId: string; tag: str
           <button
             type="button"
             onClick={() => jumpTo('settings')}
-            className="mt-3 inline-flex items-center gap-1 text-[11px] hover:text-[var(--accent-ink)]"
+            className="mt-3 inline-flex items-center gap-1 text-[12px] hover:text-[var(--accent-ink)]"
             style={{ color: 'var(--ink-muted)' }}
           >
             <Settings2 size={11} />

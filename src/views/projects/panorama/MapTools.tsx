@@ -59,7 +59,7 @@ export function MapFoot({ zoom, scale, fit, branches, total }: {
   branches: number; total: number;
 }) {
   return <div className="sg-map-foot">
-    <span className="sg-map-count text-[11px] text-[var(--ink-muted)]">展开 {branches} / {total} 个阶段</span>
+    <span className="sg-map-count text-[12px] text-[var(--ink-muted)]">展开 {branches} / {total} 个阶段</span>
     <div className="ml-auto flex items-center gap-1">
       <button type="button" className="sg-map-icon" aria-label="缩小全景" disabled={zoom <= 0.35} onClick={() => scale(zoom - 0.1)}><Minus size={14}/></button>
       <button type="button" className="sg-map-icon font-mono-num" title="恢复原始大小" onClick={() => scale(1)}>{Math.round(zoom * 100)}%</button>

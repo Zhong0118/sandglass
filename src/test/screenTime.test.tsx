@@ -4,6 +4,7 @@ import * as repository from '../data/repository';
 import { DeviceSummary } from '../components/DeviceSummary';
 import { DeviceSettings } from '../components/DeviceSettings';
 import { clearDevice, defaults, legacyInput, loadDevice, setDevice, startDevice, useDevice, type DeviceDay } from '../platform/screenTime';
+import { useAppIcons } from '../platform/appIcons';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { ScreenTimeView } from '../views/ScreenTimeView';
 import { clickStory, dateList, distance, summarize, timeStory } from '../views/screenTime/model';
@@ -21,6 +22,7 @@ const day: DeviceDay = {
 const oldDay = { ...day, heat: { Space: 3 }, combos: { KeyC: 2 } };
 beforeEach(() => {
   useDevice.setState({ prefs: { ...defaults }, range: undefined, error: '', nativeError: '' });
+  useAppIcons.setState({}, true);
   invoke.mockReset().mockResolvedValue({});
 });
 afterEach(() => {
@@ -519,4 +521,18 @@ it('Windows 键盘异常单独提示，其他统计仍可查看', async () => {
   render(<ScreenTimeView/>);
   await screen.findByText(/键盘统计暂时不可用/);
   expect(await screen.findByRole('button', { name:'Figma' })).toBeInTheDocument();
+});
+
+it('应用用时显示本机图标，没找到的显示首字，同一次打开不重复查', async () => {
+  desktop();
+  invoke.mockImplementation(async (command: string) => command === 'screen_app_icons' ? { Figma: [1, 2, 3] } : { '2026-01-05': day });
+  useDevice.setState({ prefs: { ...defaults, enabled: true }, range: { date: '2026-01-05', scope: 'day', app: 'Figma' } });
+  const { container, unmount } = render(<ScreenTimeView />);
+  await waitFor(() => expect(container.querySelector('.device-rank img')).toHaveAttribute('src', 'data:image/png;base64,AQID'));
+  expect(screen.getByRole('button', { name: /Safari/ }).querySelector('.device-app-letter')).toHaveTextContent('S');
+  unmount();
+  useDevice.setState({ range: { date: '2026-01-05', scope: 'day', app: 'Figma' } });
+  render(<ScreenTimeView />);
+  await screen.findAllByText('Figma');
+  expect(invoke.mock.calls.filter(([command]) => command === 'screen_app_icons')).toEqual([['screen_app_icons', { names: ['Figma', 'Safari'] }, undefined]]);
 });

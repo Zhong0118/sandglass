@@ -94,7 +94,7 @@ export function Onboarding() {
                       {on && <Check size={14} style={{ color: 'var(--accent)' }} />}
                     </span>
                     <span className="sg-display mt-1 text-[15px]">{m.name}</span>
-                    <span className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                    <span className="text-[12px]" style={{ color: 'var(--ink-muted)' }}>
                       {m.subtitle}
                     </span>
                   </button>
@@ -140,7 +140,7 @@ export function Onboarding() {
               就用{copy.name}
               <ArrowRight size={14} />
             </motion.button>
-            <motion.p variants={tm.item} className="mt-2 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+            <motion.p variants={tm.item} className="mt-2 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
               之后随时可以在设置里更换
             </motion.p>
           </>
@@ -161,7 +161,7 @@ export function Onboarding() {
                 style={{ background: 'var(--bg-surface)', border: '1.5px solid var(--accent)' }}
               >
                 <span className="text-[14px] font-semibold">先看看示例项目</span>
-                <span className="text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
+                <span className="text-[12px]" style={{ color: 'var(--ink-muted)' }}>
                   带着 4 个示例项目、任务与两周专注记录进入
                 </span>
               </button>
@@ -172,7 +172,7 @@ export function Onboarding() {
                 style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline)' }}
               >
                 <span className="text-[14px] font-semibold">从空白开始</span>
-                <span className="text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
+                <span className="text-[12px]" style={{ color: 'var(--ink-muted)' }}>
                   不要示例，直接建立自己的第一个项目
                 </span>
               </button>
@@ -183,7 +183,7 @@ export function Onboarding() {
               <ConceptMap compact />
             </motion.div>
 
-            <motion.ul variants={tm.item} className="mt-5 flex flex-wrap justify-center gap-x-5 gap-y-1.5 text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
+            <motion.ul variants={tm.item} className="mt-5 flex flex-wrap justify-center gap-x-5 gap-y-1.5 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
               <li>首页向下滚动 / ↓ 展开推进视图</li>
               <li>{keys.search} 搜索项目、任务、笔记</li>
               <li>点{isWindows ? '系统托盘' : '菜单栏'}图标随时开始专注</li>

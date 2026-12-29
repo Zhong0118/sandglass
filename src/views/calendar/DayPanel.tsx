@@ -94,7 +94,7 @@ export function DayPanel({ date, expanded, setExpanded, onClose, phaseSelection 
               const phase = project?.milestones.find(m => m.id === ('kind' in t ? t.phaseId : t.milestoneId));
               if ('kind' in t) return <div key={`${t.projectId}:${t.kind}:${t.id}`} className="py-1">
                 <CalendarMarkLink mark={t} project={project!} />
-                {t.kind === 'deliverable' && <div className="ml-5 text-[11px] text-[var(--ink-muted)]">{project?.title}{phase && ' › '+phaseName(phase.title)}</div>}
+                {t.kind === 'deliverable' && <div className="ml-5 text-[12px] text-[var(--ink-muted)]">{project?.title}{phase && ' › '+phaseName(phase.title)}</div>}
               </div>;
               const inPlan = scheduledOn(t,date);
               const slot = taskSlot(t);
@@ -117,9 +117,9 @@ export function DayPanel({ date, expanded, setExpanded, onClose, phaseSelection 
                   <div className="flex items-start gap-1">
                     <button type="button" onClick={() => openTaskDialog({ taskId:t.id })}
                       className={`min-w-0 flex-1 break-words text-left hover:text-[var(--accent-ink)] ${t.done ? 'line-through text-[var(--ink-muted)]' : 'font-medium'}`}>{t.title}</button>
-                    {due && <span className="shrink-0 text-[11px]" style={{color: !t.done && date < today ? 'var(--danger)' : 'var(--accent-ink)'}}>{due}</span>}
+                    {due && <span className="shrink-0 text-[12px]" style={{color: !t.done && date < today ? 'var(--danger)' : 'var(--accent-ink)'}}>{due}</span>}
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-1 break-words text-[11px] text-[var(--ink-muted)]">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-1 break-words text-[12px] text-[var(--ink-muted)]">
                     {project && <button type="button" className="max-w-full truncate hover:underline" onClick={() => useSandglassStore.getState().openProject(project.id)}>{project.title}</button>}
                     {phase && <button type="button" ref={open ? phaseHeader : undefined} aria-expanded={open}
                       onClick={() => setExpanded(open ? null : key)} className="inline-flex max-w-full items-center hover:underline">
@@ -127,7 +127,7 @@ export function DayPanel({ date, expanded, setExpanded, onClose, phaseSelection 
                     {time && <span>{time}</span>}
                     {late && <span className="inline-flex items-center gap-1 text-[var(--danger)]"><CircleAlert size={11}/>晚于截止 {t.dueDate?.slice(5)}</span>}
                   </div>
-                  {phase && progress && <div ref={details} className="mt-1 space-y-1 text-[11px] text-[var(--ink-muted)]">
+                  {phase && progress && <div ref={details} className="mt-1 space-y-1 text-[12px] text-[var(--ink-muted)]">
                     <p>{phase.startDate} – {phase.date} · 任务 {progress.done}/{progress.total}</p>
                     {phase.goal && <MarkdownText prefix="目标 · " text={phase.goal} />}
                     {phase.summary && <MarkdownText prefix="结论 · " text={phase.summary} />}

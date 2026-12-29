@@ -106,6 +106,7 @@ pub fn run() {
             screen_time::screen_read,
             screen_time::screen_configure,
             screen_time::screen_clear,
+            screen_time::screen_app_icons,
             screen_time::screen_keymap_permission,
             timer::timer_get,
             timer::timer_start,

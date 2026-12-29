@@ -1,13 +1,17 @@
 use super::keymap::{mac_keycode, KeyBatch};
 use objc2::rc::autoreleasepool;
-use objc2_app_kit::NSWorkspace;
-use objc2_core_foundation::{CFBoolean, CFDictionary, CFString, CFType};
+use objc2_app_kit::{NSImage, NSWorkspace};
+use objc2_core_foundation::{CFBoolean, CFDictionary, CFString, CFType, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{
-    kCGNullDirectDisplay, CGDisplayIsActive, CGEventSource, CGEventSourceStateID, CGEventType,
-    CGMainDisplayID, CGSessionCopyCurrentDictionary,
+    kCGNullDirectDisplay, CGBitmapContextCreate, CGColorSpace, CGContext, CGDisplayIsActive,
+    CGEventSource, CGEventSourceStateID, CGEventType, CGImageAlphaInfo, CGMainDisplayID,
+    CGSessionCopyCurrentDictionary,
 };
+use objc2_foundation::{NSBundle, NSFileManager, NSString};
 use std::{
+    collections::{BTreeMap, BTreeSet},
     ffi::c_void,
+    path::Path,
     ptr,
     sync::{
         atomic::{AtomicU64, AtomicUsize, Ordering},
@@ -109,6 +113,122 @@ pub(super) fn foreground() -> Option<String> {
         let name = app.localizedName()?.to_string();
         (!name.trim().is_empty()).then_some(name)
     })
+}
+
+const ICON: usize = 64;
+
+fn png(image: &NSImage) -> Option<Vec<u8>> {
+    let size = CGSize::new(ICON as f64, ICON as f64);
+    let mut rect = CGRect::new(CGPoint::ZERO, size);
+    // SAFETY: `rect` is a valid in/out pointer for the duration of the call.
+    let image = unsafe { image.CGImageForProposedRect_context_hints(&mut rect, None, None) }?;
+    let color = CGColorSpace::new_device_rgb()?;
+    let mut pixels = vec![0u8; ICON * ICON * 4];
+    // SAFETY: RGBA rows are ICON*4 bytes and the buffer outlives the context.
+    let ctx = unsafe {
+        CGBitmapContextCreate(
+            pixels.as_mut_ptr().cast(),
+            ICON,
+            ICON,
+            8,
+            ICON * 4,
+            Some(&color),
+            CGImageAlphaInfo::PremultipliedLast.0,
+        )
+    }?;
+    CGContext::draw_image(Some(&ctx), CGRect::new(CGPoint::ZERO, size), Some(&image));
+    drop(ctx);
+    // PNG 存的是未乘透明度的颜色，不还原的话圆角边缘会发黑。
+    for p in pixels.chunks_exact_mut(4) {
+        let alpha = u32::from(p[3]);
+        for c in &mut p[..3] {
+            *c = (u32::from(*c) * 255)
+                .checked_div(alpha)
+                .unwrap_or(0)
+                .min(255) as u8;
+        }
+    }
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, ICON as u32, ICON as u32);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder
+        .write_header()
+        .and_then(|mut writer| writer.write_image_data(&pixels))
+        .ok()?;
+    Some(bytes)
+}
+
+/// 记录里只有应用名。先从正在运行的应用里找，再翻「应用程序」目录，找不到的由界面显示首字。
+pub(super) fn icons(names: Vec<String>) -> BTreeMap<String, Vec<u8>> {
+    autoreleasepool(|_| {
+        let workspace = NSWorkspace::sharedWorkspace();
+        let mut missing: BTreeSet<String> = names.into_iter().collect();
+        let mut found = BTreeMap::new();
+        for app in workspace.runningApplications() {
+            let Some(name) = app.localizedName().map(|n| n.to_string()) else {
+                continue;
+            };
+            if missing.contains(&name) {
+                if let Some(bytes) = app.icon().and_then(|image| png(&image)) {
+                    missing.remove(&name);
+                    found.insert(name, bytes);
+                }
+            }
+        }
+        let home = std::env::var("HOME").unwrap_or_default() + "/Applications";
+        let folders = [
+            "/Applications",
+            "/Applications/Utilities",
+            "/System/Applications",
+            "/System/Applications/Utilities",
+            &home,
+        ];
+        for path in folders
+            .iter()
+            .filter_map(|dir| std::fs::read_dir(dir).ok())
+            .flat_map(|dir| dir.flatten().map(|entry| entry.path()))
+            .filter(|path| path.extension().is_some_and(|e| e == "app"))
+        {
+            if missing.is_empty() {
+                break;
+            }
+            let Some(name) = bundle_names(&path)
+                .into_iter()
+                .find(|n| missing.contains(n))
+            else {
+                continue;
+            };
+            // Safari 在「应用程序」里是替身，直接取会带上小箭头。
+            let real = std::fs::canonicalize(&path).unwrap_or(path);
+            let image = workspace.iconForFile(&NSString::from_str(&real.to_string_lossy()));
+            if let Some(bytes) = png(&image) {
+                missing.remove(&name);
+                found.insert(name, bytes);
+            }
+        }
+        found
+    })
+}
+
+/// 同一个应用可能记成文件名、本地化名称或包内名称，例如 Visual Studio Code.app 运行时叫 Code。
+fn bundle_names(path: &Path) -> Vec<String> {
+    let location = NSString::from_str(&path.to_string_lossy());
+    let shown = NSFileManager::defaultManager()
+        .displayNameAtPath(&location)
+        .to_string();
+    let mut names = vec![shown.strip_suffix(".app").unwrap_or(&shown).to_owned()];
+    names.extend(path.file_stem().map(|n| n.to_string_lossy().into_owned()));
+    if let Some(bundle) = NSBundle::bundleWithPath(&location) {
+        for key in ["CFBundleDisplayName", "CFBundleName"] {
+            names.extend(
+                bundle
+                    .objectForInfoDictionaryKey(&NSString::from_str(key))
+                    .and_then(|value| value.downcast::<NSString>().ok())
+                    .map(|value| value.to_string()),
+            );
+        }
+    }
+    names
 }
 
 pub(super) fn pointer() -> Option<(f64, f64)> {
@@ -354,5 +474,25 @@ impl Drop for KeyTap {
             unsafe { CFRelease(self.run_loop as *mut c_void) };
             self.run_loop = 0;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_icons_by_recorded_name_and_skips_unknown_apps() {
+        let found = icons(vec![
+            "Calculator".into(),
+            "计算器".into(),
+            "没有这个应用".into(),
+        ]);
+        assert!(!found.contains_key("没有这个应用"));
+        let bytes = found.values().next().expect("系统自带计算器应能找到图标");
+        let info = png::Decoder::new(std::io::Cursor::new(bytes))
+            .read_info()
+            .unwrap();
+        assert_eq!((info.info().width, info.info().height), (64, 64));
     }
 }

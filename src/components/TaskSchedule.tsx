@@ -64,7 +64,7 @@ export function TaskSchedule({ plan, due, canSpan, change, setDue, open, setOpen
       {due && (last || date) > due && <span className="ml-auto text-[var(--danger)]">晚于截止</span>}
       <div className="flex h-8 w-[230px] items-center gap-1 rounded-[var(--radius-md)] border border-[var(--field-border)] bg-[var(--bg-field)] pl-2.5">
         <input {...field.input} aria-label="排期日期" className="font-mono-num min-w-0 flex-1 bg-transparent text-xs"/>
-        <button type="button" ref={anchor} className="flex h-full shrink-0 items-center gap-1.5 px-2 text-[11px] text-[var(--accent-ink)]"
+        <button type="button" ref={anchor} className="flex h-full shrink-0 items-center gap-1.5 px-2 text-[12px] text-[var(--accent-ink)]"
           aria-expanded={open} aria-label={'安排 · '+label} onClick={() => {
             if (open) close();
             else { setFirst(''); setSelection(null); setMonth(parseIsoDate(date || today)); setOpen(true); }

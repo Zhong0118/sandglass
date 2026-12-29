@@ -9,7 +9,7 @@ import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } 
 import { Segmented } from '../../components/Segmented';
 import { useLocalPref } from '../../hooks/useLocalPref';
 import type { PanoramaReturn } from '../../domain/panorama';
-import { Check, ChevronDown, ChevronRight, Copy, Flag, History, Layers, PackageCheck, Pencil, Trash2, X, Milestone, Package } from 'lucide-react';
+import { CalendarClock, Check, ChevronDown, ChevronRight, Copy, Flag, History, Layers, PackageCheck, Pencil, Plus, Trash2, X, Milestone, Package } from 'lucide-react';
 import { DateRangeField } from '../../components/DateField';
 import { Dialog } from '../../components/Dialog';
 import { MilestoneChip } from '../../components/EntityChip';
@@ -155,7 +155,7 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
     <>
       <div className="sg-workbench" data-unsaved={templateDraft?.projectId === project.id &&
         !!templateDraft.name.trim() && templateDraft.name !== project.title || undefined}>
-        <div className="sg-work-actions">
+        <div className="sg-work-actions" data-rail={!showMap && !!phaseNav && !!project.milestones.length}>
           {toolbar}
           <div className="flex items-center gap-3">
             <Segmented<Mode> label="阶段视图" options={[...modes]} value={showMap ? 'map' : 'list'}
@@ -177,9 +177,25 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
               <PackageCheck size={13} />
               新增交付物
             </button>
-            <button type="button" aria-expanded={manage} title="新增阶段、管理模板和编辑阶段，记住本机的展开状态"
+            <button
+              type="button"
+              onClick={() => {
+                // 新阶段默认接在最后一个阶段后面（不早于今天），时长一周
+                const start = nextPhaseStart(project.milestones);
+                setEditMsId(null);
+                setMsTitle('');
+                setMsStart(start);
+                setMsEnd(shiftIso(start, 7));
+                setShowAddMilestone(true);
+              }}
+              className="px-btn flex h-8 items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink-primary)]"
+            >
+              <Flag size={13} />
+              新增阶段
+            </button>
+            <button type="button" aria-expanded={manage} title="把这个项目的阶段存为模板，或从模板追加一组阶段"
               className="sg-link flex h-8 items-center gap-1 px-1 text-xs" onClick={() => setManage(!manage)}>
-              阶段管理<ChevronDown size={14} className={manage ? 'rotate-180' : ''}/>
+              模板<ChevronDown size={14} className={manage ? 'rotate-180' : ''}/>
             </button>
           </div>
           {manage && <div className="flex w-full flex-wrap items-center justify-end gap-2">
@@ -229,23 +245,6 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
             <button ref={appendButton} type="button" onClick={() => setShowAppend(true)}
               className="px-btn flex h-8 items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--bg-surface)] px-3 text-xs font-semibold">
               <Layers size={13} />从模板追加
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                // 新阶段默认接在最后一个阶段后面（不早于今天），时长一周
-                const start = nextPhaseStart(project.milestones);
-                setEditMsId(null);
-                setMsTitle('');
-                setMsStart(start);
-                setMsEnd(shiftIso(start, 7));
-                setShowAddMilestone(true);
-              }}
-              className="px-btn-primary flex h-8 items-center gap-1.5 rounded-[var(--radius-md)] px-3 text-xs font-semibold text-[var(--on-accent)]"
-              style={{ background: 'var(--accent)' }}
-            >
-              <Flag size={13} />
-              新增阶段
             </button>
           </div>}
         </div>
@@ -311,17 +310,18 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
                     {ms.done && <Check size={11} strokeWidth={3} />}
                   </button>
                   <h3 tabIndex={-1} ref={focusedTarget?.kind === 'milestone' && focusedTarget.id === ms.id ? phaseHeading : undefined} className="sg-display min-w-0 break-words text-[23px]">{phaseName(ms.title)}</h3>
+                  {editButton(ms)}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
                   <span className="font-mono-num" style={{ color: 'var(--ink-muted)' }}>
                     {ms.startDate} ~ {ms.date}
                   </span>
                   <DraftDate mark={`phase:${ms.id}`} name={phaseName(ms.title)} />
                   {!ms.done && project.status !== 'done' && (
-                    <button type="button" className="sg-link" aria-label={`调整排期 · ${phaseName(ms.title)}`}
+                    <button type="button" className="sg-link inline-flex items-center gap-1" aria-label={`调整排期 · ${phaseName(ms.title)}`}
                       onClick={() => useSandglassStore.getState().editSchedule({ target: { projectId: project.id, milestoneId: ms.id } })}>
-                      调整排期
+                      <CalendarClock size={12} />调整排期
                     </button>
                   )}
                   {phaseOverdueDays(ms, today) > 0 && (
@@ -343,30 +343,15 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
                         defaultMilestoneId: ms.id,
                       })
                     }
-                    className="rounded-[var(--radius-sm)] px-2 py-1 font-medium hover:bg-[var(--bg-hover)]"
-                    style={{ background: 'var(--badge-bg)', color: 'var(--ink-primary)' }}
+                    className="sg-link inline-flex items-center gap-1"
                   >
-                    + 添加任务
+                    <Plus size={12} />添加任务
                   </button>}
                   <PhaseReportButton project={project} milestoneId={ms.id}
-                    className="flex items-center gap-1 rounded-[var(--radius-sm)] px-2 py-1 font-medium hover:bg-[var(--accent-soft)]"
-                    style={{ background: 'var(--accent-soft)', color: 'var(--accent-ink)' }}
+                    className="sg-link inline-flex items-center gap-1"
                   >
-                    <Copy size={11} />
-                    阶段汇报
+                    <Copy size={12} />阶段汇报
                   </PhaseReportButton>
-                  {manage && <>
-                  {editButton(ms)}
-                  <button
-                    type="button"
-                    onClick={() => void deleteMilestone(project.id, ms.id)}
-                    className="rounded-[var(--radius-sm)] p-1 hover:bg-[var(--danger-soft)]"
-                    style={{ color: 'var(--danger)' }}
-                    aria-label="删除阶段"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                  </>}
                 </div>
               </div>
 
@@ -511,12 +496,18 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
               : msStart && <PhaseDeadlineNotice end={msEnd} deadline={project.deadline} />}
           </div>
           <div
-            className="flex justify-end gap-2 px-6 py-3.5"
+            className="flex items-center justify-end gap-2 px-6 py-3.5"
             style={{ borderTop: '1px solid var(--hairline)', background: 'var(--bg-elevated)' }}
           >
+            {editMsId && <button type="button" className="mr-auto flex items-center gap-1 text-xs text-[var(--danger)] hover:underline"
+              onClick={() => {
+                setShowAddMilestone(false);
+                setEditMsId(null);
+                void deleteMilestone(project.id, editMsId);
+              }}><Trash2 size={13} />删除阶段</button>}
             {editMsId && project.status !== 'done' && project.milestones.some(m => m.id === editMsId && !m.done &&
               m.title === msTitle && m.startDate === msStart && m.date === msEnd) &&
-              <button type="button" className="sg-link mr-auto text-xs" onClick={() => {
+              <button type="button" className="sg-link mr-2 text-xs" onClick={() => {
                 setShowAddMilestone(false);
                 useSandglassStore.getState().editSchedule({ target: { projectId: project.id, milestoneId: editMsId } });
               }}>调整排期</button>}

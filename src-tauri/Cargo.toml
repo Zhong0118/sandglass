@@ -49,8 +49,8 @@ libc = "0.2"
 objc2 = "0.6"
 block2 = "0.6"
 objc2-local-authentication = { version = "0.3", default-features = false, features = ["std", "LAContext", "block2"] }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAnimation", "NSAnimationContext", "NSControl", "NSEvent", "NSFont", "NSFontDescriptor", "NSFontManager", "NSResponder", "NSScreen", "NSWindow", "NSWorkspace", "NSRunningApplication"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSGeometry"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAnimation", "NSAnimationContext", "NSControl", "NSEvent", "NSFont", "NSFontDescriptor", "NSFontManager", "NSGraphicsContext", "NSImage", "NSImageRep", "NSResponder", "NSScreen", "NSWindow", "NSWorkspace", "NSRunningApplication", "objc2-core-graphics"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSDictionary", "NSFileManager", "NSGeometry", "NSString"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFURL", "CFCGTypes", "CFString", "CFNumber"] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGBitmapContext", "CGColorSpace", "CGContext", "CGImage", "CGPDFDocument", "CGPDFPage", "CGAffineTransform", "CGSession", "CGEventSource", "CGEventTypes", "CGDirectDisplay", "CGDisplayConfiguration", "libc"] }
 png = "0.18"

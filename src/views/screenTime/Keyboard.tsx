@@ -295,7 +295,7 @@ function TopKeysCard({
                 aria-pressed={active}
                 onClick={() => onSelectCode(active ? undefined : item.spec.code)}
               >
-                <span className="num w-4 text-center text-[11px] text-[var(--ink-muted)]">
+                <span className="num w-4 text-center text-[12px] text-[var(--ink-muted)]">
                   {item.rank}
                 </span>
                 <kbd>{item.spec.label}</kbd>

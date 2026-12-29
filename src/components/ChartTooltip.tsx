@@ -45,7 +45,7 @@ export function ChartTooltip({
         createPortal(
           <div
             role="tooltip"
-            className="pointer-events-none fixed z-[90] min-w-[150px] rounded-[var(--radius-md)] px-3 py-2 text-[11.5px]"
+            className="pointer-events-none fixed z-[90] min-w-[150px] rounded-[var(--radius-md)] px-3 py-2 text-[12px]"
             style={{
               left: pos.left,
               top: Math.max(8, pos.top),

@@ -52,7 +52,7 @@ function PlanRow({ item, start, expanded, toggle }: {
       <span className="font-mono-num">{time(start)}</span>
       <span className="min-w-0 border-l-[3px] pl-2.5" style={{ borderColor: color(item) }}>
         <strong className="block truncate text-[13px]" title={task.title}>{task.title}</strong>
-        <span className="mt-1 block truncate text-[11px] text-[var(--ink-secondary)]">
+        <span className="mt-1 block truncate text-[12px] text-[var(--ink-secondary)]">
           {project && project.title + ' · '}{hint}
         </span>
       </span>

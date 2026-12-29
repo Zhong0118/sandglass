@@ -27,7 +27,7 @@ export function MonthLoad({ days, selectedDay, onPickDay }: {
         <div className="text-xs font-semibold">
           {active || max ? `${Number(shown.date.slice(8))} 日${active ? '' : '最多'} · ${shown.count} 项` : '本月暂无安排'}
         </div>
-        <div className="mt-1 flex gap-2 text-[11px] text-[var(--ink-secondary)]">
+        <div className="mt-1 flex gap-2 text-[12px] text-[var(--ink-secondary)]">
           <span><i className="sg-load-tasks" />安排 {shown.tasks}</span>
           <span><i className="sg-load-nodes" />期限 {shown.nodes}</span>
         </div>
@@ -50,7 +50,7 @@ export function MonthLoad({ days, selectedDay, onPickDay }: {
               {nodes > 0 && <i className="sg-load-nodes" style={{ flex: nodes }} />}
               {tasks > 0 && <i className="sg-load-tasks" style={{ flex: tasks }} />}
             </span>
-            <span className="font-mono-num text-[10px]">{!i || (i + 1) % 5 === 0 || date === shown.date ? i + 1 : ''}</span>
+            <span className="font-mono-num text-[11px]">{!i || (i + 1) % 5 === 0 || date === shown.date ? i + 1 : ''}</span>
           </button>
         ))}
       </div>

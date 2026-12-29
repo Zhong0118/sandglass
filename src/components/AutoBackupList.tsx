@@ -99,7 +99,7 @@ export function AutoBackupList({ buttonClassName }: { buttonClassName: string })
                   <span className="min-w-0 flex-1 truncate" style={{ color: 'var(--ink-secondary)' }}>
                     {kind}
                   </span>
-                  <span className="num shrink-0 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                  <span className="num shrink-0 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
                     {formatSize(e.size)}
                   </span>
                   <button

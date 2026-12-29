@@ -20,7 +20,7 @@ const WEEKDAY_SHORT = ['一', '二', '三', '四', '五', '六', '日'];
 
 function Legend({ items }: { items: Array<{ label: string; color: string; count: number }> }) {
   return (
-    <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[var(--ink-muted)]">
+    <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-[var(--ink-muted)]">
       {items.map((it) => (
         <span key={it.label} className="flex items-center gap-1.5">
           <i className="h-2 w-2 rounded-[var(--radius-dot)]" style={{ background: it.color }} />
@@ -72,8 +72,8 @@ export function ReviewDataOutput({ stats, goalHours }: { stats: DataStats; goalH
               {i > 0 && <ChevronRight size={14} aria-hidden="true" className="shrink-0 self-center text-[var(--ink-muted)]" />}
               <div className="min-w-0 flex-1 rounded-[var(--radius-md)] bg-[var(--badge-bg)] px-2 py-2 text-center">
                 <div className="font-mono-num text-lg font-semibold text-[var(--ink-primary)]">{box.value}</div>
-                <div className="text-[11px] text-[var(--ink-muted)]">{box.label}</div>
-                {box.extra && <div className="text-[10.5px] text-[var(--ink-muted)]">{box.extra}</div>}
+                <div className="text-[12px] text-[var(--ink-muted)]">{box.label}</div>
+                {box.extra && <div className="text-[11px] text-[var(--ink-muted)]">{box.extra}</div>}
               </div>
             </Fragment>
           ))}
@@ -86,7 +86,7 @@ export function ReviewDataOutput({ stats, goalHours }: { stats: DataStats; goalH
                   {w.project.title} · <span className="text-[var(--ink-primary)]">{w.deliverable.title}</span>
                 </span>
                 <span
-                  className="font-mono-num shrink-0 rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px]"
+                  className="font-mono-num shrink-0 rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[12px]"
                   style={w.days > 3 ? { background: 'var(--warning-soft)', color: 'var(--warning)' } : { color: 'var(--ink-muted)' }}
                 >
                   {w.days ? `待验收 ${w.days} 天` : '今天送验收'}
@@ -114,13 +114,13 @@ export function ReviewDataOutput({ stats, goalHours }: { stats: DataStats; goalH
             <Fragment key={w.start}>
               <span className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-[1.5px] border-[var(--accent)]"
                 style={{ left: `${(px(i) / 420) * 100}%`, top: py(w.rate), width: i === 7 ? 9 : 7, height: i === 7 ? 9 : 7, background: i === 7 ? 'var(--accent)' : 'var(--bg-surface)' }} />
-              <span className="font-mono-num absolute -translate-x-1/2 text-[10.5px] text-[var(--ink-secondary)]" style={{ left: `${(px(i) / 420) * 100}%`, top: py(w.rate) - 20 }}>{w.rate}%</span>
+              <span className="font-mono-num absolute -translate-x-1/2 text-[11px] text-[var(--ink-secondary)]" style={{ left: `${(px(i) / 420) * 100}%`, top: py(w.rate) - 20 }}>{w.rate}%</span>
             </Fragment>
           ))}
         </div>
         <div className="relative mt-1 h-4">
           {plan.map((w, i) => (
-            <span key={w.start} className="font-mono-num absolute -translate-x-1/2 text-[10.5px] text-[var(--ink-muted)]" style={{ left: `${(px(i) / 420) * 100}%` }}>W{w.week}</span>
+            <span key={w.start} className="font-mono-num absolute -translate-x-1/2 text-[11px] text-[var(--ink-muted)]" style={{ left: `${(px(i) / 420) * 100}%` }}>W{w.week}</span>
           ))}
         </div>
       </DataCard>
@@ -142,7 +142,7 @@ export function ReviewDataOutput({ stats, goalHours }: { stats: DataStats; goalH
           )}
         </div>
         {range.days === 7 ? (
-          <div className="mt-1 grid grid-cols-7 gap-[2px] text-center text-[11px] text-[var(--ink-muted)]">
+          <div className="mt-1 grid grid-cols-7 gap-[2px] text-center text-[12px] text-[var(--ink-muted)]">
             {WEEKDAY_SHORT.map((w) => <span key={w}>{w}</span>)}
           </div>
         ) : (
@@ -152,7 +152,7 @@ export function ReviewDataOutput({ stats, goalHours }: { stats: DataStats; goalH
                 <div className="flex h-12 w-full items-end rounded-[var(--radius-sm)] bg-[var(--badge-bg)]">
                   <i className="block w-full rounded-[var(--radius-sm)]" style={{ height: `${v ?? 0}%`, background: i === worst ? 'var(--accent)' : 'var(--heat-2)' }} />
                 </div>
-                <span className="font-mono-num text-[10.5px] text-[var(--ink-muted)]">{WEEKDAY_SHORT[i]} {v ?? 0}%</span>
+                <span className="font-mono-num text-[11px] text-[var(--ink-muted)]">{WEEKDAY_SHORT[i]} {v ?? 0}%</span>
               </div>
             ))}
           </div>

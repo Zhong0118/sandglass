@@ -164,7 +164,7 @@ export function NoteEditor({ note, project, edit, origin, mode }: {
       </div>
       {notice}
       {mention && createPortal(
-        <div ref={menu} className="sg-menu fixed z-50 flex w-[min(344px,calc(100vw-20px))] flex-col p-1.5 text-[11.5px] text-[var(--ink-muted)]"
+        <div ref={menu} className="sg-menu fixed z-50 flex w-[min(344px,calc(100vw-20px))] flex-col p-1.5 text-[12px] text-[var(--ink-muted)]"
           onMouseDown={(e) => e.preventDefault()}>
           {project && (
             <div className="flex items-center gap-2 px-2 py-1.5">
@@ -184,7 +184,7 @@ export function NoteEditor({ note, project, edit, origin, mode }: {
                   onMouseMove={() => setIndex(i)} onClick={() => insert(item)}>
                   <Icon size={14} className="shrink-0" />
                   <span className="min-w-0 flex-1 truncate" title={item.label}>{item.label}</span>
-                  <span className="text-[11.5px] text-[var(--ink-muted)]">{item.linked && '已关联 · '}{item.type}</span>
+                  <span className="text-[12px] text-[var(--ink-muted)]">{item.linked && '已关联 · '}{item.type}</span>
                 </div>
               );
             })}

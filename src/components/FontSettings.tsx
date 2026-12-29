@@ -79,7 +79,7 @@ function FontPicker({ value, onChange }: { value: string; onChange: (family: str
               data-active={i === active || undefined} className="sg-menu-item cursor-pointer hover:bg-[var(--bg-hover)]"
               onClick={() => choose(font)}>
               <span className="flex-1 truncate" title={font.family}>{font.label}</span>
-              {font.label !== font.family && font.family && <span className="max-w-1/2 truncate text-[11px] text-[var(--ink-muted)]">{font.family}</span>}
+              {font.label !== font.family && font.family && <span className="max-w-1/2 truncate text-[12px] text-[var(--ink-muted)]">{font.family}</span>}
               {font.family === current && <Check size={13} aria-hidden />}
             </div>
           ))}

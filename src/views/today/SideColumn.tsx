@@ -69,7 +69,7 @@ export function SideColumn({ m }: { m: HomeModel }) {
                 setKind(c.kind);
                 input.current?.focus();
               }}
-              className="rounded-[var(--radius-btn)] px-2 py-0.5 text-[11px] transition-colors"
+              className="rounded-[var(--radius-btn)] px-2 py-0.5 text-[12px] transition-colors"
               style={
                 kind === c.kind
                   ? { background: 'var(--bg-surface)', color: 'var(--ink-primary)', fontWeight: 600, boxShadow: 'var(--shadow-card)' }
@@ -97,7 +97,7 @@ export function SideColumn({ m }: { m: HomeModel }) {
         <button
           type="button"
           onClick={() => { setShowDone(v => !v); setAllDone(false); }}
-          className="flex items-center gap-1 text-[11.5px]"
+          className="flex items-center gap-1 text-[12px]"
           style={{ color: 'var(--ink-muted)' }}
           aria-expanded={showDone}
         >
@@ -114,12 +114,12 @@ export function SideColumn({ m }: { m: HomeModel }) {
               className="overflow-hidden"
             >
               {todayStats.completedToday.length === 0 ? (
-                <p className="py-2 pl-4 text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
+                <p className="py-2 pl-4 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
                   完成的任务会汇总在这里
                 </p>
               ) : (
                 todayStats.completedToday.slice(allDone ? 0 : -8).reverse().map((t) => (
-                  <div key={t.id} className="flex items-baseline gap-2 py-1 pl-4 text-[11.5px]">
+                  <div key={t.id} className="flex items-baseline gap-2 py-1 pl-4 text-[12px]">
                     <span className="font-mono-num shrink-0" style={{ color: 'var(--ink-muted)' }}>
                       {t.completedAt ? formatTimeHHMM(t.completedAt) : '--:--'}
                     </span>
@@ -138,7 +138,7 @@ export function SideColumn({ m }: { m: HomeModel }) {
         </AnimatePresence>
       </motion.div>
 
-      <div className="mt-4 flex items-center gap-3 border-t pt-3 text-[11.5px]" style={{ borderColor: 'var(--hairline)', color: 'var(--ink-muted)' }}>
+      <div className="mt-4 flex items-center gap-3 border-t pt-3 text-[12px]" style={{ borderColor: 'var(--hairline)', color: 'var(--ink-muted)' }}>
         <button
           type="button"
           onClick={beginEndDay}

@@ -99,7 +99,7 @@ it('字号设置覆盖任务、笔记与操作文字，保留主题标题、品�
   expect(getComputedStyle(screen.getByText('品牌')).fontFamily).toBe('var(--font-sans)');
   // jsdom 不计算自定义属性的继承与算式，分别核对根节点步长、字号基数和豁免项。
   expect(getComputedStyle(root).getPropertyValue('--ui-step')).toBe('2px');
-  expect(getComputedStyle(screen.getByText('看板列')).getPropertyValue('--ui-base')).toBe('11px');
+  expect(getComputedStyle(screen.getByText('看板列')).getPropertyValue('--ui-base')).toBe('12px');
   const body = [screen.getByText('任务'), screen.getByLabelText('笔记正文'), screen.getByText('阅读'), screen.getByText('操作')];
   expect(body.map(el => getComputedStyle(el).getPropertyValue('--ui-base'))).toEqual(['12.5px', '13px', '14px', '12px']);
   for (const el of body) expect(getComputedStyle(el).fontSize).toContain('var(--ui-step)');

@@ -45,16 +45,22 @@ it('阶段列表能查看、勾选普通任务，不重复列出交付卡任务�
   const view = render(panel('m1'));
   expect(screen.queryByText(loose.title)).toBeNull();
   expect(screen.queryByRole('checkbox', { name: task.title })).toBeNull();
-  expect(button('+ 添加任务')).toBeVisible();
+  expect(button('添加任务')).toBeVisible();
   expect(button('阶段汇报')).toBeVisible();
   await act(async () => fireEvent.click(screen.getByRole('checkbox', { name: plain.title })));
   view.rerender(panel('all'));
   expect(screen.getByRole('checkbox', { name: plain.title })).toBeChecked();
   expect(button(loose.title)).toBeVisible();
-  fireEvent.click(button('阶段管理'));
+  fireEvent.click(button('模板'));
   view.unmount();
   render(panel('m1'));
+  expect(button('存为模板')).toBeVisible();
   expect(button('新增阶段')).toBeVisible();
+  const deleteMilestone = vi.fn(async () => true);
+  useSandglassStore.setState({ deleteMilestone });
+  fireEvent.click(screen.getByRole('button', { name: /^编辑阶段：/ }));
+  fireEvent.click(button('删除阶段'));
+  expect(deleteMilestone).toHaveBeenCalledExactlyOnceWith(project.id, 'm1');
   fireEvent.click(button(plain.title));
   expect(useSandglassStore.getState().taskDialog?.taskId).toBe(plain.id);
 });
@@ -77,6 +83,7 @@ it('末阶段任务全部完成仍能直接验收封面，交付后仍待手动�
   })) });
   useSandglassStore.setState({ pendingProjectTarget: { kind: 'tab', tab: 'board', phase: 'all' } });
   render(<ProjectsView />);
+  fireEvent.click(button('项目概况'));
   expect(screen.getByText('任务完成 8/8')).toBeVisible();
   expect(screen.getByText('交付验收 2/3')).toBeVisible();
   expect(screen.getByText('阶段收尾 1/2')).toBeVisible();
@@ -177,6 +184,7 @@ it('只有任务的项目不画空阶段，全部任务做完后仍由用户完�
   useSandglassStore.setState({ projects: [{ ...project, milestones: [], deliverables: [] }],
     tasks: [{ ...task, milestoneId: null, deliverableId: null, boardStatus: 'done', done: true, waitingFor: null, waitingOn: null }] });
   render(<ProjectsView />);
+  fireEvent.click(button('项目概况'));
   expect(screen.getByText('任务完成 1/1')).toBeVisible();
   expect(screen.getByText('待收尾')).toBeVisible();
   expect(screen.queryByLabelText('按阶段筛选')).toBeNull();

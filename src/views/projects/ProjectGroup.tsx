@@ -80,7 +80,7 @@ export function GroupLabel({ name, count, folded, onToggle }: {
       {folded ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
       <Icon size={15} className="shrink-0 text-[var(--accent-ink)]" />
       <span className="truncate">{name}</span>
-      <span className="font-mono-num text-[11px] font-normal text-[var(--ink-muted)]">{count}</span>
+      <span className="font-mono-num text-[12px] font-normal text-[var(--ink-muted)]">{count}</span>
     </button>
     <GroupButton name={name} />
   </div>;

@@ -105,14 +105,14 @@ function Preview({ rows, template, prefix, draft, onChange }: {
             <tr key={i} className="border-b border-[var(--hairline)] align-top">
               <th scope="row" className="break-words px-2 py-2 text-left font-medium">
                 {row.title}
-                <span className="font-mono-num mt-1 block text-[11px] font-normal text-[var(--ink-secondary)] sm:hidden">{date(row.startDate)} – {date(row.date, row.startDate)}</span>
+                <span className="font-mono-num mt-1 block text-[12px] font-normal text-[var(--ink-secondary)] sm:hidden">{date(row.startDate)} – {date(row.date, row.startDate)}</span>
               </th>
               <td className="font-mono-num hidden px-2 py-2 text-[var(--ink-secondary)] sm:table-cell">
                 {date(row.startDate)} – {date(row.date, row.startDate)}
               </td>
               <td className="break-words px-2 py-2">
                 {row.deliverables?.join('、') || '—'}
-                {!!row.deliverables?.length && <span className="mt-1 block text-[11px] text-[var(--ink-secondary)] sm:hidden">{date(row.date)} 到期</span>}
+                {!!row.deliverables?.length && <span className="mt-1 block text-[12px] text-[var(--ink-secondary)] sm:hidden">{date(row.date)} 到期</span>}
               </td>
               <td className="font-mono-num hidden py-2 pr-2 text-right text-[var(--ink-secondary)] sm:table-cell">
                 {row.deliverables?.length ? date(row.date) : '—'}

@@ -47,7 +47,7 @@ export function ProjectNotesPanel({ projectId, notes, phase = 'all' }: { project
             >
               <Icon size={12} className="shrink-0" style={{ color: 'var(--ink-muted)' }} />
               <span className={`min-w-0 flex-1 truncate ${on ? 'font-semibold' : ''}`}>{n.title || '未命名笔记'}</span>
-              <span className="font-mono-num shrink-0 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+              <span className="font-mono-num shrink-0 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
                 {isoDateOfTs(n.updatedAt).slice(5)}
               </span>
             </button>
@@ -63,7 +63,7 @@ export function ProjectNotesPanel({ projectId, notes, phase = 'all' }: { project
         <header className="mb-3 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h3 className="sg-display text-lg leading-snug">{active.title || '未命名笔记'}</h3>
-            <p className="font-mono-num mt-1 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+            <p className="font-mono-num mt-1 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
               {NOTE_TEMPLATE_LABEL[active.template]} · {isoDateOfTs(active.updatedAt)} {formatTimeHHMM(active.updatedAt)}
             </p>
           </div>

@@ -123,9 +123,9 @@ export function Details({ root, row, context, focus, close, add, previewRef, ack
         : store().openProjectContext(project.id, origin, item.id)}>
         <span className="size-2 shrink-0 rounded-full" style={{ background: project.color }}/>
         <span className="min-w-0 flex-1"><strong className="block truncate">{project.title}</strong>
-          <span className="block break-words text-[11.5px] text-[var(--ink-secondary)]">{label}</span>
-          {comparison && <span className="block text-[11px] text-[var(--ink-muted)]">{comparison}</span>}
-          {item.label !== row.name && <span className="block break-all text-[11px] text-[var(--ink-muted)]">{item.label}</span>}
+          <span className="block break-words text-[12px] text-[var(--ink-secondary)]">{label}</span>
+          {comparison && <span className="block text-[12px] text-[var(--ink-muted)]">{comparison}</span>}
+          {item.label !== row.name && <span className="block break-all text-[12px] text-[var(--ink-muted)]">{item.label}</span>}
         </span><ArrowUpRight size={13}/>
       </button>
       <button type="button" className="fm-tool" aria-label={'解除关联 · ' + project.title + ' · ' + label} title="解除关联" onClick={() => void detach(usage, card)}><Unlink size={13}/></button>
@@ -135,7 +135,7 @@ export function Details({ root, row, context, focus, close, add, previewRef, ack
     <div className="flex items-center gap-2"><FileIcon row={row} size={18}/><h2 onPointerEnter={peek} className="min-w-0 flex-1 break-all text-sm font-semibold">{row.name}</h2>
       <button type="button" aria-label="关闭详情" className="fm-tool" onClick={close}><X size={15}/></button></div>
     {!row.folder && imageFormat(row.name) && <button type="button" className="mt-3 w-full" aria-label="放大预览" onPointerEnter={peek} onClick={e => preview(e.currentTarget)}><Picture row={row} root={root}/></button>}
-    <p title={path} className="fm-source my-3 select-text break-all text-[11.5px] text-[var(--ink-secondary)]">{relative ? path.slice(0, -row.name.length) : path}</p>
+    <p title={path} className="fm-source my-3 select-text break-all text-[12px] text-[var(--ink-secondary)]">{relative ? path.slice(0, -row.name.length) : path}</p>
     <div className="fm-actions">
       {row.folder ? <button type="button" onClick={focus}><Focus size={14}/>聚焦</button> :
         <button type="button" ref={previewRef} onClick={e => preview(e.currentTarget)}><Eye size={14}/>预览</button>}

@@ -17,8 +17,8 @@ import { daysFromToday, formatIsoDate, parseIsoDate, shiftIso, todayIso } from '
 const box = 'flex h-8 min-w-0 items-center gap-1 rounded-[var(--radius-md)] border pl-2.5 pr-1 text-xs transition-[border-color,box-shadow]';
 const inputClass = 'font-mono-num min-w-0 bg-transparent text-xs text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-muted)]';
 const iconBtn = 'shrink-0 rounded-[var(--radius-sm)] p-1 text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)]';
-const weekdayClass = 'shrink-0 text-[11px] text-[var(--ink-muted)]';
-const errorClass = 'mt-1 text-[11px] leading-snug text-[var(--danger)]';
+const weekdayClass = 'shrink-0 text-[12px] text-[var(--ink-muted)]';
+const errorClass = 'mt-1 text-[12px] leading-snug text-[var(--danger)]';
 
 const boxStyle = (state: { error: boolean; open: boolean }) => ({
   background: 'var(--bg-field)',
@@ -27,7 +27,7 @@ const boxStyle = (state: { error: boolean; open: boolean }) => ({
 });
 
 function CalendarFooter({ children }: { children: ReactNode }) {
-  return <div className="mt-1.5 flex items-center justify-between gap-3 border-t border-[var(--hairline)] pt-2 text-[11.5px] text-[var(--ink-muted)]">{children}</div>;
+  return <div className="mt-1.5 flex items-center justify-between gap-3 border-t border-[var(--hairline)] pt-2 text-[12px] text-[var(--ink-muted)]">{children}</div>;
 }
 const footerLink = 'sg-link';
 
@@ -127,7 +127,7 @@ export function DateRangeField({ from, to, onChange, labels, endOptional = false
         <input {...end.input} placeholder={endOptional ? '可留空' : '年-月-日'} aria-label={labels[1]} aria-invalid={end.input['aria-invalid'] ?? (invalid || undefined)} aria-describedby={error ? errorId : describedBy}
           className={`${inputClass} w-[82px] shrink-0`} />
         <span className={`${weekdayClass} w-6`}>{end.weekday}</span>
-        <span className="font-mono-num ml-auto shrink-0 pl-1 text-[11px] text-[var(--ink-muted)]">{days ? `${days} 天` : ''}</span>
+        <span className="font-mono-num ml-auto shrink-0 pl-1 text-[12px] text-[var(--ink-muted)]">{days ? `${days} 天` : ''}</span>
         <CalendarButton label={`${labels[0]}和${labels[1]}`} open={open} onClick={() => {
           setPicking(from && to ? { from: parseIsoDate(from), to: parseIsoDate(to) } : undefined);
           setMonth(parseIsoDate(from || todayIso()));

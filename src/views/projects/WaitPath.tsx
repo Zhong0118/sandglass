@@ -35,7 +35,7 @@ export function WaitPath({ nodes, steps, advance, origin, attached, traceSource,
     const canFollow = n.kind === 'task' && !n.item.done && (n.item.waitingFor || n.item.waitingOn);
     return <div key={n.key} className="sg-l1 min-w-0 px-3 py-2">
       <button type="button" data-trace-source={n.key === traceSource || undefined} className="group block w-full text-left" onClick={() => open(n)} aria-label={'打开原件：' + n.item.title}>
-        <span className="flex items-center gap-2 text-[11px] text-[var(--ink-secondary)]">
+        <span className="flex items-center gap-2 text-[12px] text-[var(--ink-secondary)]">
           <span className="min-w-0 flex-1 truncate" title={n.project?.title}>{n.project?.title ?? '独立任务'} · {n.kind === 'task' ? '任务' : '交付物'}</span>
           <span className="inline-flex shrink-0 items-center gap-1"><StatusMark status={status} size={12}/>{label}</span>
         </span>

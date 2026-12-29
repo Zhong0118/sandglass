@@ -55,7 +55,7 @@ export function ChangelogDialog({ open, onClose }: { open: boolean; onClose: () 
                 }}
               >
                 <span className="num">{versionLabel(v.version)}</span>
-                <span className="num text-[11px] font-normal" style={{ color: 'var(--ink-muted)' }}>
+                <span className="num text-[12px] font-normal" style={{ color: 'var(--ink-muted)' }}>
                   {v.date.length === 10 ? v.date.slice(5) : v.date}
                 </span>
               </button>

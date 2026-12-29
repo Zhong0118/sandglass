@@ -40,7 +40,7 @@ export function ReleasedTasksDialog({ rows, close, origin }: { rows: Task[]; clo
             if (!origin) close();
             store().openTaskDialog({ taskId: t.id, origin });
           }}>
-          <span className="block truncate text-[11px] text-[var(--ink-muted)]">{projects.find(p => p.id === t.projectId)?.title ?? '无项目'}</span>
+          <span className="block truncate text-[12px] text-[var(--ink-muted)]">{projects.find(p => p.id === t.projectId)?.title ?? '无项目'}</span>
           <span className="break-words">{t.title}</span>
         </button>
         <button type="button" className="sg-link flex shrink-0 items-center gap-1 text-xs aria-disabled:cursor-default aria-disabled:text-[var(--ink-muted)]"

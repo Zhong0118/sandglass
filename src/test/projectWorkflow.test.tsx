@@ -89,7 +89,7 @@ it('真实入口预览并创建 CRM，再取消一次追加、带前缀确认追
   expect(manualTasks).toHaveLength(1);
   const before = st().projects[0];
   expect(before.deliverables[0].status).toBe('delivered');
-  fireEvent.click(button('阶段管理'));
+  fireEvent.click(button('模板'));
   fireEvent.click(button('从模板追加'));
   choose('功能迭代');
   fireEvent.click(button('调整本次阶段'));
@@ -164,7 +164,7 @@ it('追加审稿回复时删去补实验，保留前缀和剩余交付物的归�
   const [before, ...others] = st().projects;
   renderStudio();
   openPhases();
-  fireEvent.click(button('阶段管理'));
+  fireEvent.click(button('模板'));
   fireEvent.click(button('从模板追加'));
   choose('审稿回复');
   change('阶段名称前缀', ' 第二轮 ');
@@ -261,7 +261,7 @@ it.each([true, false])('项目 A 有显式选中记录=%s：MCP 创建 B 保留�
   useSandglassStore.setState({ projects: [a], selectedProjectId: selected ? a.id : null });
   renderStudio();
   openPhases();
-  fireEvent.click(button('阶段管理'));
+  fireEvent.click(button('模板'));
   fireEvent.click(button('从模板追加'));
   choose('功能迭代');
   change('起始日', '2028-04-05');
@@ -328,7 +328,6 @@ it.each(['新增', '编辑'])('%s阶段填反日期时保留输入；跨过项�
   useSandglassStore.setState({ projects: [p] });
   renderStudio();
   openPhases();
-  fireEvent.click(button('阶段管理'));
   const editing = mode === '编辑';
   fireEvent.click(editing ? screen.getAllByRole('button', { name: /^编辑阶段：/ })[0] : button('新增阶段'));
   const dialog = screen.getByRole('dialog');
@@ -352,7 +351,7 @@ it.each(['新增', '编辑'])('%s阶段填反日期时保留输入；跨过项�
 it('从模板追加的选择器获得初始焦点，首尾循环，Esc 分两层退出并回到入口', () => {
   renderStudio();
   openPhases();
-  fireEvent.click(button('阶段管理'));
+  fireEvent.click(button('模板'));
   const opener = button('从模板追加');
   opener.focus();
   fireEvent.click(opener);

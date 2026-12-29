@@ -61,8 +61,8 @@ export const MaterialFolder = memo(function MaterialFolder({ folder, read, targe
             onClick={e => void read(e.currentTarget, path)}>
             {entry.folder ? <Folder size={13} className="shrink-0 text-[var(--accent)]"/> : <FileText size={13} className="shrink-0 text-[var(--ink-muted)]"/>}
             <span className="min-w-0 flex-1"><span className="block truncate">{entry.name}</span>
-              {where && <span className="block truncate text-[10.5px] text-[var(--ink-muted)]">{where}</span>}</span>
-            <time className="font-mono-num shrink-0 text-[10.5px] text-[var(--ink-muted)]">{modified.format(entry.modified)}</time>
+              {where && <span className="block truncate text-[11px] text-[var(--ink-muted)]">{where}</span>}</span>
+            <time className="font-mono-num shrink-0 text-[11px] text-[var(--ink-muted)]">{modified.format(entry.modified)}</time>
             {entry.folder && <ChevronRight size={11} className="shrink-0" />}
           </button>
           <MaterialActions name={entry.name} relative={path} read={read}/>

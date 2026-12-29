@@ -489,7 +489,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
                 className="flex-1 bg-transparent text-sm outline-none"
                 style={{ color: 'var(--ink-primary)' }}
               />
-              <span className="font-mono-num rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px]" style={{ border: '1px solid var(--hairline-strong)', color: 'var(--ink-muted)' }}>
+              <span className="font-mono-num rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[12px]" style={{ border: '1px solid var(--hairline-strong)', color: 'var(--ink-muted)' }}>
                 ESC
               </span>
             </div>
@@ -527,13 +527,13 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
                       </span>
                       <span className="min-w-0 flex-1" style={{ color: 'var(--ink-primary)' }}>
                         <span className="block truncate">{item.label}
-                          {item.hint && <span className="ml-2 text-[11.5px] text-[var(--ink-muted)]">{item.hint}</span>}
+                          {item.hint && <span className="ml-2 text-[12px] text-[var(--ink-muted)]">{item.hint}</span>}
                         </span>
                         {item.note && <NoteMatch raw={item.note.raw} query={query.trim()} />}
                       </span>
-                      {item.archived && <span className="shrink-0 text-[11px] text-[var(--ink-muted)]">已归档</span>}
+                      {item.archived && <span className="shrink-0 text-[12px] text-[var(--ink-muted)]">已归档</span>}
                       {item.openDetails ? (
-                        <span className="flex shrink-0 flex-col text-right text-[10px] text-[var(--ink-muted)]">
+                        <span className="flex shrink-0 flex-col text-right text-[11px] text-[var(--ink-muted)]">
                           {item.group === '已完成任务' && <span>已完成</span>}
                           {item.group === '专注' && <span><kbd>↵</kbd> {pickingNext ? '选择' : cmdkSwitch ? '换任务' : '开始专注'}</span>}
                           {item.group !== '专注' ? <span><kbd>↵</kbd> 打开详情</span> : <span><kbd>{keys.submit}</kbd> 详情</span>}
@@ -544,7 +544,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
                 })
               )}
             </div>
-            <div className="flex gap-3 px-4 py-2 text-[11px]" style={{ borderTop: '1px solid var(--hairline)', color: 'var(--ink-muted)' }}>
+            <div className="flex gap-3 px-4 py-2 text-[12px]" style={{ borderTop: '1px solid var(--hairline)', color: 'var(--ink-muted)' }}>
               <span>↑↓ 选择</span>
               {cmdkSwitch ? (
                 <>
@@ -574,7 +574,7 @@ function NoteMatch({ raw, query }: { raw: string; query: string }) {
   const start = match.index;
   const end = start + match[0].length;
   return (
-    <span className="mt-0.5 block line-clamp-2 break-words text-[11.5px] leading-relaxed text-[var(--ink-secondary)]">
+    <span className="mt-0.5 block line-clamp-2 break-words text-[12px] leading-relaxed text-[var(--ink-secondary)]">
       {start > 22 && '…'}{raw.slice(Math.max(0, start - 22), start)}
       <mark className="rounded-[var(--radius-sm)] bg-[var(--accent-soft)] font-semibold text-[var(--accent-ink)]">{match[0]}</mark>
       {raw.slice(end, end + 36)}{end + 36 < raw.length && '…'}

@@ -187,7 +187,7 @@ function MapBody({ root, roots, usage, context, locate, choose, change, edit }: 
         <div className="max-h-[45vh] overflow-y-auto">
           {[...roots].map(([key, item]) => <button type="button" key={key} title={item.root} className="sg-menu-item w-full text-left hover:bg-[var(--bg-hover)]" onClick={() => selectRoot(key)}>
             <FolderTree size={14}/><span className="min-w-0 flex-1"><span className="block truncate">{item.name} · {item.source ?? '常用'}</span>
-              <span className="block break-all text-[11px] text-[var(--ink-muted)]">{item.root}</span></span>
+              <span className="block break-all text-[12px] text-[var(--ink-muted)]">{item.root}</span></span>
             {key === keyOf(root.root) ? <Check size={14}/> : null}</button>)}
         </div>
         <button type="button" onClick={add} className="sg-menu-item mt-1 w-full hover:bg-[var(--bg-hover)]"><FolderPlus size={14}/>添加目录</button>

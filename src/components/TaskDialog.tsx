@@ -401,7 +401,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
             </button>}
             {editingTask && editingTask.deferCount >= 3 && (
               <span
-                className="font-mono-num rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-semibold"
+                className="font-mono-num rounded-[var(--radius-sm)] px-2 py-0.5 text-[12px] font-semibold"
                 style={{ background: 'var(--warning-soft)', color: 'var(--warning)' }}
               >
                 顺延 {editingTask.deferCount} 次
@@ -577,7 +577,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
                         className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left text-xs font-medium hover:bg-[var(--bg-hover)]"
                       >
                         <span className="truncate">{`${phaseCode(idx)} · ${phaseName(ms.title)}`}</span>
-                        <span className="font-mono-num shrink-0 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                        <span className="font-mono-num shrink-0 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
                           {ms.date.slice(5)}
                         </span>
                       </button>
@@ -656,7 +656,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
               }}
             >
               <Star size={12} fill={isFocus ? 'currentColor' : 'none'} />
-              <span>{isFocus ? '今日主推' : '常规队列'}</span>
+              <span>{isFocus ? '今日主推' : '设为今日主推'}</span>
             </button>
 
           </div>
@@ -712,7 +712,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
                 更多属性
               </span>
               {!showMore && (
-                <span className="font-mono-num truncate text-[11px]">
+                <span className="font-mono-num truncate text-[12px]">
                   {TASK_BOARD_LABEL[boardStatus]} · 预估 {estimatedMinutes}m · {RECURRENCES.find((x) => x.key === recurrence)?.label}
                 </span>
               )}
@@ -996,7 +996,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
                 const task = useSandglassStore.getState().tasks.find(t => t.id === id);
                 if (task) useAssistant.getState().open({ scope: { taskId: task.id, projects: task.projectId ? [task.projectId] : [], notes: [] } });
               })}>保存并问{names[assistant.animal]}</button>}
-            <span className="font-mono-num hidden text-[11px] sm:inline" style={{ color: 'var(--ink-muted)' }}>
+            <span className="font-mono-num hidden text-[12px] sm:inline" style={{ color: 'var(--ink-muted)' }}>
               {keys.submit} 保存
             </span>
             <button

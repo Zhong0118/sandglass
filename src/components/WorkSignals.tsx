@@ -12,7 +12,7 @@ export function WorkSignals({ row, compact = false, onPick }: {
   row: WorkCounts; compact?: boolean; onPick?: (signal: MapSignal) => void;
 }) {
   if (!row.blocked && !row.rework && !row.review) return null;
-  return <span className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-[11px]">
+  return <span className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-[12px]">
     {signals.map(({ key, label, hint }) => {
       if (!row[key]) return null;
       const title = hint + ' ' + row[key];

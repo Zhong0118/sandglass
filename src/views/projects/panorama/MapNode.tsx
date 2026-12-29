@@ -54,9 +54,9 @@ export function MapNode({ box, projectId, projects, waits, today, open, toggle, 
           aria-label={'阶段详情：' + title} aria-current={phase.current ? 'step' : undefined}
           title={phase.phase ? '阶段' + (phase.index + 1) + ' · ' + title : title}>
           <strong className="min-w-0 flex-1 truncate">{title}</strong>
-          {phase.progress && <span className="shrink-0 font-mono-num text-[11px]" title="已交付 / 交付物">交付 {phase.progress}</span>}
+          {phase.progress && <span className="shrink-0 font-mono-num text-[12px]" title="已交付 / 交付物">交付 {phase.progress}</span>}
         </button>
-        <span className="flex items-center gap-1.5 text-[11px]">
+        <span className="flex items-center gap-1.5 text-[12px]">
           {phase.current && signalWidth + 116 <= w && <span className="text-[var(--progress)]">当前阶段</span>}
           {stats && <WorkSignals row={stats} compact={signalWidth + 54 > w} onPick={signal => focus(phase.key, signal)} />}
         </span>
@@ -69,16 +69,16 @@ export function MapNode({ box, projectId, projects, waits, today, open, toggle, 
           {delivery ? <Package size={14} className="shrink-0 text-[var(--accent)]"/> : <ListTodo size={14} className="shrink-0"/>}
           <strong className="truncate">{title}</strong>
         </button>
-        {canPick && delivery && <button type="button" className="sg-link relative ml-auto shrink-0 px-1 text-[11px]"
+        {canPick && delivery && <button type="button" className="sg-link relative ml-auto shrink-0 px-1 text-[12px]"
           aria-label={'验收交付物：' + delivery.title} onClick={e => {
             e.currentTarget.focus({ preventScroll: true });
             useSandglassStore.getState().openDeliveryCheck(projectId, delivery.id, false, draft.ids(deliverableMaterials(project, delivery)));
           }}>验收</button>}
-        {!!group.waiters.length && !focused && <button type="button" data-signal="impact" className="sg-link relative ml-auto flex shrink-0 items-center gap-1 text-[11px]"
+        {!!group.waiters.length && !focused && <button type="button" data-signal="impact" className="sg-link relative ml-auto flex shrink-0 items-center gap-1 text-[12px]"
           title={group.waiters.length + ' 项在等它'} aria-label={title + ' 的影响范围'} onClick={() => focus(group.key, 'impact')}>
           <Layers size={12}/>{group.waiters.length} 项等它</button>}
       </span>
-      <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11px] text-[var(--ink-muted)]">
+      <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[12px] text-[var(--ink-muted)]">
         {tone && delivery && <span className="sg-chip" style={{ background: tone.bg, color: tone.fg }}><StatusMark status={delivery.status} size={11} />{DELIVERABLE_STATUS_LABEL[delivery.status]}</span>}
         {group.blocked ? <span className="text-[var(--danger)]">受阻 {group.blocked}</span> :
           pending ? <span>在等 {pending}</span> :
@@ -91,7 +91,7 @@ export function MapNode({ box, projectId, projects, waits, today, open, toggle, 
       {before && blocked && <button type="button" data-signal="wait"
         aria-label={blocked.title + ' · 等待' + before.item.title + ' · 影响 ' + before.waiters.length + ' 项'}
         title={blocked.title + ' · 等待「' + before.project?.title + '」返工 · ' + before.item.title}
-        className="relative flex min-w-0 flex-col items-stretch border-t border-[var(--hairline)] pt-1 text-left text-[11px] hover:text-[var(--accent-ink)]"
+        className="relative flex min-w-0 flex-col items-stretch border-t border-[var(--hairline)] pt-1 text-left text-[12px] hover:text-[var(--accent-ink)]"
         onClick={() => focus(blocked.key, undefined, group.key)}>
         <span className="truncate font-medium">{blocked.title}</span>
         <span className="flex items-center gap-1"><span className="min-w-0 flex-1 truncate text-[var(--danger)]">等{before.item.title}</span>

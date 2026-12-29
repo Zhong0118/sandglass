@@ -585,7 +585,7 @@ export default function App() {
                       <span className="relative z-10">{item.icon}</span>
                       {item.badge !== undefined && item.badge > 0 && (
                         <span
-                          className="font-mono-num absolute -right-0.5 -top-0.5 z-10 min-w-[16px] rounded-[var(--radius-sm)] px-1 text-center text-[10px] font-semibold leading-[15px]"
+                          className="font-mono-num absolute -right-0.5 -top-0.5 z-10 min-w-[16px] rounded-[var(--radius-sm)] px-1 text-center text-[11px] font-semibold leading-[15px]"
                           style={{
                             background: active ? 'var(--accent-soft)' : 'var(--badge-bg)',
                             color: active ? 'var(--accent-ink)' : 'var(--ink-muted)',
@@ -613,7 +613,7 @@ export default function App() {
                 className="w-12 rounded-[var(--radius-md)] px-1.5 py-2"
                 style={{ background: 'var(--bg-surface)', border: '1px solid var(--hairline-strong)', boxShadow: 'var(--shadow-card)' }}
               >
-                <div className="font-mono-num mb-1.5 text-center text-[11px] font-semibold">{formatHoursShort(todayStats.focusMinutes)}</div>
+                <div className="font-mono-num mb-1.5 text-center text-[12px] font-semibold">{formatHoursShort(todayStats.focusMinutes)}</div>
                 <PixelMeter blocks={5} height={5} segments={focusSegments} />
               </div>
             </>
@@ -651,7 +651,7 @@ export default function App() {
                 <Search size={14} />
                 <span>搜索或命令</span>
                 <span
-                  className="font-mono-num ml-auto rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px]"
+                  className="font-mono-num ml-auto rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[12px]"
                   style={{ background: 'var(--bg-window)' }}
                 >
                   {keys.search}
@@ -692,7 +692,7 @@ export default function App() {
                       <span className="relative z-10 flex-1 truncate">{item.label}</span>
                       {item.badge !== undefined && item.badge > 0 && (
                         <span
-                          className="font-mono-num relative z-10 rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px] font-semibold"
+                          className="font-mono-num relative z-10 rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[12px] font-semibold"
                           style={{
                             background: active ? 'var(--accent-soft)' : 'var(--badge-bg)',
                             color: active ? 'var(--accent-ink)' : 'var(--ink-muted)',
@@ -734,13 +734,13 @@ export default function App() {
                 <div className="mb-2">
                   <PixelMeter blocks={16} height={7} segments={focusSegments} />
                 </div>
-                {roundActive && <div className="mb-2 flex items-center gap-1.5 text-[11px]" title={roundName}>
+                {roundActive && <div className="mb-2 flex items-center gap-1.5 text-[12px]" title={roundName}>
                   <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]"
                     style={{ background: roundProject ? roundProject.color : 'var(--accent)' }}/>
                   <span className="shrink-0 text-[var(--ink-secondary)]">{roundLabel}</span>
                   <span className="truncate">{roundName}</span>
                 </div>}
-                <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                <div className="flex flex-wrap items-center justify-between gap-1 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
                   <span>连续 <span className="font-mono-num">{weekly.streakDays}</span> 天</span>
                   <GradeButton g={todayStats.grade} label="评级" size="sm" className="-my-0.5 -mr-1 py-0.5 pl-1 pr-0.5" />
                 </div>

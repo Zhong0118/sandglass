@@ -14,7 +14,7 @@ export function HowButton({ label, how, text }: { label: string; how: ReactNode;
         aria-expanded={open}
         aria-label={`${label}怎么算的`}
         onClick={() => setOpen(!open)}
-        className="inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-sm)] px-1 py-0.5 text-[11px] text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-secondary)]"
+        className="inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-sm)] px-1 py-0.5 text-[12px] text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-secondary)]"
       >
         <CircleHelp size={12} aria-hidden="true" />
         {text}
@@ -39,7 +39,7 @@ export function DataCard({ title, sub, note, how, children, className = '' }: {
     <section aria-label={title} className={`sg-l1 flex min-w-0 flex-col p-4 ${className}`}>
       <div className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <h3 className="text-[13px] font-semibold text-[var(--ink-primary)]">{title}</h3>
-        {sub && <span className="num text-[11px] text-[var(--ink-muted)]">{sub}</span>}
+        {sub && <span className="num text-[12px] text-[var(--ink-muted)]">{sub}</span>}
       </div>
       <div className="min-w-0 flex-1">{children}</div>
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-dashed border-[var(--hairline-strong)] pt-2.5">

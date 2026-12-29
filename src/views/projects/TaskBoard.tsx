@@ -90,7 +90,7 @@ function TaskBoardCard({
       className="sg-record-row group min-w-0 rounded-[var(--radius-md)] p-2 transition-shadow hover:shadow-[var(--shadow-card)] motion-reduce:transition-none @min-[930px]:p-3"
     >
       {badges && <div className="mb-1 flex items-center gap-1.5">
-        {milestoneLabel && <span title={milestoneLabel} className="flex min-w-0 items-center gap-1 text-[11px] text-[var(--ink-muted)]">
+        {milestoneLabel && <span title={milestoneLabel} className="flex min-w-0 items-center gap-1 text-[12px] text-[var(--ink-muted)]">
           <Flag size={11} className="shrink-0" style={{ color }} />
           <span className="truncate">{milestoneLabel}</span>
         </span>}
@@ -129,7 +129,7 @@ function TaskBoardCard({
       <DraftSteps taskId={task.id} />
 
       <div
-        className="font-mono-num flex flex-wrap items-center justify-between gap-1 pt-1 text-[11px] @min-[930px]:pt-2"
+        className="font-mono-num flex flex-wrap items-center justify-between gap-1 pt-1 text-[12px] @min-[930px]:pt-2"
         style={{ borderTop: '1px solid var(--hairline)', color: 'var(--ink-muted)' }}
       >
         <div className="flex items-center gap-2">
@@ -253,7 +253,7 @@ function TaskBoardColumn({
           <button
             type="button"
             onClick={() => setShowOlder((v) => !v)}
-            className="w-full rounded-[var(--radius-md)] py-2 text-center text-[11.5px] hover:bg-[var(--bg-hover)]"
+            className="w-full rounded-[var(--radius-md)] py-2 text-center text-[12px] hover:bg-[var(--bg-hover)]"
             style={{ color: 'var(--ink-muted)' }}
           >
             {showOlder ? '只看最近一周完成的' : `更早完成的 ${older.length} 项`}
@@ -262,7 +262,7 @@ function TaskBoardColumn({
 
         {tasks.length === 0 && (
           <div
-            className="rounded-[var(--radius-md)] py-8 text-center text-[11.5px]"
+            className="rounded-[var(--radius-md)] py-8 text-center text-[12px]"
             style={{ color: 'var(--ink-muted)', border: '1px dashed var(--hairline-strong)' }}
           >
             <span className="@max-[432px]:hidden">拖入卡片切至「{TASK_BOARD_LABEL[status]}」</span>

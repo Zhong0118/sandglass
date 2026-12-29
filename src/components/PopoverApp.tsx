@@ -157,7 +157,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
             className="h-12 w-12 shrink-0"
           />
           <div className="min-w-0">
-            <div className="truncate text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+            <div className="truncate text-[12px]" style={{ color: 'var(--ink-muted)' }}>
               {focusProject ? focusProject.title : timer.running ? '专注中' : '准备开始'}
             </div>
             <div className="truncate text-[13px] font-semibold" style={{ color: 'var(--ink-primary)' }}>
@@ -201,7 +201,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
               role="tab"
               aria-selected={tab === key}
               onClick={() => setTab(key)}
-              className="flex items-center gap-1 rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-semibold transition-colors"
+              className="flex items-center gap-1 rounded-[var(--radius-sm)] px-2 py-0.5 text-[12px] font-semibold transition-colors"
               style={{
                 background: tab === key ? 'var(--bg-surface)' : 'transparent',
                 color: tab === key ? 'var(--ink-primary)' : 'var(--ink-muted)',
@@ -232,7 +232,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
           dueList.length === 0 ? (
             <EmptyState icon={CalendarClock} center className="flex-1 justify-center py-6">
               <p>没有在管的到期事项</p>
-              <p className="text-[11px]">会员、订阅、还款这类，在主窗口的「到期事项」里加</p>
+              <p className="text-[12px]">会员、订阅、还款这类，在主窗口的「到期事项」里加</p>
             </EmptyState>
           ) : (
             dueList.slice(0, DUE_LIMIT).map((item) => {
@@ -247,7 +247,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
                 >
                   <Icon size={13} className="shrink-0" style={{ color: 'var(--ink-muted)' }} />
                   <span className="min-w-0 flex-1 truncate text-[13px]">{item.title}</span>
-                  <span className="shrink-0 text-[11.5px]" style={left < 0 ? { color: 'var(--danger)', fontWeight: 600 } : { color: 'var(--ink-muted)' }}>
+                  <span className="shrink-0 text-[12px]" style={left < 0 ? { color: 'var(--danger)', fontWeight: 600 } : { color: 'var(--ink-muted)' }}>
                     {dueRelative(left)}{item.autoRenew ? ' · 自动续费' : ''}
                   </span>
                 </button>
@@ -258,7 +258,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
           todos.pending.length === 0 && todos.doneToday.length === 0 ? (
             <EmptyState icon={ListTodo} center className="flex-1 justify-center py-6">
               <p>没有临时待办</p>
-              <p className="text-[11px]">在下面「记待办」写一句就行；想好了再归入项目</p>
+              <p className="text-[12px]">在下面「记待办」写一句就行；想好了再归入项目</p>
             </EmptyState>
           ) : (
             <>
@@ -333,7 +333,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
                     >
                       {t.title}
                     </button>
-                    <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10.5px]" style={{ color: 'var(--ink-muted)' }}>
+                    <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
                       <span className="inline-flex items-center gap-1">
                         <StatusMark status={t.boardStatus} size={10} />
                         {TASK_BOARD_LABEL[t.boardStatus]}
@@ -389,7 +389,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
           <button
             type="button"
             onClick={() => setCaptureKind('todo')}
-            className={`rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-semibold ${
+            className={`rounded-[var(--radius-sm)] px-2 py-0.5 text-[12px] font-semibold ${
               captureKind === 'todo' ? 'bg-[var(--bg-window)] text-[var(--ink-primary)]' : 'text-[var(--ink-muted)]'
             }`}
           >
@@ -398,7 +398,7 @@ export function PopoverApp({ onClosePreview }: { onClosePreview?: () => void }) 
           <button
             type="button"
             onClick={() => setCaptureKind('win')}
-            className={`rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-semibold ${
+            className={`rounded-[var(--radius-sm)] px-2 py-0.5 text-[12px] font-semibold ${
               captureKind === 'win' ? 'bg-[var(--bg-window)] text-[var(--ink-primary)]' : 'text-[var(--ink-muted)]'
             }`}
           >

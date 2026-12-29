@@ -37,7 +37,7 @@ export function DeliveryHistory({ project, card, notes, close, repeat, recordId,
   return <>
     <div className="flex items-start justify-between gap-3 px-5 pb-3 pt-5">
       <div className="min-w-0">
-        <p className="truncate text-[11px] text-[var(--ink-muted)]">{project.title}</p>
+        <p className="truncate text-[12px] text-[var(--ink-muted)]">{project.title}</p>
         <h2 className="mt-1 break-words text-sm font-semibold">交付清单「{record?.title ?? card.title}」</h2>
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -63,7 +63,7 @@ export function DeliveryHistory({ project, card, notes, close, repeat, recordId,
         const target = targetFor(project.id, m, record?.id);
         return <div key={m.id} className="space-y-2 rounded-[var(--radius-md)] border border-[var(--hairline)] p-3">
           <FileLabel m={m} target={{ ...target, copy: !!m.kept }} stamp={m.sha256 ? { size: m.size!, modified: m.modified! } : local ? '只记录了引用' : null} />
-          {m.sha256 && <p title={m.sha256} className="select-text truncate font-mono text-[10px] text-[var(--ink-muted)]">SHA-256 · {m.sha256.slice(0, 12)}…{m.sha256.slice(-6)}</p>}
+          {m.sha256 && <p title={m.sha256} className="select-text truncate font-mono text-[11px] text-[var(--ink-muted)]">SHA-256 · {m.sha256.slice(0, 12)}…{m.sha256.slice(-6)}</p>}
           {local && record && <DeliveryVerification projectId={project.id} receipt={record.id} material={m} />}
           <div className="flex flex-wrap items-center gap-3">
             <DeliveryPreview target={target} kind={m.kind} label={local ? '当前原件' : m.kind === 'link' ? '打开链接' : '打开目录'} />

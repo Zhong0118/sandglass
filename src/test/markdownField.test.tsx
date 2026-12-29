@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { EditorView } from '@codemirror/view';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MarkdownText } from '../components/MarkdownText';
@@ -66,4 +66,24 @@ it('回读保留普通文字前缀并排版 Markdown，图片和 HTML 不会发�
   expect(container.querySelector('strong')).toHaveTextContent('归档');
   expect(container).toHaveTextContent('草稿');
   expect(container.querySelector('img,iframe,a,script')).toBeNull();
+});
+
+it('表格直接排成表格，点一格回到原文编辑，离开后重新排好', async () => {
+  Range.prototype.getClientRects = () => [] as unknown as DOMRectList; // jsdom 不排版文字
+  const raw = '对比\n\n| 方案 | 步数 |\n| --- | ---: |\n| **基线** | 28 |\n| | `8` |\n\n结论';
+  const onChange = vi.fn();
+  render(<MarkdownField label="阶段结论" value={raw} onChange={onChange} />);
+  const v = await editor();
+  const table = within(v.contentDOM).getByRole('table');
+  expect(within(table).getAllByRole('columnheader').map(c => c.textContent)).toEqual(['方案', '步数']);
+  expect(within(table).getAllByRole('cell').map(c => c.textContent)).toEqual(['基线', '28', '', '8']);
+  expect(table.querySelector('strong')).toHaveTextContent('基线');
+  expect(within(table).getByText('28')).toHaveStyle({ textAlign: 'right' });
+  act(() => { fireEvent.mouseDown(within(table).getByText('28')); });
+  await waitFor(() => expect(v.contentDOM.querySelector('table')).toBeNull());
+  expect(v.state.selection.main.head).toBe(raw.indexOf('28') + 2);
+  act(() => v.contentDOM.blur());
+  await waitFor(() => expect(v.contentDOM.querySelector('table')).not.toBeNull());
+  expect(v.state.doc.toString()).toBe(raw);
+  expect(onChange).not.toHaveBeenCalled();
 });

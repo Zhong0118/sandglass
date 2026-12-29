@@ -611,6 +611,20 @@ pub async fn screen_read(
     Ok(data)
 }
 
+/// App name -> PNG bytes. Looked up on demand from this computer, never stored.
+#[tauri::command]
+pub async fn screen_app_icons(names: Vec<String>) -> BTreeMap<String, Vec<u8>> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::icons(names)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = names;
+        BTreeMap::new()
+    }
+}
+
 #[tauri::command]
 pub async fn screen_keymap_permission(
     window: tauri::Window,

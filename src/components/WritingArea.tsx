@@ -5,6 +5,7 @@ import { history, historyKeymap, standardKeymap } from '@codemirror/commands';
 import { syntaxTree } from '@codemirror/language';
 import { markdownKeymap, markdownLanguage } from '@codemirror/lang-markdown';
 import { isImeKey } from '../utils/ime';
+import { liveTable } from './liveTable';
 import type { MarkdownFieldProps } from './MarkdownField';
 
 export interface MarkdownWidgets {
@@ -96,7 +97,7 @@ function layout(view: EditorView, widgets?: MarkdownWidgets) {
   return { marks: Decoration.set([...marks, ...hidden], true), hidden: Decoration.set(hidden, true) };
 }
 
-const liveMarkdown = (widgets?: MarkdownWidgets) => ViewPlugin.fromClass(class {
+const liveMarkdown = (widgets?: MarkdownWidgets) => [liveTable, ViewPlugin.fromClass(class {
   current;
   constructor(view: EditorView) { this.current = layout(view, widgets); }
   update(update: ViewUpdate) {
@@ -107,10 +108,10 @@ const liveMarkdown = (widgets?: MarkdownWidgets) => ViewPlugin.fromClass(class {
 }, {
   decorations: plugin => plugin.current.marks,
   provide: plugin => EditorView.atomicRanges.of(view => view.plugin(plugin)?.current.hidden ?? Decoration.none),
-});
+})];
 
 const formatting = new Compartment();
-const plain: [] = [];
+const plain: Extension[] = [];
 const live = liveMarkdown();
 
 interface WritingAreaProps extends MarkdownFieldProps {

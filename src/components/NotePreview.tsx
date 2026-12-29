@@ -86,7 +86,7 @@ const components: Components = {
           <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left" id={id}
             onClick={() => open({ kind: 'task', id: task.id }, id)}>
             <span className="sg-note-link">{task.title}</span>
-            <span className="ml-auto flex shrink-0 items-center gap-1 text-[11.5px] text-[var(--ink-muted)]">
+            <span className="ml-auto flex shrink-0 items-center gap-1 text-[12px] text-[var(--ink-muted)]">
               {TASK_BOARD_LABEL[task.boardStatus]} <ArrowUpRight size={13} />
             </span>
           </button>

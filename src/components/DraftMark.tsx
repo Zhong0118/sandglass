@@ -32,19 +32,20 @@ export function DraftShift({ mark, planned }: { mark: MarkKey; planned?: boolean
 }
 
 /** 甘特上的新期限：原来的条不动，下沿画出新的起止，末端可以勾掉 */
-export function DraftBar({ mark, name, start, place }: {
-  mark: MarkKey; name: string; start: string; place: (from: string, to: string) => { leftPct: number; widthPct: number } | null;
+export function DraftBar({ mark, name, start, place, below }: {
+  below?: boolean; mark: MarkKey; name: string; start: string; place: (from: string, to: string) => { leftPct: number; widthPct: number } | null;
 }) {
   const change = useMarks(s => s.dates?.get(mark));
   const bar = change && place(change.start?.to ?? start, change.to);
   if (!change || !bar) return null;
-  // 标签让开新旧两条：先放右边，放不下放左边，再不行压在末端原来写期限的位置。
+  // 项目行的原因和期限已经占了条上的位置，标签写到下一行末端。
+  // 阶段行的标签让开新旧两条：先放右边，放不下放左边，再不行压在末端原来写期限的位置。
   const old = place(start, change.from) ?? bar;
   const left = Math.min(old.leftPct, bar.leftPct), end = Math.max(old.leftPct + old.widthPct, bar.leftPct + bar.widthPct);
-  const spot = end < 80 ? { left: `calc(${end}% + 6px)` } : left > 20 ? { right: `calc(${100 - left}% + 6px)` } : { right: `calc(${100 - end}% + 6px)` };
+  const spot = below ? end > 30 ? { right: 100 - end + '%' } : { left } : end < 80 ? { left: `calc(${end}% + 6px)` } : left > 20 ? { right: `calc(${100 - left}% + 6px)` } : { right: `calc(${100 - end}% + 6px)` };
   return <>
     {change.on && <span aria-hidden className="pointer-events-none absolute -bottom-0.5 z-20 h-[5px] rounded-[var(--radius-bar)] bg-[var(--accent)]" style={{ left: bar.leftPct + '%', width: bar.widthPct + '%' }}/>}
-    <span className="absolute top-0 z-30 flex h-full cursor-default items-center" onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}
+    <span className={'absolute z-30 flex h-full cursor-default items-center ' + (below ? 'top-full mt-1' : 'top-0')} onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}
       style={spot}><DateDiff change={change} name={name}/></span>
   </>;
 }

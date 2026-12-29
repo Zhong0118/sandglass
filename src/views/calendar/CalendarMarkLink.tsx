@@ -15,7 +15,7 @@ export function CalendarMarkLink({ mark, project }: {
   const label = [project.title, phase && phaseName(phase.title), mark.label].filter(Boolean).join(' › ');
   return (
     <button type="button" title={label} aria-label={label}
-      className="flex w-full min-w-0 items-center gap-1 rounded-[var(--radius-sm)] px-1 py-0.5 text-left text-[11px] hover:bg-[var(--bg-hover)]"
+      className="flex w-full min-w-0 items-center gap-1 rounded-[var(--radius-sm)] px-1 py-0.5 text-left text-[12px] hover:bg-[var(--bg-hover)]"
       style={{ color: mark.overdue ? 'var(--danger)' : 'var(--ink-secondary)', background: kind === 'deliverable' ? 'var(--badge-bg)' : undefined }}
       onClick={() => {
         const { openProject, openDeliverable } = useSandglassStore.getState();

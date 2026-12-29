@@ -78,7 +78,7 @@ function AttentionPlanDialog({ project, startPaused, close }: { project: Project
               {options.map(o => (
                 <button key={o.name} type="button" aria-pressed={o.date === date} onClick={() => setDate(o.date)}
                   className={secondary} style={o.date === date ? { color: 'var(--accent-ink)', borderColor: 'var(--accent)', background: 'var(--accent-soft)' } : undefined}>
-                  {o.name}{o.date && <span className="num text-[11px]">{reviewDateLabel(o.date, today)}</span>}
+                  {o.name}{o.date && <span className="num text-[12px]">{reviewDateLabel(o.date, today)}</span>}
                 </button>
               ))}
               <DatePickButton label="选择回看日期" min={shiftIso(today, 1)} onPick={setDate}
@@ -115,7 +115,7 @@ export function AttentionPlanButton({ project, pause = false, label = '调整安
   }
   if (project.status === 'done') return null;
   return <>
-    <button type="button" ref={trigger} className={pause ? secondary : 'sg-link shrink-0'} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+    <button type="button" ref={trigger} className={pause ? 'sg-link inline-flex h-7 shrink-0 items-center gap-1' : 'sg-link shrink-0'} aria-haspopup="dialog" onClick={() => setOpen(true)}>
       {pause && <CirclePause size={13} />}{pause ? '暂缓' : label}
     </button>
     {open && <AttentionPlanDialog project={project} startPaused={pause} close={close} />}

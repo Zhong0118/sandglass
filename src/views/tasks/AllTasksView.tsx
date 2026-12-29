@@ -44,8 +44,8 @@ function TaskRow({ task, project, today, layout, sort }: { sort: TaskOrder; task
       <div className="flex min-w-0 flex-col items-start gap-1">
         <button type="button" id={'record-' + task.id} title={task.title} onClick={() => useSandglassStore.getState().openTaskDialog({ taskId: task.id })}
           className={`min-w-0 w-full break-words text-left leading-5 hover:underline ${task.done ? 'line-through text-[var(--ink-muted)]' : 'font-medium text-[var(--ink-primary)]'}`}><span className="line-clamp-2">{task.title}</span></button>
-        {(sort === 'oldest' || sort === 'newest') && <span className="text-[11px]">{formatIsoDate(new Date(task.createdAt))} 创建</span>}
-        {(sort === 'shortest' || sort === 'longest') && <span className="text-[11px]">预计 {task.estimatedMinutes} 分钟</span>}
+        {(sort === 'oldest' || sort === 'newest') && <span className="text-[12px]">{formatIsoDate(new Date(task.createdAt))} 创建</span>}
+        {(sort === 'shortest' || sort === 'longest') && <span className="text-[12px]">预计 {task.estimatedMinutes} 分钟</span>}
         {task.waitingFor && <WaitingChip task={task} today={today} />}
       </div>
     </div>,
@@ -53,12 +53,12 @@ function TaskRow({ task, project, today, layout, sort }: { sort: TaskOrder; task
       {project && <i className="mt-1.5 size-1.5 shrink-0 rounded-full" style={{ background: project.color }} />}
       <div className="min-w-0">
         <div className="truncate text-[var(--ink-secondary)]">{projectLabel}</div>
-        {phase && <div className="truncate text-[11px]">{phaseName(phase.title)}</div>}
+        {phase && <div className="truncate text-[12px]">{phaseName(phase.title)}</div>}
       </div>
     </div>,
     priority: <span style={{ color: colors[task.priority] }}>{priorities[task.priority]}</span>,
     due: task.dueDate ? <DraftDate mark={`task:${task.id}`} name={task.title}><span className="num" style={{ color: overdue ? 'var(--danger)' : undefined }}>{overdue && '逾期 '}{task.dueDate.slice(5)}</span></DraftDate> : '—',
-    status: <span className="inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-[var(--radius-sm)] px-1 py-0.5 text-[11px] font-medium"
+    status: <span className="inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-[var(--radius-sm)] px-1 py-0.5 text-[12px] font-medium"
       style={{ color: TASK_TONE[task.boardStatus].fg, background: TASK_TONE[task.boardStatus].bg }}>
       <StatusMark status={task.boardStatus} size={12} />
       {TASK_BOARD_LABEL[task.boardStatus]}

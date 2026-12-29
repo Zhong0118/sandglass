@@ -55,7 +55,7 @@ export function DeliveryPreview({ target, kind, label, children }: {
         {pending ? <LoaderCircle size={16} /> : <Search size={16} />}
       </span>}
     </button>
-    {(failure || error) && <span className={children ? 'absolute inset-x-2 bottom-1 z-10 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] p-1 text-[11px] text-[var(--danger)]' : 'basis-full text-[11px] text-[var(--danger)]'} role="alert">
+    {(failure || error) && <span className={children ? 'absolute inset-x-2 bottom-1 z-10 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] p-1 text-[12px] text-[var(--danger)]' : 'basis-full text-[12px] text-[var(--danger)]'} role="alert">
       {target.copy && failure?.error === 'missing' ? '本机无副本，请从设置恢复' : error ? '无法打开链接' : materialMessage(failure?.error)}
     </span>}
     {selection && <MaterialPreview selection={selection} onClose={closePreview} />}
@@ -69,8 +69,8 @@ export function FileLabel({ m, stamp, target }: { m: DeliveryMaterial; stamp?: F
   return <span className="block min-w-0 flex-1 space-y-0.5 text-left"
     onPointerEnter={materialPeek(target, !local || m.kind === 'folder' || stamp === null)}>
     <span className="block truncate text-[13px] font-semibold" title={m.name}>{file}</span>
-    <bdi dir="rtl" className="block truncate text-left text-[11.5px] text-[var(--ink-secondary)]" title={m.value}><bdi dir="ltr">{dir}</bdi></bdi>
-    <span className="block text-[11px] text-[var(--ink-muted)]">
+    <bdi dir="rtl" className="block truncate text-left text-[12px] text-[var(--ink-secondary)]" title={m.value}><bdi dir="ltr">{dir}</bdi></bdi>
+    <span className="block text-[12px] text-[var(--ink-muted)]">
       {typeof stamp === 'string' ? stamp : stamp ? deliveryTime(stamp.modified) + ' · ' + deliverySize(stamp.size)
         : stamp === null || !local || m.kind === 'folder' ? '仅记引用' : '读取中…'}
     </span>
@@ -94,7 +94,7 @@ export function DeliveryChoice({ projectId, m, stamp, grid, selected, kept, pick
     </div>
     <button type="button" role="checkbox" aria-label={'定稿 · ' + m.name + ' · ' + m.value} aria-checked={selected} onClick={pick}
       className="flex min-w-0 flex-1 items-center gap-2 text-left"><Mark checked={selected} /><FileLabel m={m} stamp={stamp} target={targetFor(projectId, m)} /></button>
-    <div className={'flex items-center gap-2 text-[11.5px] ' + (!grid ? '@max-[460px]:basis-full justify-end' : 'justify-between')}>
+    <div className={'flex items-center gap-2 text-[12px] ' + (!grid ? '@max-[460px]:basis-full justify-end' : 'justify-between')}>
       {selected ? <>
         <span className="font-semibold text-[var(--accent-ink)]">定稿</span>
         {file && <button type="button" role="checkbox" aria-checked={kept} aria-label={'留存副本 · ' + m.value} onClick={keep} className="flex items-center gap-1">

@@ -39,7 +39,7 @@ const Node = memo(function Node({ root, row, list, picked, select, toggle, more,
       onClick={e => select(row.relative, e.detail > 0)}>
       {!row.folder && imageFormat(row.name) && <Picture row={row} root={root}/>}
       <span className="fm-name"><FileIcon row={row}/><span className="truncate">{row.name}</span>
-        {alert && <span className="shrink-0 text-[11px] text-[var(--warning)]" title={alert.result.label}>
+        {alert && <span className="shrink-0 text-[12px] text-[var(--warning)]" title={alert.result.label}>
           {alert.result.status !== 'updated' ? '需留意' : alert.result.label === '内容已更新' ? '已更新' : '待核对'}</span>}
         {linked > 0 && <span className="fm-linked" title={'用于 ' + linked + ' 个项目'}><Link2 size={14}/>{linked > 1 && linked}</span>}
       </span>

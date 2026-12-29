@@ -28,7 +28,7 @@
 .fm-related[aria-pressed=true] { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
 .fm-content[data-waiting=true] .fm-details { display: none; }
 .fm-content { display: flex; flex: 1; position: relative; min-height: 0; }
-.fm-foot { flex-wrap: wrap; color: var(--ink-secondary); border-top: 1px solid var(--hairline); padding: 9px 20px; font-size: 11.5px; }
+.fm-foot { flex-wrap: wrap; color: var(--ink-secondary); border-top: 1px solid var(--hairline); padding: 9px 20px; font-size: 12px; }
 .fm-foot [role=status] { flex: none; }
 .fm-area, .fm-list { flex: 1; min-width: 0; position: relative; }
 .fm-area {
@@ -150,7 +150,7 @@
 .fm-list .fm-label { flex-direction: row; align-items: center; padding: 0 8px; }
 .fm-list .fm-name { flex: 1; min-width: 0; }
 .fm-list .fm-toggle { order: -1; margin: 0; }
-.fm-list .fm-parent { max-width: 40%; color: var(--ink-muted); font-size: 11.5px; font-weight: 400; }
+.fm-list .fm-parent { max-width: 40%; color: var(--ink-muted); font-size: 12px; font-weight: 400; }
 .fm-list .fm-node:hover { background: var(--bg-hover); }
 .fm-list .fm-node[data-selected=true] { background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); outline: 0; }
 @media (max-height: 720px) {

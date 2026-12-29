@@ -46,7 +46,7 @@ function PhaseDeliveries({ health, items, phase, name }: {
                 onClick={tasks.length ? () => setExpanded(show ? undefined : d.id) : detail}>
                 {tasks.length > 0 && (show ? <ChevronDown size={13} /> : <ChevronRight size={13} />)}
                 <span className="truncate">{d.title}</span>
-                {ratio !== '—' && <span className="shrink-0 text-[11px] text-[var(--ink-muted)]">任务 {ratio}</span>}
+                {ratio !== '—' && <span className="shrink-0 text-[12px] text-[var(--ink-muted)]">任务 {ratio}</span>}
               </button>
               <span className="inline-flex items-center gap-1"><StatusMark status={d.status} size={12} />{DELIVERABLE_STATUS_LABEL[d.status]}</span>
               {blocked && <button type="button" className="text-[var(--danger)] hover:underline"
@@ -102,7 +102,9 @@ export function PhaseStrip({ health, value, onChange, board }: {
   if (!phases.length && !(board && (scope.review || scope.blocked || scope.rework || hint))) return null;
 
   return <nav aria-label="阶段进度" className="sg-phase-strip" data-board={board} data-compact={compact}>
-    {!board && <div className="sg-rail-heading"><strong>项目阶段</strong><span>完成 {work.closed}/{phases.length}</span></div>}
+    {!board && <div className="sg-rail-heading"><strong>项目阶段</strong>{selected
+      ? <button type="button" className="sg-link" onClick={() => onChange('all')}>查看全部</button>
+      : <span>完成 {work.closed}/{phases.length}</span>}</div>}
     {phases.length > 0 && <div ref={track} className="sg-phase-track">
       {phases.map((m, i) => {
         const stats = work.phases.get(m.id)!;
@@ -128,7 +130,7 @@ export function PhaseStrip({ health, value, onChange, board }: {
         </button>;
       })}
     </div>}
-    {(board || other || compact) && <div className="sg-phase-facts flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 pb-2 text-[11px] text-[var(--ink-muted)]">
+    {(board || other || compact) && <div className="sg-phase-facts flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 pb-2 text-[12px] text-[var(--ink-muted)]">
       {phase && row && <span className="inline-flex min-w-0 max-w-full items-center gap-2">
         <b className="max-w-52 truncate font-semibold text-[var(--ink-primary)]">
           {phase === current ? '当前' : '查看'} · {phaseName(phase.title)}
@@ -147,7 +149,7 @@ export function PhaseStrip({ health, value, onChange, board }: {
         <WorkSignals row={scope} />
         {review && project.status !== 'done' && <button type="button" aria-label={'验收交付物：' + review.title}
           title={'核对验收条件和材料 · ' + review.title}
-          className="px-btn-primary max-w-48 truncate bg-[var(--accent)] rounded-[var(--radius-btn)] px-2 py-1 font-semibold"
+          className="px-btn-primary max-w-56 truncate bg-[var(--accent)] rounded-[var(--radius-btn)] px-2 py-1 font-semibold"
           onClick={e => {
             e.currentTarget.focus({ preventScroll: true });
             useSandglassStore.getState().openDeliveryCheck(project.id, review.id);

@@ -31,7 +31,7 @@ export function ScheduleToolbar({ unit, label, summary, flipDir, onFlip, onToday
         {dir < 0 ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}
         {hot && (
           <span
-            className="pointer-events-none absolute left-1/2 top-[calc(100%+6px)] z-30 -translate-x-1/2 whitespace-nowrap rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-medium"
+            className="pointer-events-none absolute left-1/2 top-[calc(100%+6px)] z-30 -translate-x-1/2 whitespace-nowrap rounded-[var(--radius-sm)] px-2 py-0.5 text-[12px] font-medium"
             style={{ background: 'var(--bg-chamber)', color: 'var(--ink-on-dark)' }}
           >
             停半秒翻到{name(dir)}

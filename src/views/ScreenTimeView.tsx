@@ -232,7 +232,7 @@ export function ScreenTimeView() {
                 <div className="device-total num">{duration(data.seconds).split(' ').map((s, i) =>
                   i % 2 ? <small key={i}>{s}</small> : <span key={i}>{s}</span>)}</div>
                 {comparison && data.seconds > 0 && <p className="device-sub mb-1">
-                  <span className="font-medium text-[var(--accent-ink)]">{comparison.text}</span>
+                  <span className={comparison.available ? 'font-medium text-[var(--accent-ink)]' : undefined}>{comparison.text}</span>
                   {comparison.basis && ' · ' + comparison.basis}
                 </p>}
                 <p className="device-sub">{stories.captions.seconds}</p>

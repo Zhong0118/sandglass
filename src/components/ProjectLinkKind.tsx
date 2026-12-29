@@ -12,7 +12,7 @@ const kinds = {
 
 export function ProjectLinkKind({ kind = 'other', label = false }: { kind?: Kind; label?: boolean }) {
   const { icon: Icon, color } = kinds[kind] ?? kinds.other;
-  return <span title={LINK_KIND_LABEL[kind]} className="inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-sm)] px-1 py-0.5 text-[11px] font-semibold"
+  return <span title={LINK_KIND_LABEL[kind]} className="inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-sm)] px-1 py-0.5 text-[12px] font-semibold"
     style={{ color: `color-mix(in srgb, ${color} 78%, var(--ink-primary))`, background: `color-mix(in srgb, ${color} 12%, transparent)` }}>
     <Icon size={label ? 12 : 13} aria-hidden />
     {label && LINK_KIND_LABEL[kind]}

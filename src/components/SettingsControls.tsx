@@ -9,7 +9,7 @@ export function Row({ label, hint, children }: { label: string; hint?: string; c
           {label}
         </div>
         {hint && (
-          <div className="mt-0.5 text-[11.5px]" style={{ color: 'var(--ink-muted)' }}>
+          <div className="mt-0.5 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
             {hint}
           </div>
         )}

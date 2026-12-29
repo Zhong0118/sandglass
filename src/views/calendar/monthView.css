@@ -98,7 +98,7 @@
 .sg-week-top .sg-planner-cell { --plan-gap: 9px; padding: 4px; border-top: 0; }
 .sg-day-head { display:flex; gap:2px; align-items:center; height:23px; font-size:11px; }
 .sg-planner-date { flex:1; min-width:0; height:100%; display:flex; align-items:center; gap:3px; border-radius:var(--radius-md); white-space:nowrap; }
-.sg-day-more { font-size:10.5px; flex:none; padding:2px 4px; color:var(--accent-ink); background:var(--accent-soft); border-radius:var(--radius-sm); }
+.sg-day-more { font-size: 11px; flex:none; padding:2px 4px; color:var(--accent-ink); background:var(--accent-soft); border-radius:var(--radius-sm); }
 .sg-day-more span { display:inline-flex; gap:2px; align-items:center; color:var(--ink-secondary); margin-left:5px; }
 .sg-today-label { color:var(--accent-ink); }
 @container (width < 124px) {
@@ -136,6 +136,6 @@
 .sg-plan-item [data-active=true] { color:var(--on-accent); background:var(--accent); }
 .sg-plan-item .sg-plan-flag { margin-left:auto; flex:none; color:var(--project); }
 .sg-plan-item > svg:first-child { color:var(--project); }
-.sg-due-label { color:var(--ink-muted); font-size:10px; margin-left:auto; }
+.sg-due-label { color:var(--ink-muted); font-size: 11px; margin-left:auto; }
 .sg-plan-item[data-overdue=true], .sg-plan-item[data-overdue=true] :is(svg,.sg-due-label) { color:var(--danger); }
 @container (width < 106px) { .sg-due-label { display:none } }

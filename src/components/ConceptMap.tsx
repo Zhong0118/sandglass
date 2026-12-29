@@ -23,7 +23,7 @@ export function ConceptMap({ compact = false }: { compact?: boolean }) {
         {ROWS.map((r) => (
           <div key={r.name} className="flex items-start gap-2" style={{ paddingLeft: r.indent * (compact ? 14 : 18) }}>
             {r.indent > 0 && (
-              <span className="mt-[3px] shrink-0 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+              <span className="mt-[3px] shrink-0 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
                 └
               </span>
             )}

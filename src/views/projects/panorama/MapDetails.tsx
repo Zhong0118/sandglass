@@ -55,7 +55,7 @@ export function MapDetails({ project, item, ready, origin, close, editPhase, edi
             {item?.kind !== 'task' && <TaskCheck task={t}/>}
             <button type="button" className="min-w-0 flex-1 text-left hover:text-[var(--accent-ink)]"
               onClick={() => store().openTaskDialog({ taskId: t.id, origin })}>
-              {t.projectId !== project.id && <span className="block truncate text-[11px] text-[var(--ink-muted)]">{name}</span>}
+              {t.projectId !== project.id && <span className="block truncate text-[12px] text-[var(--ink-muted)]">{name}</span>}
               <span className={'break-words' + (t.done ? ' line-through' : '')}>{t.title}</span>
             </button>
             <WaitingChip task={t} today={today} projects={projects} currentProjectId={project.id}/>

@@ -33,7 +33,7 @@ export function GradeTerms({ g, onDark = false }: { g: DayGrade; onDark?: boolea
           <span className="col-start-1 row-start-1 text-xs font-semibold" style={{ color: t.weight === null ? muted : onDark ? ink : 'var(--ink-primary)' }}>
             {t.label}
           </span>
-          <span className="font-mono-num col-start-1 row-start-2 text-[10.5px]" style={{ color: muted }}>
+          <span className="font-mono-num col-start-1 row-start-2 text-[11px]" style={{ color: muted }}>
             {t.weight === null ? '—' : `${t.weight}%`}
           </span>
           <span
@@ -43,7 +43,7 @@ export function GradeTerms({ g, onDark = false }: { g: DayGrade; onDark?: boolea
           >
             <i className="block h-full" style={{ width: `${t.value * 100}%`, background: fill }} />
           </span>
-          <span className="col-start-3 row-span-2 row-start-1 min-w-0 break-words text-[11.5px] leading-snug" style={{ color: t.weight === null ? muted : ink }}>
+          <span className="col-start-3 row-span-2 row-start-1 min-w-0 break-words text-[12px] leading-snug" style={{ color: t.weight === null ? muted : ink }}>
             {t.text}
             {t.detail && <span className="block" style={{ color: muted }}>{t.detail}</span>}
           </span>
@@ -65,10 +65,10 @@ function GradeCard({ g }: { g: DayGrade }) {
       {g.grade ? (
         <>
           <GradeTerms g={g} />
-          <p className="font-mono-num mt-2.5 border-t border-[var(--hairline)] pt-2 text-[10.5px] text-[var(--ink-muted)]">{GRADE_THRESHOLDS}</p>
+          <p className="font-mono-num mt-2.5 border-t border-[var(--hairline)] pt-2 text-[11px] text-[var(--ink-muted)]">{GRADE_THRESHOLDS}</p>
         </>
       ) : (
-        <p className="text-[11.5px] leading-relaxed text-[var(--ink-muted)]">{REST_NOTE}</p>
+        <p className="text-[12px] leading-relaxed text-[var(--ink-muted)]">{REST_NOTE}</p>
       )}
     </div>
   );

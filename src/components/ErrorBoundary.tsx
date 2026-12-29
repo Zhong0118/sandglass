@@ -22,7 +22,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
           <p className="mt-2 text-xs leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
             数据保存在本机，重新加载会从本地读回。如果反复出现，可以把下面的错误信息贴到 GitHub issue 里。
           </p>
-          <pre className="mt-3 max-h-40 overflow-auto whitespace-pre-wrap rounded-[var(--radius-md)] p-3 text-[11px]" style={{ background: 'var(--badge-bg)', color: 'var(--ink-secondary)' }}>
+          <pre className="mt-3 max-h-40 overflow-auto whitespace-pre-wrap rounded-[var(--radius-md)] p-3 text-[12px]" style={{ background: 'var(--badge-bg)', color: 'var(--ink-secondary)' }}>
             {error.message || String(error)}
           </pre>
           <button

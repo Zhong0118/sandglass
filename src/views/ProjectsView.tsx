@@ -175,7 +175,7 @@ export function ProjectsView() {
         </EmptyState>
       ) : (
         <>
-          <ProjectHeader key={'header-' + activeProject.id} compact={studioTab === 'milestones'} health={activeHealth} onOpenContext={() => changeStudioTab('context')}
+          <ProjectHeader key={'header-' + activeProject.id} health={activeHealth} onOpenContext={() => changeStudioTab('context')}
             resourceOrigin={{ label: activeProject.title, projectTarget: { kind: 'tab', tab: studioTab, phase: milestoneFilter } }} />
           <ResumePromptBand />
           {studioTab !== 'milestones' && toolbar}

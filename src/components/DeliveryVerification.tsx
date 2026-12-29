@@ -15,7 +15,7 @@ export function DeliveryVerification({ projectId, receipt, material }: {
     return () => controller.abort();
   }, [projectId, receipt, material, attempt]);
   const warning = ['原件找不到', '验收后有修改', '无法核对'].includes(status);
-  return <span className="inline-flex flex-wrap items-center gap-2 text-[11.5px]">
+  return <span className="inline-flex flex-wrap items-center gap-2 text-[12px]">
     <span role="status" className={'inline-flex items-center gap-1 ' + (warning ? 'text-[var(--warning)]' : 'text-[var(--ink-muted)]')}>
       {warning && <AlertTriangle size={12} />}{status || '正在核对…'}
     </span>

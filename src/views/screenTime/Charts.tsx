@@ -4,6 +4,8 @@ import { Segmented } from '../../components/Segmented';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { distance, duration, number, type Scope, type Totals } from './model';
 import { useDevice, windowsCounts } from '../../platform/screenTime';
+import { useLoadAppIcons } from '../../platform/appIcons';
+import { AppIcon } from './AppIcon';
 import { KeyHours } from './KeyHours';
 import { Axis, TimePlot, type PlotType } from './TimePlot';
 
@@ -18,6 +20,7 @@ export function Usage({ data, detail, scope, open, locate, chart, setChart }: {
   data: Totals; detail: boolean; scope: Scope; open: () => void; locate?: string;
   chart: PlotType; setChart: (value: PlotType) => void;
 }) {
+  useLoadAppIcons(data.apps.map(([name]) => name));
   const [selected, setSelected] = useState('');
   const [index, setIndex] = useState<number>();
   const target = useRef<HTMLButtonElement>(null);
@@ -75,9 +78,11 @@ export function Usage({ data, detail, scope, open, locate, chart, setChart }: {
         setSelected(selected === name ? '' : name);
         setIndex(undefined);
       }}>
-        <i style={{ background: colors.get(name) }}/>
-        <span className="truncate" title={name}>{name}</span>
-        <span className="device-track"><i style={{ width: (n / ranking[0][1] * 100) + '%', background: colors.get(name) }} /></span>
+        <AppIcon name={name} color={colors.get(name)} size={28}/>
+        <span className="min-w-0">
+          <span className="block truncate" title={name}>{name}</span>
+          <span className="device-track"><i style={{ width: (n / ranking[0][1] * 100) + '%', background: colors.get(name) }} /></span>
+        </span>
         <span className="num text-right">{duration(n)}</span>
         <span className="num text-right text-[var(--ink-muted)]">{Math.round(n * 100 / (bin?.seconds ?? data.seconds))}%</span>
       </button>)}
@@ -113,12 +118,13 @@ function AppShare({ data, open }: { data: Totals; open: (app: string) => void })
               onMouseEnter={() => setHover(i)} onClick={() => open(part.app)}/>;
           })}
         </svg>
-        <div><b className="num">{share(active.seconds)}</b><span className="truncate">{active.name}</span></div>
+        <div>{active.app && <AppIcon name={active.app} color={active.color} size={24}/>}<b className="num">{share(active.seconds)}</b><span className="truncate">{active.name}</span></div>
       </div>
       <div>{parts.map((part, i) => <button key={part.app} className="device-share-row"
         aria-label={part.name} data-highlight={hover === i} onMouseEnter={() => setHover(i)}
         onFocus={() => setHover(i)} onBlur={() => setHover(undefined)} onClick={() => open(part.app)}>
-        <i style={{ background: part.color }}/><span className="truncate" title={part.name}>{part.name}</span>
+        <i style={{ background: part.color }}/>
+        <span className="flex min-w-0 items-center gap-2">{part.app && <AppIcon name={part.app} color={part.color} size={20}/>}<span className="truncate" title={part.name}>{part.name}</span></span>
         <span className="num">{duration(part.seconds)}</span>
         <span className="num text-[var(--ink-muted)]">{share(part.seconds)}</span>
       </button>)}</div>

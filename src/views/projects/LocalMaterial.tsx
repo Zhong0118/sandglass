@@ -53,7 +53,7 @@ function BoundMaterial({ origin, deliverableId, projectId, item, menu, settings,
   const contents = <>
     {failure && <div role="alert" className="space-y-1 rounded-[var(--radius-sm)] bg-[var(--badge-bg)] px-2 py-2 text-xs">
       <p>{materialMessage(failure.error)}</p>
-      <p className="font-mono-num break-all text-[11px] text-[var(--ink-muted)]">{failure.request.relative || item.path}</p>
+      <p className="font-mono-num break-all text-[12px] text-[var(--ink-muted)]">{failure.request.relative || item.path}</p>
       {evidence && <p>这是验收依据。重新选择位置会更新本项目中的引用，原交付状态和日期会保留</p>}
       <div className="flex flex-wrap gap-3">
         {missing && <>
@@ -86,9 +86,9 @@ function BoundMaterial({ origin, deliverableId, projectId, item, menu, settings,
           <span className="block truncate">{item.label}</span>
           {preview && !settings && <span className="sg-material-directory" title={item.path}>{preview.directory}</span>}
           {preview && thumb.stamp && <span className="sg-material-time font-mono-num" title={deliveryTime(thumb.stamp.modified)}><span>{deliveryTime(thumb.stamp.modified).slice(5)}</span>{deliverySize(thumb.stamp.size)}</span>}
-          {settings && <span className="font-mono-num block truncate text-[11px] text-[var(--ink-muted)]">{item.path}</span>}
+          {settings && <span className="font-mono-num block truncate text-[12px] text-[var(--ink-muted)]">{item.path}</span>}
         </span>
-        {!preview && !menu && !floating && !pending && !expanded && <span aria-hidden className="text-[11px] text-[var(--accent-ink)] opacity-0 group-hover/material:opacity-100 group-focus-within/material:opacity-100">{isFolder ? '浏览' : '预览'}</span>}
+        {!preview && !menu && !floating && !pending && !expanded && <span aria-hidden className="text-[12px] text-[var(--accent-ink)] opacity-0 group-hover/material:opacity-100 group-focus-within/material:opacity-100">{isFolder ? '浏览' : '预览'}</span>}
         {pending ? <LoaderCircle size={13} className="shrink-0 motion-safe:animate-spin"/> :
           isFolder && <ChevronRight size={12} className={'shrink-0 motion-safe:transition-transform ' + (expanded ? 'rotate-90' : '')}/>}
       </button>

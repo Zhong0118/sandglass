@@ -9,7 +9,7 @@ import type { NavigationOrigin } from '../../store/types';
 import { isImeKey } from '../../utils/ime';
 
 const isDateChange = ({ field }: { field: string }) => field === '截止日期' || field === '排期';
-const row = 'flex min-h-9 min-w-0 gap-2 rounded-[var(--radius-md)] px-3 py-1.5 text-[12.5px]';
+const row = 'flex min-h-9 min-w-0 gap-2 rounded-[var(--radius-md)] px-2 py-1.5 text-[12.5px]';
 
 export function ResumeRow({ project, origin }: { project: Project; origin?: NavigationOrigin }) {
   const task = useSandglassStore(s => resumeTaskOf(project, s.tasks, true));
@@ -101,8 +101,7 @@ export function ResumeRow({ project, origin }: { project: Project; origin?: Navi
   if (!project.resumeNote) {
     return (
       <button type="button" onClick={beginEdit}
-        className={`${row} w-full items-center bg-transparent text-left text-[var(--ink-muted)] hover:bg-[var(--bg-hover)]`}
-        style={{ border: '1px dashed var(--hairline-strong)' }}
+        className={`${row} w-full items-center border border-transparent bg-transparent text-left text-[var(--ink-muted)] hover:bg-[var(--bg-hover)]`}
       >
         <RotateCcw size={13} className="shrink-0" />
         <span className="truncate">写一句停在哪，下次回来一眼看到</span>
@@ -127,7 +126,7 @@ export function ResumeRow({ project, origin }: { project: Project; origin?: Navi
   }
 
   return (
-    <div className={`${row} flex-col gap-y-0`} style={{ background: 'var(--bg-elevated)', border: '1px solid var(--hairline)' }}>
+    <div className={`${row} flex-col gap-y-0 border border-transparent`}>
       <div className="flex min-h-6 min-w-0 items-center gap-2">
         <RotateCcw size={13} className="shrink-0 text-[var(--ink-muted)]" />
         <span className="shrink-0 text-[var(--ink-muted)]">上次停在：</span>

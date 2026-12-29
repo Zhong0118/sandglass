@@ -90,9 +90,9 @@ function Detail({ item: r, project, record, card, related, follow, receipt, clos
       <div key={i} className="mt-3">
         <h4 className="mb-1 font-medium">{c.field}</h4>
         <div className="grid select-text grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-[var(--radius-md)] bg-[var(--bg-surface)] p-3">
-          <div className="min-w-0"><p className="text-[11px] text-[var(--ink-muted)]">修改前</p>{c.before}</div>
+          <div className="min-w-0"><p className="text-[12px] text-[var(--ink-muted)]">修改前</p>{c.before}</div>
           <ArrowRight size={15} className="text-[var(--ink-muted)]"/>
-          <div className="min-w-0 font-medium text-[var(--accent-ink)]"><p className="text-[11px] font-normal text-[var(--ink-muted)]">修改后</p>{c.after}</div>
+          <div className="min-w-0 font-medium text-[var(--accent-ink)]"><p className="text-[12px] font-normal text-[var(--ink-muted)]">修改后</p>{c.after}</div>
         </div>
       </div>)}
     {related && <button type="button" className="mt-4 flex w-full items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--hairline-strong)] p-2.5 text-left text-xs hover:bg-[var(--bg-hover)]"
@@ -288,7 +288,7 @@ function Timeline({ target, close }: { target: Target; close: () => void }) {
                     className={'min-w-0 flex-1 rounded-[var(--radius-md)] px-2.5 py-2 text-left hover:bg-[var(--bg-hover)] ' + (selected ? reject ? 'bg-[var(--danger-soft)]' : 'bg-[var(--accent-soft)]' : '')}
                     onClick={() => setPage({ ...page, start, selected: r.id })}>
                     <span className="flex items-center justify-between gap-1 text-[13px]"><b className={'truncate font-semibold ' + (reject ? 'text-[var(--danger)]' : '')}>{label(r)}</b>
-                      <span className="shrink-0 text-[11px] tabular-nums text-[var(--ink-muted)]">{!page.single && source(r) + '  '}{time(r)}</span></span>
+                      <span className="shrink-0 text-[12px] tabular-nums text-[var(--ink-muted)]">{!page.single && source(r) + '  '}{time(r)}</span></span>
                     <span className="mt-0.5 block truncate text-xs text-[var(--ink-secondary)]" title={summary}>{!page.single && r.title + ' · '}{summary}</span>
                   </button>
                 </div>
