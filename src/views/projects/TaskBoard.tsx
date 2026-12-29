@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { revealRecord } from '../revealRecord';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DndContext, DragOverlay, PointerSensor, useDndContext, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { Flag, GripVertical, Play, Plus, Star } from 'lucide-react';
@@ -82,7 +83,7 @@ function TaskBoardCard({
         border: '1px solid var(--hairline)',
         opacity: isDragging ? 0.35 : 1,
       }}
-      className="group min-w-0 rounded-[var(--radius-md)] p-2 transition-shadow hover:shadow-[var(--shadow-card)] motion-reduce:transition-none @min-[930px]:p-3"
+      className="sg-record-row group min-w-0 rounded-[var(--radius-md)] p-2 transition-shadow hover:shadow-[var(--shadow-card)] motion-reduce:transition-none @min-[930px]:p-3"
     >
       {badges && <div className="mb-1 flex items-center gap-1.5">
         {milestoneLabel && <span title={milestoneLabel} className="flex min-w-0 items-center gap-1 text-[11px] text-[var(--ink-muted)]">
@@ -97,6 +98,7 @@ function TaskBoardCard({
       <div className="mb-1 flex items-start justify-between gap-2 @min-[930px]:mb-2">
         <button
           type="button"
+          id={'record-' + task.id}
           onClick={onEdit}
           aria-description={milestoneLabel ?? undefined}
           className={`min-w-0 break-words text-left text-[13.5px] font-semibold leading-snug hover:text-[var(--accent-ink)] ${
@@ -187,6 +189,13 @@ function TaskBoardColumn({
   const [showOlder, setShowOlder] = useState(false);
   const cutoff = Date.now() - RECENT_DONE_DAYS * 86_400_000;
   const older = status === 'done' ? tasks.filter((t) => (t.completedAt ?? 0) < cutoff) : [];
+  const target = useSandglassStore(s => s.pendingRow?.view === 'projects' ? s.pendingRow : undefined);
+  const targetHidden = !!target && !showOlder && older.some(t => t.id === target.id);
+  useLayoutEffect(() => {
+    if (!target || !active || !tasks.some(t => t.id === target.id)) return;
+    if (targetHidden) { setShowOlder(true); return; }
+    revealRecord(target);
+  }, [active, target, tasks, targetHidden]);
   const shown = showOlder || older.length === 0 ? tasks : tasks.filter((t) => (t.completedAt ?? 0) >= cutoff);
   return (
     <div
@@ -289,7 +298,10 @@ export function TaskBoard({
     if (target?.kind !== 'tab' || !target.sourceId) return;
     return projectTasks.find(t => 'board-wait-' + t.id === target.sourceId)?.boardStatus;
   });
-  const active = selected ?? BOARD_COLS.find(status => columns[status].length) ?? 'todo';
+  const pendingId = useSandglassStore(s => s.pendingRow?.view === 'projects' ? s.pendingRow.id : undefined);
+  const targetStatus = pendingId ? projectTasks.find(t => t.id === pendingId)?.boardStatus : undefined;
+  useLayoutEffect(() => { if (targetStatus) setSelected(targetStatus); }, [targetStatus]);
+  const active = targetStatus ?? selected ?? BOARD_COLS.find(status => columns[status].length) ?? 'todo';
   // 两列时整行都空，只给它留出标题和拖放区。
   const top = columns.todo.length + columns.doing.length;
   const bottom = columns.review.length + columns.done.length;

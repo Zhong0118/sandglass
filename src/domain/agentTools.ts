@@ -40,19 +40,24 @@ export const AGENT_TOOLS: AgentTool[] = [
     name: 'list_projects',
     write: false,
     description:
-      '列出项目：状态与阻塞原因、是否为重点项目、按阶段算的进度、当前阶段、超期的阶段、未完成 / 逾期任务数、截止日与剩余天数、停滞天数、累计专注、停手现场。默认不含已归档（已完成）的项目。',
+      '列出项目分组、状态与阻塞原因、是否为重点项目、按阶段算的进度、当前阶段、超期的阶段、未完成 / 逾期任务数、截止日与剩余天数、停滞天数、累计专注、停手现场。默认不含已归档（已完成）的项目。',
     inputSchema: obj({ include_archived: b('是否包含已完成（已归档）的项目') }),
   },
   {
     name: 'get_project',
     write: false,
-    description: '项目概况、各阶段、交付物、未完成任务、最近 7 天完成的任务、笔记、链接与本地路径。列表按 limit / offset 分页，paging 含每个列表的总数和下一页偏移。',
-    inputSchema: obj({ project_id: s('项目 id，或完整的项目名称'), ...PAGE }, ['project_id']),
+    description: '项目概况、各阶段、交付物、未完成任务、最近 7 天完成的任务、笔记、链接与本地路径。项目和阶段的 scheduleLinks 是显式关联顺延目标，分组和日期相邻不表示关联。列表按 limit / offset 分页，paging 含每个列表的总数和下一页偏移。',
+    inputSchema: obj({
+      project_id: s('项目 id，或完整的项目名称'),
+      confirmed_from: s('确认交付起日（本地 YYYY-MM-DD，含）。给任一日期时另返回 confirmations，按确认时间倒序独立分页，仅计有确认时间的版本。'),
+      confirmed_to: s('确认交付止日（本地 YYYY-MM-DD，含）。日期仅筛选 confirmations，交付物名称、阶段和 currentStatus 均为当前值。'),
+      ...PAGE,
+    }, ['project_id']),
   },
   {
     name: 'get_task',
     write: false,
-    description: '一个任务的详情：备注、子步骤、所在阶段的起止与超期、支撑的交付物、顺延次数、相关笔记。',
+    description: '一个任务的备注、子步骤、所在阶段的起止与超期、支撑的交付物、顺延次数、相关笔记。子步骤转成的独立任务用 fromStep.taskId 指向原任务。',
     inputSchema: obj({ task_id: s('任务 id') }, ['task_id']),
   },
   {
@@ -71,7 +76,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'focus_stats',
     write: false,
-    description: '最近 N 天的专注统计：每天分钟数、按项目汇总、活跃天数、完成任务数。',
+    description: '最近 N 天已结束的专注按结束日统计，含每天分钟数、按项目 ID 汇总、活跃天数、完成任务数。同名项目按 projectId 区分。',
     inputSchema: obj({ days: n('天数，默认 7，最多 90') }),
   },
   {
@@ -262,7 +267,7 @@ export const AGENT_TOOLS: AgentTool[] = [
         title: s('新名称'),
         start_date: s('开始日 YYYY-MM-DD'),
         end_date: s('新的截止日 YYYY-MM-DD'),
-        shift_later: b('后面未完成的阶段是否一起移动，推迟截止时默认 true'),
+        shift_later: b('仅移动同项目内后续未完成阶段，推迟截止时默认 true。不会按 scheduleLinks 联动其他项目，需要关联顺延时请在流沙内预览'),
         extend_deadline: b('超出项目截止日时是否一并顺延，推迟截止时默认 true'),
         goal: s('阶段目标、背景和范围'),
         summary: s('阶段结论'),

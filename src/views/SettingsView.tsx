@@ -33,6 +33,7 @@ import { AboutLinks } from '../components/AboutUpdateRows';
 import { UpdateButton } from '../components/UpdateButton';
 import { AgentHistory } from '../components/ProjectTimeline';
 import { AgentApiDetails } from '../components/AgentApiSettings';
+import { AssistantSettings } from '../components/assistant/AssistantSettings';
 import { useUpdateStatusText } from '../hooks/useUpdateCheck';
 import { APP_VERSION } from '../platform/updateService';
 import { HeroScene } from '../components/hero/HeroScene';
@@ -538,6 +539,10 @@ export function SettingsView() {
             e.target.value = '';
           }}
         />
+      </Section>
+
+      <Section title="项目助理" hint="只在你提问时工作。模型配置与外部 MCP 授权相互独立。">
+        <AssistantSettings />
       </Section>
 
       {/* ==================== 本地 Agent ==================== */}

@@ -124,7 +124,7 @@ async function runTool(name: string, args: Args): Promise<{ data: unknown; note?
   requireAccess();
   if (!raw.trim()) throw new Error('数据库里还没有数据：先打开一次流沙。');
   const snap = normalizeSnapshot(JSON.parse(raw));
-  return { data: runAgentRead(snap, name, args), note: '（流沙没在运行：以上是最近一次保存的内容，只读）' };
+  return { data: runAgentRead(snap, name, args), note: '（流沙未能实时连接，以上是最近一次保存的内容，只读）' };
 }
 
 /* ---------------- MCP stdio：每行一条 JSON-RPC ---------------- */

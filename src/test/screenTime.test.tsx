@@ -36,6 +36,22 @@ function desktop() {
   Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: { invoke } });
 }
 
+it('从沙雀打开应用用时，停留在屏幕时间页也能跨日期定位其他应用', async () => {
+  desktop();
+  invoke.mockResolvedValue({ '2026-01-05': day, '2026-01-06': day });
+  useDevice.setState({ prefs: { ...defaults, enabled: true }, range: { date: '2026-01-05', scope: 'day', app: 'Figma' } });
+  const { container } = render(<ScreenTimeView />);
+  const selected = () => container.querySelector('.device-rank[aria-pressed="true"]');
+  await waitFor(() => expect(selected()).toHaveTextContent('Figma'));
+  expect(selected()).toHaveFocus();
+  act(() => useDevice.setState({ range: { date: '2026-01-06', scope: 'day', app: 'Safari' } }));
+  await waitFor(() => expect(selected()).toHaveTextContent('Safari'));
+  expect(selected()).toHaveFocus();
+  expect(useDevice.getState().range).toBeUndefined();
+  fireEvent.click(selected()!);
+  expect(selected()).toBeNull();
+});
+
 it('屏幕时间的空白页与概览都随工作台主题切换插画', async () => {
   const { container } = render(<ScreenTimeView/>);
   async function scenes(panel: string) {

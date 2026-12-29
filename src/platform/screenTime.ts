@@ -40,7 +40,7 @@ export const useDevice = create<{
   prefs: DevicePrefs; revision: number; error: string; nativeError: string; busy: boolean; verifying: boolean; notice: string;
   keymapGranted?: boolean;
   keymapCheckedOn?: string;
-  range?: { date: string; scope: 'day' | 'week' | 'month' };
+  range?: { date: string; scope: 'day' | 'week' | 'month'; app?: string };
 }>(() => ({ prefs: preferences(), revision: 0, error: '', nativeError: '', busy: false, verifying: false, notice: '' }));
 
 export type Counter = Record<string, number>;

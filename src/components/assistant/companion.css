@@ -1,0 +1,245 @@
+.sg-companion {
+  display: inline-block;
+  vertical-align: middle;
+  flex: none;
+  overflow: visible;
+  pointer-events: none;
+}
+.sg-companion .pose-1 { opacity: var(--pose1, 1); }
+.sg-companion .pose-2 { opacity: var(--pose2, 0); }
+.sg-companion .pose-3 { opacity: var(--pose3, 0); }
+.sg-companion :is(.pet-sparkle, .pet-spray > g, .pet-bubbles > g) { opacity: 0; }
+.sg-companion .pet-head { transform-origin: 25px 22px; }
+.sg-companion .pet-wing { transform-origin: 22px 28px; }
+.sg-companion .pet-tail { transform-origin: 13px 30px; }
+.sg-companion .pet-blink { transform-origin: 2px 3px; }
+.sg-companion[data-state='listening'] .pet-head { transform: translate(1px, -1px); }
+.sg-companion[data-state='listening'] .pet-ears { --pose1: 0; --pose3: 1; }
+.sg-companion[data-state='thinking'] .pet-head { transform: translateY(1px); }
+.sg-companion[data-state='quiet'] .pet-head { transform: translateY(2px); }
+.sg-companion[data-state='quiet'] .pet-ears { --pose1: 0; --pose2: 1; }
+.sg-companion[data-animal='whale'][data-state='listening'] .pet-body { translate: 1px -2px; }
+.sg-companion[data-animal='whale'][data-state='thinking'] .pet-body { translate: 0 2px; }
+
+/* 第三版沙雀的自然节奏，呼吸、眨眼、理羽、摆尾各自错开。 */
+@keyframes sg-pet-breathe {
+  0%, 45%, 100% { transform: translateY(0); }
+  22% { transform: translateY(-1px); }
+}
+@keyframes sg-pet-blink {
+  0%, 38%, 43%, 92%, 100% { transform: scaleY(1); }
+  40%, 94% { transform: scaleY(.24); }
+}
+@keyframes sg-pet-tail {
+  0%, 23%, 36%, 100% { transform: rotate(0); }
+  29% { transform: rotate(-15deg); }
+  33% { transform: rotate(-5deg); }
+}
+@keyframes sg-pet-nod {
+  0%, 44%, 71%, 100% { transform: rotate(0); }
+  49%, 57% { transform: rotate(-15deg) translateY(1px); }
+  52%, 60% { transform: rotate(-9deg) translateY(2px); }
+}
+@keyframes sg-pet-preen {
+  0%, 42%, 68%, 100% { transform: rotate(0); }
+  49%, 57% { transform: rotate(39deg) translate(-1px, -3px); }
+  53%, 62% { transform: rotate(19deg); }
+}
+.sg-companion[data-moving] .pet-breath { animation: sg-pet-breathe 5s steps(2) infinite; }
+.sg-companion[data-moving] .pet-blink { animation: sg-pet-blink 5.4s step-end infinite; }
+.sg-companion[data-moving][data-animal='bird'][data-state='idle'] .pet-tail { animation: sg-pet-tail 7.1s steps(3) infinite; }
+.sg-companion[data-moving][data-animal='bird'][data-state='idle'] .pet-head { animation: sg-pet-nod 10.8s steps(4) infinite; }
+.sg-companion[data-moving][data-state='idle'] .pet-wing { animation: sg-pet-preen 10.8s steps(4) infinite; }
+
+/* 关节逐帧换姿，主体保持不动。 */
+@keyframes sg-pet-flick {
+  0%, 6%, 12%, 100% { --pose1: 1; --pose2: 0; --pose3: 0; }
+  3% { --pose1: 0; --pose2: 1; --pose3: 0; }
+  9% { --pose1: 0; --pose2: 0; --pose3: 1; }
+}
+@keyframes sg-pet-wave {
+  0%, 50%, 100% { --pose1: 1; --pose2: 0; --pose3: 0; }
+  25% { --pose1: 0; --pose2: 1; --pose3: 0; }
+  75% { --pose1: 0; --pose2: 0; --pose3: 1; }
+}
+@keyframes sg-pet-glide {
+  0%, 50%, 100% { transform: translateY(0); }
+  25% { transform: translateY(-2px); }
+  75% { transform: translateY(1px); }
+}
+@keyframes sg-pet-ribbon {
+  0%, 6%, 100% { --pose1: 1; --pose2: 0; }
+  1% { --pose1: 0; --pose2: 1; }
+}
+@keyframes sg-pet-dip {
+  8%, 16% { translate: 0 1px; }
+  12% { translate: 1px 2px; }
+  0%, 20%, 100% { translate: 0 0; }
+}
+.sg-companion[data-moving][data-animal='whale']:not([data-cheer]) .pet-body { animation: sg-pet-glide 3.6s steps(2) infinite; }
+.sg-companion[data-moving]:not([data-state='quiet']) .pet-tail { animation: sg-pet-flick 4.8s .85s step-end infinite; }
+.sg-companion[data-moving][data-animal='whale']:not([data-state='quiet']) :is(.pet-tail, .pet-fin) { animation: sg-pet-wave 3.6s step-end infinite; }
+.sg-companion[data-moving][data-animal='whale']:not([data-state='quiet']) .pet-fin { animation-delay: -.63s; }
+.sg-companion[data-moving]:not([data-state='quiet']) .pet-ribbon { animation: sg-pet-ribbon 4.8s .85s step-end infinite; }
+.sg-companion[data-moving]:is([data-state='idle'], [data-state='pending'], [data-state='thinking']) .pet-ears { animation: sg-pet-flick 4.8s .48s step-end infinite reverse; }
+.sg-companion[data-moving]:is([data-state='pending'], [data-state='thinking'], [data-state='listening']) .pet-head { animation: sg-pet-dip 4.8s step-end infinite; }
+
+/* 喷泉和吐泡各帧依次出现，平时不喷最高一帧。 */
+@keyframes sg-pet-water {
+  0% { opacity: 1; }
+  3%, 100% { opacity: 0; }
+}
+.sg-companion[data-moving]:is([data-state='idle'], [data-state='listening'], [data-state='thinking']) .pet-bubbles > g {
+  animation: sg-pet-water 6.4s var(--pet-delay, 1.77s) step-end infinite;
+}
+.sg-companion .bubble-2 { --pet-delay: 1.962s; }
+.sg-companion .bubble-3 { --pet-delay: 2.154s; }
+.sg-companion .bubble-4 { --pet-delay: 2.346s; }
+.sg-companion .bubble-5 { --pet-delay: 2.538s; }
+.sg-companion[data-moving]:is([data-state='idle'], [data-state='listening'], [data-state='thinking']) .pet-spray > g:not(.splash-3) {
+  animation: sg-pet-water 4.8s var(--pet-delay, .82s) step-end infinite;
+}
+.sg-companion .splash-2 { --pet-delay: .964s; }
+.sg-companion .splash-4 { --pet-delay: 1.108s; }
+.sg-companion[data-moving][data-state='quiet'] :is(.pet-breath, .pet-body) { animation-duration: 7.2s; }
+
+/* 完成只跳一次，结束后仍保留笑眼。 */
+@keyframes sg-companion-hop {
+  0%, 100% { transform: translateY(0); }
+  9% { transform: translateY(1px) scaleY(.94); }
+  42% { transform: translateY(-5px); }
+  77% { transform: translateY(0) scaleY(1.04); }
+  86% { transform: scaleY(.96); }
+}
+@keyframes sg-pet-flap {
+  0%, 100% { --pose1: 0; --pose2: 1; --pose3: 0; }
+  50% { --pose1: 0; --pose2: 0; --pose3: 1; }
+}
+@keyframes sg-pet-sparkle { 20%, 65% { opacity: 1; } }
+.sg-companion[data-cheer] .pet-body { transform-origin: 50% 94%; animation: sg-companion-hop .96s ease-out; }
+.sg-companion[data-cheer] .pet-wing { animation: sg-pet-flap .18s step-end 3; }
+.sg-companion[data-cheer] .pet-sparkle { animation: sg-pet-sparkle .8s step-end; }
+.sg-companion[data-cheer][data-animal='deer'] .pet-tail { animation: sg-pet-flick 3s step-end; }
+.sg-companion[data-cheer] .pet-spray > g { animation: sg-pet-water 4s .24s step-end; }
+.sg-companion[data-cheer] .pet-spray .splash-2 { animation-delay: .36s; }
+.sg-companion[data-cheer] .pet-spray .splash-3 { animation-delay: .48s; }
+.sg-companion[data-cheer] .pet-spray .splash-4 { animation-delay: .6s; }
+
+.sg-floating-companion {
+  position: fixed;
+  z-index: 30;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.sg-companion-open {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+  border-radius: 50%;
+}
+.sg-companion-open:active { cursor: grabbing; }
+.sg-companion-open::before {
+  content: '';
+  position: absolute;
+  height: 11%;
+  width: 63%;
+  bottom: 0;
+  left: 19%;
+  background: color-mix(in srgb, var(--bg-chamber) 17%, transparent);
+  filter: blur(2px);
+  border-radius: 50%;
+}
+.sg-companion-open .sg-companion {
+  display: block;
+  filter: drop-shadow(0 2px 0 color-mix(in srgb, var(--ink-on-dark) 55%, transparent))
+          drop-shadow(0 5px 8px color-mix(in srgb, var(--bg-chamber) 13%, transparent));
+}
+.sg-floating-companion[data-facing='left'] .sg-companion { transform: scaleX(-1); }
+@keyframes sg-pet-bob {
+  0%, 48%, 100% { translate: 0 -3px; }
+  24% { translate: 1px -9px; }
+  76% { translate: -1px -6px; }
+}
+@keyframes sg-pet-cast {
+  0%, 48%, 100% { scale: 1; }
+  24%, 76% { scale: .8; opacity: .63; }
+}
+.sg-companion-open .sg-companion[data-moving][data-animal='bird']:not([data-state='quiet']) { animation: sg-pet-bob 4s infinite ease-in-out; }
+.sg-companion-open:has([data-moving][data-animal='bird']:not([data-state='quiet']))::before { animation: sg-pet-cast 4s infinite ease-in-out; }
+.sg-companion-open:hover .sg-companion[data-moving][data-animal='bird'][data-state='idle'] .pet-head {
+  animation: none;
+  transform: rotate(-12deg);
+  transition: transform .15s;
+}
+.sg-floating-companion[data-dragging='true'] .sg-companion[data-moving][data-animal='bird']:not([data-state='quiet']) .pet-wing {
+  animation: sg-pet-flap .18s step-end infinite;
+}
+.sg-companion-dock {
+  position: absolute;
+  top: -4px;
+  right: 0;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: var(--shadow-btn);
+  border-radius: var(--radius-btn);
+  opacity: 0;
+  pointer-events: none;
+}
+.sg-companion-dock:is(:hover, :focus-visible)::after {
+  content: attr(aria-label);
+  position: absolute;
+  right: 100%;
+  margin-right: 5px;
+  white-space: nowrap;
+  padding: 4px 7px;
+  background: var(--bg-chamber);
+  color: var(--ink-on-dark);
+  font-size: 12px;
+  border-radius: var(--radius-md);
+}
+.sg-floating-companion[data-facing='right'] .sg-companion-dock::after { left: calc(100% + 5px); right: auto; }
+.sg-floating-companion[data-dragging='false']:is(:hover, :focus-within) .sg-companion-dock { opacity: 1; pointer-events: auto; }
+.sg-companion-dock:hover { color: var(--accent-ink); background: var(--accent-soft); }
+.sg-companion-dock:active { box-shadow: none; }
+.sg-companion-badge {
+  position: absolute;
+  bottom: calc(100% + 5px);
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  white-space: nowrap;
+  pointer-events: none;
+  border-radius: 10px;
+  box-shadow: var(--shadow-btn);
+  background: var(--bg-chamber);
+  color: var(--ink-on-dark);
+  font: 400 14px/18px SandglassDots, var(--font-sans);
+  font-synthesis: none;
+  -webkit-font-smoothing: none;
+  letter-spacing: 1px;
+}
+.sg-companion-badge::after {
+  content: '';
+  position: absolute;
+  left: 38%;
+  bottom: -5px;
+  border: 6px solid transparent;
+  border-top-color: var(--bg-chamber);
+  border-bottom: 0;
+}
+.sg-companion-badge[data-below='true'] { top: calc(100% + 5px); bottom: auto; }
+.sg-companion-badge[data-below='true']::after { top: -5px; bottom: auto; transform: rotate(180deg); }
+
+/* 动作稿中三条状态用到的八个手绘点阵字。 */
+@font-face{font-family:SandglassDots;src:url(data:font/woff2;base64,d09GMgABAAAAAAQEAAoAAAAAD2gAAAO5AAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAAbAqYDJN4ATYCJAMUCxQABCAFgUwHdBuRDDCeA+5cNiYX16+cPUXM5S3nLJ9m/tOcvsCQFXFSGitARXRu9MeoEFI7xY5ANW50fiDs6nN+8Hzt9zv3Pf/qISKijSExLH13iKZbf0NLYPoniSUNidTIv2FdOGU2AFkL/b/WfvktakmiWEtM11Lvltn3bW+RZCIn/8N5owRCZbpY9ZbEk4ZGaZHVnMnJ6EfZZKXu5DYecjKCLzz3pbvnCsU/kzt8PEpmfx0shQ8D9du/VDvdCVA7/DrjkkBeqwCiURD0B6CyBYgkHAVnvbexpFXv3OyKXxxfUS7v/7ugv8HD393r1e/p6snf9vGKfGQgoVMDaIkkHtQM9SNe/T8HBynEkUg08WST6MGoTZIQM6qzZFKIKwBtl8NcCzwDTNsV2kjQbnPUhRKMxwEZ0y6DAHY0lSaVMXxXYMoY4zzUfcZEJFlYRjs2RMzPkKiBIpEioIoN68nmVNvVs3mEx8LBhkVRPcILCnbtFPCMBxSr2zenxwuqL2NZpsEEB4lERY8W+kS3zMl6adaCOcUOqDzCGZwDpSQRg8fIKrtYPiqScZWS2Zgk3kl75aioLMbCGrdtdKQSLCOsDxAuc/FojzpiJwUI6n7BXq7wiYjADTd6GTFhos/eKmKEk6xCTtySqokW0pyCKRmIZb1vThVLPj15GdqpyQAWTdKEBtg7mKKDg40k6yyUtO85cb3H6KboDoXN0v2nVdUkk9X64I3OYcRKVghwZKwnpWP8xLMJ6e17IoLZL9aqhdsnr6XfDggF+r7B7c4GbcBERtBqHStr07suVmtjTMaBYBD2iAbRuYwRQ+JKHgMi1tTGBm24XYpeHDWbykBmqyiiJEoirejbNuDmxFcfIIcfxk43CiFkiJVEUS6ESKDt5m/Qht5dvECzZIzgskhaDKMV06aEOo5yH+YhBxfmr9pNbpFs1aywNVwpycY6O+L+ougwovZisVl60VKMexK1I0TAk9YC3+ASPaQDV5HDLE/SjZ4LhYtbGYOlfwOxOau9wvXElQ6jFJbM53BS6bEzbOY/cv0zAPxtfr2gQ//vlzwABaeJhnssTQ1QXf3nZViqVx8ACKSiAN7od5YfzHy73UmJDOASmZCMWWUu9iVNGQXxYoQWKVDikGHO7MFYQIPa9yf09WWwamJ25t+jWJDpjdGi2zgyYFS3GTOSqDJh1oxmfSo8l3eYTkNhDzKluwSA5IgrnvgSSCiRxOHxzlCBc3gV5eYPLRfkV+dW5RU6BxuLnfFU59YUF7QWFY+JEtNWUZ4PAAA=) format("woff2");font-weight:400}

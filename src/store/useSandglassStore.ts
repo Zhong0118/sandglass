@@ -130,17 +130,35 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     },
 
     setView: view => set(s => view === 'files' && s.view === view ? s : {
-      view, fileMapTarget: undefined, pendingProjectTarget: null, pendingNoteId: null, pendingNoteReturn: null, backStack: [], pendingScroll: null,
+      view, fileMapTarget: undefined, pendingRow: undefined, pendingProjectTarget: null, pendingNoteId: null, pendingNoteReturn: null, backStack: [], pendingScroll: null,
     }),
     jumpTo: view => set(s => view === 'files' && s.view === view ? s : {
-      view, fileMapTarget: undefined, pendingProjectTarget: null, pendingNoteId: null, pendingNoteReturn: null, backStack: pushBack(s, view),
+      view, fileMapTarget: undefined, pendingRow: undefined, pendingProjectTarget: null, pendingNoteId: null, pendingNoteReturn: null, backStack: pushBack(s, view),
     }),
+    openRecord: (kind, id) => {
+      const s = get();
+      const task = kind === 'task' ? s.tasks.find(t => t.id === id) : undefined;
+      if (!task && !(kind === 'due' && s.dueItems.some(item => item.id === id))) {
+        s.showToast('这条记录已移除');
+        return;
+      }
+      const project = task?.projectId && s.projects.find(p => p.id === task.projectId);
+      const view = project ? 'projects' : task ? 'tasks' : 'due';
+      set({
+        view, pendingRow: { view, id }, pendingScroll: null, fileMapTarget: undefined,
+        pendingNoteId: null, pendingNoteReturn: null,
+        selectedProjectId: project ? project.id : s.selectedProjectId,
+        pendingProjectTarget: project ? { kind: 'tab', tab: 'board',
+          phase: project.milestones.find(m => m.id === task?.milestoneId)?.id ?? 'all' } : null,
+        backStack: pushBack(s, view),
+      });
+    },
     goBack: () => {
       const { backStack, selectedProjectId } = get();
       const entry = backStack[backStack.length - 1];
       if (!entry) return;
       set({
-        view: entry.view,
+        view: entry.view, pendingRow: undefined,
         fileMapTarget: entry.fileMapTarget,
         selectedProjectId: entry.projectId ?? selectedProjectId,
         pendingProjectTarget: entry.projectTarget ?? null,

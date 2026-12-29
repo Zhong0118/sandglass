@@ -15,7 +15,7 @@ import { Segmented } from './Segmented';
 import { Select } from './Select';
 
 const store = useSandglassStore.getState;
-const names = { delivery: '交付物', phase: '阶段', project: '项目', task: '任务', note: '笔记', review: '复盘', focus: '专注' };
+const names = { delivery: '交付物', phase: '阶段', project: '项目', task: '任务', note: '笔记', review: '复盘', focus: '专注', due: '到期事项' };
 const titles = { submit: '提交验收', resubmit: '再次提交', reject: '退回修改', deliver: '确认交付', finish: '阶段收尾',
   reopen: '重开阶段', create: '新建', edit: '修改', remove: '删除', steps: '追加子步骤' };
 const all = { phase: '', object: '', type: '', source: '' };

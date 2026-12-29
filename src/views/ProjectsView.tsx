@@ -5,6 +5,7 @@ import { computeProjectHealth } from '../domain/telemetry';
 import { useLocalPref } from '../hooks/useLocalPref';
 import { useTaskDefaults } from '../hooks/useTaskDefaults';
 import { useSandglassStore } from '../store/useSandglassStore';
+import { blankScope, useAssistant } from '../assistant/state';
 import type { OverviewReturn, ProjectTarget } from '../store/types';
 import { isWidthIn } from '../utils/resizable';
 import { ProjectTemplateDialog } from './projects/ProjectTemplateDialog';
@@ -106,6 +107,11 @@ export function ProjectsView() {
     typeof memo?.phase === 'string' && activeProject?.milestones.some((m) => m.id === memo.phase) ? memo.phase :
       !memo && currentPhase ? currentPhase.id : 'all';
   useTaskDefaults(activeId ?? null, milestoneFilter === 'all' ? undefined : milestoneFilter);
+  useLayoutEffect(() => {
+    if (!activeId) return;
+    useAssistant.setState({ current: { projects: [activeId], notes: [], phaseId: milestoneFilter === 'all' ? undefined : milestoneFilter } });
+    return () => useAssistant.setState({ current: blankScope() });
+  }, [activeId, milestoneFilter]);
   const remember = (projectId: string, next: { tab: StudioTab; phase: string }) =>
     setProjectViews({ ...projectViews, [projectId]: next });
 

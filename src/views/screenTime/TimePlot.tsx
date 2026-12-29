@@ -2,10 +2,13 @@ import { useId, type ReactNode } from 'react';
 import { ChartTooltip } from '../../components/ChartTooltip';
 import { useChartTip } from '../../hooks/useChartTip';
 import { todayIso } from '../../utils/date';
-import type { Scope, Totals } from './model';
+import type { Scope } from './model';
+import './timePlot.css';
+
+type Series = { bins: { label: string }[]; dates: string[] };
 
 // 月末常常不是整周。刻度按列定位，避免把 2 月 22 日标在 28 日下方。
-export function Axis({ scope, data }: { scope: Scope; data: Totals }) {
+export function Axis({ scope, data }: { scope: Scope; data: Series }) {
   if (scope === 'day') return <div className="device-axis">
     {['00', '06', '12', '18', '24'].map(h => <span key={h}>{h}:00</span>)}
   </div>;
@@ -19,7 +22,7 @@ export function Axis({ scope, data }: { scope: Scope; data: Totals }) {
 export type PlotType = 'bars' | 'trend';
 
 export function TimePlot({ data, scope, values, chart, selected, selectedText, format, pick, segments }: {
-  data: Totals; scope: Scope; values: number[]; chart: PlotType;
+  data: Series; scope: Scope; values: number[]; chart: PlotType;
   selected?: number; selectedText?: string; format: (n: number) => string; pick: (i: number) => void;
   segments?: (i: number, max: number) => ReactNode;
 }) {
@@ -32,7 +35,7 @@ export function TimePlot({ data, scope, values, chart, selected, selectedText, f
   // 未到的时段留白，避免趋势线在今天之后跌到零。
   const now = new Date();
   const today = todayIso(now);
-  const end = data.keyHours.findIndex(day => day.date === today);
+  const end = data.dates.indexOf(today);
   const elapsed = end < 0 ? values.length - 1 : scope === 'day' ? now.getHours() : end;
   // 预览数据或系统时钟回拨时，不裁掉已有读数。
   const last = values.reduce((last, n, i) => n > 0 ? Math.max(i, last) : last, elapsed);

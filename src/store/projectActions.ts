@@ -7,7 +7,7 @@ import { orphanWaiters, patchWaiters, releaseWaiters, releasedMessage } from '..
 import { externalUrl, LINK_HINT, materialKey, materialName, moveSharedMaterials, sharedMaterialMoves, type DeliverableInput, needsDeliveryCheck, pruneMaterials, writeDeliverable } from '../domain/deliverables';
 import { countsForProgress } from '../domain/telemetry';
 import { projectDateError } from '../domain/projectDates';
-import { cleanTagInput, instantiateTemplate, projectTagUsage, templateFromProject, type PhaseTemplate } from '../domain/projectTemplates';
+import { cleanTagInput, instantiateTemplate, projectTagUsage, templateFromProject, type PhaseTemplate, type ProjectTemplate } from '../domain/projectTemplates';
 import { phaseName, sortPhases } from '../domain/phase';
 import { MAX_PINNED } from '../domain/projectStatus';
 import { unlinkSchedule } from '../domain/schedule';
@@ -32,6 +32,38 @@ const DELIVERABLE_CYCLE: DeliverableStatus[] = [
 
 function sameMembers<T>(before: T[], after: T[]) {
   return before.length === after.length && before.every((item, i) => item === after[i]);
+}
+
+export function buildProject(input: Parameters<ProjectActions['addProject']>[0], template?: ProjectTemplate): Project {
+  const now = Date.now();
+  const today = todayIso();
+  const startDate = input.startDate || today;
+  const dateError = projectDateError(startDate, input.deadline ?? null);
+  if (dateError) throw new Error(dateError);
+  return {
+    id: uid('proj'),
+    title: input.title.trim(),
+    description: input.description?.trim() ?? '',
+    stakeholder: input.stakeholder?.trim() ?? '',
+    tag: cleanTagInput(input.tag ?? template?.tag),
+    color: input.color ?? 'var(--proj-1)',
+    status: input.status ?? 'active',
+    startDate,
+    deadline: input.deadline ?? null,
+    resumeNote: input.resumeNote?.trim() ?? '',
+    resumeTaskId: null,
+    resumeNoteId: null,
+    resumeDeliverableId: null,
+    blockedReason: '',
+    blockedFollowUpDate: null,
+    completedAt: null,
+    pinned: false,
+    links: [],
+    localPaths: [],
+    ...(template ? instantiateTemplate(template, startDate) : { milestones: [], deliverables: [] }),
+    createdAt: now,
+    updatedAt: now,
+  };
 }
 
 export function createProjectActions(set: SetStore, get: GetStore, overwriteWithBackup: Persistence['overwriteWithBackup'], agent?: string): ProjectActions {
@@ -128,36 +160,7 @@ export function createProjectActions(set: SetStore, get: GetStore, overwriteWith
 
   return {
     addProject: async (input) => {
-      const now = Date.now();
-      const today = todayIso();
-      const startDate = input.startDate || today;
-      const dateError = projectDateError(startDate, input.deadline ?? null);
-      if (dateError) throw new Error(dateError);
-      const template = resolveTemplate(input.templateId, input.templatePhases);
-      const proj: Project = {
-        id: uid('proj'),
-        title: input.title.trim(),
-        description: input.description?.trim() ?? '',
-        stakeholder: input.stakeholder?.trim() ?? '',
-        tag: cleanTagInput(input.tag ?? template?.tag),
-        color: input.color ?? 'var(--proj-1)',
-        status: input.status ?? 'active',
-        startDate,
-        deadline: input.deadline ?? null,
-        resumeNote: input.resumeNote?.trim() ?? '',
-        resumeTaskId: null,
-        resumeNoteId: null,
-        resumeDeliverableId: null,
-        blockedReason: '',
-        blockedFollowUpDate: null,
-        completedAt: null,
-        pinned: false,
-        links: [],
-        localPaths: [],
-        ...(template ? instantiateTemplate(template, startDate) : { milestones: [], deliverables: [] }),
-        createdAt: now,
-        updatedAt: now,
-      };
+      const proj = buildProject(input, resolveTemplate(input.templateId, input.templatePhases));
       set((s) => ({
         projects: [proj, ...s.projects],
         settings: proj.tag && !s.settings.projectTags.includes(proj.tag)

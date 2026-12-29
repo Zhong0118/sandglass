@@ -108,7 +108,7 @@ function initialChoice(root: ScheduleRow | undefined, request: ScheduleRequest):
   const soon = shiftIso(root?.end || todayIso(), 3);
   const date = request.date ?? (soon > todayIso() ? soon : todayIso());
   const scope = request.scope ?? (request.target.taskId ? 'only' : root?.links.length ? 'linked' : request.target.milestoneId ? 'later' : 'only');
-  return { date, scope, fields: new Set(), toggleDeadline: new Set(), skip: new Set() };
+  return { date, scope, fields: new Set(), toggleDeadline: new Set(), skip: new Set(request.assistant?.skip) };
 }
 
 function snapshot() {
@@ -163,10 +163,17 @@ export default function ScheduleDialog({ request }: { request: ScheduleRequest }
         }
         return applySchedule(current, plan!);
       };
-      await useSandglassStore.getState().saveSchedule(commit, links ? '' : `已调整 ${plan!.moves.size} 项排期`, drag);
+      const store = useSandglassStore.getState();
+      const done = links ? '' : `已调整 ${plan!.moves.size} 项排期`;
+      if (request.assistant && !links) {
+        const undo = await store.saveAssistantPlan(s => commit({ projects: s.projects, tasks: s.tasks }));
+        store.showToast(done, { label: '撤销', run: () => void undo().then(() => store.showToast('已撤销排期'))
+          .catch(err => store.showToast(err.message)) });
+      } else await store.saveSchedule(commit, done, drag);
       if (!links) { close(); return; }
       setBase(snapshot());
-      setChoice(prev => ({ ...prev, scope: links.size ? 'linked' : 'only', skip: new Set(), fields: new Set(), toggleDeadline: new Set() }));
+      setChoice(prev => ({ ...prev, scope: links.size ? 'linked' : 'only',
+        ...(!request.assistant && { skip: new Set<string>(), fields: new Set<string>(), toggleDeadline: new Set<string>() }) }));
       setLinks(null);
       body.current?.scrollTo?.(0, 0);
     } catch (err) {
@@ -180,7 +187,7 @@ export default function ScheduleDialog({ request }: { request: ScheduleRequest }
           <CalendarClock size={15} color="var(--accent)" />
           <span className="truncate" title={root?.name}>{target.milestoneId || target.taskId ? root?.project?.title || '任务' : '项目'} › {root?.name}</span>
         </div>
-        <h2 className="sg-section-title mt-1">{links ? `哪些${kind}跟随顺延？` : '调整排期'}</h2>
+        <h2 className="sg-section-title mt-1">{links ? `哪些${kind}跟随顺延？` : request.assistant ? '助理建议 · 调整排期' : '调整排期'}</h2>
       </div>
       <div className="flex shrink-0 items-center gap-3">
         {!links && !target.taskId && !drag && !issue &&
@@ -201,7 +208,7 @@ export default function ScheduleDialog({ request }: { request: ScheduleRequest }
               {!drag && <button type="button" className={step} aria-label="增加一天" onClick={() => changeDate(shiftIso(date || root!.end!, 1))}><Plus size={13} /></button>}
             </div>
           </div>
-          <Segmented label="顺延范围" options={options} value={scope} onChange={scope => setChoice(prev => ({ ...prev, scope, toggleDeadline: new Set(), skip: new Set(), fields: new Set() }))} />
+          <Segmented label="顺延范围" options={options} value={scope} onChange={scope => setChoice(prev => request.assistant ? { ...prev, scope } : ({ ...prev, scope, toggleDeadline: new Set(), skip: new Set(), fields: new Set() }))} />
         </div>
         {plan ? <>
           <ScheduleChart plan={plan} toggle={id => flip('skip', id)} />

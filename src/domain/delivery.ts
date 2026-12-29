@@ -4,6 +4,39 @@ import type { Activity } from './activity';
 import type { Deliverable, DeliveryMaterial, DeliveryRecord, DeliveryTrace, MaterialVersion, Project, Task } from './types';
 import { formatTimeHHMM, isoDateOfTs } from '../utils/date';
 
+/** 只在调用方已选定的项目里查。当前状态由卡片决定，不能从历史版本推断。 */
+export function currentDeliverables(project: Project, filter: {
+  phaseId?: string; statuses?: Deliverable['status'][]; openOnly?: boolean;
+} = {}) {
+  return project.deliverables.filter(d =>
+    (!filter.phaseId || d.milestoneId === filter.phaseId) &&
+    (!filter.statuses || filter.statuses.includes(d.status)) &&
+    (!filter.openOnly || d.status !== 'delivered'));
+}
+
+/** 旧版无日期的依据仍可查阅，也占原版次。它不能证明在哪天确认过。 */
+export function* deliveryVersions(card: Deliverable, now: Date) {
+  for (const [index, record] of (card.records ?? []).entries()) {
+    const time = record.confirmedAt;
+    if (time != null && (!Number.isFinite(time) || time <= 0 || time > now.getTime())) continue;
+    yield { record, version: index + 1, date: time == null ? null : isoDateOfTs(time) };
+  }
+}
+
+export function deliveryConfirmations(project: Project, now: Date, range: {
+  confirmedFrom?: string; confirmedTo?: string; phaseId?: string;
+}) {
+  const events = [];
+  for (const card of currentDeliverables(project, { phaseId: range.phaseId })) {
+    for (const { record, version, date } of deliveryVersions(card, now)) {
+      if (!date || record.confirmedAt == null) continue;
+      if ((range.confirmedFrom && date < range.confirmedFrom) || (range.confirmedTo && date > range.confirmedTo)) continue;
+      events.push({ card, record, version, date, confirmedAt: record.confirmedAt });
+    }
+  }
+  return events.sort((a, b) => b.confirmedAt - a.confirmedAt);
+}
+
 export function retainedProjectFiles(projects: Project[]) {
   return retainedFiles(projects.flatMap(p => p.deliverables), projects.flatMap(p => p.materialVersions ?? []));
 }

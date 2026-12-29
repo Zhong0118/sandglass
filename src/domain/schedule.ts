@@ -10,6 +10,7 @@ export type ScheduleRequest = {
   target: Target;
   date?: string;
   scope?: Scope;
+  assistant?: { skip: string[] };
   /** 甘特拖动已提交，预览仍从拖动前的阶段顺序和日期算起。 */
   drag?: { before: Project; after: Project };
 };

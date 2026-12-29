@@ -620,3 +620,10 @@ button {
   cursor: col-resize !important;
   user-select: none !important;
 }
+
+/* 从工作台的引用跳转后，标出整条记录，焦点离开即恢复。 */
+.sg-record-row:has([data-located]:focus) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 100vmax var(--accent-soft);
+}

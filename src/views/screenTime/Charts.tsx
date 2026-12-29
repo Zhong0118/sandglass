@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { Segmented } from '../../components/Segmented';
 import { useSandglassStore } from '../../store/useSandglassStore';
@@ -14,13 +14,21 @@ const chartOptions: { key: PlotType; label: string }[] = [
 
 const color = (i: number) => 'var(--proj-' + (i % 6 + 1) + ')';
 
-export function Usage({ data, detail, scope, open, chart, setChart }: {
-  data: Totals; detail: boolean; scope: Scope; open: () => void;
+export function Usage({ data, detail, scope, open, locate, chart, setChart }: {
+  data: Totals; detail: boolean; scope: Scope; open: () => void; locate?: string;
   chart: PlotType; setChart: (value: PlotType) => void;
 }) {
   const [selected, setSelected] = useState('');
   const [index, setIndex] = useState<number>();
-  const bin = !detail || index === undefined ? null : data.bins[index];
+  const target = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (!locate) return;
+    setIndex(undefined);
+    setSelected(target.current ? locate : '');
+    target.current?.focus({ preventScroll: true });
+    target.current?.scrollIntoView?.({ block: 'center' });
+  }, [locate]);
+  const bin = !detail || locate || index === undefined ? null : data.bins[index];
   const at = (b: Totals['bins'][number]) => detail && selected ? b.apps[selected] || 0 : b.seconds;
   const values = data.bins.map(at);
   const max = Math.max(1, ...values);
@@ -63,7 +71,7 @@ export function Usage({ data, detail, scope, open, chart, setChart }: {
       <div className="mb-3 flex items-center justify-between">
         <h2 className="sg-section-title">{bin ? bin.label + ' · 应用' : '应用用时'}</h2>
       </div>
-      {ranking.map(([name, n]) => <button key={name} className="device-rank" aria-pressed={selected === name} onClick={() => {
+      {ranking.map(([name, n]) => <button key={name} ref={locate === name ? target : undefined} className="device-rank" aria-pressed={selected === name} onClick={() => {
         setSelected(selected === name ? '' : name);
         setIndex(undefined);
       }}>

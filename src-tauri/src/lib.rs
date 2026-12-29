@@ -1,5 +1,6 @@
 mod agent;
 mod agent_env;
+mod assistant;
 mod backup;
 mod database;
 mod desktop;
@@ -25,6 +26,7 @@ pub fn run() {
         .manage(timer::TimerStore::default())
         .manage(reminders::ReminderStore::default())
         .manage(agent::AgentState::default())
+        .manage(assistant::Requests::default())
         .manage(materials::Media::default())
         .manage(updater::UpdateState::default())
         .register_asynchronous_uri_scheme_protocol("sgvideo", materials::stream)
@@ -57,6 +59,13 @@ pub fn run() {
             agent_env::agent_env_check,
             agent_env::agent_setup,
             agent_env::agent_selftest,
+            assistant::assistant_model_status,
+            assistant::assistant_save_key,
+            assistant::assistant_clear_key,
+            assistant::assistant_prepare,
+            assistant::assistant_list_models,
+            assistant::assistant_run,
+            assistant::assistant_cancel,
             backup::backup_write,
             backup::backup_list,
             backup::backup_read,

@@ -68,7 +68,7 @@ export function summarize(days: DeviceDay[], sessions: FocusSession[]) {
     for (const [code, n] of Object.entries(day.combos ?? {})) add(combos, code, n);
   }
   return {
-    bins, apps: Object.entries(apps).sort((a, b) => b[1] - a[1]), screenDays, focus, projectFocus,
+    bins, dates: days.map(d => d.date), apps: Object.entries(apps).sort((a, b) => b[1] - a[1]), screenDays, focus, projectFocus,
     keyHours: days.map(({ date, keys }) => ({ date, keys })),
     keyHeat, combos,
     overlap: Math.min(focus, overlap), seconds: sum(bins.map(b => b.seconds)),

@@ -16,6 +16,11 @@ tauri-build = { version = "2", features = [] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 calamine = "0.40"
 csv = "1.4"
+futures-util = "0.3"
+keyring = { version = "3.6", features = ["apple-native", "windows-native"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+sse-stream = { version = "0.3", default-features = false, features = ["memchr"] }
 roxmltree = "0.21"
 zip = { version = "9.1", default-features = false, features = ["deflate"] }
 getrandom = "0.4"

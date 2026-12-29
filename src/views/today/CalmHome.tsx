@@ -1,6 +1,7 @@
 import { keys } from '../../platform/system';
 import { ResumePromptBand } from '../../components/ResumePromptBand';
 import { FocusSoundMenu } from '../../components/Soundscapes';
+import { AssistantEntry } from '../../components/assistant/Entry';
 import { motion } from 'framer-motion';
 import { ArrowDown, Moon, Sun } from 'lucide-react';
 import { useSandglassStore } from '../../store/useSandglassStore';
@@ -37,6 +38,7 @@ export function CalmHome({ m, onExpand }: { m: HomeModel; onExpand: () => void }
           {copy.name}
         </div>
         <div className="flex items-center gap-1.5">
+          <AssistantEntry />
           <FocusSoundMenu surface="calm" />
           <button
             type="button"

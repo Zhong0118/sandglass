@@ -1,4 +1,5 @@
 import { keys } from '../platform/system';
+import { names, useAssistant } from '../assistant/state';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -25,6 +26,7 @@ import {
   Settings,
   Sun,
   CircleHelp,
+  MessagesSquare,
 } from 'lucide-react';
 import { MOTIF_LIST } from '../domain/motifs';
 import { phaseName } from '../domain/phase';
@@ -84,6 +86,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
     timer,
   } = useSandglassStore();
   const appearance = useAppearance();
+  const { animal, mode } = useAssistant(s => s.prefs);
   const pickingNext = cmdkSwitch && !timerIsActive(timer);
 
   const [query, setQuery] = useState('');
@@ -142,6 +145,13 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
         icon: <Plus size={15} />,
         run: newTask,
       },
+      ...(mode === 'off' ? [] : [{
+        id: 'act-assistant', group: '操作', label: '问问' + names[animal], hint: '项目助理 · AI · Ctrl / ⌘ J',
+        icon: <MessagesSquare size={15} />, run: () => { close(); useAssistant.getState().open(); },
+      }, {
+        id: 'act-assistant-history', group: '操作', label: '对话记录', hint: '查找、置顶或归档话题',
+        icon: <MessagesSquare size={15} />, run: () => { close(); useAssistant.getState().open({ history: true }); },
+      }]),
       {
         id: 'act-triage',
         group: '操作',
@@ -363,6 +373,8 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
     updateSettings,
     cmdkSwitch,
     pickingNext,
+    animal,
+    mode,
   ]);
 
   const filtered = useMemo(() => {
@@ -401,7 +413,12 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
       },
     };
     const matches = [...byTitle, ...rest].sort((a, b) => Number(!!a.archived) - Number(!!b.archived));
-    return [...matches.slice(0, 30), capture];
+    const ask = actions.find(a => a.id === 'act-assistant');
+    const quick = ask && /[?？]|怎么|哪些|什么|如何|几点|多久|建议|规划|有空|分钟/.test(title) && !matches.includes(ask) ? [{
+      ...ask, label: ask.label + '「' + title + '」', hint: '先打开快问',
+      run: () => { close(); useAssistant.getState().open({ text: title }); },
+    }] : [];
+    return [...matches.slice(0, 30), ...quick, capture];
   }, [actions, close, cmdkSwitch, query, timer.taskId]);
 
   const activeIndex = Math.min(active, Math.max(0, filtered.length - 1));

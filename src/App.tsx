@@ -1,4 +1,5 @@
 import { timerIsActive } from './platform/timerService';
+import { AssistantEntry, AssistantHost } from './components/assistant/Entry';
 import { isImeKey } from './utils/ime';
 import { isWindows, keys } from './platform/system';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -827,6 +828,7 @@ export default function App() {
                 onClick={() => setPopoverPreviewOpen((v) => !v)}
                 fallback={motif.name}
               />
+              <AssistantEntry />
 
               <button
                 onClick={() =>
@@ -936,6 +938,7 @@ export default function App() {
       <ConfirmDialog />
 
       {/* ⌘K Command Palette */}
+      <AssistantHost />
       <CommandPalette onTaskDetails={openTaskDetails} />
 
       {/* 点击完成一件事：从点击处喷出主题化小彩带（首页主视觉另有自己的反馈） */}

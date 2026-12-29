@@ -1,0 +1,109 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { applyDraft, draftPlan } from '../assistant/plan';
+import { sandglassRepository } from '../data/repository';
+import { buildTask } from '../domain/taskPatch';
+import { useSandglassStore as store } from '../store/useSandglassStore';
+import { todayIso } from '../utils/date';
+
+const get = store.getState;
+const initial = get();
+const task = buildTask({ title: '剪接片头', subtasks: [{ id: 'original', title: '导入素材', done: true }] }, 'clip', 1);
+const titles = () => get().tasks[0].subtasks.map(s => s.title);
+
+beforeEach(() => {
+  vi.spyOn(sandglassRepository, 'readOps').mockResolvedValue([]);
+  vi.spyOn(sandglassRepository, 'save').mockResolvedValue();
+  store.setState({ phase: 'ready', tasks: [task], syncTrayAndBadge: vi.fn() });
+});
+afterEach(async () => {
+  await get().flushPersist(true);
+  store.setState(initial, true);
+  vi.restoreAllMocks();
+});
+
+function applySteps() {
+  const draft = draftPlan({ kind: 'steps', task: get().tasks[0], day: todayIso(), goal: '', deadline: '' },
+    '', '{"steps":["复核字幕","试看"]}');
+  return get().saveAssistantPlan(s => applyDraft(s, draft));
+}
+
+async function interruptSave(commit: () => Promise<unknown>, edit: () => Promise<void>) {
+  let fail!: (error: Error) => void;
+  const saving = new Promise<void>((_, reject) => { fail = reject; });
+  const save = vi.mocked(sandglassRepository.save).mockClear().mockImplementationOnce(() => saving);
+  const result = commit();
+  await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+  await edit();
+  fail(new Error('模拟磁盘故障'));
+  await expect(result).rejects.toThrow(/磁盘/);
+}
+
+it('保存拆解失败只回滚助理追加的步骤，人工步骤和重试各写入一次', async () => {
+  await interruptSave(applySteps, () => get().addSubtask(task.id, '手动配音'));
+  expect(titles()).toEqual(['导入素材', '手动配音']);
+  expect(get().activity).toEqual([]);
+  expect(get().pendingActivity).toMatchObject([{ action: 'steps', changes: [{ after: '手动配音' }] }]);
+  expect(get().saveError).toMatch(/磁盘/);
+  expect(get().hasPendingWrites()).toBe(true);
+
+  const undo = await applySteps();
+  const snapshots = vi.mocked(sandglassRepository.save).mock.calls.map(([snapshot]) => snapshot);
+  expect(snapshots[1].tasks[0].subtasks.map(s => s.title)).toEqual(['导入素材', '手动配音']);
+  expect(snapshots[1].activity).toEqual([get().activity[1]]);
+  expect(titles()).toEqual(['导入素材', '手动配音', '复核字幕', '试看']);
+  expect(get().activity.map(r => r.agent)).toEqual(['流沙助理', undefined]);
+  expect(snapshots.at(-1)).toMatchObject({ tasks: get().tasks, activity: get().activity });
+  expect(get().pendingActivity).toEqual([]);
+  expect(get().hasPendingWrites()).toBe(false);
+  expect(get().saveError).toBeNull();
+
+  await get().addSubtask(task.id, '手动校色');
+  await expect(undo()).rejects.toThrow(/变化/);
+  expect(titles()).toEqual(['导入素材', '手动配音', '复核字幕', '试看', '手动校色']);
+});
+
+it('撤销拆解写盘失败时补回原步骤，同时保留并发添加的步骤', async () => {
+  const undo = await applySteps();
+  const saved = get().tasks[0].subtasks;
+  await interruptSave(undo, () => get().addSubtask(task.id, '手动配音'));
+  expect(get().tasks[0].subtasks).toEqual([...saved, expect.objectContaining({ title: '手动配音' })]);
+  await get().flushPersist(true);
+  expect(get().activity.map(r => r.agent)).toEqual([undefined, '流沙助理']);
+  await expect(undo()).rejects.toThrow(/变化/);
+});
+
+it('第一次保存失败前已排队的手动保存也只写入人工内容，成功后清除错误和待保存状态', async () => {
+  let queued!: Promise<void>;
+  await interruptSave(applySteps, async () => {
+    await get().addSubtask(task.id, '手动配音');
+    queued = get().flushPersist(true);
+  });
+  await queued;
+  const snapshot = vi.mocked(sandglassRepository.save).mock.calls.at(-1)![0];
+  expect(snapshot.tasks[0].subtasks.map(s => s.title)).toEqual(['导入素材', '手动配音']);
+  expect(snapshot.activity).toMatchObject([{ changes: [{ after: '手动配音' }] }]);
+  expect(get().pendingActivity).toEqual([]);
+  expect(get().saveError).toBeNull();
+  expect(get().hasPendingWrites()).toBe(false);
+});
+
+it('已手动勾选的步骤和任务改名不丢失，排队保存再次失败仍可重试', async () => {
+  let queued!: Promise<void>;
+  await interruptSave(applySteps, async () => {
+    await get().toggleSubtask(task.id, get().tasks[0].subtasks[1].id);
+    await get().updateTask(task.id, { title: '手动改名' });
+    vi.mocked(sandglassRepository.save).mockRejectedValueOnce(new Error('空间不足'));
+    queued = get().flushPersist();
+  });
+  await queued;
+  expect(get().tasks[0]).toMatchObject({ title: '手动改名', subtasks: [
+    task.subtasks[0], { title: '复核字幕', done: true },
+  ] });
+  expect(get().saveError).toMatch(/空间不足/);
+  expect(get().hasPendingWrites()).toBe(true);
+  await get().flushPersist(true);
+  expect(get().activity.map(r => r.agent)).toEqual([undefined, undefined]);
+  expect(vi.mocked(sandglassRepository.save).mock.calls.at(-1)![0]).toMatchObject({ tasks: get().tasks, activity: get().activity });
+  expect(get().hasPendingWrites()).toBe(false);
+  expect(get().saveError).toBeNull();
+});

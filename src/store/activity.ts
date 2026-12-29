@@ -1,14 +1,35 @@
-import { activity, diff, projectChanges, taskChanges, textDiff, type Activity } from '../domain/activity';
+import { activity, deliveryChanges, diff, projectChanges, taskChanges, textDiff, type Activity } from '../domain/activity';
 import type { SandglassStore, SetStore } from './types';
 
-function changes(s: SandglassStore, patch: Partial<SandglassStore>, agent?: string) {
+export function changes(s: SandglassStore, patch: Partial<SandglassStore>, agent?: string) {
   const rows: Activity[] = [];
   const projects = patch.projects ?? s.projects;
   if (projects !== s.projects) {
     const old = new Map(s.projects.map(p => [p.id, p]));
     for (const p of projects) {
       const before = old.get(p.id);
-      if (p !== before) rows.push(...projectChanges(p, before, s.tasks, agent));
+      if (p === before) continue;
+      const builtIn = agent === '流沙助理' || agent === '流沙助理 · 撤销';
+      rows.push(...projectChanges(p, before, s.tasks, agent));
+      if (!builtIn) continue;
+      const empty = before ?? { ...p, milestones: [], deliverables: [] };
+      if (!before) rows.push(...projectChanges(p, empty, s.tasks, agent));
+      if (empty.deliverables !== p.deliverables) {
+        const existing = new Set(empty.deliverables.map(d => d.id));
+        for (const d of p.deliverables) if (!existing.has(d.id)) {
+          rows.push(...deliveryChanges(empty, p, d, undefined, {}, s.notes, s.notes, agent));
+        }
+      }
+      if (before && agent === '流沙助理 · 撤销') {
+        for (const m of before.milestones) if (!p.milestones.some(n => n.id === m.id)) {
+          rows.push(activity({ agent, object: 'phase', objectId: m.id, projectId: p.id, phaseId: m.id,
+            title: m.title, action: 'remove', changes: diff('阶段', '存在', '已删除') }));
+        }
+        for (const d of before.deliverables) if (!p.deliverables.some(n => n.id === d.id)) {
+          rows.push(activity({ agent, object: 'delivery', objectId: d.id, projectId: p.id, phaseId: d.milestoneId,
+            title: d.title, action: 'remove', changes: diff('交付物', '存在', '已删除') }));
+        }
+      }
     }
   }
   if (patch.tasks && patch.tasks !== s.tasks) {
@@ -47,6 +68,29 @@ function changes(s: SandglassStore, patch: Partial<SandglassStore>, agent?: stri
         ...textDiff('下一步', was?.nextStepNote, r.nextStepNote), ...diff('心情', was?.mood, r.mood), ...diff('情绪标签', was?.emotions?.join('、'), r.emotions?.join('、'))];
       if (fields.length) rows.push(activity({ agent, object: 'review', objectId: r.date, projectId: null, phaseId: null,
         title: r.date + ' 复盘', action: was ? 'edit' : 'create', changes: fields }));
+    }
+  }
+  if (agent && patch.projects && patch.projects.length < s.projects.length) {
+    const kept = new Set(patch.projects.map(p => p.id));
+    for (const p of s.projects) if (!kept.has(p.id)) {
+      rows.push(activity({ agent, object: 'project', objectId: p.id, projectId: p.id, phaseId: null,
+        title: p.title, action: 'remove', changes: diff('项目', '存在', '已删除') }));
+    }
+  }
+  if (agent && patch.dailyReviews && patch.dailyReviews.length < s.dailyReviews.length) {
+    const kept = new Set(patch.dailyReviews.map(r => r.date));
+    for (const r of s.dailyReviews) if (!kept.has(r.date)) {
+      rows.push(activity({ agent, object: 'review', objectId: r.date, projectId: null, phaseId: null,
+        title: r.date + ' 复盘', action: 'remove', changes: diff('复盘', '存在', '已删除') }));
+    }
+  }
+  if (agent && patch.dueItems) {
+    const old = new Set(s.dueItems);
+    const next = new Set(patch.dueItems);
+    for (const d of [...next, ...old]) if (old.has(d) !== next.has(d)) {
+      rows.push(activity({ agent, object: 'due', objectId: d.id, projectId: null, phaseId: null,
+        title: d.title, action: next.has(d) ? 'create' : 'remove',
+        changes: diff('到期日', old.has(d) ? d.dueDate : '', next.has(d) ? d.dueDate : '') }));
     }
   }
   return rows;

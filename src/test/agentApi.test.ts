@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSeedSnapshot } from '../data/seed';
 import { normalizeSnapshot } from '../data/repository';
+import { AGENT_TOOLS } from '../domain/agentTools';
+import { currentDeliverables, deliveryConfirmations } from '../domain/delivery';
 import { AgentInputError, focusStats, getProject, getToday, listDeliverables, listProjects, runAgentRead } from '../domain/agentApi';
 import { handleAgentRequest } from '../platform/agentService';
 import { useSandglassStore } from '../store/useSandglassStore';
@@ -24,6 +26,77 @@ describe('Agent 读接口', () => {
     expect(p.id).toBe(seed.projects[0].id);
     expect(p.phases.length).toBe(seed.projects[0].milestones.length);
     expect(() => getProject(seed, 'nope', now)).toThrow(AgentInputError);
+  });
+
+  it('周二确认、周四返工，在线和离线查同一项目的验收记录，保留原版次', async () => {
+    expect(AGENT_TOOLS.find(tool => tool.name === 'get_project')?.inputSchema).toMatchObject({
+      required: ['project_id'], properties: { confirmed_from: { type: 'string' }, confirmed_to: { type: 'string' } },
+    });
+    const tuesday = +new Date(2026, 10, 24, 23, 59);
+    const record = { id: 'v2', title: '初版', confirmedAt: tuesday, note: '验收备注不外发', materials: [], notes: [] };
+    const card = { ...seed.projects.flatMap(p => p.deliverables)[0], id: 'paper-pdf', title: '论文 PDF',
+      status: 'rework' as const, updatedAt: +now, milestoneId: seed.projects[0].milestones[0].id,
+      records: [{ ...record, id: 'legacy', confirmedAt: null }, record, { ...record, id: 'v3', confirmedAt: +now }] };
+    const project = { ...seed.projects[0], title: '同名', deliverables: [card] };
+    const other = { ...seed.projects[1], title: '同名', deliverables: [{ ...card, id: 'other' }] };
+    const snap = { ...seed, projects: [project, other] };
+    const args = { project_id: project.id, confirmed_from: '2026-11-24', confirmed_to: '2026-11-26', limit: 1 };
+    const read = (args: Record<string, unknown>) => runAgentRead(snap, 'get_project', args, now);
+    const legacy = read({ project_id: project.id });
+    expect(legacy).not.toHaveProperty('confirmations');
+    expect(legacy).not.toHaveProperty('paging.confirmations');
+    expect(() => read({ ...args, project_id: '同名' })).toThrow(AgentInputError);
+    expect(read(args)).toMatchObject({
+      deliverables: [{ id: card.id, status: 'rework' }],
+      confirmations: [{ recordId: 'v3', version: 3, confirmedAt: +now }],
+      paging: { confirmations: { total: 2, nextOffset: 1 } },
+    });
+    const next = { ...args, offset: 1 };
+    const expected = {
+      confirmations: [{ projectId: project.id, deliverableId: card.id, phaseId: card.milestoneId, currentStatus: 'rework',
+        title: card.title, recordId: 'v2', version: 2, date: '2026-11-24', confirmedAt: tuesday }],
+      paging: { confirmations: { total: 2, nextOffset: null } },
+    };
+    const offline = runAgentRead(normalizeSnapshot(JSON.parse(JSON.stringify(snap))), 'get_project', next, now);
+    expect(offline).toMatchObject(expected);
+    expect(JSON.stringify(offline)).not.toContain(record.note);
+    expect(read({ ...args, confirmed_to: '2026-11-24' })).toMatchObject({ paging: { confirmations: { total: 1 } } });
+    expect(read({ project_id: project.id, confirmed_to: '2026-11-23' })).toMatchObject({ confirmations: [] });
+    expect(listDeliverables(snap, {}, now)).toContainEqual(expect.objectContaining({ id: card.id, status: 'rework' }));
+    const before = useSandglassStore.getState();
+    vi.useFakeTimers({ toFake: ['Date'], now });
+    try {
+      useSandglassStore.setState({ ...snap, phase: 'ready' });
+      expect(await handleAgentRequest('get_project', next)).toMatchObject(expected);
+    } finally {
+      useSandglassStore.setState(before);
+      vi.useRealTimers();
+    }
+  });
+
+  it('按阶段查待验收和确认交付，阶段之外及无阶段的同名卡不参与', () => {
+    const p = seed.projects[0];
+    const phaseId = p.milestones[0].id;
+    const card = { ...seed.projects.flatMap(x => x.deliverables)[0], milestoneId: phaseId, status: 'review' as const,
+      records: [{ id: 'v1', title: '初稿', confirmedAt: +now, note: '', materials: [], notes: [] }] };
+    const project = { ...p, deliverables: [card, { ...card, id: 'loose', milestoneId: null },
+      { ...card, id: 'another', milestoneId: 'elsewhere' }, { ...card, id: 'back', status: 'rework' as const }] };
+    expect(currentDeliverables(project, { phaseId, statuses: ['review'] })).toEqual([card]);
+    expect(deliveryConfirmations(project, now, { phaseId }).map(e => e.card.id)).toEqual([card.id, 'back']);
+  });
+
+  it('状态变化、修改时间和未来记录均不作为确认依据，拒绝无效日期与倒置区间', () => {
+    const card = { ...seed.projects.flatMap(p => p.deliverables)[0], status: 'delivered' as const, updatedAt: +now,
+      statusHistory: [{ status: 'delivered' as const, date: '2026-11-26' }],
+      records: [{ id: 'future', title: '未来', confirmedAt: +now + 1, note: '', materials: [], notes: [] }] };
+    const p = { ...seed.projects[0], deliverables: [card] };
+    const snap = { ...seed, projects: [p] };
+    const read = (from: string, to?: string) => runAgentRead(snap, 'get_project',
+      { project_id: p.id, confirmed_from: from, confirmed_to: to }, now);
+    expect(read('2026-11-26')).toMatchObject({ confirmations: [], paging: { confirmations: { total: 0 } } });
+    expect(listDeliverables(snap, {}, now)).toEqual([]);
+    expect(() => read('2026-02-30')).toThrow(AgentInputError);
+    expect(() => read('2026-11-26', '2026-11-25')).toThrow(AgentInputError);
   });
 
   it('今天、交付物、专注统计', () => {
@@ -60,6 +133,31 @@ describe('Agent 读接口', () => {
     const raw = JSON.parse(JSON.stringify(seed));
     const snap = normalizeSnapshot(raw);
     expect(runAgentRead(snap, 'list_projects', {}, now)).toEqual(runAgentRead(seed, 'list_projects', {}, now));
+  });
+
+  it('同名项目按 ID 分开累计专注，未归属的记录仍独立', () => {
+    const projects = seed.projects.slice(0, 2).map(p => ({ ...p, title: '验收' }));
+    const focusSessions = [projects[0].id, projects[1].id, null, projects[0].id].map((projectId, i) =>
+      ({ ...seed.focusSessions[0], projectId, endedAt: now.getTime(), durationMinutes: [10, 20, 5, 15][i] }));
+    expect(focusStats({ ...seed, projects, focusSessions }, {}, now).byProject).toEqual([
+      { projectId: projects[0].id, project: '验收', minutes: 25 },
+      { projectId: projects[1].id, project: '验收', minutes: 20 },
+      { projectId: null, project: '（无项目）', minutes: 5 },
+    ]);
+  });
+
+  it('项目详情返回分组与显式顺延关系，任务保留转出来源', () => {
+    const [a, b] = seed.projects;
+    const groupName = '组内验收';
+    const scheduleLinks = [{ projectId: b.id }];
+    const link = { projectId: b.id, milestoneId: b.milestones[0].id };
+    const project = { ...a, groupName, scheduleLinks, milestones: [{ ...a.milestones[0], scheduleLinks: [link] }] };
+    const fromStep = { taskId: seed.tasks[1].id, index: 0, stepId: 'source' };
+    const task = { ...seed.tasks[0], projectId: a.id, fromStep };
+    const snap = { ...seed, projects: [project, b], tasks: [task, seed.tasks[1]] };
+    expect(listProjects(snap, {}, now).find(p => p.id === a.id)).toMatchObject({ groupName });
+    expect(getProject(snap, a.id, now)).toMatchObject({ groupName, scheduleLinks, phases: [{ scheduleLinks: [link] }] });
+    expect(runAgentRead(snap, 'get_task', { task_id: task.id }, now)).toMatchObject({ fromStep });
   });
 });
 

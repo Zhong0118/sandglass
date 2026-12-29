@@ -29,6 +29,7 @@ import {
 import { useSandglassStore, uid } from '../store/useSandglassStore';
 import { shiftIso, todayIso } from '../utils/date';
 import { Dialog } from './Dialog';
+import { names, useAssistant } from '../assistant/state';
 import { useDialogCancel } from '../hooks/useDialogKeyboard';
 import { WaitingField } from './WaitingField';
 import { waitersOf } from '../domain/waiting';
@@ -78,6 +79,7 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     [allNotes, taskDialog.taskId],
   );
   const navigating = useRef(false);
+  const assistant = useAssistant(s => s.prefs);
   const saveThen = async (go?: (savedId: string) => Promise<void> | void) => {
     if (navigating.current) return;
     navigating.current = true;
@@ -109,9 +111,9 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
   const [priority, setPriority] = useState<TaskPriority>('medium');
   const [dueDate, setDueDate] = useState('');
   const [scheduledDate, setScheduledDate] = useState<string>('');
+  const [planEnd, setPlanEnd] = useState('');
   const [scheduledStart, setScheduledStart] = useState<string>('');
   const [scheduledEnd, setScheduledEnd] = useState<string>('');
-  const [planEnd, setPlanEnd] = useState('');
   const [estimateSource, setEstimateSource] = useState<Task['estimateSource']>();
   const [estimatedMinutes, setEstimatedMinutes] = useState<number>(45);
   /** 自填分钟框正在输入的原文；不在输入时为 null */
@@ -165,9 +167,9 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     setPriority(initial.priority);
     setDueDate(initial.dueDate ?? '');
     setScheduledDate(initial.scheduledDate ?? '');
+    setPlanEnd(initial.scheduledEndDate ?? '');
     setScheduledStart(initial.scheduledStart ?? '');
     setScheduledEnd(initial.scheduledEnd ?? '');
-    setPlanEnd(initial.scheduledEndDate ?? '');
     setEstimatedMinutes(initial.estimatedMinutes);
     setEstimateSource(initial.estimateSource);
     setEstimateDraft(null);
@@ -203,9 +205,9 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
     milestoneId: selectedProject ? milestoneId : null,
     deliverableId: selectedProject ? deliverableId : null,
     boardStatus, priority, dueDate: dueDate || null, scheduledDate: scheduledDate || null,
+    scheduledEndDate: !scheduledStart && recurrence === 'none' && planEnd > scheduledDate && scheduledDate ? planEnd : null,
     scheduledStart: (scheduledDate && scheduledStart) || null,
     scheduledEnd: (scheduledDate && scheduledStart && scheduledEnd) || null,
-    scheduledEndDate: !scheduledStart && recurrence === 'none' && planEnd > scheduledDate && scheduledDate ? planEnd : null,
     estimatedMinutes, ...(estimateSource && { estimateSource }), recurrence, waitingOn, waitingFor: waitingFor.trim() || null,
     followUpDate: (waitingFor.trim() && followUpDate) || null, isFocus, subtasks,
   });
@@ -989,6 +991,11 @@ export function TaskDialog({ detailsRef }: { detailsRef?: Ref<(id: string) => vo
           </div>
 
           <div className="flex items-center gap-2">
+            {editingTask && assistant.mode !== 'off' && <button type="button" className="sg-link text-xs"
+              onClick={() => void saveThen(id => {
+                const task = useSandglassStore.getState().tasks.find(t => t.id === id);
+                if (task) useAssistant.getState().open({ scope: { taskId: task.id, projects: task.projectId ? [task.projectId] : [], notes: [] } });
+              })}>保存并问{names[assistant.animal]}</button>}
             <span className="font-mono-num hidden text-[11px] sm:inline" style={{ color: 'var(--ink-muted)' }}>
               {keys.submit} 保存
             </span>

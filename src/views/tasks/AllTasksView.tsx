@@ -1,3 +1,4 @@
+import { revealRecord } from '../revealRecord';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useSessionScroll, useSessionState } from '../../hooks/useSessionState';
 import { Check, ChevronDown, ChevronRight, CircleAlert, Plus } from 'lucide-react';
@@ -38,7 +39,7 @@ function TaskRow({ task, project, today, layout, sort }: { sort: TaskOrder; task
       <button type="button" aria-label={`${task.done ? '取消完成' : '标为完成'}：${task.title}`} onClick={() => void useSandglassStore.getState().toggleTaskDone(task.id)}
         className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--hairline-strong)] text-[var(--success)]">{task.done && <Check size={12} />}</button>
       <div className="flex min-w-0 flex-col items-start gap-1">
-        <button type="button" title={task.title} onClick={() => useSandglassStore.getState().openTaskDialog({ taskId: task.id })}
+        <button type="button" id={'record-' + task.id} title={task.title} onClick={() => useSandglassStore.getState().openTaskDialog({ taskId: task.id })}
           className={`min-w-0 w-full break-words text-left leading-5 hover:underline ${task.done ? 'line-through text-[var(--ink-muted)]' : 'font-medium text-[var(--ink-primary)]'}`}><span className="line-clamp-2">{task.title}</span></button>
         {(sort === 'oldest' || sort === 'newest') && <span className="text-[11px]">{formatIsoDate(new Date(task.createdAt))} 创建</span>}
         {(sort === 'shortest' || sort === 'longest') && <span className="text-[11px]">预计 {task.estimatedMinutes} 分钟</span>}
@@ -60,7 +61,7 @@ function TaskRow({ task, project, today, layout, sort }: { sort: TaskOrder; task
       {TASK_BOARD_LABEL[task.boardStatus]}
     </span>,
   };
-  return <div className="grid min-h-11 border-b border-[var(--hairline)] px-2 text-xs text-[var(--ink-muted)] transition-colors duration-100 last:border-b-0 hover:bg-[var(--bg-hover)] focus-within:bg-[var(--bg-hover)] motion-reduce:transition-none" style={{ gridTemplateColumns: layout.template }}>
+  return <div className="sg-record-row grid min-h-11 border-b border-[var(--hairline)] px-2 text-xs text-[var(--ink-muted)] transition-colors duration-100 last:border-b-0 hover:bg-[var(--bg-hover)] focus-within:bg-[var(--bg-hover)] motion-reduce:transition-none" style={{ gridTemplateColumns: layout.template }}>
     {layout.order.map((c) => <div key={c} style={{ transform: `var(--task-col-${c}, none)`, transition: `var(--task-col-${c}-transition, none)`,
       background: `var(--task-col-${c}-bg, transparent)`, zIndex: `var(--task-col-${c}-z, auto)` }}
       className={`relative flex min-w-0 flex-col justify-center py-1.5 ${c === 'status' ? 'px-1' : 'px-2'} ${c === 'title' ? 'text-[13px]' : ''}`}>{cells[c]}</div>)}
@@ -146,6 +147,28 @@ export function AllTasksView() {
     setPage(next);
     if (viewport.current) viewport.current.scrollTop = 0;
   }
+  const target = useSandglassStore(s => s.pendingRow?.view === 'tasks' ? s.pendingRow : undefined);
+  useLayoutEffect(() => {
+    if (!target) return;
+    const task = tasks.find(t => t.id === target.id);
+    if (!task) return;
+    const personalIndex = personal.findIndex(t => t.id === target.id);
+    const index = personalIndex >= 0 ? rows.length + personalIndex : rows.findIndex(t => t.id === target.id);
+    if (index < 0) {
+      // 原筛选挡住目标才重设，保留用户的排序和列布局。
+      setProject('all');
+      setPhase('all');
+      setStatus(task.done ? 'done' : 'active');
+      setQuery('');
+      if (Object.values(risk).some(Boolean)) setRisk({ high: false, overdue: false, deferred: false });
+      return;
+    }
+    if (personalIndex >= 0 && !personalOpen) { setPersonalOpen(true); return; }
+    const wanted = Math.floor(index / PAGE_SIZE) + 1;
+    if (current !== wanted) { setPage(wanted); return; }
+    if (viewport.current) viewport.current.scrollLeft = 0;
+    revealRecord(target);
+  }, [current, personal, personalOpen, risk, rows, setPage, setPersonalOpen, setPhase, setProject, setQuery, setRisk, setStatus, target, tasks, viewport]);
   function changeSort(next: TaskOrder) {
     saveSort(next);
     goToPage(1);

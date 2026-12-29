@@ -1,0 +1,579 @@
+import { todayIso } from '../utils/date';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createSeedSnapshot } from '../data/seed';
+import { useSandglassStore } from '../store/useSandglassStore';
+import { blankScope, useAssistant, type Scope } from '../assistant/state';
+import { modelPrompt, prepareTurn } from '../assistant/answer';
+import { extendTopic, findTopics, saveTopic } from '../assistant/topics';
+import { modelStatus, runModel } from '../platform/assistantModel';
+import { AssistantEntry, AssistantHost } from '../components/assistant/Entry';
+import Conversation from '../components/assistant/Conversation';
+
+vi.mock('../platform/assistantModel', () => ({ runModel: vi.fn(), modelStatus: vi.fn() }));
+vi.mock('../assistant/topics', async importOriginal => ({
+  ...await importOriginal<typeof import('../assistant/topics')>(), saveTopic: vi.fn(async () => 'saved'),
+  listTopics: vi.fn(async () => []),
+}));
+
+const store = useSandglassStore.getState();
+const base = useAssistant.getState();
+const data = createSeedSnapshot();
+const project = data.projects[0];
+const scope: Scope = { projects: [project.id], notes: [] };
+const config = { ...base.prefs.config, endpoint: 'http://localhost:11434/v1', model: 'test-model' };
+function mount(refs = scope) {
+  return render(<Conversation launch={{ scope: refs }} visible quiet={false} paused />);
+}
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const fill = (value: string) => fireEvent.change(screen.getByLabelText('向项目助理提问'), { target: { value } });
+function sendFirst() {
+  setupQuestion();
+  click('发送');
+}
+function setupQuestion() {
+  useAssistant.getState().update({ mode: 'model', config });
+  mount();
+  fill('这个项目怎么排？');
+  click('AI 模型');
+}
+function preview() {
+  setupQuestion();
+  click('查看发送内容');
+}
+beforeEach(() => {
+  vi.mocked(modelStatus).mockResolvedValue({ used: 5, hasKey: true });
+  useSandglassStore.setState({ ...store, ...data, settings: { ...data.settings, onboarded: true }, phase: 'ready' });
+  useAssistant.setState(base, true);
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  useSandglassStore.setState(store, true);
+  useAssistant.setState(base, true);
+});
+
+it('工作台保持安静，专注时收起悬浮形象，停用后不响应快捷键', () => {
+  useAssistant.getState().update({ mode: 'model', entry: 'float', config });
+  render(<><AssistantHost /><AssistantEntry /></>);
+  expect(screen.getByLabelText('收起到顶部')).toBeInTheDocument();
+  act(() => useSandglassStore.setState({ timer: { ...store.timer, running: true } }));
+  expect(screen.queryByLabelText('收起到顶部')).toBeNull();
+  expect(screen.getByRole('img', { name: '沙雀，安静' })).toBeInTheDocument();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  act(() => { useAssistant.getState().update({ mode: 'off' }); });
+  fireEvent.keyDown(window, { code: 'KeyJ', ctrlKey: true });
+  expect(useAssistant.getState().visible).toBe(false);
+  expect(runModel).not.toHaveBeenCalled();
+  expect(modelStatus).not.toHaveBeenCalled();
+});
+
+it('快问不写话题，转到长对话才保存，手动改项目后引用取新值', async () => {
+  mount();
+  fill('我有哪些项目');
+  fireEvent.keyDown(screen.getByLabelText('向项目助理提问'), { key: 'Enter', isComposing: true });
+  expect(screen.queryByText('接着聊并保存')).toBeNull();
+  click('提问');
+  expect(saveTopic).not.toHaveBeenCalled();
+  await act(async () => { click('接着聊并保存'); });
+  expect(saveTopic).toHaveBeenCalledTimes(1);
+  const first = vi.mocked(saveTopic).mock.calls[0][0];
+  act(() => useSandglassStore.setState({ projects: [{ ...project, title: '手动改过的标题' }] }));
+  fill('这个项目怎么排？');
+  await act(async () => { click('提问'); });
+  const next = vi.mocked(saveTopic).mock.calls[1][0];
+  expect(first.id).toBe(next.id);
+  expect(next.turns[1].text).toContain('手动改过的标题');
+  expect(next.turns[0].text).toContain(project.title);
+  expect(runModel).not.toHaveBeenCalled();
+});
+
+it('一段话题可按多个项目、正文或置顶找回，归档不混入最近', () => {
+  const a = prepareTurn(data, scope, '盘点');
+  const b = prepareTurn(data, { projects: [data.projects[1].id], notes: [] }, '周五下午回传');
+  const t = extendTopic(extendTopic(undefined, a), b);
+  for (const p of data.projects.slice(0, 2)) {
+    const hits = findTopics([t], data.projects, { tab: 'recent', project: p.id, query: '下午回传' });
+    expect(hits).toHaveLength(1);
+    expect(hits[0].match).toBe(1);
+  }
+  expect(findTopics([{ ...t, archived: true }], data.projects, { tab: 'recent', project: '', query: '' })).toHaveLength(0);
+  expect(findTopics([{ ...t, pinned: true }], data.projects, { tab: 'pin', project: '', query: project.title })).toHaveLength(1);
+});
+
+it('模型只接收授权字段，移除引用后不带旧材料、原话、文件路径或笔记图片', () => {
+  const example = { ...data,
+    projects: [{ ...project, description: '禁止外发的全文' }, { ...data.projects[1], title: '未引用项目' }],
+    notes: [{ ...data.notes[0], id: 'n', title: '会议摘要', content: '新结论 ![图](note-images/123.png) /Users/me/work.txt' }],
+  };
+  const t = prepareTurn(example, { ...scope, notes: ['n'] }, '只查这次的结论');
+  const text = modelPrompt(example, t);
+  expect(text).toContain('新结论');
+  expect(text).not.toMatch(/123.png|work.txt|禁止外发|未引用项目/);
+  expect(modelPrompt(example, prepareTurn(example, scope, '现在呢'), t)).not.toMatch(/新结论|只查这次|会议摘要/);
+  const global = modelPrompt(example, prepareTurn(example, blankScope(), '盘点'), t);
+  expect(global).not.toContain(project.title);
+  expect(global).not.toContain('新结论');
+});
+
+it('预览是可选操作，发送时读取最新材料，无确认弹层', async () => {
+  vi.mocked(runModel).mockResolvedValueOnce({ text: '最新回复', tokens: 8 });
+  preview();
+  expect(runModel).not.toHaveBeenCalled();
+  expect(document.querySelector('pre')!.textContent).toContain(project.title);
+  fireEvent.keyDown(window, { key: 'Escape' });
+  act(() => useSandglassStore.setState({ projects: [{ ...project, title: '新版材料' }] }));
+  click('发送');
+  expect(await screen.findByText('最新回复')).toBeInTheDocument();
+  expect(screen.queryByText('确认发送')).toBeNull();
+  expect(vi.mocked(runModel).mock.calls[0][1]).toContain('新版材料');
+});
+
+it('停止后延迟到达的流式内容不能污染下一轮，原问题可交给本机回答', async () => {
+  let finish!: (r: { text: string; tokens: number }) => void;
+  vi.mocked(runModel).mockImplementationOnce((_, __, chunk) => {
+    chunk('第一段');
+    return new Promise(resolve => { finish = resolve; });
+  });
+  sendFirst();
+  expect(screen.getByText('第一段')).toBeInTheDocument();
+  click('停止');
+  const call = vi.mocked(runModel).mock.calls[0];
+  expect(call[3].aborted).toBe(true);
+  click('仅用本机回答');
+  await act(async () => { call[2]('迟到内容'); finish({ text: '已丢弃回复', tokens: 5 }); });
+  expect(document.body.textContent).not.toMatch(/迟到内容|已丢弃回复/);
+  expect(screen.getByText('接着聊并保存')).toBeInTheDocument();
+});
+
+it('断网失败直接保留可编辑的原问题，不自动重试', async () => {
+  vi.mocked(runModel).mockRejectedValueOnce(new Error('服务未连接'));
+  sendFirst();
+  await waitFor(() => expect(screen.getByText('服务未连接')).toBeInTheDocument());
+  expect(screen.getByLabelText('向项目助理提问')).toHaveValue('这个项目怎么排？');
+  expect(runModel).toHaveBeenCalledTimes(1);
+});
+
+it('旧回答中的开始专注会重新检查任务，新的等待状态下不能误启动', () => {
+  const startFocus = vi.fn(async () => {});
+  const task = { ...data.tasks[0], done: false, boardStatus: 'todo' as const, taskId: undefined, projectId: project.id,
+    scheduledDate: null, scheduledStart: null, scheduledEnd: null, milestoneId: null, waitingFor: null, waitingOn: null,
+    personalTodoLane: null, estimatedMinutes: 15, estimateSource: 'manual' as const };
+  useSandglassStore.setState({ tasks: [task], startFocus, projects: [{ ...project, status: 'active', startDate: '2020-01-01', attentionPause: undefined }] });
+  mount();
+  click('我有 30 分钟');
+  const button = screen.getByRole('button', { name: /专注 \d+ 分钟/ });
+  act(() => useSandglassStore.setState({ tasks: [{ ...task, waitingFor: '等待同事' }] }));
+  fireEvent.click(button);
+  expect(startFocus).not.toHaveBeenCalled();
+  act(() => useSandglassStore.setState({ tasks: [task] }));
+  fireEvent.click(button);
+  expect(startFocus).toHaveBeenCalledWith(task.id, 'pomodoro', Number(button.textContent!.match(/\d+/)![0]), store.timer.revision);
+});
+
+it('复盘来源跳转到原日期，保留原来的回程', () => {
+  useSandglassStore.setState({ dailyReviews: [{ ...data.dailyReviews[0], date: '2025-05-03', winNote: '试验申请通过' }], reviewTab: 'archive' });
+  mount(blankScope());
+  fill('查复盘「试验申请」');
+  click('提问');
+  fireEvent.click(screen.getByRole('button', { name: /2025-05-03 复盘/ }));
+  expect(useSandglassStore.getState()).toMatchObject({ view: 'telemetry', reviewTab: 'day', reviewDate: '2025-05-03' });
+});
+
+it('只有明确选择上一轮模型问答时才加入预览，不能将本机快问作为模型历史', () => {
+  const local = prepareTurn(data, scope, '保密问题');
+  const next = prepareTurn(data, scope, '接下来呢');
+  expect(modelPrompt(data, next, local)).not.toContain('保密问题');
+  expect(modelPrompt(data, next, { ...local, model: '已授权', text: '上轮回答' })).toContain('上轮回答');
+  expect(modelPrompt(data, next)).not.toContain('上轮回答');
+});
+
+it('带上模型问答时不附上从本机查询继承的项目限制', () => {
+  const turn = prepareTurn(data, blankScope(), '你好');
+  const last = { ...turn, constraints: ['只看未授权项目'], model: 'example', text: '可以帮你梳理项目' };
+  const prompt = modelPrompt(data, turn, last);
+  expect(prompt).toContain('可以帮你梳理项目');
+  expect(prompt).not.toContain('未授权项目');
+});
+
+it('独立任务的引用只带当前任务，不能捎带备注、其他任务或移入项目的任务', () => {
+  const task = { ...data.tasks[0], projectId: null, notes: '整篇内部备注', title: '我的单件任务' };
+  const snapshot = { ...data, tasks: [task, { ...task, title: '其他任务', id: 'another' }] };
+  const turn = prepareTurn(snapshot, { ...blankScope(), taskId: task.id }, '怎么开始');
+  const prompt = modelPrompt(snapshot, turn);
+  expect(prompt).toContain(task.title);
+  expect(prompt).not.toMatch(/整篇内部备注|其他任务/);
+  expect(modelPrompt({ ...snapshot, tasks: [{ ...task, projectId: project.id }] }, turn)).not.toContain(task.title);
+  const both = prepareTurn(snapshot, { ...scope, taskId: task.id }, '这项任务怎么做？');
+  const combined = modelPrompt(snapshot, both);
+  expect(combined).toContain(task.title);
+  expect(combined).toContain(project.title);
+  expect(combined).not.toMatch(/整篇内部备注|其他任务/);
+  expect(both.sources.some(s => s.kind === 'task' && s.id === task.id)).toBe(true);
+});
+
+it('等模型回复时回工作台编辑，回复完成不会抢走输入焦点', async () => {
+  let finish!: (r: { text: string; tokens: number }) => void;
+  vi.mocked(runModel).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const editor = render(<input aria-label="工作台草稿" />).getByLabelText('工作台草稿');
+  sendFirst();
+  editor.focus();
+  fireEvent.change(editor, { target: { value: '正在输入' } });
+  await act(async () => { finish({ text: '回复', tokens: 4 }); });
+  expect(screen.getByLabelText('向项目助理提问')).toBeInTheDocument();
+  expect(editor).toHaveFocus();
+});
+
+it('流式途中按 Esc 会停止请求，旧回复不能覆盖新输入', async () => {
+  let finish!: (r: { text: string; tokens: number }) => void;
+  vi.mocked(runModel).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  sendFirst();
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(vi.mocked(runModel).mock.calls[0][3].aborted).toBe(true);
+  expect(screen.getByLabelText('向项目助理提问')).toHaveFocus();
+  fill('我有新问题');
+  await act(async () => { finish({ text: '旧内容', tokens: 10 }); });
+  expect(screen.getByLabelText('向项目助理提问')).toHaveValue('我有新问题');
+});
+
+it('追问第二项后按上一轮的顺序复核并启动对应的任务', () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date(2026, 11, 28, 9));
+    const startFocus = vi.fn(async () => {});
+    const tasks = ['第一份', '第二份'].map((title, i) => ({
+      ...data.tasks[0], id: 'task-' + i, title, done: false, boardStatus: 'todo' as const, projectId: project.id,
+      scheduledDate: null, scheduledStart: null, scheduledEnd: null, milestoneId: null, waitingFor: null, waitingOn: null,
+      personalTodoLane: null, estimatedMinutes: 10, estimateSource: 'manual' as const,
+    }));
+    useSandglassStore.setState({ tasks, startFocus, projects: [{ ...project, status: 'active', startDate: '2020-01-01', attentionPause: undefined }] });
+    mount();
+    click('我有 30 分钟');
+    const id = prepareTurn(useSandglassStore.getState(), scope, '我有 30 分钟').sources[1].id;
+    fill('第二项怎么做？');
+    click('提问');
+    const buttons = screen.getAllByRole('button', { name: '专注 10 分钟' });
+    expect(buttons).toHaveLength(3);
+    fireEvent.click(buttons[2]);
+    expect(startFocus).toHaveBeenCalledWith(id, 'pomodoro', 10, store.timer.revision);
+  } finally { vi.useRealTimers(); }
+});
+
+it('输入法提交全角＠和普通输入事件都能引用项目，方向键选取，保留光标两侧正文', () => {
+  mount(blankScope());
+  const box = screen.getByLabelText('向项目助理提问');
+  fill('发到 a@b.com');
+  expect(screen.queryByLabelText('查找项目或笔记')).toBeNull();
+  fireEvent.compositionStart(box);
+  fill('看看＠');
+  fireEvent.compositionEnd(box, { data: '＠' });
+  const search = screen.getByLabelText('查找项目或笔记');
+  fireEvent.keyDown(search, { key: 'ArrowDown' });
+  fireEvent.keyDown(search, { key: 'Enter' });
+  expect(screen.getByTitle('移除引用 · ' + data.projects[1].title)).toBeInTheDocument();
+  expect(box).toHaveValue('看看');
+  fireEvent.change(box, { target: { value: '看看@进度', selectionStart: 3, selectionEnd: 3 } });
+  fireEvent.keyDown(screen.getByLabelText('查找项目或笔记'), { key: 'Enter' });
+  expect(box).toHaveValue('看看进度');
+  expect(box).toHaveFocus();
+});
+
+it('移除项目再引用另一项目，拆解不会沿用旧推荐任务', () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date(2026, 11, 28, 9));
+    const projects = data.projects.slice(0, 2).map((p, i) => ({ ...p, title: '方案' + i,
+      status: 'active' as const, startDate: '2020-01-01', attentionPause: undefined }));
+    const tasks = projects.map((p, i) => ({ ...data.tasks[0], id: 'task-' + i, title: '清单' + i,
+      projectId: p.id, done: false, boardStatus: 'todo' as const, scheduledDate: null, scheduledStart: null,
+      scheduledEnd: null, milestoneId: null, waitingFor: null, waitingOn: null, personalTodoLane: null,
+      estimatedMinutes: 10, estimateSource: 'manual' as const }));
+    useSandglassStore.setState({ projects, tasks });
+    useAssistant.getState().update({ mode: 'model', config });
+    mount();
+    click('我有 30 分钟');
+    expect(prepareTurn(useSandglassStore.getState(), scope, '我有 30 分钟').sources[0]).toMatchObject({ id: 'task-0', focus: true });
+    fireEvent.click(screen.getByTitle('移除引用 · 方案0'));
+    click('引用项目或笔记');
+    const search = screen.getByLabelText('查找项目或笔记');
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(screen.getByTitle('移除引用 · 方案1')).toBeInTheDocument();
+    click('AI 模型');
+    fill('帮我拆解');
+    click('发送');
+    const text = document.querySelector('pre')!.textContent!;
+    expect(text).not.toContain('清单0');
+    expect(text).toContain('清单1');
+  } finally { vi.useRealTimers(); }
+});
+
+it('同时引用两个项目时，点名第二个项目的任务优先于上轮推荐', () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date(2026, 11, 28, 9));
+    const projects = data.projects.slice(0, 2).map((p, i) => ({ ...p, title: i ? '摄影展' : '陶瓷展',
+      status: 'active' as const, startDate: '2020-01-01', attentionPause: undefined }));
+    const tasks = projects.map((p, i) => ({ ...data.tasks[0], id: 'task-' + i, title: i ? '修照片' : '选瓷器',
+      projectId: p.id, done: false, boardStatus: 'todo' as const, scheduledDate: null, scheduledStart: null,
+      scheduledEnd: null, milestoneId: null, waitingFor: i ? '摄影师' : null, waitingOn: null, personalTodoLane: null,
+      estimatedMinutes: 10, estimateSource: 'manual' as const }));
+    useSandglassStore.setState({ projects, tasks });
+    useAssistant.getState().update({ mode: 'model', config });
+    mount({ projects: projects.map(p => p.id), notes: [] });
+    click('我有 30 分钟');
+    click('AI 模型');
+    fill('/拆解 摄影展的修照片');
+    click('发送');
+    expect(screen.getByLabelText('规划对象')).toHaveTextContent('修照片');
+  } finally { vi.useRealTimers(); }
+});
+
+it('全局首问按回车直接发送概览，连续追问只带同一服务的上轮回复，新增项目同步', async () => {
+  useAssistant.getState().update({ mode: 'model', config });
+  vi.mocked(runModel).mockResolvedValueOnce({ text: '## 第一份清单\n\n**两件事**', tokens: 7 })
+    .mockResolvedValueOnce({ text: '还有这些', tokens: 8 });
+  mount(blankScope());
+  click('AI 模型');
+  fill('我现在有哪些项目？');
+  fireEvent.keyDown(screen.getByLabelText('向项目助理提问'), { key: 'Enter' });
+  const payload = vi.mocked(runModel).mock.calls[0][1];
+  for (const p of data.projects) expect(payload).toContain(p.title);
+  expect(payload).not.toContain(data.tasks[0].title);
+  expect(payload).not.toContain(data.notes[0].content);
+  expect(runModel).toHaveBeenCalledTimes(1);
+  expect(await screen.findByRole('heading', { name: '第一份清单' })).toBeInTheDocument();
+  fill('还有什么？');
+  fireEvent.keyDown(screen.getByLabelText('向项目助理提问'), { key: 'Enter' });
+  expect(await screen.findByText('还有这些')).toBeInTheDocument();
+  expect(vi.mocked(runModel).mock.calls[1][1]).toContain('第一份清单');
+  act(() => useSandglassStore.setState({ projects: [...data.projects, { ...project, title: '刚增加的项目', id: 'extra' }] }));
+  vi.mocked(runModel).mockResolvedValueOnce({ text: '最新清单', tokens: 7 });
+  fill('现在呢');
+  fireEvent.keyDown(screen.getByLabelText('向项目助理提问'), { key: 'Enter' });
+  await screen.findByText('最新清单');
+  expect(vi.mocked(runModel).mock.calls[2][1]).toContain('刚增加的项目');
+});
+
+it('悬浮时只保留一个小入口，最小化后返回原位', async () => {
+  useAssistant.getState().update({ entry: 'float' });
+  render(<><AssistantHost /><AssistantEntry /></>);
+  const pet = screen.getByRole('button', { name: '沙雀快问' });
+  expect(parseFloat(pet.parentElement!.style.width)).toBeLessThanOrEqual(68);
+  click('沙雀快问');
+  await screen.findByLabelText('向项目助理提问');
+  expect(screen.queryByLabelText('收起沙雀')).toBeNull();
+  act(() => useAssistant.getState().hide(true));
+  expect(screen.getByLabelText('沙雀快问')).toBeInTheDocument();
+  expect(screen.queryByLabelText('继续与沙雀对话')).toBeNull();
+});
+
+it('可以从发送范围中排除上轮回复，不影响当前项目引用', async () => {
+  vi.mocked(runModel).mockResolvedValueOnce({ text: '项目专属回复', tokens: 10 });
+  sendFirst();
+  await screen.findByText('项目专属回复');
+  fill('然后呢');
+  click('查看发送内容');
+  expect(document.querySelector('pre')!.textContent).toContain('项目专属回复');
+  click('移除上轮问答');
+  expect(document.querySelector('pre')!.textContent).not.toContain('项目专属回复');
+  expect(document.querySelector('pre')!.textContent).toContain(project.title);
+  expect(runModel).toHaveBeenCalledTimes(1);
+});
+
+it('已引用的项目被移除后范围不会扩展为全部项目，也不附带上一轮', async () => {
+  vi.mocked(runModel).mockResolvedValueOnce({ text: '第一轮内容', tokens: 10 });
+  sendFirst();
+  await screen.findByText('第一轮内容');
+  fireEvent.click(screen.getByTitle('移除引用 · ' + project.title));
+  fill('还有呢');
+  click('查看发送内容');
+  const payload = document.querySelector('pre')!.textContent!;
+  expect(runModel).toHaveBeenCalledTimes(1);
+  expect(payload).not.toContain('第一轮内容');
+  for (const p of data.projects) expect(payload).not.toContain(p.title);
+});
+
+it('服务变更不沿用旧授权，明确关闭概览只发送问题', async () => {
+  useAssistant.getState().update({ mode: 'model', config });
+  vi.mocked(runModel).mockResolvedValueOnce({ text: '旧服务答复', tokens: 7 });
+  mount(blankScope());
+  click('AI 模型');
+  fireEvent.click(screen.getByTitle('移除项目概览，只发送问题'));
+  fill('今天周几？');
+  click('查看发送内容');
+  for (const p of data.projects) expect(document.querySelector('pre')!.textContent).not.toContain(p.title);
+  fireEvent.keyDown(window, { key: 'Escape' });
+  click('发送');
+  await screen.findByText('旧服务答复');
+  act(() => { useAssistant.getState().update({ config: { ...config, endpoint: 'https://example.invalid/v1' } }); });
+  fill('明天呢？');
+  click('查看发送内容');
+  expect(runModel).toHaveBeenCalledTimes(1);
+  expect(document.querySelector('pre')!.textContent).not.toContain('旧服务答复');
+});
+
+it('空档建议给出能启动的任务和按可用时间分配的步骤，缩短后只留一个主操作', () => {
+  const task = { ...data.tasks[0], title: '核对入口', projectId: project.id, milestoneId: null, done: false,
+    scheduledDate: null, scheduledStart: null, scheduledEnd: null, waitingOn: null, waitingFor: null, personalTodoLane: null,
+    boardStatus: 'todo' as const, estimatedMinutes: 30, estimateSource: 'manual' as const };
+  useSandglassStore.setState({ tasks: [task], projects: [{ ...project, status: 'active', startDate: '2020-01-01', attentionPause: undefined }] });
+  mount();
+  click('我有 30 分钟');
+  expect(screen.getByLabelText('30 分钟分配')).toBeInTheDocument();
+  click('只剩 15 分钟');
+  expect(screen.getByLabelText('15 分钟分配')).toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: /专注 \d+ 分钟/ })).toHaveLength(1);
+});
+
+it('同一服务连续追问可以指回第一轮，移除上下文后不再发送', async () => {
+  useAssistant.getState().update({ mode: 'model', config });
+  mount();
+  click('AI 模型');
+  for (const q of ['第一轮上下文', '第二轮上下文']) {
+    vi.mocked(runModel).mockResolvedValueOnce({ text: q + '回复', tokens: 4 });
+    fill(q); click('发送'); await screen.findByText(q + '回复');
+  }
+  fill('回到第一轮');
+  click('查看发送内容');
+  expect(document.querySelector('pre')!.textContent).toContain('第一轮上下文回复');
+  click('移除上轮问答');
+  expect(document.querySelector('pre')!.textContent).not.toContain('第一轮上下文回复');
+});
+
+it('第八轮仍保留早期要求，长答不丢末尾结论，并可移除历史', async () => {
+  useAssistant.getState().update({ mode: 'model', config });
+  mount();
+  click('AI 模型');
+  for (let i = 1; i <= 7; i++) {
+    vi.mocked(runModel).mockResolvedValueOnce({ text: i === 7 ? '长'.repeat(1800) + '结尾约束' : '回复' + i, tokens: 1 });
+    fill(i === 1 ? '官网周五上线不能改' : '后续问题' + i);
+    click('发送');
+    await screen.findByText(i === 7 ? /结尾约束/ : '回复' + i);
+  }
+  fill('继续规划');
+  click('查看发送内容');
+  expect(document.querySelector('pre')!.textContent).toContain('官网周五上线不能改');
+  expect(document.querySelector('pre')!.textContent).toContain('结尾约束');
+  click('移除上轮问答');
+  expect(document.querySelector('pre')!.textContent).not.toMatch(/官网周五上线不能改|结尾约束/);
+});
+
+it('最小化再打开仍可核对刚才手改过的规划草案', () => {
+  const launch = { scope: blankScope() };
+  const show = (visible: boolean) => <Conversation launch={launch} visible={visible} quiet={false} paused />;
+  const view = render(show(true));
+  fill('/计划 春季试映');
+  click('提问');
+  click('生成草案');
+  fireEvent.change(screen.getAllByLabelText('阶段内容')[0], { target: { value: '手改的交付范围' } });
+  view.rerender(show(false));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  view.rerender(show(true));
+  expect(screen.getByDisplayValue('手改的交付范围')).toBeVisible();
+});
+
+it('问到期事项会从本机调取记录，模型不自动获得到期明细', async () => {
+  const item = { ...data.dueItems[0], title: '会员账单甲', dueDate: todayIso(), endedAt: null };
+  useSandglassStore.setState({ dueItems: [item] });
+  useAssistant.getState().update({ mode: 'model', config });
+  mount(blankScope());
+  click('AI 模型');
+  fill('我最近有哪些到期事项？');
+  fireEvent.keyDown(screen.getByLabelText('向项目助理提问'), { key: 'Enter' });
+  expect(await screen.findByText('会员账单甲')).toBeVisible();
+  expect(runModel).not.toHaveBeenCalled();
+  vi.mocked(runModel).mockResolvedValueOnce({ text: '先处理今天这项', tokens: 3 });
+  click('让模型分析汇总');
+  expect(await screen.findByText('先处理今天这项')).toBeVisible();
+  const prompt = vi.mocked(runModel).mock.calls[0][1];
+  expect(prompt).toContain('今天到期数 1');
+  expect(prompt).not.toContain('会员账单甲');
+  expect(prompt).not.toContain(project.title);
+  fill('你刚才的建议有什么依据？');
+  click('查看发送内容');
+  const next = document.querySelector('pre')!.textContent!;
+  expect(next).toContain('先处理今天这项');
+  expect(next).toContain('今天到期数 1');
+  expect(next).not.toMatch(/会员账单甲|我最近有哪些到期事项/);
+});
+
+it('屏幕时间没开启时不把缺失当作零，也不发送普通模型问题', async () => {
+  useAssistant.getState().update({ mode: 'model', config });
+  mount(blankScope());
+  click('AI 模型');
+  fill('本周屏幕时间是多少？');
+  fireEvent.keyDown(screen.getByLabelText('向项目助理提问'), { key: 'Enter' });
+  expect(await screen.findByText(/屏幕时间尚未开启/)).toBeVisible();
+  expect(runModel).not.toHaveBeenCalled();
+});
+
+it('先查本机统计再切换模型，授权分析后可以追问，改引用不会携带旧分析', async () => {
+  useSandglassStore.setState({ dueItems: [{ ...data.dueItems[0], title: '私有事项', dueDate: todayIso(), endedAt: null }] });
+  useAssistant.getState().update({ mode: 'model', config });
+  mount(blankScope());
+  fill('我最近有哪些到期事项？');
+  click('本机查询');
+  expect(await screen.findByText('私有事项')).toBeVisible();
+  click('AI 模型');
+  expect(runModel).not.toHaveBeenCalled();
+  vi.mocked(runModel).mockResolvedValueOnce({ text: '统计建议甲', tokens: 3 });
+  click('让模型分析汇总');
+  expect(await screen.findByText('统计建议甲')).toBeVisible();
+  click('接着聊并保存');
+  expect(vi.mocked(saveTopic).mock.calls.at(-1)![0].turns.at(-1)?.text).toBe('统计建议甲');
+  fill('请继续');
+  click('查看发送内容');
+  expect(document.querySelector('pre')!.textContent).toContain('统计建议甲');
+  click('查看发送内容');
+  click('引用项目或笔记');
+  fireEvent.keyDown(screen.getByLabelText('查找项目或笔记'), { key: 'Enter' });
+  click('查看发送内容');
+  expect(document.querySelector('pre')!.textContent).not.toMatch(/私有事项|统计建议甲|今天到期数/);
+});
+
+it('回答方式直接选择，点当前模式不反转，草稿不丢，统计保留本机提示', () => {
+  useAssistant.getState().update({ mode: 'model', config });
+  mount(blankScope());
+  const selected = (name: string) => screen.getByRole('button', { name, pressed: true });
+  expect(selected('本机规则')).toBeVisible();
+  fill('本周的专注时间');
+  click('AI 模型');
+  click('AI 模型');
+  expect(selected('AI 模型')).toBeVisible();
+  expect(screen.getByLabelText('向项目助理提问')).toHaveValue('本周的专注时间');
+  expect(screen.getByText('本次在本机统计')).toBeVisible();
+  expect(screen.queryByRole('button', { name: '查看发送内容' })).toBeNull();
+  fill('项目怎么排？');
+  expect(screen.getByRole('button', {name:'选择对话模型'})).toHaveTextContent(config.model);
+  click('本机规则');
+  expect(selected('本机规则')).toBeVisible();
+  expect(screen.queryByRole('button', {name:'选择对话模型'})).toBeNull();
+  expect(runModel).not.toHaveBeenCalled();
+});
+
+it('从展开的助理打开到期记录先收起聊天，定位到原页面，继续聊天保留问题', async () => {
+  const item = { ...data.dueItems[0], title: '验收证书', dueDate: todayIso(), endedAt: null };
+  useSandglassStore.setState({dueItems:[item]});
+  render(<AssistantHost />);
+  act(() => useAssistant.getState().open());
+  await screen.findByLabelText('向项目助理提问');
+  fill('最近有哪些到期事项？');
+  click('本机查询');
+  click('接着聊并保存');
+  click('放大');
+  const row = await screen.findByText('验收证书');
+  const scroller = row.closest('.as-body') as HTMLElement;
+  Object.defineProperties(scroller, { scrollHeight: { value: 2390 }, clientHeight: { value: 480 } });
+  scroller.scrollTop = 1910;
+  fireEvent.scroll(scroller);
+  fireEvent.click(row);
+  expect(useAssistant.getState().visible).toBe(false);
+  expect(useSandglassStore.getState().view).toBe('due');
+  expect(screen.queryByRole('dialog', {name:'编辑到期事项'})).toBeNull();
+  scroller.scrollTop = 0;
+  act(() => useAssistant.getState().open());
+  expect(await screen.findByText('验收证书')).toBeVisible();
+  expect(scroller.scrollTop).toBe(1910);
+  expect(screen.getByRole('button', { name: '还原' })).toBeVisible();
+});

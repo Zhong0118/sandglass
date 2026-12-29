@@ -129,6 +129,8 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   backStack: BackEntry[];
   /** 回到原页后要恢复的滚动位置，新页面挂上后由 App 套用 */
   pendingScroll: number | null;
+  pendingRow?: { view: 'due' | 'tasks' | 'projects'; id: string };
+  openRecord: (kind: 'due' | 'task', id: string) => void;
   /** 逾期整理弹窗 */
   triageOpen: boolean;
   reviewTab: 'day' | 'data' | 'archive';
@@ -380,6 +382,7 @@ export interface DueActions {
 
 export interface PersistenceActions {
   relocateMaterials: (moves: Relocation[]) => Promise<void>;
+  saveAssistantPlan: (edit: AssistantEdit) => Promise<() => Promise<void>>;
   saveSchedule: (edit: (data: ScheduleData) => ScheduleData, done: string, drag?: ScheduleRequest['drag']) => Promise<void>;
   hydrate: () => Promise<void>;
   /** 防抖保存（立即返回）；失败时弹出提示 */
@@ -400,3 +403,6 @@ export interface PersistenceActions {
 
 export type SetStore = StoreApi<SandglassStore>['setState'];
 export type GetStore = StoreApi<SandglassStore>['getState'];
+
+export type AssistantPatch = Partial<Pick<SandglassStore, 'projects' | 'tasks' | 'dailyReviews' | 'dueItems'>>;
+export type AssistantEdit = (state: SandglassStore) => AssistantPatch;

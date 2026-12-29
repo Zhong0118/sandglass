@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, ExternalLink, Keyboard, Monitor, Mouse, MousePointerClick, Pause, Play, RefreshCw, Route, Shuffle, SlidersHorizontal } from 'lucide-react';
 import { Dialog } from '../components/Dialog';
 import { DeviceSettings } from '../components/DeviceSettings';
@@ -69,7 +69,7 @@ function PeriodNote({ notes }: Pick<Stories, 'notes'>) {
 }
 
 export function ScreenTimeView() {
-  const { prefs: p, nativeError, error, busy, keymapGranted, keymapCheckedOn } = useDevice();
+  const { prefs: p, nativeError, error, busy, keymapGranted, keymapCheckedOn, range } = useDevice();
   const [settings, setSettings] = useState(false);
   const [tab, setTab] = useState<Tab>('overview');
   // 日期变化会重新加载数据，图表偏好跟随页面，选中的时段跟随数据。
@@ -81,10 +81,23 @@ export function ScreenTimeView() {
     const requested = useDevice.getState().range?.date;
     return requested === today ? undefined : requested;
   });
-  useEffect(() => { useDevice.setState({ range: undefined }); }, []);
+  const [target, setTarget] = useState<typeof range>();
+  useLayoutEffect(() => {
+    if (!range) return;
+    setSettings(false);
+    setTab(range.app ? 'apps' : 'overview');
+    setScope(range.scope);
+    setAnchor(range.date === today ? undefined : range.date);
+    setTarget(range.app ? range : undefined);
+    useDevice.setState({ range: undefined });
+  }, [range, today]);
   const date = anchor ?? today;
   const stress = isStressPreview();
   const { dates, days, data, failed } = useDeviceData(scope, date);
+  const locate = target?.date === date && target.scope === scope ? target.app : undefined;
+  useLayoutEffect(() => {
+    if (target && (!locate || data || failed)) setTarget(undefined);
+  }, [target, locate, data, failed]);
   const stories = useMemo(() => data && periodStories(data, scope, dates[0]), [data, scope, dates]);
   const previewOverride = useMemo(() => (stress ? previewKeyboardOverride() : undefined), [stress]);
   const keyboardSource = useMemo<KeyAggregateSource | undefined>(() => {
@@ -171,7 +184,7 @@ export function ScreenTimeView() {
     {(nativeError || error || failed) && <p role="alert" className="text-sm text-[var(--danger)]">{nativeError || error || '无法读取本机统计，请检查存储权限'}</p>}
     {data?.mouseUnavailable && <p role="status" className="device-sub">点击或滚轮统计暂时不可用，正在重试。其他记录不受影响。</p>}
     {data?.keyboardUnavailable && <p role="status" className="device-sub">键盘统计暂时不可用，正在重试。其他记录不受影响。</p>}
-    {!enabled ? empty('给今天留一份手记', '启用后可查看前台应用用时。记录只保存在本机，不进入工作台备份、助手或复盘评分。')
+    {!enabled ? empty('给今天留一份手记', '启用后可查看前台应用用时。记录只保存在本机，不进入工作台备份或复盘评分。沙雀可在本机汇总，只有你选择分析时才发送统计数字。')
       : !recording ? <>{empty('选择要记录的内容', inputHint())}<LegacyInput dates={dates}/></> : <>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Segmented label="屏幕时间视角" options={[...tabs]} value={tab} onChange={setTab}/>
@@ -232,7 +245,7 @@ export function ScreenTimeView() {
             setInput({ ...input, field });
             setTab('inputs');
           }}/>}
-          {screen && data.seconds > 0 && <Usage key={slot} data={data} scope={scope} detail={detail}
+          {screen && data.seconds > 0 && <Usage key={slot} data={data} scope={scope} detail={detail} locate={locate}
             chart={appChart} setChart={setAppChart} open={() => setTab('apps')}/>}
           {screen && !data.seconds && <p className="device-panel device-sub">{dates.includes(today) && !p.paused ? '前台活跃一小段时间后，用时会自动显示。闲置满 5 分钟、锁屏和睡眠期间不计入。' : '这一段还没有屏幕记录'}</p>}
           {!detail && screen && <FocusCompare data={data} scope={scope} date={date}/>}
