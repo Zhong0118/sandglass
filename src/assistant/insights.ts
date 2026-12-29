@@ -1,3 +1,4 @@
+import { focusSecondsIn } from '../domain/focusFacts';
 import { resolveScope } from '../domain/assistant/scope';
 import { taskLabels } from '../domain/assistant/context';
 import { queryTasks } from '../domain/workFacts';
@@ -270,11 +271,9 @@ export function reportFor(input: Data, scope: Scope, query: Query, endDay: numbe
     if (span <= 0 || f.endedAt <= start || f.startedAt >= end) continue;
     // 补记专注的起止时刻是估计，不能据此推断一天中的专注高峰。
     if (f.startedAt < start || f.endedAt >= end) crossesBoundary = true;
-    const seconds = (a: number, b: number) =>
-      Math.max(0, Math.min(b, f.endedAt) - Math.max(a, f.startedAt)) / span * f.durationMinutes * 60;
-    longest = Math.max(longest, Math.round(seconds(start, end)));
+    longest = Math.max(longest, focusSecondsIn(f, start, end));
     if (dates.length === 1 && f.source === 'manual') continue;
-    bars.forEach((b,i) => { b.seconds += Math.round(seconds(edges[i], edges[i+1])); });
+    bars.forEach((b,i) => { b.seconds += focusSecondsIn(f, edges[i], edges[i+1]); });
   }
   const peak = bars.reduce((a,b) => a.seconds >= b.seconds ? a : b);
   return { title: totals.focus ? scopeName + '专注 ' + duration(totals.focus) : '这段时间没有专注记录',

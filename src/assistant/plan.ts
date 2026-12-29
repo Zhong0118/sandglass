@@ -1,3 +1,4 @@
+import { focusFacts } from '../domain/focusFacts';
 import { resolveScope } from '../domain/assistant/scope';
 import { clean, namedProjects, taskLabels } from '../domain/assistant/context';
 import { buildTask, uid } from '../domain/taskPatch';
@@ -59,7 +60,7 @@ export function dayFacts(data: SandglassSnapshot, day: string, scope: Scope, goa
   if (!scope.projects.length && (named.length > 1 || (!named.length && /只看|只复盘|仅限/.test(goal)))) return '';
   const { tasks, projects, focusSessions } = named.length ? resolveScope(data, scope, named.map(p => p.id)) : view;
   const done = tasks.filter(t => t.done && t.completedAt && isoDateOfTs(t.completedAt) === day);
-  const minutes = focusSessions.filter(f => isoDateOfTs(f.endedAt) === day).reduce((sum, f) => sum + f.durationMinutes, 0);
+  const minutes = focusFacts(focusSessions, [day], 'ended').totalSeconds / 60;
   const delivered = projects.flatMap(p => p.deliverables.filter(d =>
     d.statusHistory.some(h => h.date === day && h.status === 'delivered')));
   return [done.length && '完成了' + done.slice(0, 5).map(t => '「' + t.title + '」').join('、'),

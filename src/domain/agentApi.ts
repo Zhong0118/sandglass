@@ -7,10 +7,11 @@
  */
 import { PROJECT_STATUS_LABEL, type Deliverable, type NoteItem, type Project, type SandglassSnapshot, type Task, type TimerSnapshot } from './types';
 import { phaseTaskCounts, runningFocusMinutes } from './telemetry';
+import { focusFacts } from './focusFacts';
 import { page, projectFacts, taskFactsFor, type PageOptions, type TaskFact } from './workFacts';
 import { isTodayTodo, liveTasks, personalTodos } from './projectStatus';
 import { phaseCode, phaseName, phaseOverdueDays } from './phase';
-import { resolveNoteRef } from './noteRefs';
+import { matchNote, noteLinks } from './noteFacts';
 import { deliverableMaterials, deliverableNotes, isNoteEvidence } from './deliverables';
 import { currentDeliverables, deliveryConfirmations } from './delivery';
 import { isoDateOfTs, shiftIso, todayIso } from '../utils/date';
@@ -265,7 +266,7 @@ export function getToday(s: SandglassSnapshot, now = new Date(), extras: AgentRe
   const doneToday = page(s.tasks.filter((t) => !t.personalTodoLane && t.done && t.completedAt && isoDateOfTs(t.completedAt) === today), options);
   // 和界面上的「今日专注」同一口径：加上正在计时这一轮已过的整分钟
   const focusMinutes =
-    s.focusSessions.filter((f) => isoDateOfTs(f.endedAt) === today).reduce((acc, f) => acc + f.durationMinutes, 0) +
+    focusFacts(s.focusSessions, [today], 'ended').totalSeconds / 60 +
     runningFocusMinutes(extras.timer, now.getTime());
   const mine = personalTodos(s.tasks, today).pending;
   const review = s.dailyReviews.find((r) => r.date === today) ?? null;
@@ -342,36 +343,26 @@ export function focusStats(s: SandglassSnapshot, opts: { days?: number } = {}, n
   const today = todayIso(now);
   const start = shiftIso(today, -(days - 1));
   const titles = new Map(s.projects.map((p) => [p.id, p.title]));
-  const byDay = new Map<string, number>();
-  const byProject = new Map<string | null, number>();
-  for (const f of s.focusSessions) {
-    const day = isoDateOfTs(f.endedAt);
-    if (day < start || day > today) continue;
-    byDay.set(day, (byDay.get(day) ?? 0) + f.durationMinutes);
-    byProject.set(f.projectId, (byProject.get(f.projectId) ?? 0) + f.durationMinutes);
-  }
-  const daily = Array.from({ length: days }, (_, i) => {
-    const d = shiftIso(start, i);
-    return { date: d, minutes: byDay.get(d) ?? 0 };
-  });
+  const dates = Array.from({ length: days }, (_, i) => shiftIso(start, i));
+  const facts = focusFacts(s.focusSessions, dates, 'ended');
+  const daily = facts.daily.map(({ date, seconds }) => ({ date, minutes: seconds / 60 }));
   const completed = s.tasks.filter((t) => !t.personalTodoLane && t.done && t.completedAt && isoDateOfTs(t.completedAt) >= start).length;
   return {
     from: start,
     to: today,
-    totalMinutes: daily.reduce((a, d) => a + d.minutes, 0),
+    totalMinutes: facts.totalSeconds / 60,
     activeDays: daily.filter((d) => d.minutes > 0).length,
     completedTasks: completed,
     daily,
-    byProject: [...byProject].map(([projectId, minutes]) => ({
-      projectId, project: titles.get(projectId ?? '') ?? '（无项目）', minutes,
-    })).sort((a, b) => b.minutes - a.minutes),
+    byProject: facts.byProject.map(({ projectId, seconds }) => ({
+      projectId, project: titles.get(projectId ?? '') ?? '（无项目）', minutes: seconds / 60,
+    })),
   };
 }
 
 function noteRefs(s: SandglassSnapshot, n: NoteItem) {
   const p = n.projectId ? s.projects.find((x) => x.id === n.projectId) : undefined;
-  return n.refs.map(r => resolveNoteRef(r, p, s.tasks)).filter(r => r !== null)
-    .map(({ ref, label }) => ({ kind: ref.kind, id: ref.id, label, ...(ref.kind === 'deliverable' && ref.evidence && { evidence: true }) }));
+  return noteLinks(n, p, s.tasks);
 }
 
 export function searchNotes(s: SandglassSnapshot, opts: { query?: string; projectId?: string; limit?: number }) {
@@ -383,15 +374,14 @@ export function searchNotes(s: SandglassSnapshot, opts: { query?: string; projec
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, opts.limit ?? 20)
     .map((n) => {
-      const body = n.content.replace(/\s+/g, ' ').trim();
-      const at = q ? Math.max(0, body.toLowerCase().indexOf(q) - 40) : 0;
+      const { snippet } = matchNote(n.title, n.content, q ?? '', 160)!;
       return {
         id: n.id,
         title: n.title || '无标题',
         project: titles.get(n.projectId ?? '') ?? null,
         template: n.template,
         updatedOn: isoDateOfTs(n.updatedAt),
-        snippet: (at > 0 ? '…' : '') + body.slice(at, at + 160) + (body.length > at + 160 ? '…' : ''),
+        snippet,
       };
     });
 }

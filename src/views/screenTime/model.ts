@@ -1,3 +1,4 @@
+import { focusFacts } from '../../domain/focusFacts';
 import type { FocusSession } from '../../domain/types';
 import type { Counter, DeviceDay } from '../../platform/screenTime';
 import { getMonthGrid, getWeekDates, parseIsoDate } from '../../utils/date';
@@ -32,19 +33,13 @@ export function summarize(days: DeviceDay[], sessions: FocusSession[]) {
   const combos = counter();
   const hourly = days.length === 1;
   const bins = hourly ? Array.from({ length: 24 }, (_, i) => bin(i + ' 时')) : days.map(d => bin(d.date.slice(5)));
-  let screenDays = 0, focus = 0, overlap = 0;
+  const { byProject, totalSeconds: focus } = focusFacts(sessions, days.map(d => d.date), 'elapsed');
+  for (const { projectId, seconds } of byProject) if (projectId) projectFocus[projectId] = seconds;
+  let screenDays = 0, overlap = 0;
   for (const [i, day] of days.entries()) {
     const start = parseIsoDate(day.date);
     const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1).getTime();
     const intervals = sessions.filter(f => f.startedAt < end && f.endedAt > +start);
-    for (const f of intervals) {
-      const length = f.endedAt - f.startedAt;
-      if (length <= 0) continue;
-      const fraction = (Math.min(f.endedAt, end) - Math.max(f.startedAt, +start)) / length;
-      const elapsed = Math.round(f.durationMinutes * 60 * fraction);
-      focus += elapsed;
-      if (f.projectId && elapsed) add(projectFocus, f.projectId, elapsed);
-    }
     if (Object.keys(day.apps).length) screenDays++;
     for (const [slot, counts] of Object.entries(day.apps)) {
       const minute = Number(slot);

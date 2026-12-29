@@ -9,6 +9,7 @@ export type AssistantSource = {
   id: string;
   label: string;
   projectId?: string;
+  line?: number;
   focus?: boolean;
   minutes?: number;
   action?: string;

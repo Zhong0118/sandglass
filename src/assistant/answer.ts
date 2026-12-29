@@ -1,3 +1,4 @@
+import { noteText } from '../domain/assistant/notes';
 import { insightQuery } from './insights';
 import { answerLocally, type AssistantSource } from '../domain/assistant';
 import { clean, namedProjects, taskLabels } from '../domain/assistant/context';
@@ -108,7 +109,7 @@ export function modelMaterials(data: SandglassSnapshot, scope: Scope) {
     };
   });
   // 检索授权不是批量发送授权。首轮只带用户直接引用的笔记。
-  const notes = view.notes.filter(n => scope.notes.includes(n.id)).map(n => ({ 笔记: short(n.title), 节选: short(n.content) }));
+  const notes = view.notes.filter(n => scope.notes.includes(n.id)).map(n => ({ 笔记: short(noteText(n.title)), 节选: short(noteText(n.content)) }));
   return {
     项目概览: overview ? projects : undefined, 项目资料: overview ? undefined : projects, 授权笔记: notes.length ? notes : undefined,
     独立任务: independent ? { 任务: short(independent.title), 状态: taskLabels[independent.boardStatus],

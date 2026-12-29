@@ -1,8 +1,10 @@
+import { noteText } from './notes';
+import { matchNote } from '../noteFacts';
 import { isoDateOfTs } from '../../utils/date';
 import { projectTimeline } from '../activity';
 import { deliveryVersions } from '../delivery';
 import type { AssistantSource } from '../assistant';
-import { answerList, brief, clean, response, source, waitReason, waiting, type Context } from './context';
+import { answerList, clean, response, source, waitReason, waiting, type Context } from './context';
 
 function keyword(c: Context) {
   const quote = /[「“"『]([^」”"』]+)[」”"』]/.exec(c.question);
@@ -25,15 +27,12 @@ export function historyAnswer(c: Context) {
   function add(ref: AssistantSource, body: string, date: string, direct = false) {
     if (notesOnly && ref.kind !== 'note' || reviewOnly && ref.kind !== 'review') return;
     if (target && ['note', 'review', 'session'].includes(target.kind) && (target.kind !== ref.kind || target.id !== ref.id)) return;
-    const safe = clean(body);
-    const index = safe.toLowerCase().indexOf(term);
-    const title = ref.label.toLowerCase().includes(term);
-    if (!safe && !title || (term && index < 0 && !title)) return;
     if (!term && !direct && !notesOnly && !reviewOnly && !target && !reason && !/历史|上次|记录/.test(c.question)) return;
-    const start = Math.max(0, index - 22);
-    const snippet = (start ? '…' : '') + brief(safe.slice(start), 88);
-    const score = (direct ? 4 : 0) + (title && term ? 2 : 0) + (index >= 0 && safe ? 1 : 0);
-    hits.push({ ref, score, date, snippet });
+    const note = ref.kind === 'note';
+    const hit = matchNote(ref.label, note ? noteText(body) : clean(body), term, note ? 120 : 88);
+    if (!hit || (!hit.inText && !hit.inTitle)) return;
+    const score = (direct ? 4 : 0) + (hit.inTitle ? 2 : 0) + Number(hit.inText);
+    hits.push({ ref: note ? { ...ref, line: hit.line } : ref, score, date, snippet: hit.snippet });
   }
 
   const task = c.task;
@@ -42,7 +41,7 @@ export function historyAnswer(c: Context) {
   for (const n of c.notes) {
     const direct = n.refs.some(r => r.kind === 'task' ? r.id === task?.id :
       r.kind === 'milestone' ? r.id === phase : r.id === deliveryId);
-    add(source('note', n, n.projectId), n.content.replace(/!\[[^\]]*\]\([^)]*\)/g, '〔图片〕'), isoDateOfTs(n.updatedAt), direct);
+    add(source('note', { id: n.id, title: noteText(n.title) }, n.projectId), n.content, isoDateOfTs(n.updatedAt), direct);
   }
   for (const r of c.dailyReviews) {
     add(source('review', { id: r.date, title: r.date + ' 复盘' }),
@@ -84,7 +83,7 @@ export function historyAnswer(c: Context) {
   for (const { ref, snippet, date } of hits) {
     if (picked.some(r => r.id === ref.id && r.kind === ref.kind && r.projectId === ref.projectId)) continue;
     const current = ref.kind === 'deliverable' && c.projects.find(p => p.id === ref.projectId)?.deliverables.find(d => d.id === ref.id);
-    const detail = [date, snippet && '「' + snippet + '」', current && current.status === 'rework' && '当前需返工'].filter(Boolean).join(' · ');
+    const detail = [date, ref.line && '第 ' + ref.line + ' 行', snippet && '「' + snippet + '」', current && current.status === 'rework' && '当前需返工'].filter(Boolean).join(' · ');
     picked.push({ ...ref, detail });
     if (picked.length === 5) break;
   }

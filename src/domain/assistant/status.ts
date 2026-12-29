@@ -3,7 +3,8 @@ import { projectTimeline } from '../activity';
 import { computeAttention, pauseLabel } from '../attention';
 import { calendarDate, taskSlot } from '../calendar';
 import { projectFacts, taskFactsFor } from '../workFacts';
-import { phaseTaskCounts, isManualSession } from '../telemetry';
+import { focusFacts } from '../focusFacts';
+import { phaseTaskCounts } from '../telemetry';
 import { projectWork } from '../workProgress';
 import type { AssistantSource } from '../assistant';
 import { DELIVERABLE_STATUS_LABEL, type Milestone, type Project, type Task } from '../types';
@@ -181,8 +182,9 @@ export function endDay(c: Context) {
     sources.push(...done.map(t => source('task', t, t.projectId)));
   }
   if (sessions.length) {
-    const manual = sessions.filter(isManualSession).reduce((n, s) => n + s.durationMinutes, 0);
-    lines.push(`专注 ${sessions.length} 次，共 ${sessions.reduce((n, s) => n + s.durationMinutes, 0)} 分钟` +
+    const facts = focusFacts(sessions, [c.today], 'ended');
+    const manual = facts.manualSeconds / 60;
+    lines.push(`专注 ${sessions.length} 次，共 ${facts.totalSeconds / 60} 分钟` +
       (manual ? `，含补记 ${manual} 分钟。` : '。'));
     sources.push(...sessions.map(s => source('session', { id: s.id, title: `专注 ${s.durationMinutes} 分钟` }, s.projectId)));
   }
