@@ -3,10 +3,10 @@ import { brief, source, taskLabels } from '../domain/assistant/context';
 import { queryNotes } from '../domain/assistant/notes';
 import { resolveScope, type Scope } from '../domain/assistant/scope';
 import { currentDeliverables, deliveryConfirmations } from '../domain/delivery';
-import { focusFacts } from '../domain/focusFacts';
+import { focusFacts, focusSecondsIn } from '../domain/focusFacts';
 import { DELIVERABLE_STATUS_LABEL, type Deliverable, type DeliverableStatus, type SandglassSnapshot, type TaskBoardStatus } from '../domain/types';
 import { page, projectFacts, queryTasks } from '../domain/workFacts';
-import { daysFromToday, isoDateOfTs, shiftIso, todayIso } from '../utils/date';
+import { daysFromToday, isoDateOfTs, parseIsoDate, shiftIso, todayIso } from '../utils/date';
 import type { ToolCall } from '../platform/assistantModel';
 
 const id = { type: 'string', maxLength: 128 };
@@ -178,10 +178,14 @@ function readFacts(data: SandglassSnapshot, scope: Scope, call: ToolCall, now: D
     case 'focus': {
       const dates = Array.from({ length: daysFromToday(to, from) + 1 }, (_, i) => shiftIso(from, i));
       const { sessionIds, byProject, ...facts } = focusFacts(view.focusSessions, dates, basis);
+      const start = +parseIsoDate(from), end = +parseIsoDate(shiftIso(to, 1));
       for (const id of sessionIds.slice(0, 8)) {
         const f = view.focusSessions.find(f => f.id === id)!;
         const owner = view.projects.find(p => p.id === f.projectId);
-        sources.push({ kind: 'session', id, label: owner ? brief(owner.title) : '专注记录', detail: isoDateOfTs(f.endedAt).slice(5) + ' 专注 ' + Math.round(f.durationMinutes) + ' 分钟' });
+        const partial = basis === 'elapsed' && (f.startedAt < start || f.endedAt > end);
+        const detail = isoDateOfTs(f.endedAt).slice(5) + (partial
+          ? ' 结束 · 时段内 ' + Math.round(focusSecondsIn(f, start, end) / 60) + ' 分钟，整轮 ' : ' 专注 ') + Math.round(f.durationMinutes) + ' 分钟';
+        sources.push({ kind: 'session', id, label: owner ? brief(owner.title) : '专注记录', detail });
       }
       return { output: { ...facts, sessions: sessionIds.length, projects: page(byProject, options) }, sources };
     }

@@ -57,7 +57,7 @@ function TaskRow({ task, project, today, layout, sort }: { sort: TaskOrder; task
       </div>
     </div>,
     priority: <span style={{ color: colors[task.priority] }}>{priorities[task.priority]}</span>,
-    due: <DraftDate mark={`task:${task.id}`} name={task.title}><span className="num" style={{ color: overdue ? 'var(--danger)' : undefined }}>{overdue && '逾期 '}{task.dueDate?.slice(5) ?? '—'}</span></DraftDate>,
+    due: task.dueDate ? <DraftDate mark={`task:${task.id}`} name={task.title}><span className="num" style={{ color: overdue ? 'var(--danger)' : undefined }}>{overdue && '逾期 '}{task.dueDate.slice(5)}</span></DraftDate> : '—',
     status: <span className="inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-[var(--radius-sm)] px-1 py-0.5 text-[11px] font-medium"
       style={{ color: TASK_TONE[task.boardStatus].fg, background: TASK_TONE[task.boardStatus].bg }}>
       <StatusMark status={task.boardStatus} size={12} />

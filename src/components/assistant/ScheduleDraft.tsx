@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Lock } from 'lucide-react';
 import { useMarks, type DateChange, type MarkKey } from '../../assistant/marks';
-import { keyOf, planSchedule, scheduleGraph, type Choices, type ScheduleRequest, type Target } from '../../domain/schedule';
+import { keyOf, planSchedule, scheduleGraph, type Choices, type ScheduleRequest, type ScheduleRow, type Target } from '../../domain/schedule';
 import { commitSchedule, initialChoice } from '../../domain/scheduleDraft';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { shiftIso, todayIso } from '../../utils/date';
@@ -19,6 +19,12 @@ function toggled(values: Set<string>, keys: string[], on: boolean) {
   return next;
 }
 
+// 初次勾选和重新勾选用同一组日期，不能因为截止日还在未来就挪走过去的排期。
+function fieldsFor(row: ScheduleRow, today: string) {
+  if (!row.target.taskId) return row.end && row.end >= today ? [row.key] : [];
+  return [...(row.start && row.start >= today ? [row.key + 'plan'] : []), ...(row.end && row.end >= today ? [row.key + 'due'] : [])];
+}
+
 /** 用现有顺延规则算出改动，同一份结果既列在纸上，也标在页面原来的行上 */
 export function ScheduleDraft({ request, keepDeadline, visible, children }: {
   request: ScheduleRequest; keepDeadline?: boolean; visible: boolean; children: (api: DraftApi, list: ReactNode) => ReactNode;
@@ -27,16 +33,12 @@ export function ScheduleDraft({ request, keepDeadline, visible, children }: {
   const tasks = useSandglassStore(s => s.tasks);
   const graph = useMemo(() => scheduleGraph({ projects, tasks }, request), [projects, tasks, request]);
   const { root } = graph;
+  const [today] = useState(todayIso);
   const [choice, choose] = useState<Choices>(() => {
     const base = initialChoice(root, { ...request, scope: request.scope ?? (request.target.taskId || request.target.milestoneId ? undefined : 'linked') });
     if (keepDeadline) base.toggleDeadline.add(request.target.projectId);
     // 说「往后挪」通常连同没做完的内容。已经过去的日期保持原样，都可以在预览里逐项改。
-    const today = todayIso();
-    for (const { row, task } of planSchedule(graph, base)?.extras ?? []) {
-      if (!task) { if (row.end && row.end >= today) base.fields.add(row.key); continue; }
-      if (row.start && row.start >= today) base.fields.add(row.key + 'plan');
-      if (row.end && row.end >= today) base.fields.add(row.key + 'due');
-    }
+    for (const { row } of planSchedule(graph, base)?.extras ?? []) for (const key of fieldsFor(row, today)) base.fields.add(key);
     return base;
   });
   const plan = useMemo(() => planSchedule(graph, choice), [graph, choice]);
@@ -45,19 +47,22 @@ export function ScheduleDraft({ request, keepDeadline, visible, children }: {
     const flip = (group: 'skip' | 'fields' | 'toggleDeadline', keys: string[], on: boolean) => () => choose(c => ({ ...c, [group]: toggled(c[group], keys, on) }));
     const shift = (days: number) => choose(c => shiftIso(c.date, days) > root.end! ? { ...c, date: shiftIso(c.date, days) } : c);
     const out: Row[] = [];
-    for (const r of plan.rows) if (r.end && r.nextEnd) {
+    for (const r of plan.rows) {
+      const from = r.end ?? r.start, to = r.nextEnd ?? r.nextStart;
+      if (!from || !to) continue;
       const on = plan.moves.has(r.key);
       out.push({ key: markKey(r.target), name: r.via && r.project && !r.target.taskId && r.project.id !== root.target.projectId ? r.project.title + ' · ' + r.name : r.name,
-        kind: r.target.taskId ? '任务' : r.target.milestoneId ? '阶段' : '项目', from: r.end, to: r.nextEnd, on, ...(r.start && r.nextStart && { start: { from: r.start, to: r.nextStart } }),
+        kind: r.target.taskId ? '任务' : r.target.milestoneId ? '阶段' : '项目', from, to, on, ...(r.start && r.nextStart && { start: { from: r.start, to: r.nextStart } }),
         ...(r.key === root.key ? { shift } : r.reason ? {} : { toggle: flip('skip', [r.key], on) }) });
     }
     for (const { row, task } of plan.extras) {
-      const from = row.end ?? row.start;
-      if (!from) continue;
-      const keys = task ? [...(row.start ? [row.key + 'plan'] : []), ...(row.end ? [row.key + 'due'] : [])] : [row.key];
-      const on = keys.some(k => choice.fields.has(k));
+      const keys = fieldsFor(row, today);
+      const from = row.end && row.end >= today ? row.end : row.start;
+      if (!from || !keys.length) continue;
+      const move = plan.moves.get(row.key);
+      const on = !!move;
       out.push({ key: markKey(row.target), name: row.name, kind: task ? '任务' : '阶段', from, to: shiftIso(from, plan.delta), on, toggle: flip('fields', keys, !on),
-        ...(!task && row.start && { start: { from: row.start, to: plan.moves.get(row.key)?.nextStart ?? row.start } }) });
+        ...(row.start && { start: { from: row.start, to: move?.nextStart ?? row.start } }) });
     }
     for (const [id, { project, end }] of plan.ext) if (project.deadline) {
       const on = plan.moves.has(keyOf({ projectId: id }));
@@ -65,7 +70,7 @@ export function ScheduleDraft({ request, keepDeadline, visible, children }: {
         toggle: () => choose(c => ({ ...c, toggleDeadline: toggled(c.toggleDeadline, [id], !c.toggleDeadline.has(id)) })) });
     }
     return out;
-  }, [plan, root, choice.fields]);
+  }, [plan, root, today]);
   useEffect(() => {
     if (!visible || !rows.length) return;
     useMarks.setState({ dates: new Map(rows.map(r => [r.key, r])) });

@@ -129,6 +129,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
       fail('引用范围已变更，原请求已停止');
     }
     setThread([]);
+    setWalk(undefined);
     select(t => t && endNoteSearch(t));
     edit(d => ({ ...d, scope: refs }));
   }, []);
@@ -193,6 +194,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   }, []);
   useEffect(() => {
     setThread([]);
+    setWalk(undefined);
     if (job.current) {
       interrupt();
       fail('配置已更改，原请求已停止');
@@ -356,7 +358,8 @@ export default function Conversation({ launch, visible, quiet, paused }: {
         const checked = result.steps.length > 0 || !!result.stop;
         const reply: Turn = { ...turn, ...result, model: config.model, local: checked ? undefined : turn.text,
           sources: checked && !turn.sources.some(s => s.focus) ? result.steps.flatMap(step => step.sources) : turn.sources };
-        setThread(contextTurn ? [...thread, reply] : [reply]);
+        // 等待期间用户可能已从发送范围移除上文。
+        setThread(current => contextTurn ? [...current, reply] : [reply]);
         if (turn.report && topic) {
           const updated = { ...topic, updated: Date.now(), turns: [...topic.turns.slice(0, -1), reply] };
           select(updated);
@@ -429,7 +432,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   const single = !history && (topic?.turns.length ?? 0) + (busy || planning ? 1 : 0) < 2;
   return <>{walk && visible && <WalkStrip turn={walk.turn} list={walk.list} at={walk.at} go={at => setWalk({ ...walk, at })} back={() => setWalk(undefined)} paused={paused || quiet}/>}
   <Frame keep={quick && topic && !busy && !history ? () => { setQuick(false); void save(topic); } : undefined} hidden={!shown} quick={small} single={single} history={history} title={title}
-    filter={<ProjectFilter filter={filter} set={setFilter}/>} state={frameState} paused={paused || quiet || !shown} busy={busy || planState === 'thinking'} onHistory={() => showHistory(!history)}
+    filter={<ProjectFilter filter={filter} set={setFilter}/>} state={frameState} paused={paused || quiet || !shown} busy={busy || planned} onHistory={() => showHistory(!history)}
     onNew={topic || planning ? startNew : undefined} close={cancel}>
     {storage && <p role="status" className="as-failure">{storage}</p>}
     {history && <History topics={topics} filter={filter} set={setFilter} select={openTopic} fresh={startNew}
@@ -451,13 +454,13 @@ export default function Conversation({ launch, visible, quiet, paused }: {
           const canAdjust = !busy && !text && !planning && turn === last && sameScope(turn.scope, scope);
           const previousMinutes = prior?.sources[0]?.minutes;
           return <div key={topic.id + ':' + i} className={'as-slot' + (hit === i ? ' as-hit' : '')}>
-            <Reply analysis={turn === last && canAnalyze && !busy && !text && model && prefs.mode === 'model' ? { config, run: analyze } : undefined}
+            <Reply analysis={turn === last && canAnalyze && !busy && !planned && !text && model && prefs.mode === 'model' ? { config, run: analyze } : undefined}
               turn={turn} prior={prior} superseded={i < recentTimed} walk={go}
               split={canAdjust ? split : undefined}
               restore={canAdjust && previousMinutes && prior.sources[0]?.focus && duration(prior.question) &&
                 previousMinutes > (turn.sources[0]?.minutes ?? 0) ? () => ask(model, '我又有 ' + previousMinutes + ' 分钟，怎么安排？') : undefined}
               shorten={canAdjust ? () => ask(model, '只剩 15 分钟，建议先做什么？') : undefined}
-              follow={busy ? undefined : follow}/>
+              follow={busy || planned ? undefined : follow}/>
           </div>;
         })}
         {busy && <div className="as-slot"><div className="as-stream as-turn">

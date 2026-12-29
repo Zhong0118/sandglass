@@ -25,9 +25,10 @@ export function DraftDate({ mark, name, children }: { mark: MarkKey; name: strin
 }
 
 /** 日历里没有放日期的地方，只写挪了几天 */
-export function DraftShift({ mark }: { mark: MarkKey }) {
+export function DraftShift({ mark, planned }: { mark: MarkKey; planned?: boolean }) {
   const change = useMarks(s => s.dates?.get(mark));
-  return change?.on ? <span className="sg-shift">+{daysFromToday(change.to, change.from)} 天</span> : null;
+  const date = planned ? change?.start : change;
+  return change?.on && date && date.to !== date.from ? <span className="sg-shift">+{daysFromToday(date.to, date.from)} 天</span> : null;
 }
 
 /** 甘特上的新期限：原来的条不动，下沿画出新的起止，末端可以勾掉 */

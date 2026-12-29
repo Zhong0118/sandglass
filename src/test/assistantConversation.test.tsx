@@ -1,4 +1,4 @@
-import { todayIso } from '../utils/date';
+import { shiftIso, todayIso } from '../utils/date';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createSeedSnapshot } from '../data/seed';
@@ -12,6 +12,8 @@ import { useMarks } from '../assistant/marks';
 import { modelStatus, runModel } from '../platform/assistantModel';
 import { AssistantEntry, AssistantHost } from '../components/assistant/Entry';
 import Conversation from '../components/assistant/Conversation';
+import { MarkdownText } from '../components/MarkdownText';
+import { DraftSteps } from '../components/DraftMark';
 
 vi.mock('../platform/assistantModel', () => ({ runModel: vi.fn(), modelStatus: vi.fn() }));
 vi.mock('../assistant/topics', async importOriginal => ({
@@ -455,7 +457,10 @@ it('服务变更不沿用旧授权，明确关闭概览只发送问题', async (
   expect(document.querySelector('pre')!.textContent).not.toContain('旧服务答复');
 });
 
-it('空档建议给出能启动的任务和按可用时间分配的步骤，缩短后只留一个主操作', () => {
+it('空档建议给出能启动的任务和按可用时间分配的步骤，缩短后只留一个主操作', ({ onTestFinished }) => {
+  // 距午夜不足 30 分钟时会按当天剩余时间截短。
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date().setHours(9, 0) });
+  onTestFinished(() => { vi.useRealTimers(); });
   const task = { ...data.tasks[0], title: '核对入口', projectId: project.id, milestoneId: null, done: false,
     scheduledDate: null, scheduledStart: null, scheduledEnd: null, waitingOn: null, waitingFor: null, personalTodoLane: null,
     boardStatus: 'todo' as const, estimatedMinutes: 30, estimateSource: 'manual' as const };
@@ -481,6 +486,22 @@ it('同一服务连续追问可以指回第一轮，移除上下文后不再发�
   expect(document.querySelector('pre')!.textContent).toContain('第一轮上下文回复');
   click('移除上轮问答');
   expect(document.querySelector('pre')!.textContent).not.toContain('第一轮上下文回复');
+});
+
+it('等待回复期间移除的上文不会在下一轮重新发送', async () => {
+  let finish!: (r: { text: string; tokens: number }) => void;
+  vi.mocked(runModel).mockResolvedValueOnce({ text: '首轮私有上下文', tokens: 1 })
+    .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  sendFirst();
+  await screen.findByText('首轮私有上下文');
+  fill('继续问');
+  click('发送');
+  click('移除上轮问答');
+  await act(async () => finish({ text: '本次回复', tokens: 1 }));
+  fill('下一问');
+  click('查看发送内容');
+  expect(document.querySelector('pre')!.textContent).toContain('本次回复');
+  expect(document.querySelector('pre')!.textContent).not.toContain('首轮私有上下文');
 });
 
 it('第八轮仍保留早期要求，长答不丢末尾结论，并可移除历史', async () => {
@@ -513,6 +534,27 @@ it('最小化再打开仍可核对刚才手改过的规划草案', () => {
   expect(screen.queryByRole('dialog')).toBeNull();
   view.rerender(show(true));
   expect(screen.getByDisplayValue('手改的交付范围')).toBeVisible();
+  click('新话题');
+  expect(screen.getByDisplayValue('手改的交付范围')).toBeVisible();
+  click('不用了');
+  expect(screen.getByLabelText('向项目助理提问')).toHaveValue('/计划 春季试映');
+  expect(screen.getByRole('button', { name: '切换话题' })).toBeEnabled();
+});
+
+it('任务行内编辑同步到纸面，Esc 返回后取消会恢复提问，不改原任务', () => {
+  const task = { ...data.tasks[0], title: '校对表格', projectId: project.id, done: false, subtasks: [] };
+  useSandglassStore.setState({ tasks: [task] });
+  render(<><Conversation launch={{ scope }} visible quiet={false} paused/><DraftSteps taskId={task.id}/></>);
+  fill('/拆解 校对表格');
+  click('提问');
+  click('生成草案');
+  fireEvent.change(screen.getByLabelText('步骤 1'), { target: { value: '逐行核对单位' } });
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.getAllByLabelText('子步骤内容')[0]).toHaveValue('逐行核对单位');
+  click('不用了');
+  expect(useMarks.getState().steps).toBeUndefined();
+  expect(useSandglassStore.getState().tasks[0]).toBe(task);
+  expect(screen.getByLabelText('向项目助理提问')).toHaveValue('/拆解 校对表格');
 });
 
 it('问到期事项会从本机调取记录，模型不自动获得到期明细', async () => {
@@ -596,7 +638,7 @@ it('回答方式直接选择，点当前模式不反转，草稿不丢，统计�
 
 it('从展开的助理打开到期记录先收起聊天，定位到原页面，继续聊天保留问题', async () => {
   const item = { ...data.dueItems[0], title: '验收证书', dueDate: todayIso(), endedAt: null };
-  useSandglassStore.setState({dueItems:[item]});
+  useSandglassStore.setState({ dueItems: [item, { ...item, id: 'next', title: '续订', dueDate: shiftIso(todayIso(), 1) }] });
   render(<AssistantHost />);
   act(() => useAssistant.getState().open());
   await screen.findByLabelText('向项目助理提问');
@@ -613,6 +655,10 @@ it('从展开的助理打开到期记录先收起聊天，定位到原页面，�
   // 清单里的记录也折成细台逐条看，工作台那一行标上编号。
   expect(screen.queryByLabelText('向项目助理提问')).not.toBeVisible();
   expect(screen.getByRole('button', { name: '回到回答' })).toBeVisible();
+  expect(useMarks.getState().mark).toMatchObject({ key: 'due:' + item.id, number: 1 });
+  fireEvent.keyDown(window, { key: 'ArrowRight' });
+  expect(useMarks.getState().mark).toMatchObject({ key: 'due:next', number: 2 });
+  fireEvent.keyDown(window, { key: 'ArrowLeft' });
   expect(useMarks.getState().mark).toMatchObject({ key: 'due:' + item.id, number: 1 });
   expect(useSandglassStore.getState().view).toBe('due');
   expect(screen.queryByRole('dialog', {name:'编辑到期事项'})).toBeNull();
@@ -809,6 +855,33 @@ it('模型查待验收后按原交付物追问评审，先显示步骤，回跳�
   expect(inPanel('按需检索关联笔记')).toHaveAttribute('aria-pressed', 'false');
   expect(screen.getByRole('button', { name: /^1\s*笔记片段已清除$/ })).toBeDisabled();
   expect(document.body).not.toHaveTextContent('第二条需补单位');
+});
+
+it('Markdown 链接不能冒充未查到的编号或指向另一条依据', () => {
+  const open = vi.fn();
+  render(<MarkdownText file text="正文[1] [说明](#cite-99) [2](#cite-1)" cite={{ numbers: new Set([1, 2]), open }}/>);
+  expect(screen.getAllByRole('button')).toHaveLength(1);
+  press('依据 1');
+  expect(open).toHaveBeenCalledWith(1);
+});
+
+it('在细台查看笔记时解除关联，旧片段和页面编号一起失效', async () => {
+  const { data, projectId } = agentFixture();
+  useSandglassStore.setState({ ...data, openNote: vi.fn() });
+  useAssistant.getState().update({ mode: 'model', config });
+  vi.mocked(runModel).mockResolvedValueOnce(lookup('notes', { query: '第二条' }))
+    .mockResolvedValueOnce({ text: '第二条需补单位[1]。', tokens: 1 });
+  mount({ projects: [projectId], notes: [] });
+  click('AI 模型');
+  click('按需检索关联笔记');
+  fill('查评审第二条');
+  click('发送');
+  fireEvent.click(await screen.findByRole('button', { name: '依据 1' }));
+  expect(useMarks.getState().mark?.key).toBe('note:note');
+  act(() => useSandglassStore.setState({ notes: [{ ...data.notes[0], refs: [] }] }));
+  expect(document.body).not.toHaveTextContent('第二条需补单位');
+  expect(useMarks.getState().mark).toBeUndefined();
+  expect(screen.getByLabelText('向项目助理提问')).toBeVisible();
 });
 
 it('关联笔记里的指令不能扩大权限或调用写方法，撤权清除模型复述和回跳', async () => {

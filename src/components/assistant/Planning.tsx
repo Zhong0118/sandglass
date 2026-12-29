@@ -20,6 +20,7 @@ import { Strip } from './Strip';
 const get = useSandglassStore.getState;
 const modes = (Object.keys(planKinds) as PlanKind[]).map(value => ({ value, label: planKinds[value] }));
 const fixed = /(?:截止|交付|上线|项目)(?:日期?|时间)?[^，,。；]{0,4}(?:不动|不变|别动|不能动|不要动|不改|别改)/;
+const unchanged = /不动|不变|别动|不能动|不延期|不要动|不改|别改/;
 const said = (text: string) => text.trim().replace(/^\/(?:计划|拆解|排期|顺延|复盘)\s*/, '');
 type Props = {
   onState?: (state: 'idle' | 'thinking' | 'pending' | 'done') => void; initial: PlanKind; text: string; scope: Scope; config?: ModelConfig; back: () => void;
@@ -50,12 +51,11 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock, p
   const [goal, setGoal] = useState(() => said(text)
     .replace(kind === 'review' ? /^(?:请)?(?:帮我)?(?:写|生成|整理|追加|做)(?:一下|一份|今天|今日|的)*复盘[，,：:\s]*/ :
       kind === 'steps' ? /^(?:请)?(?:帮我)?(?:拆解|拆分)(?:一下)?[，,：:\s]*/ : /^(?:请)?(?:帮我)?(?:创建|新建)(?:一个)?项目[：:\s]*/, '').slice(0, 120));
+  const parts = goal.split(/[，,。；]/);
   const [projectId, setProject] = useState(() => {
     if (kind === 'project' && /(?:创建|新建).*项目/.test(text)) return '';
     if (scope.taskId) return scope.projects[0] ?? '';
-    return namedProjects(projects, text).find(p =>
-      !text.split(/[，,。；]/).some(part =>
-      part.includes(p.title) && /不动|不变|别动|不能动|不延期|不要动/.test(part)))?.id || scope.projects[0] ||
+    return namedProjects(projects, text).find(p => !parts.some(part => part.includes(p.title) && unchanged.test(part)))?.id || scope.projects[0] ||
       (kind === 'schedule' ? projects[0]?.id : '') || '';
   });
   const project = projects.find(p => p.id === projectId);
@@ -64,14 +64,17 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock, p
     return !projectId || t.projectId === projectId;
   });
   // 「上线日别动」说的是不改什么，不能据此选中叫「上线」的阶段。
-  const asked = goal.split(/[，,。；]/).filter(part => !/不动|不变|别动|不能动|不要动|不延期/.test(part)).join('，');
+  const keepDeadline = kind === 'schedule' && parts.some(part => fixed.test(part) &&
+    !allProjects.some(p => p.id !== projectId && part.includes(p.title)));
+  const asked = parts.filter(part => !unchanged.test(part)).join('，');
   const [item, setItem] = useState(() => {
     if (kind === 'steps' && scope.taskId) return available.find(t => t.id === scope.taskId)?.id ?? '';
     if (kind === 'steps' && !projectId && (scope.overview === false || scope.notes.length)) return '';
     const candidates = kind === 'steps' && scope.phaseId ? available.filter(t => t.milestoneId === scope.phaseId) : available;
     return candidates.find(t => asked.includes(t.title))?.id || available.find(t => t.id === scope.taskId)?.id ||
       (kind === 'steps' ? candidates.find(t => t.isFocus)?.id ?? candidates[0]?.id :
-        project?.milestones.find(m => !m.done && (asked.includes(m.title) || m.id === scope.phaseId))?.id) || '';
+        project?.milestones.find(m => !m.done && (asked.includes(m.title) || m.id === scope.phaseId))?.id) ||
+      (keepDeadline && project?.milestones.find(m => !m.done)?.id) || '';
   });
   const task = available.find(t => t.id === item);
   const phase = project?.milestones.find(m => m.id === item && !m.done);
@@ -98,7 +101,7 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock, p
   const model = config && settings.mode === 'model' && kind !== 'schedule' ? config : undefined;
   const chosen = draft && selectedRows(draft.rows);
   const ready = kind === 'review' || (kind === 'steps' ? task :
-    kind === 'project' ? (projectId ? !!project : !!goal.trim()) : !!project && (!item || phase || task) && oldDate && deadline !== oldDate);
+    kind === 'project' ? (projectId ? !!project : !!goal.trim()) : !!project && ((!item && !keepDeadline) || phase || task) && oldDate && deadline !== oldDate);
 
   useEffect(() => {
     onState?.(message ? 'done' : loading || saving ? 'thinking' : draft || schedule ? 'pending' : 'idle');
@@ -114,19 +117,16 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock, p
     load(false);
     lock(false);
   }
-  const keepDeadline = kind === 'schedule' && fixed.test(goal);
   function scheduleRequest(): ScheduleRequest | undefined {
     if (!project) return;
-    // 说了截止日不动时，挪的是当前阶段。
-    const inner = phase ?? (keepDeadline && !task ? project.milestones.find(m => !m.done) : undefined);
-    const target: Target = { projectId: project.id, taskId: task?.id, milestoneId: inner?.id };
-    const skip = allProjects.filter(p => p.status !== 'done' && p.id !== project.id && goal.split(/[，,。；]/).some(part =>
-      part.includes(p.title) && /不动|不变|别动|不能动|不延期|不要动/.test(part))).flatMap(p =>
+    const target: Target = { projectId: project.id, taskId: task?.id, milestoneId: phase?.id };
+    const skip = allProjects.filter(p => p.status !== 'done' && p.id !== project.id && parts.some(part =>
+      part.includes(p.title) && unchanged.test(part))).flatMap(p =>
       [keyOf({ projectId: p.id }), ...p.milestones.map(m => keyOf({ projectId: p.id, milestoneId: m.id })),
         ...allTasks.filter(t => !t.done && t.projectId === p.id).map(t => keyOf({ projectId: p.id, taskId: t.id }))]);
-    if (keepDeadline && inner) skip.push(...project.milestones.slice(project.milestones.indexOf(inner) + 1).map(m => keyOf({ projectId: project.id, milestoneId: m.id })));
-    const date = inner && inner !== phase && !customDate ? suggestedDate(goal, inner.date, day) || shiftIso(inner.date, 3) : deadline;
-    return { target, date, assistant: { skip }, scope: /联动|关联|一起/.test(goal) ? 'linked' : undefined };
+    // 只挪当前阶段，保留后续阶段用于提示重叠，不沿跨项目关联继续顺延。
+    if (keepDeadline && phase && original) skip.push(...original.milestones.slice(original.milestones.indexOf(phase) + 1).map(m => keyOf({ projectId: project.id, milestoneId: m.id })));
+    return { target, date: deadline, assistant: { skip }, scope: keepDeadline && phase ? 'later' : /联动|关联|一起/.test(goal) ? 'linked' : undefined };
   }
   async function generate(remote?: ModelConfig) {
     if (controller.current || !ready) return;
@@ -267,12 +267,12 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock, p
           <Select ariaLabel="规划项目" value={projectId} options={[
             ...(kind === 'schedule' ? [] : [{ value: '', label: kind === 'steps' ? '全部未完成任务' : '新建项目' }]),
             ...projects.map(p => ({ value: p.id, label: p.title, dot: p.color }))]}
-            onChange={id => { setProject(id); setItem(''); setDate(''); fail(''); }}/>
+            onChange={id => { setProject(id); setItem(keepDeadline ? projects.find(p => p.id === id)?.milestones.find(m => !m.done)?.id ?? '' : ''); setDate(''); fail(''); }}/>
         </div>}
         {(kind === 'schedule' || kind === 'steps') && <div className="space-y-2">
           <span>{kind === 'schedule' ? '需要改期的项目、阶段或任务' : '要拆解的任务'}</span>
           <Select ariaLabel="规划对象" value={item} placeholder="请选择" onChange={id => { setItem(id); setDate(''); }} options={[
-            ...(kind !== 'schedule' ? [] : [{ value: '', label: '整个项目', disabled: !project?.deadline },
+            ...(kind !== 'schedule' ? [] : [{ value: '', label: '整个项目', disabled: keepDeadline || !project?.deadline },
               ...(project?.milestones.filter(m => !m.done).map(m => ({ value: m.id, label: m.title, hint: m.date, group: '阶段' })) ?? [])]),
             ...available.map(t => ({ value: t.id, label: t.title, hint: t.dueDate ?? undefined, group: '任务' }))]}/>
           {task?.subtasks.length ? <p>已有 {task.subtasks.length} 步 · {task.subtasks.map(t => t.title).join('、')}</p> : null}
@@ -287,7 +287,8 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock, p
           <DateField required label="计划交付日" value={deadline} onChange={setDate}/>
         </div>}
         {kind === 'review' && <p>{facts || '今天还没有完成或专注记录，可以手动补充。'}</p>}
-        {kind === 'schedule' ? <p>{oldDate ? '下一步查看联动范围，可以逐项排除。' : '这个项目没有截止日，可选择已有日期的阶段或任务。'}</p> :
+        {kind === 'schedule' ? <p>{keepDeadline && !item ? '项目截止日不动，当前没有未完成的阶段。可以选择有截止日的任务。' :
+          oldDate ? '下一步查看联动范围，可以逐项排除。' : '这个项目没有截止日，可选择已有日期的阶段或任务。'}</p> :
           model ? <details><summary>使用 {model.model} · 查看发送内容</summary><pre>{planPrompt(input, facts)}</pre></details>
             : <p>本机模板 · 生成后可以改字、改日期，按需采纳</p>}
       </>}

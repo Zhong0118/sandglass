@@ -57,7 +57,7 @@ function PlanBand({ task, band, date, project, week, drag, today }: {
     {adjustable && (!band || band.first) && <span data-start-grip data-active={edge === 'start'} title="拖动调整开始日" aria-hidden onClick={e => e.stopPropagation()} />}
     {!planned && !task.done ? <Flag size={11} className="shrink-0" /> : !band ? <i /> : !band.first && '‹'}
     {planned && task.scheduledStart && <span className="font-mono-num text-[10px]">{task.scheduledStart}</span>}
-    <DraftShift mark={`task:${task.id}`}/>
+    <DraftShift mark={`task:${task.id}`} planned={planned}/>
     <span className="min-w-0 truncate" style={flagAt ? { maxWidth: `max(0px, calc(${flagAt}% - 44px))` } : undefined}>{task.title}</span>
     {!planned && <span className="sg-due-label">{endLabel}</span>}
     {planned && flag && <Flag className="sg-plan-flag" size={11} aria-label={task.dueDate + ' 截止'}

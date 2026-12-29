@@ -116,7 +116,9 @@ it('越界 ID、零结果、未加载、无范围和同名项目不混淆；确�
   const read = (c: ToolCall) => prepareRead(c, data, linked, new Date())!.read().output;
   expect(read(call('tasks', { projectId: data.projects[1].id }))).toEqual({ status: 'unauthorized' });
   expect(read(call('notes', { query: '不存在' }))).toMatchObject({ status: 'ok', items: [] });
-  expect(read(call('focus', { basis: 'elapsed', from: yesterday, to: yesterday }))).toMatchObject({ totalSeconds: 900 });
+  const focus = prepareRead(call('focus', { basis: 'elapsed', from: yesterday, to: yesterday }), data, linked, new Date())!.read();
+  expect(focus.output).toMatchObject({ totalSeconds: 900 });
+  expect(focus.sources[0].detail).toContain('时段内 15 分钟');
   expect(read(call('confirmations'))).toMatchObject({ items: [
     { currentStatus: '需返工', confirmation: { id: 'v2', date: yesterday, version: 2 } },
   ] });

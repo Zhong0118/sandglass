@@ -10,6 +10,7 @@ import { shiftIso, todayIso } from '../utils/date';
 import { clearSessionState, setSessionState } from '../hooks/useSessionState';
 import { GanttView } from '../views/calendar/GanttView';
 import { Planning } from '../components/assistant/Planning';
+import { DraftShift } from '../components/DraftMark';
 import { useMarks } from '../assistant/marks';
 import { runModel } from '../platform/assistantModel';
 
@@ -214,7 +215,7 @@ it('调排期标在页面行上，按联动规则计算，跳过点名不动的�
     { ...b, status: 'active' as const, title: '官网', startDate: '2099-01-09', deadline: '2099-01-13', milestones: [] },
   ];
   store.setState({ projects, tasks: [{ ...task, projectId: a.id, milestoneId: phase.id, scheduledDate: null, dueDate: '2099-01-06' }] });
-  render(<Planning scope={{ projects: [a.id], notes: [] }} initial="schedule" text="品牌往后挪两天，官网不动" back={vi.fn()} onFold={vi.fn()}/>);
+  render(<Planning scope={{ projects: [a.id], notes: [] }} initial="schedule" text="品牌往后挪两天，官网项目不动" back={vi.fn()} onFold={vi.fn()}/>);
   await screen.findByText('「品牌」往后 2 天，到 01/10');
   const dates = () => useMarks.getState().dates!;
   expect(dates().get(`project:${a.id}`)).toMatchObject({ from: '2099-01-08', to: '2099-01-10', on: true });
@@ -235,12 +236,60 @@ it('调排期标在页面行上，按联动规则计算，跳过点名不动的�
   expect(get().projects[0].deadline).toBe('2099-01-08');
 });
 
-it('说了上线日别动时只挪当前阶段，后面的阶段保持原期并提示重叠', async () => {
+it('没有未完成阶段时，截止日别动不能退回改整个项目', () => {
   const [a] = seed.projects;
+  store.setState({ tasks: [], projects: [{ ...a, status: 'active', title: '品牌', deadline: '2099-01-08', milestones: [] }] });
+  render(<Planning scope={{ projects: [a.id], notes: [] }} initial="schedule" text="品牌往后挪两天，截止日别动" back={vi.fn()}/>);
+  expect(useMarks.getState().dates).toBeUndefined();
+  expect(screen.getByRole('button', { name: '预览联动排期' })).toBeDisabled();
+  expect(document.body).toHaveTextContent('没有未完成的阶段');
+});
+
+it('项目联动重新勾选任务不挪已过去的排期，两个项目的改动可以一起撤销', async () => {
+  const [a, b] = seed.projects;
+  const projects = [
+    { ...a, status: 'active' as const, title: '品牌', scheduleLinks: [{ projectId: b.id }], deadline: '2099-01-08', milestones: [] },
+    { ...b, status: 'active' as const, title: '官网', startDate: '2099-01-09', deadline: '2099-01-13', milestones: [] },
+  ];
+  const past = shiftIso(day, -1);
+  store.setState({ projects, tasks: [{ ...task, projectId: b.id, scheduledDate: past, dueDate: '2099-01-12' }] });
+  render(<Planning scope={{ projects: [a.id], notes: [] }} initial="schedule" text="品牌往后挪两天" back={vi.fn()}/>);
+  const pick = screen.getByRole('checkbox', { name: '改期 ' + task.title });
+  fireEvent.click(pick);
+  fireEvent.click(pick);
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '应用 3 项' })));
+  expect(get().projects.map(p => p.deadline)).toEqual(['2099-01-10', '2099-01-15']);
+  expect(get().tasks[0]).toMatchObject({ scheduledDate: past, dueDate: '2099-01-14' });
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '撤销本次' })));
+  expect(get().projects.map(p => p.deadline)).toEqual(['2099-01-08', '2099-01-13']);
+  expect(get().tasks[0]).toMatchObject({ scheduledDate: past, dueDate: '2099-01-12' });
+});
+
+it('只改任务截止日不标移动时间块，联动的仅排期任务也能看见和排除', async () => {
+  const [a] = seed.projects;
+  const root = { ...task, projectId: a.id, scheduledDate: '2099-01-04', dueDate: '2099-01-05' };
+  const next = { ...root, title: '配音', id: 'next', scheduledDate: '2099-01-06', dueDate: null,
+    waitingOn: { kind: 'task' as const, projectId: a.id, id: root.id }, waitingFor: root.title };
+  store.setState({ projects: [{ ...a, status: 'active' }], tasks: [root, next] });
+  render(<><Planning scope={{ projects: [a.id], notes: [] }} initial="schedule" text="剪接片头联动往后挪两天" back={vi.fn()}/>
+    <DraftShift mark={`task:${root.id}`} planned/><DraftShift mark="task:next" planned/></>);
+  expect(screen.getByRole('checkbox', { name: '改期 配音' })).toBeChecked();
+  expect(screen.getByText('+2 天')).toBeVisible();
+  fireEvent.click(screen.getByRole('checkbox', { name: '改期 配音' }));
+  expect(screen.queryByText('+2 天')).toBeNull();
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '应用 1 项' })));
+  expect(get().tasks[0]).toMatchObject({ scheduledDate: '2099-01-04', dueDate: '2099-01-07' });
+  expect(get().tasks[1].scheduledDate).toBe('2099-01-06');
+});
+
+it.each([undefined, '制作'])('说了上线日别动时只挪当前阶段，后面的阶段保持原期并提示重叠（引用阶段 %s）', async phaseId => {
+  const [a, b] = seed.projects;
   const phase = (id: string, startDate: string, date: string) => ({ ...a.milestones[0], id, title: id, done: false, startDate, date });
   store.setState({ tasks: [], projects: [{ ...a, status: 'active', title: '品牌', startDate: '2099-01-01', deadline: '2099-01-08',
-    milestones: [phase('制作', '2099-01-01', '2099-01-04'), phase('上线', '2099-01-05', '2099-01-08')] }] });
-  render(<Planning scope={{ projects: [a.id], notes: [] }} initial="schedule" text="品牌往后挪两天，上线日别动" back={vi.fn()} onFold={vi.fn()}/>);
+    milestones: [{ ...phase('制作', '2099-01-01', '2099-01-04'), scheduleLinks: [{ projectId: b.id, milestoneId: '发布' }] },
+      phase('上线', '2099-01-05', '2099-01-08')] },
+    { ...b, status: 'active', deadline: '2099-02-01', milestones: [phase('发布', '2099-01-05', '2099-01-10')] }] });
+  render(<Planning scope={{ projects: [a.id], phaseId, notes: [] }} initial="schedule" text="品牌往后挪两天，上线日别动" back={vi.fn()} onFold={vi.fn()}/>);
   await screen.findByText('「制作」往后 2 天，到 01/06');
   expect(screen.getByRole('alert')).toHaveTextContent('「上线」仍按原期，会和前面重叠');
   await act(async () => fireEvent.click(screen.getByRole('button', { name: '应用 1 项' })));

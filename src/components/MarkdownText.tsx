@@ -28,7 +28,7 @@ export const MarkdownText = memo(function MarkdownText({ text, prefix, file, cit
   return <div className="sg-prose sg-writing-read break-words">
     {prefix}
     <ReactMarkdown remarkPlugins={cite?.numbers.size ? [remarkGfm, remarkBreaks, citations(cite.numbers)] : [remarkGfm, remarkBreaks]} skipHtml={file} rehypePlugins={file ? [rehypeSanitize] : []} components={{
-      a: ({ href, children }) => cite && href?.startsWith('#cite-') ?
+      a: ({ href, children }) => cite && typeof children === 'string' && href === '#cite-' + children && cite.numbers.has(Number(children)) ?
         <>{'\u2060'}<button type="button" className="sg-cite" disabled={!cite.open} aria-label={'依据 ' + children}
           aria-current={cite.active === Number(href.slice(6)) || undefined} onClick={() => cite.open?.(Number(href.slice(6)))}>{children}</button>{'\u2060'}</> :
         <span className="sg-writing-link">{children}</span>,
