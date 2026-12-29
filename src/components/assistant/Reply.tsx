@@ -4,7 +4,7 @@ import { ArrowUpRight, ChevronDown, Clock3, Copy, FileText, Flag, FolderClosed, 
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { timerIsActive } from '../../platform/timerService';
 import { locate, prepareTurn } from '../../assistant/answer';
-import { emptyText, entries, visit, type Entry } from '../../assistant/evidence';
+import { emptyText, entries, exists, visit, type Entry, type RecordSource } from '../../assistant/evidence';
 import type { Turn } from '../../assistant/topics';
 import type { AssistantSource } from '../../domain/assistant';
 import { duration } from '../../domain/assistant/planning';
@@ -14,7 +14,7 @@ import { MarkdownText } from '../MarkdownText';
 const icons = { project: FolderClosed, phase: Flag, task: SquareCheckBig, note: FileText, deliverable: Package, review: NotebookPen, session: Clock3 };
 type Props = {
   restore?: () => void; analysis?: Analysis; split?: (s: AssistantSource) => void; shorten?: () => void; superseded?: boolean;
-  turn: Turn; prior?: Turn; follow?: (s: AssistantSource) => void; walk?: (turn: Turn, i: number) => void;
+  turn: Turn; prior?: Turn; follow?: (s: AssistantSource) => void; walk?: (turn: Turn, i: number, list?: Entry[]) => void;
 };
 
 /** 一颗点一分钟，超过一小时按比例合并 */
@@ -37,7 +37,7 @@ function CopyReply({ turn }: { turn: Turn }) {
   return <button className="as-icon as-copy" title="复制回复" aria-label="复制回复" onClick={() => void copy()}><Copy size={14}/></button>;
 }
 
-function useFocus(turn: Turn, prior: Turn | undefined, s?: AssistantSource) {
+function useFocus(turn: Turn, prior: Turn | undefined, s?: RecordSource) {
   return async () => {
     const data = useSandglassStore.getState();
     if (!s || timerIsActive(data.timer)) return;
@@ -73,11 +73,11 @@ function Suggestion({ turn, prior, source: s, shorten, split, restore }: Props &
 
 function Evidence({ turn, prior, entry, index, follow, superseded, walk }: Props & { entry: Entry; index: number }) {
   const s = entry.source;
-  const available = useSandglassStore(data => !!s && !entry.cleared && !!locate(data, s));
+  const available = useSandglassStore(data => !!s && !entry.cleared && exists(data, s));
   const busy = useSandglassStore(data => timerIsActive(data.timer));
   const focus = useFocus(turn, prior, s);
   if (!s) return <li className="as-evidence" data-zero><Search size={13}/><span className="as-found"><b>{entry.look}</b><small>{emptyText[entry.status ?? 'empty']}</small></span></li>;
-  const Icon = icons[s.kind];
+  const Icon = icons[s.kind as AssistantSource['kind']];
   const note = entry.cleared ? '' : available ? s.detail : '已移除';
   return <li className="as-evidence">
     <button className="as-source" disabled={!available} title={entry.look ?? s.detail}
@@ -85,7 +85,7 @@ function Evidence({ turn, prior, entry, index, follow, superseded, walk }: Props
       <em>{entry.number}</em><Icon size={13}/><span className="as-found"><b>{s.label}</b>{note && <small>{note}</small>}</span>
     </button>
     {follow && available && (s.kind === 'project' || s.kind === 'phase') &&
-      <button className="as-action" onClick={() => follow(s)} title={'只看' + s.label}>追问</button>}
+      <button className="as-action" onClick={() => follow(s as AssistantSource)} title={'只看' + s.label}>追问</button>}
     {!superseded && s.focus && s.kind === 'task' && available && !busy &&
       <button className="as-action" onClick={() => void focus()}><Play size={12} />{s.minutes ? '专注 ' + s.minutes + ' 分钟' : '开始专注'}</button>}
   </li>;
@@ -114,7 +114,7 @@ export const Reply = memo(function Reply({ restore, analysis, turn, prior, follo
   return <article className="as-turn">
     <h3 className="as-question">{turn.question}</h3>
     {turn.report ? <>
-      <Insight query={turn.report} scope={turn.scope} analysis={analysis}/>
+      <Insight query={turn.report} scope={turn.scope} analysis={analysis} walk={walk && ((i, list) => walk(turn, i, list))}/>
       {turn.model && <div className="as-analysis-output">{text}
         <details className="as-basis"><summary>{turn.model} · 分析时的汇总<ChevronDown size={13}/></summary><p>{turn.analysisSummary}</p></details>
       </div>}

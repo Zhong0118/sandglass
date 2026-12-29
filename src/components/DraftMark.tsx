@@ -1,6 +1,7 @@
 import { Minus, Plus } from 'lucide-react';
 import { useMarks, type DateChange, type MarkKey } from '../assistant/marks';
 import type { Task } from '../domain/types';
+import { daysFromToday } from '../utils/date';
 import { Mark } from './DeliveryMaterial';
 
 const mmdd = (iso: string) => iso.slice(5).replace('-', '/');
@@ -21,6 +22,30 @@ export function DateDiff({ change: c, name, check = true }: { change: DateChange
 export function DraftDate({ mark, name, children }: { mark: MarkKey; name: string; children?: React.ReactNode }) {
   const change = useMarks(s => s.dates?.get(mark));
   return change ? <DateDiff change={change} name={name}/> : children;
+}
+
+/** 日历里没有放日期的地方，只写挪了几天 */
+export function DraftShift({ mark }: { mark: MarkKey }) {
+  const change = useMarks(s => s.dates?.get(mark));
+  return change?.on ? <span className="sg-shift">+{daysFromToday(change.to, change.from)} 天</span> : null;
+}
+
+/** 甘特上的新期限：原来的条不动，下沿画出新的起止，末端可以勾掉 */
+export function DraftBar({ mark, name, start, place }: {
+  mark: MarkKey; name: string; start: string; place: (from: string, to: string) => { leftPct: number; widthPct: number } | null;
+}) {
+  const change = useMarks(s => s.dates?.get(mark));
+  const bar = change && place(change.start?.to ?? start, change.to);
+  if (!change || !bar) return null;
+  // 标签让开新旧两条：先放右边，放不下放左边，再不行压在末端原来写期限的位置。
+  const old = place(start, change.from) ?? bar;
+  const left = Math.min(old.leftPct, bar.leftPct), end = Math.max(old.leftPct + old.widthPct, bar.leftPct + bar.widthPct);
+  const spot = end < 80 ? { left: `calc(${end}% + 6px)` } : left > 20 ? { right: `calc(${100 - left}% + 6px)` } : { right: `calc(${100 - end}% + 6px)` };
+  return <>
+    {change.on && <span aria-hidden className="pointer-events-none absolute -bottom-0.5 z-20 h-[5px] rounded-[var(--radius-bar)] bg-[var(--accent)]" style={{ left: bar.leftPct + '%', width: bar.widthPct + '%' }}/>}
+    <span className="absolute top-0 z-30 flex h-full cursor-default items-center" onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}
+      style={spot}><DateDiff change={change} name={name}/></span>
+  </>;
 }
 
 /** 收起的交付卡看不到任务，草案期间把会改期的任务列在卡下 */

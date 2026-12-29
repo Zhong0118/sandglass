@@ -1,4 +1,5 @@
 import { Folder, Package } from 'lucide-react';
+import { DraftShift } from '../../components/DraftMark';
 import type { CalendarMark } from '../../domain/calendar';
 import { phaseName } from '../../domain/phase';
 import type { Project } from '../../domain/types';
@@ -22,6 +23,7 @@ export function CalendarMarkLink({ mark, project }: {
         else openProject(project.id);
       }}>
       <Icon size={12} className="shrink-0" style={{ color: mark.overdue ? undefined : project.color }} />
+      {kind === 'project' && <DraftShift mark={`project:${project.id}`}/>}
       <span className="truncate">{kind === 'project' ? project.title + ' 截止' : mark.label}</span>
     </button>
   );

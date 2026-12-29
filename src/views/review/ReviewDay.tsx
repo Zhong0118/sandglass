@@ -1,3 +1,4 @@
+import { markOf, useMarks } from '../../assistant/marks';
 import { useMemo, type CSSProperties } from 'react';
 import { Activity, ArrowRight, BatteryLow, Check, Clock, CloudRain, Copy, Download, Focus, Heart, Sparkles, Waves, Zap } from 'lucide-react';
 import { MarkdownField } from '../../components/MarkdownField';
@@ -52,6 +53,7 @@ export function ReviewDay({ date, isToday }: { date: string; isToday: boolean })
   const upsert = useSandglassStore((s) => s.upsertDailyReview);
   const toast = useSandglassStore((s) => s.showToast);
   const jumpTo = useSandglassStore((s) => s.jumpTo);
+  const mark = useMarks((s) => s.mark);
   const motif = MOTIFS[settings.motif];
   const past = useMemo(
     () => (isToday ? null : computeTodayStats(tasks, projects, sessions, settings.dailyGoalHours, endOfDay(date))),
@@ -87,7 +89,7 @@ export function ReviewDay({ date, isToday }: { date: string; isToday: boolean })
       <div className="@container">
         <div className="grid items-start gap-4 @min-[640px]:grid-cols-[minmax(0,1fr)_minmax(270px,32%)]">
           <section className="sg-l1 min-w-0 p-5" aria-label="当天的复盘" data-motion={settings.motion}>
-            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+            <div data-mark={markOf(mark, `review:${date}`)} data-room className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="sg-section-title">当天的复盘</h2>
               <span className="flex items-center gap-1 text-xs text-[var(--ink-muted)]"><Clock size={12} aria-hidden="true" />自动保存</span>
             </div>
@@ -159,7 +161,7 @@ export function ReviewDay({ date, isToday }: { date: string; isToday: boolean })
               ) : <p className="text-[11.5px] text-[var(--ink-on-dark-muted)]">这天没有评级记录</p>}
             </div>
             <p className="sg-display mb-4 break-words text-[15px] leading-relaxed">{card.summary}</p>
-            <div className="flex items-baseline justify-between text-xs text-[var(--ink-on-dark-muted)]"><span>{isToday ? '今日投入' : '当天投入'}</span><span className="num">目标 {card.goalMinutes} 分钟</span></div>
+            <div data-mark={markOf(mark, `focus:${date}`)} data-dark data-room className="flex items-baseline justify-between text-xs text-[var(--ink-on-dark-muted)]"><span>{isToday ? '今日投入' : '当天投入'}</span><span className="num">目标 {card.goalMinutes} 分钟</span></div>
             <div className="my-2 flex h-3 overflow-hidden rounded-[var(--radius-sm)] bg-[color-mix(in_srgb,var(--ink-on-dark)_12%,transparent)]" aria-hidden="true">
               {card.strata.map((s) => <span key={s.projectId ?? 'general'} style={{ width: `${s.width * 100}%`, background: s.color }} />)}
             </div>

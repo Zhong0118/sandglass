@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowRight, Check, ChevronDown, LayoutList } from 'lucide-react';
+import { ArrowRight, CalendarDays, Check, ChevronDown, FolderKanban, LayoutList } from 'lucide-react';
 import { applyDraft, dayFacts, draftPlan, labels, planKinds, planPrompt, selectedRows, suggestedDate,
   type PlanDraft, type PlanInput, type PlanKind, type Row } from '../../assistant/plan';
 import { useMarks } from '../../assistant/marks';
@@ -202,8 +202,12 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock, p
     catch (e) { fail(e instanceof Error ? e.message : '未能撤销'); }
     finally { save(false); }
   }}>撤销本次</button>;
+  const timeline = useSandglassStore(s => s.view === 'calendar');
+  // 时间轴只画项目和阶段，单个任务改期仍在任务卡上看。
+  const elsewhere = schedule && !schedule.target.taskId && <button type="button" className="as-icon" aria-label={timeline ? '在项目里看' : '在时间轴上看'} title={timeline ? '在项目里看' : '在时间轴上看'}
+    onClick={() => openSchedule(schedule, timeline ? 'project' : 'gantt')}>{timeline ? <FolderKanban size={16}/> : <CalendarDays size={16}/>}</button>;
   const strip = (content: ReactNode, actions: ReactNode) => fold && visible && <Strip state={message ? 'done' : 'pending'} paused={paused}><div className="as-strip-row">
-    {content}<button type="button" className="as-icon" aria-label="看清单，接着说" title="看清单，接着说" onClick={() => onFold?.(false)}><LayoutList size={16}/></button>{actions}
+    {content}{elsewhere}<button type="button" className="as-icon" aria-label="看清单，接着说" title="看清单，接着说" onClick={() => onFold?.(false)}><LayoutList size={16}/></button>{actions}
     <button type="button" className="as-icon" aria-label="收起助理" title="收起，内容留着" onClick={() => useAssistant.getState().hide(true)}><ChevronDown size={17}/></button>
   </div></Strip>;
   if (message) return <div className="as-plan-result" role="status">

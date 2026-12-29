@@ -1,3 +1,5 @@
+import { useMarks } from '../../assistant/marks';
+import { DraftBar } from '../../components/DraftMark';
 import { MarkdownField } from '../../components/MarkdownField';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -115,14 +117,25 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
   const healthList = showDone ? allHealth : allHealth.filter((h) => h.project.status !== 'done');
   const groups = projectGroups(healthList);
   const [foldedGroups, setFoldedGroups] = useSessionState<string[]>('calendar.groupFolds', []);
+  // 草案涉及的项目先展开，时间窗够不到时翻过去。只影响这次查看，不改记住的折叠状态。
+  const drafts = useMarks(s => s.dates);
+  const drafted = useMemo(() => new Set(!drafts ? [] : projects.filter(p => drafts.has(`project:${p.id}`) || p.milestones.some(m => drafts.has(`phase:${m.id}`))).map(p => p.id)), [drafts, projects]);
+  const draftKey = drafts ? [...drafted].join() : '';
+  useEffect(() => {
+    const first = useMarks.getState().dates?.values().next().value;
+    if (!draftKey || !first) return;
+    if (first.to < windowStart || daysFromToday(first.to, windowStart) >= spanDays) setWindowStart(shiftIso(first.from, -14));
+    document.querySelector('[data-draft-row]')?.scrollIntoView?.({ block: 'center' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在换了草案对象时翻一次，之后由用户自己翻
+  }, [draftKey]);
   const ganttRows = groups.flatMap(group => {
     if (!group.name && groups.length === 1) return group.rows;
-    return foldedGroups.includes(group.name) ? [group] : [group, ...group.rows];
+    return foldedGroups.includes(group.name) && !group.rows.some(h => drafted.has(h.project.id)) ? [group] : [group, ...group.rows];
   });
   const ganttProjectStatus = attention.size ? `${attention.size} 个项目需要注意` : `${healthList.length} 个项目`;
   // 项目多了默认只看项目总条，阶段按需展开；手动展开 / 折叠过的以手动为准
   const collapseByDefault = healthList.length > 4;
-  const isProjectExpanded = (id: string) => expandedProjects[id] ?? !collapseByDefault;
+  const isProjectExpanded = (id: string) => drafted.has(id) || (expandedProjects[id] ?? !collapseByDefault);
   const allExpanded = healthList.every((h) => isProjectExpanded(h.project.id));
   const setAllExpanded = (expanded: boolean) =>
     setExpandedProjects(Object.fromEntries(healthList.map((h) => [h.project.id, expanded])));
@@ -425,6 +438,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                   return (
                     <div
                       key={p.id}
+                      data-draft-row={drafted.has(p.id) || undefined}
                       style={{
                         borderBottom: '1px solid var(--hairline-strong)',
                         boxShadow: `inset 3px 0 0 ${toneColor ?? p.color}`,
@@ -549,6 +563,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                                 </span>
                               </div>
                             )}
+                            <DraftBar mark={`project:${p.id}`} name={p.title} start={p.startDate} place={calcBarGeometry} />
                           </div>
 
                           {/* Lower Layer: Real Daily Effort Micro-Pixel Pulse */}
@@ -691,6 +706,7 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
                                     />
                                   </div>
                                 )}
+                                <DraftBar mark={`phase:${ms.id}`} name={phaseName(ms.title)} start={ms.startDate} place={calcBarGeometry} />
                               </div>
                             </div>
                           );

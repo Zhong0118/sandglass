@@ -1,3 +1,4 @@
+import { markOf, useMarks } from '../assistant/marks';
 import { revealRecord } from './revealRecord';
 import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { CalendarClock, ChevronRight, ExternalLink, Plus, RefreshCw, X } from 'lucide-react';
@@ -44,6 +45,7 @@ export function DueView() {
   const [editing, setEditing] = useState<string | null>(null);
   const [showEnded, setShowEnded] = useState(false);
   const today = useToday();
+  const mark = useMarks(s => s.mark);
   const [scope, setScope] = useState<'all' | 'manual' | 'auto'>('all');
   const [day, setDay] = useState('');
 
@@ -184,7 +186,7 @@ export function DueView() {
               {showEnded && (
                 <div className="sg-l1 mt-1.5 overflow-hidden">
                   {ended.map((item, i) => (
-                    <div key={item.id} className="sg-record-row flex items-center gap-3.5 px-4 py-2.5" style={{ borderTop: i ? '1px solid var(--hairline)' : undefined, color: 'var(--ink-muted)' }}>
+                    <div key={item.id} data-mark={markOf(mark, `due:${item.id}`)} className="sg-record-row flex items-center gap-3.5 px-4 py-2.5" style={{ borderTop: i ? '1px solid var(--hairline)' : undefined, color: 'var(--ink-muted)' }}>
                       <DueIcon category={item.category} />
                       <button type="button" id={'record-' + item.id} onClick={() => setEditing(item.id)} className="min-w-0 flex-1 truncate text-left text-[13px] hover:text-[var(--accent-ink)]">
                         {item.title}
@@ -250,8 +252,11 @@ function DueRow({ item, today, first, onOpen }: { item: DueItem; today: string; 
   const left = dueDaysLeft(item, today);
   const price = priceLabel(item);
   const urgent = inRemindWindow(item, today);
+  const mark = useMarks(s => markOf(s.mark, `due:${item.id}`));
   return (
     <div
+      data-mark={mark}
+      data-room
       className="sg-record-row group grid grid-cols-[26px_minmax(0,1fr)_112px_120px_88px] items-center gap-3.5 px-4 py-2.5 hover:bg-[var(--bg-hover)]"
       style={{ borderTop: first ? undefined : '1px solid var(--hairline)' }}
     >

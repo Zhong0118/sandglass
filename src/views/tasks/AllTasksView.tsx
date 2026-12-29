@@ -1,3 +1,5 @@
+import { markOf, useMarks } from '../../assistant/marks';
+import { DraftDate } from '../../components/DraftMark';
 import { revealRecord } from '../revealRecord';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useSessionScroll, useSessionState } from '../../hooks/useSessionState';
@@ -31,6 +33,7 @@ type Layout = ReturnType<typeof useTaskColumns>;
 
 function TaskRow({ task, project, today, layout, sort }: { sort: TaskOrder; task: Task; project?: Project; today: string; layout: Layout }) {
   const overdue = isOverdue(task, today);
+  const mark = useMarks(s => markOf(s.mark, `task:${task.id}`));
   const phase = project?.milestones.find((m) => m.id === task.milestoneId);
   const projectLabel = project?.title ?? (task.personalTodoLane ? '临时待办' : '未关联项目');
   const path = [projectLabel, phase && phaseName(phase.title)].filter(Boolean).join(' › ');
@@ -54,14 +57,14 @@ function TaskRow({ task, project, today, layout, sort }: { sort: TaskOrder; task
       </div>
     </div>,
     priority: <span style={{ color: colors[task.priority] }}>{priorities[task.priority]}</span>,
-    due: <span className="num" style={{ color: overdue ? 'var(--danger)' : undefined }}>{overdue && '逾期 '}{task.dueDate?.slice(5) ?? '—'}</span>,
+    due: <DraftDate mark={`task:${task.id}`} name={task.title}><span className="num" style={{ color: overdue ? 'var(--danger)' : undefined }}>{overdue && '逾期 '}{task.dueDate?.slice(5) ?? '—'}</span></DraftDate>,
     status: <span className="inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-[var(--radius-sm)] px-1 py-0.5 text-[11px] font-medium"
       style={{ color: TASK_TONE[task.boardStatus].fg, background: TASK_TONE[task.boardStatus].bg }}>
       <StatusMark status={task.boardStatus} size={12} />
       {TASK_BOARD_LABEL[task.boardStatus]}
     </span>,
   };
-  return <div className="sg-record-row grid min-h-11 border-b border-[var(--hairline)] px-2 text-xs text-[var(--ink-muted)] transition-colors duration-100 last:border-b-0 hover:bg-[var(--bg-hover)] focus-within:bg-[var(--bg-hover)] motion-reduce:transition-none" style={{ gridTemplateColumns: layout.template }}>
+  return <div data-mark={mark} className="sg-record-row grid min-h-11 border-b border-[var(--hairline)] px-2 text-xs text-[var(--ink-muted)] transition-colors duration-100 last:border-b-0 hover:bg-[var(--bg-hover)] focus-within:bg-[var(--bg-hover)] motion-reduce:transition-none" style={{ gridTemplateColumns: layout.template }}>
     {layout.order.map((c) => <div key={c} style={{ transform: `var(--task-col-${c}, none)`, transition: `var(--task-col-${c}-transition, none)`,
       background: `var(--task-col-${c}-bg, transparent)`, zIndex: `var(--task-col-${c}-z, auto)` }}
       className={`relative flex min-w-0 flex-col justify-center py-1.5 ${c === 'status' ? 'px-1' : 'px-2'} ${c === 'title' ? 'text-[13px]' : ''}`}>{cells[c]}</div>)}

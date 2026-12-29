@@ -1,3 +1,4 @@
+import { DraftShift } from '../../components/DraftMark';
 import { useToday } from '../../hooks/useToday';
 import { PlanWeek } from './PlanBand';
 import './monthView.css';
@@ -322,11 +323,11 @@ function BlockFace({ task, label, due, height, color, late, lifted, ghost, resiz
       {compact ? (
         <div className="truncate">
           <span className="font-mono-num mr-1 text-[10px]" style={{ color: accent ? 'var(--accent-ink)' : 'var(--ink-muted)', fontWeight: accent ? 700 : 400 }}>{lifted || resizing ? label : label.slice(0,5)}</span>
-          <span className={task.done ? 'line-through' : ''}>{task.title}</span>
+          <DraftShift mark={`task:${task.id}`}/><span className={task.done ? 'line-through' : ''}>{task.title}</span>
         </div>
       ) : (
         <>
-          <div className="font-mono-num truncate text-[10px]" style={{ color: accent ? 'var(--accent-ink)' : 'var(--ink-muted)', fontWeight: accent ? 700 : 400 }}>{label}</div>
+          <div className="font-mono-num truncate text-[10px]" style={{ color: accent ? 'var(--accent-ink)' : 'var(--ink-muted)', fontWeight: accent ? 700 : 400 }}><DraftShift mark={`task:${task.id}`}/>{label}</div>
           <div className={`break-words ${task.done ? 'line-through' : ''}`} style={{ display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: Math.max(1, Math.floor((height - 26 - (late ? 18 : 0)) / 15)), overflow: 'hidden' }}>
             {task.title}
           </div>

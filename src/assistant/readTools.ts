@@ -6,7 +6,7 @@ import { currentDeliverables, deliveryConfirmations } from '../domain/delivery';
 import { focusFacts } from '../domain/focusFacts';
 import { DELIVERABLE_STATUS_LABEL, type Deliverable, type DeliverableStatus, type SandglassSnapshot, type TaskBoardStatus } from '../domain/types';
 import { page, projectFacts, queryTasks } from '../domain/workFacts';
-import { daysFromToday, shiftIso, todayIso } from '../utils/date';
+import { daysFromToday, isoDateOfTs, shiftIso, todayIso } from '../utils/date';
 import type { ToolCall } from '../platform/assistantModel';
 
 const id = { type: 'string', maxLength: 128 };
@@ -178,7 +178,11 @@ function readFacts(data: SandglassSnapshot, scope: Scope, call: ToolCall, now: D
     case 'focus': {
       const dates = Array.from({ length: daysFromToday(to, from) + 1 }, (_, i) => shiftIso(from, i));
       const { sessionIds, byProject, ...facts } = focusFacts(view.focusSessions, dates, basis);
-      for (const id of sessionIds.slice(0, 8)) sources.push({ kind: 'session', id, label: '专注记录' });
+      for (const id of sessionIds.slice(0, 8)) {
+        const f = view.focusSessions.find(f => f.id === id)!;
+        const owner = view.projects.find(p => p.id === f.projectId);
+        sources.push({ kind: 'session', id, label: owner ? brief(owner.title) : '专注记录', detail: isoDateOfTs(f.endedAt).slice(5) + ' 专注 ' + Math.round(f.durationMinutes) + ' 分钟' });
+      }
       return { output: { ...facts, sessions: sessionIds.length, projects: page(byProject, options) }, sources };
     }
     case 'notes': {

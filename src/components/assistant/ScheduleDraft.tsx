@@ -48,7 +48,7 @@ export function ScheduleDraft({ request, keepDeadline, visible, children }: {
     for (const r of plan.rows) if (r.end && r.nextEnd) {
       const on = plan.moves.has(r.key);
       out.push({ key: markKey(r.target), name: r.via && r.project && !r.target.taskId && r.project.id !== root.target.projectId ? r.project.title + ' · ' + r.name : r.name,
-        kind: r.target.taskId ? '任务' : r.target.milestoneId ? '阶段' : '项目', from: r.end, to: r.nextEnd, on,
+        kind: r.target.taskId ? '任务' : r.target.milestoneId ? '阶段' : '项目', from: r.end, to: r.nextEnd, on, ...(r.start && r.nextStart && { start: { from: r.start, to: r.nextStart } }),
         ...(r.key === root.key ? { shift } : r.reason ? {} : { toggle: flip('skip', [r.key], on) }) });
     }
     for (const { row, task } of plan.extras) {
@@ -56,7 +56,8 @@ export function ScheduleDraft({ request, keepDeadline, visible, children }: {
       if (!from) continue;
       const keys = task ? [...(row.start ? [row.key + 'plan'] : []), ...(row.end ? [row.key + 'due'] : [])] : [row.key];
       const on = keys.some(k => choice.fields.has(k));
-      out.push({ key: markKey(row.target), name: row.name, kind: task ? '任务' : '阶段', from, to: shiftIso(from, plan.delta), on, toggle: flip('fields', keys, !on) });
+      out.push({ key: markKey(row.target), name: row.name, kind: task ? '任务' : '阶段', from, to: shiftIso(from, plan.delta), on, toggle: flip('fields', keys, !on),
+        ...(!task && row.start && { start: { from: row.start, to: plan.moves.get(row.key)?.nextStart ?? row.start } }) });
     }
     for (const [id, { project, end }] of plan.ext) if (project.deadline) {
       const on = plan.moves.has(keyOf({ projectId: id }));

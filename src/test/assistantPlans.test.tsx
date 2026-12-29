@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createSeedSnapshot } from '../data/seed';
 import { sandglassRepository } from '../data/repository';
@@ -7,6 +7,8 @@ import { applyDraft, dayFacts, draftPlan, planIntent, planPrompt, suggestedDate,
 import { useAssistant } from '../assistant/state';
 import { normalizeActivity } from '../domain/activity';
 import { shiftIso, todayIso } from '../utils/date';
+import { clearSessionState, setSessionState } from '../hooks/useSessionState';
+import { GanttView } from '../views/calendar/GanttView';
 import { Planning } from '../components/assistant/Planning';
 import { useMarks } from '../assistant/marks';
 import { runModel } from '../platform/assistantModel';
@@ -243,6 +245,26 @@ it('说了上线日别动时只挪当前阶段，后面的阶段保持原期并�
   expect(screen.getByRole('alert')).toHaveTextContent('「上线」仍按原期，会和前面重叠');
   await act(async () => fireEvent.click(screen.getByRole('button', { name: '应用 1 项' })));
   expect(get().projects[0]).toMatchObject({ deadline: '2099-01-08', milestones: [{ date: '2099-01-06' }, { startDate: '2099-01-05', date: '2099-01-08' }] });
+});
+
+it('正在看时间轴时草案就画在甘特上，折叠的项目临时展开，勾选和清单同一份', async () => {
+  const [a, b] = seed.projects;
+  const phase = { ...a.milestones[0], id: 'now', title: '定稿', done: false, startDate: day, date: shiftIso(day, 4) };
+  store.setState({ view: 'calendar', tasks: [], projects: [
+    { ...a, status: 'active', title: '品牌', startDate: day, deadline: shiftIso(day, 4), milestones: [phase], deliverables: [] },
+    { ...b, status: 'active', title: '官网', milestones: [], deliverables: [] },
+  ] });
+  setSessionState('calendar.expanded', { [a.id]: false });
+  render(<><GanttView tabs={null}/><Planning scope={{ projects: [a.id], notes: [] }} initial="schedule" text="品牌往后挪两天" back={vi.fn()} onFold={vi.fn()} fold/></>);
+  const chart = within(screen.getByRole('region', { name: '项目时间轴' }));
+  const box = await chart.findByRole('checkbox', { name: '改期 定稿' });
+  expect(get().view).toBe('calendar');
+  expect(screen.getByRole('button', { name: '在项目里看' })).toBeVisible();
+  fireEvent.click(box);
+  expect(useMarks.getState().dates!.get('phase:now')).toMatchObject({ on: false });
+  expect(chart.getByRole('checkbox', { name: '改期 定稿' })).toHaveAttribute('aria-checked', 'false');
+  expect(get().projects[0].milestones[0].date).toBe(shiftIso(day, 4));
+  clearSessionState();
 });
 
 it('撤销新项目时保存失败保留完整记录，仍可重试', async () => {

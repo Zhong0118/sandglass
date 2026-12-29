@@ -635,7 +635,7 @@ button {
   background-color: var(--accent-soft) !important;
   outline: 1.5px solid var(--accent);
 }
-.sg-phase-list [data-mark] { padding-right: 28px; }
+:is(.sg-phase-list [data-mark], [data-mark][data-room]) { padding-right: 28px; }
 [data-mark]::before {
   content: attr(data-mark);
   position: absolute;
@@ -672,10 +672,14 @@ button {
   gap: 6px;
   padding: 1px 6px;
   border-radius: var(--radius-sm);
-  background: var(--accent-soft);
+  /* 深色主题的浅底是半透明的，压在甘特条上时要垫一层实色。 */
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--bg-surface);
   color: var(--ink-muted);
   font: 12px/1.6 var(--font-mono);
   white-space: nowrap;
 }
+[data-mark][data-dark] { background-color: color-mix(in srgb, var(--ink-on-dark) 14%, transparent) !important; }
+.sg-record-row .sg-draft { flex-wrap: wrap; white-space: normal; }
+.sg-shift { flex: none; margin-right: 4px; padding: 0 4px; border-radius: var(--radius-sm); background: var(--accent); color: var(--on-accent); font: 600 11px/16px var(--font-mono); }
 .sg-draft b { color: var(--accent-ink); font-weight: 600; }
 .sg-draft[data-off] b { color: var(--ink-muted); text-decoration: line-through; }

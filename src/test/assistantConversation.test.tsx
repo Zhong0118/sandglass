@@ -610,11 +610,14 @@ it('从展开的助理打开到期记录先收起聊天，定位到原页面，�
   scroller.scrollTop = 1910;
   fireEvent.scroll(scroller);
   fireEvent.click(row);
-  expect(useAssistant.getState().visible).toBe(false);
+  // 清单里的记录也折成细台逐条看，工作台那一行标上编号。
+  expect(screen.queryByLabelText('向项目助理提问')).not.toBeVisible();
+  expect(screen.getByRole('button', { name: '回到回答' })).toBeVisible();
+  expect(useMarks.getState().mark).toMatchObject({ key: 'due:' + item.id, number: 1 });
   expect(useSandglassStore.getState().view).toBe('due');
   expect(screen.queryByRole('dialog', {name:'编辑到期事项'})).toBeNull();
   scroller.scrollTop = 0;
-  act(() => useAssistant.getState().open());
+  press('回到回答');
   expect(await screen.findByText('验收证书')).toBeVisible();
   expect(scroller.scrollTop).toBe(1910);
   expect(document.querySelector('.as-window')).toHaveAttribute('data-full');

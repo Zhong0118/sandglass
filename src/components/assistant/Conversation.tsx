@@ -1,5 +1,5 @@
 import { insightQuery } from '../../assistant/insights';
-import { emptyText, entries, visit } from '../../assistant/evidence';
+import { emptyText, entries, visit, type Entry } from '../../assistant/evidence';
 import { useMarks } from '../../assistant/marks';
 import { MarkdownText } from '../MarkdownText';
 import { duration } from '../../domain/assistant/planning';
@@ -53,7 +53,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     edit(d => ({ ...d, text: '' }));
   }
   // 指着工作台时纸面折成细台。walk 逐处看依据，fold 是草案标在页面上。
-  const [walk, setWalk] = useState<{ turn: Turn; at: number }>();
+  const [walk, setWalk] = useState<{ turn: Turn; list: Entry[]; at: number }>();
   const [fold, putFold] = useState(false);
   const [history, showHistory] = useState(!!launch.history);
   const [filter, setFilter] = useState(initial);
@@ -377,21 +377,21 @@ export default function Conversation({ launch, visible, quiet, paused }: {
 
   // 逐处看依据。跳转产生的返回记录只留最初那一条，「回到」仍回提问前的页面。
   const place = useRef({ view: '', project: '' as string | null, depth: 0 });
-  const go = useCallback((turn: Turn, at: number) => {
-    const entry = entries(turn)[at];
-    if (!entry) return;
+  const go = useCallback((turn: Turn, at: number, list = entries(turn)) => {
+    if (!list[at]) return;
     setWalk(old => {
       if (!old) place.current.depth = useSandglassStore.getState().backStack.length;
-      return { turn, at };
+      return { turn, list, at };
     });
   }, []);
   useLayoutEffect(() => {
     if (!walk || !visible) return;
-    const { source, number, cleared } = entries(walk.turn)[walk.at];
-    if (source && !cleared && visit(source)) {
+    const { source, number, cleared } = walk.list[walk.at];
+    const key = source && !cleared && visit(source);
+    if (key) {
       const { depth } = place.current;
       useSandglassStore.setState(s => ({ backStack: s.backStack.slice(0, depth + 1) }));
-      if (source.kind !== 'review' && source.kind !== 'session') useMarks.setState({ mark: { key: `${source.kind}:${source.id}`, number: number!, line: source.line } });
+      useMarks.setState({ mark: { key, number: number!, line: source.line } });
     }
     const { view, selectedProjectId } = useSandglassStore.getState();
     // 用户自己去了别的页，细台让开。
@@ -427,7 +427,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   const numbers = useMemo(() => ({ numbers: new Set(progress.flatMap(step => step.sources.map(s => s.number))) }), [progress]);
   const startNew = () => { fresh({ scope: useAssistant.getState().current }); setQuick(false); };
   const single = !history && (topic?.turns.length ?? 0) + (busy || planning ? 1 : 0) < 2;
-  return <>{walk && visible && <WalkStrip turn={walk.turn} list={entries(walk.turn)} at={walk.at} go={at => setWalk({ turn: walk.turn, at })} back={() => setWalk(undefined)} paused={paused || quiet}/>}
+  return <>{walk && visible && <WalkStrip turn={walk.turn} list={walk.list} at={walk.at} go={at => setWalk({ ...walk, at })} back={() => setWalk(undefined)} paused={paused || quiet}/>}
   <Frame keep={quick && topic && !busy && !history ? () => { setQuick(false); void save(topic); } : undefined} hidden={!shown} quick={small} single={single} history={history} title={title}
     filter={<ProjectFilter filter={filter} set={setFilter}/>} state={frameState} paused={paused || quiet || !shown} busy={busy || planState === 'thinking'} onHistory={() => showHistory(!history)}
     onNew={topic || planning ? startNew : undefined} close={cancel}>

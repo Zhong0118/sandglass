@@ -2,6 +2,7 @@ import { scopeMode } from '../../domain/assistant/scope';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, CalendarClock, ChartNoAxesColumn, ChevronDown, Clock3, Copy, RefreshCw, Sparkles } from 'lucide-react';
 import { periods, rangeTitle, reportFor, type Query, type Report } from '../../assistant/insights';
+import type { Entry } from '../../assistant/evidence';
 import { useAssistant, type Scope } from '../../assistant/state';
 import type { ModelConfig } from '../../platform/assistantModel';
 import { loadDevice, useDevice, type DeviceDay } from '../../platform/screenTime';
@@ -13,7 +14,7 @@ const names = { tasks: '任务', deliveries: '交付物', due: '到期事项', d
 
 export type Analysis = { config: ModelConfig; run: (summary: string) => void };
 
-export function Insight({ query, scope, analysis }: { query: Query; scope: Scope; analysis?: Analysis }) {
+export function Insight({ query, scope, analysis, walk }: { query: Query; scope: Scope; analysis?: Analysis; walk?: (at: number, list: Entry[]) => void }) {
   const projects = useSandglassStore(s => s.projects);
   const tasks = useSandglassStore(s => s.tasks);
   const notes = useSandglassStore(s => s.notes);
@@ -53,15 +54,14 @@ export function Insight({ query, scope, analysis }: { query: Query; scope: Scope
   const summary = report.summary && range + ' · ' + Object.entries(report.summary).map(([key, value]) => key + ' ' + value).join(' · ');
   const [column, setColumn] = useState<number>();
   const Icon = screen ? ChartNoAxesColumn : query.kind === 'focus' ? Clock3 : CalendarClock;
+  // 每一行都是一条原记录，和查证的依据一样逐条看。屏幕时间按应用汇总，仍打开屏幕时间页。
+  const records = report.rows.filter(r => r.id && r.kind);
+  const list: Entry[] = records.map((r, i) => ({ number: i + 1, source: { kind: r.kind === 'delivery' ? 'deliverable' : r.kind!, id: r.id!, projectId: r.project,
+    label: r.label, detail: [r.value, r.meta].filter(Boolean).join(' · ') } }));
   function open(row?: Report['rows'][number]) {
     const s = store();
     useAssistant.getState().hide(true);
-    if ((row?.kind === 'due' || row?.kind === 'task') && row.id) s.openRecord(row.kind, row.id);
-    else if (row?.kind === 'note' && row.id) s.openNote(row.id);
-    else if (row?.kind === 'project' && row.id) s.openProject(row.id);
-    else if (row?.kind === 'phase' && row.project && row.id) s.openProject(row.project, row.id, 'milestones');
-    else if (row?.kind === 'delivery' && row.project && row.id) s.openDeliverable(row.project, row.id);
-    else if (screen) {
+    if (screen) {
       useDevice.setState({ range: { date: query.date, scope: query.unit, app: row?.label } });
       s.jumpTo('screen');
     } else if (query.kind === 'due') s.jumpTo('due');
@@ -100,7 +100,7 @@ export function Insight({ query, scope, analysis }: { query: Query; scope: Scope
       const linked = r.id || (screen && !query.rolling);
       const content = <><span className="truncate" title={r.label}>{r.label}{r.meta && <small className="block truncate" title={r.meta}>{r.meta}</small>}</span>{r.size !== undefined && <i><b style={{ width: 100 * r.size / (report.rows[0]?.size || 1) + '%' }}/></i>}
         <small>{r.value}</small>{linked && <ArrowUpRight size={13}/>}</>;
-      return linked ? <button key={i} className="as-stat" onClick={() => open(r)}>{content}</button> : <div className="as-stat" key={i}>{content}</div>;
+      return linked ? <button key={i} className="as-stat" onClick={() => { const at = records.indexOf(r); if (at >= 0 && walk) walk(at, list); else open(r); }}>{content}</button> : <div className="as-stat" key={i}>{content}</div>;
     })}
     <div className="as-response-actions">
       {report.rows.length > 5 && <button className="as-action" onClick={() => show(!expanded)}>{expanded ? '收起' : '查看全部 ' + report.rows.length + ' 项'}<ChevronDown size={13}/></button>}
