@@ -313,7 +313,7 @@ const reuse = await interaction(`
     await type('input[aria-label="第 1 段名称"]', '第一轮设计');
     await click('创建项目');
     await until(() => !button('创建项目') && document.body.textContent.includes('第一轮设计'), 'custom phase');
-    await click('阶段管理');
+    await click('模板');
     await click('从模板追加');
     await choose('阶段模板', '系统开发交付');
     await click('调整本次阶段');
