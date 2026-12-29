@@ -77,7 +77,9 @@ export function context(data: SandglassSnapshot, q: AssistantQuery): Context | A
   const tasks = data.tasks.filter(t => !t.personalTodoLane &&
     (visible(t.projectId) || (t.projectId === null && t.id === q.taskId)));
   const unique = planTaskIndex(tasks);
-  const notes = q.noteIds?.length ? data.notes.filter(n => q.noteIds!.includes(n.id) && (!n.projectId || visible(n.projectId))) : [];
+  // 单独引用笔记时，仅授予笔记本身，不能借笔记跳到所属项目。
+  const notesOnly = allowed?.size === 0 && !q.taskId && !q.phaseId;
+  const notes = q.noteIds?.length ? data.notes.filter(n => q.noteIds!.includes(n.id) && (notesOnly || !n.projectId || visible(n.projectId))) : [];
   const constraints = restrictions(q, authorized);
   const unavailable = () => ({ ...response('这项记录已不可用或不在当前授权范围内，请重新选择。'), constraints });
   const ambiguous = () => ({ ...response('请指明是哪个项目或阶段，或选择上次回答中的一项。'), constraints });
@@ -114,10 +116,11 @@ export function context(data: SandglassSnapshot, q: AssistantQuery): Context | A
   const taskId = q.taskId ?? (target?.kind === 'task' ? target.id : undefined);
   const task = taskId ? unique.get(taskId) : undefined;
   if (taskId && !task) return unavailable();
-  const pid = matches[0]?.id ?? task?.projectId ?? target?.projectId ?? (target?.kind === 'project' ? target.id : undefined);
+  const pid = notesOnly && target?.kind === 'note' ? undefined :
+    matches[0]?.id ?? task?.projectId ?? target?.projectId ?? (target?.kind === 'project' ? target.id : undefined);
   if (pid) projects = projects.filter(p => p.id === pid);
   if ((pid && projects.length !== 1) || (task && task.projectId !== (pid ?? null)) ||
-    (target?.projectId && target.projectId !== pid)) return unavailable();
+    (target?.projectId && target.projectId !== pid && !(notesOnly && target.kind === 'note'))) return unavailable();
   let phaseId = q.phaseId ?? (target?.kind === 'phase' ? target.id : undefined);
   if (!phaseId && !history && question.includes('阶段')) {
     const phases = projects.flatMap(p => p.milestones.filter(m => {
@@ -138,7 +141,7 @@ export function context(data: SandglassSnapshot, q: AssistantQuery): Context | A
   const ids = new Set(projects.map(p => p.id));
   const global = !allowed && !pid && !phase && !task && !only.length && projects.length === authorized.length;
   const included = (id: string | null) => id === null ? global || task?.projectId === null : ids.has(id);
-  const selectedNotes = notes.filter(n => n.projectId ? ids.has(n.projectId) : !pid && !phase && !task);
+  const selectedNotes = notesOnly ? notes : notes.filter(n => n.projectId ? ids.has(n.projectId) : !pid && !phase && !task);
   const focusSessions = data.focusSessions.filter(s => included(s.projectId) && s.endedAt <= +now && s.durationMinutes > 0 &&
     (!s.taskId || !unique.has(s.taskId) || unique.get(s.taskId)?.projectId === s.projectId));
   if (target) {

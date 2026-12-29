@@ -1,3 +1,4 @@
+import { scopeMode } from '../../domain/assistant/scope';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, CalendarClock, ChartNoAxesColumn, ChevronDown, Clock3, Copy, RefreshCw, Sparkles } from 'lucide-react';
 import { periods, rangeTitle, reportFor, type Query, type Report } from '../../assistant/insights';
@@ -19,7 +20,7 @@ export function Insight({ query, scope, analysis }: { query: Query; scope: Scope
   const dueItems = useSandglassStore(s => s.dueItems);
   const focusSessions = useSandglassStore(s => s.focusSessions);
   const reportEnd = useSandglassStore(s => s.settings.weeklyReportEndDay);
-  const screen = query.kind === 'screen';
+  const screen = query.kind === 'screen' && scopeMode(scope) === 'all' && !query.projectIds;
   const endDay = screen ? 0 : reportEnd;
   const { dates, previous } = useMemo(() => periods(query, endDay), [query, endDay]);
   const [refresh, reload] = useState(0);
@@ -66,7 +67,7 @@ export function Insight({ query, scope, analysis }: { query: Query; scope: Scope
     } else if (query.kind === 'due') s.jumpTo('due');
     else if (query.kind === 'notes') s.jumpTo('notes');
     else if (query.kind === 'deliveries') {
-      const ids = scope.projects.length ? scope.projects : query.projectIds;
+      const ids = scope.projects.length ? scope.projects.filter(id => !query.projectIds || query.projectIds.includes(id)) : query.projectIds;
       if (ids?.length === 1) s.openProject(ids[0], scope.phaseId, 'milestones');
       else s.jumpTo('projects');
     }
@@ -81,7 +82,7 @@ export function Insight({ query, scope, analysis }: { query: Query; scope: Scope
   };
   return <div className="as-report">
     <div className="as-origin">
-      <button onClick={() => open()}><Icon size={15}/>{names[query.kind]}<ArrowUpRight size={12}/></button>
+      <button disabled={report.unavailable} onClick={() => open()}><Icon size={15}/>{names[query.kind]}<ArrowUpRight size={12}/></button>
       <span>{range}{enabled && prefs.paused && ' · 已暂停'}</span>
       {enabled && <button aria-label="刷新屏幕时间" onClick={() => reload(n => n + 1)}><RefreshCw size={13}/></button>}
     </div>

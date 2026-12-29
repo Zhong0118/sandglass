@@ -603,3 +603,103 @@ it('从展开的助理打开到期记录先收起聊天，定位到原页面，�
   expect(scroller.scrollTop).toBe(1910);
   expect(screen.getByRole('button', { name: '还原' })).toBeVisible();
 });
+
+it('移除最后一个独立任务后保留空范围，只有主动恢复才回到全局', () => {
+  const task = { ...data.tasks[0], title: '独立待办', projectId: null, milestoneId: null };
+  useSandglassStore.setState({ tasks: [task] });
+  mount({ ...blankScope(), taskId: task.id });
+  fireEvent.click(screen.getByTitle('移除引用 · 独立待办'));
+  fill('我有哪些项目？');
+  click('提问');
+  expect(document.body).not.toHaveTextContent(project.title);
+  click('恢复全部项目');
+  fill('我有哪些项目？');
+  click('提问');
+  expect(document.body).toHaveTextContent(project.title);
+});
+
+it('关联笔记授权在引用栏和发送预览中一致，撤权时中断请求且丢弃迟到的回答', async () => {
+  const { data, projectId } = agentFixture();
+  useSandglassStore.setState(data);
+  useAssistant.getState().update({ mode: 'model', config });
+  let finish!: (value: { text: string; tokens: number }) => void;
+  vi.mocked(runModel).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  mount({ projects: [projectId], notes: [] });
+  click('AI 模型');
+  const label = '按需检索关联笔记';
+  expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'false');
+  click('查看发送内容');
+  expect(document.querySelector('.as-inspect')).toHaveTextContent('仅显式引用');
+  fireEvent.keyDown(window, { key: 'Escape' });
+  click(label);
+  fill('下一步怎么安排？');
+  click('查看发送内容');
+  expect(document.querySelector('.as-inspect')).toHaveTextContent('可按需检索关联笔记');
+  expect(document.querySelector('pre')).not.toHaveTextContent('第二条需补单位');
+  fireEvent.keyDown(window, { key: 'Escape' });
+  click('发送');
+  const [, prompt, , signal] = vi.mocked(runModel).mock.calls[0];
+  expect(prompt).not.toContain('第二条需补单位');
+  click(label);
+  expect(signal?.aborted).toBe(true);
+  await act(async () => finish({ text: '过期片段', tokens: 3 }));
+  expect(document.body).not.toHaveTextContent('过期片段');
+  expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'false');
+});
+
+it('缩小项目范围立即清掉关联笔记片段，重新选择同一项目不恢复旧授权', () => {
+  const { data, projectId } = agentFixture();
+  useSandglassStore.setState(data);
+  mount({ projects: [projectId], notes: [] });
+  click('按需检索关联笔记');
+  fill('查找笔记「单位」');
+  click('提问');
+  expect(document.body).toHaveTextContent('第二条需补单位');
+  fireEvent.click(screen.getByTitle('移除引用 · 论文'));
+  expect(document.body).not.toHaveTextContent('第二条需补单位');
+  click('引用项目或笔记');
+  fireEvent.keyDown(screen.getByLabelText('查找项目或笔记'), { key: 'Enter' });
+  expect(screen.getByRole('button', { name: '按需检索关联笔记' })).toHaveAttribute('aria-pressed', 'false');
+  expect(document.body).not.toHaveTextContent('第二条需补单位');
+});
+
+it('授权查到的片段不存入历史，工作台解除关联时连同当前结果一起清除', async () => {
+  const { data, projectId } = agentFixture();
+  useSandglassStore.setState(data);
+  mount({ projects: [projectId], notes: [] });
+  click('按需检索关联笔记');
+  fill('查找笔记「单位」');
+  click('提问');
+  await act(async () => click('接着聊并保存'));
+  expect(document.body).toHaveTextContent('第二条需补单位');
+  const saved = vi.mocked(saveTopic).mock.calls.at(-1)![0];
+  expect(saved.turns[0].scope.linkedNotes).toBe(false);
+  expect(JSON.stringify(saved)).not.toMatch(/评审意见|第二条需补单位/);
+  act(() => useSandglassStore.setState({ notes: [{ ...data.notes[0], refs: [] }] }));
+  expect(document.body).not.toHaveTextContent('第二条需补单位');
+  expect(screen.getByRole('button', { name: '按需检索关联笔记' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+it('只在工作台把显式笔记移走时，预览和后续请求同步移除已失效的材料和对话', async () => {
+  const { data, projectId } = agentFixture();
+  useSandglassStore.setState(data);
+  useAssistant.getState().update({ mode: 'model', config });
+  vi.mocked(runModel).mockResolvedValueOnce({ text: '上轮私密结论', tokens: 5 })
+    .mockResolvedValueOnce({ text: '收到', tokens: 2 });
+  mount({ projects: [projectId], notes: ['note'] });
+  click('AI 模型');
+  fill('总结');
+  click('发送');
+  await screen.findByText('上轮私密结论');
+  fill('继续');
+  click('查看发送内容');
+  expect(document.querySelector('pre')).toHaveTextContent('上轮私密结论');
+  act(() => useSandglassStore.setState({ notes: [{ ...data.notes[0], projectId: data.projects[1].id }] }));
+  const preview = document.querySelector('pre')!.textContent!;
+  expect(preview).not.toMatch(/上轮私密结论|第二条需补单位|评审意见/);
+  expect(preview).toContain('待审表格');
+  fireEvent.keyDown(window, { key: 'Escape' });
+  click('发送');
+  await screen.findByText('收到');
+  expect(vi.mocked(runModel).mock.calls[1][1]).toBe(preview);
+});

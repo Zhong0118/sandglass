@@ -6,7 +6,8 @@ import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useS
 import { ArrowUpRight, CalendarClock, ChartNoAxesColumn, Clock3, Folders, ListChecks } from 'lucide-react';
 import { useAssistant, type Scope } from '../../assistant/state';
 import { modelPrompt, prepareTurn, sameScope } from '../../assistant/answer';
-import { extendTopic, listTopics, saveTopic, removeTopic, type Topic, type Turn, type HistoryFilter } from '../../assistant/topics';
+import { resolveScope, scopeMode } from '../../domain/assistant/scope';
+import { endNoteSearch, extendTopic, listTopics, saveTopic, removeTopic, type Topic, type Turn, type HistoryFilter } from '../../assistant/topics';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { useDialogCancel, useDialogEscape } from '../../hooks/useDialogKeyboard';
 import { runModel } from '../../platform/assistantModel';
@@ -66,12 +67,13 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   const { scope, text } = draft;
   const contextTurn = previousModelTurn && sameScope(previousModelTurn.scope, scope) ? previousModelTurn : undefined;
   // 从全局本机统计切到模型时，输入框会默认勾上项目概览。分析本身仍然只发汇总。
-  const canAnalyze = last?.report && !last.model && sameScope({ ...last.scope, overview: last.scope.overview ?? scope.overview }, scope);
+  const canAnalyze = last?.report && !last.model && sameScope({ ...last.scope, overview: last.scope.overview ?? (scope.overview || undefined) }, scope);
   function switchEngine(useModel: boolean, id?: string) {
+    if (scope.linkedNotes) cite({ ...scope, linkedNotes: false });
     if (id) setAlternate(id);
     choose(useModel);
     setThread([]);
-    if (useModel && scope.overview === undefined && !scope.projects.length && !scope.notes.length && !scope.taskId && !scope.phaseId) {
+    if (useModel && scope.overview === undefined && scopeMode(scope) === 'all') {
       edit(d => ({ ...d, scope: { ...d.scope, overview: true } }));
     }
   }
@@ -93,6 +95,29 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     job.current = null;
     display(undefined);
   }
+  const cite = useCallback((refs: Scope) => {
+    if (job.current) {
+      interrupt();
+      fail('引用范围已变更，原请求已停止');
+    }
+    setThread([]);
+    select(t => t && endNoteSearch(t));
+    edit(d => ({ ...d, scope: refs }));
+  }, []);
+  // 工作台可在对话期间编辑。记录被删、移出范围或取消关联时，同步作废在途请求和旧上下文。
+  useLayoutEffect(() => {
+    if (scopeMode(scope) === 'none') return;
+    return useSandglassStore.subscribe((next, before) => {
+      if (next.projects === before.projects && next.tasks === before.tasks && next.notes === before.notes) return;
+      const current = resolveScope(next, scope);
+      const prior = resolveScope(before, scope);
+      const ids = new Set(current.projects.map(p => p.id));
+      const notes = new Set(current.notes);
+      if ((!prior.stale && current.stale) || prior.projects.some(p => !ids.has(p.id)) || prior.notes.some(n => !notes.has(n))) {
+        cite({ ...scope, linkedNotes: false });
+      }
+    });
+  }, [scope, cite]);
   function stop() {
     interrupt();
     requestFocus(n => n + 1);
@@ -141,6 +166,8 @@ export default function Conversation({ launch, visible, quiet, paused }: {
       interrupt();
       fail('配置已更改，原请求已停止');
     }
+    edit(d => d.scope.linkedNotes ? { ...d, scope: { ...d.scope, linkedNotes: false } } : d);
+    select(t => t && endNoteSearch(t));
     setAlternate('');
     if (prefs.mode !== 'model' || !prefs.config.model) choose(false);
   }, [prefs.mode, prefs.config]);
@@ -189,7 +216,8 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     }
   }, [last, history, planning, visible, hit, busy, streamed]);
 
-  async function save(t: Topic) {
+  async function save(current: Topic) {
+    const t = endNoteSearch(current);
     try {
       await saveTopic(t);
       list(old => [...old.filter(v => v.id !== t.id), t]);
@@ -204,7 +232,8 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     setQuick(false);
     select(t);
     restore.current = index < 0 ? positions.current.get(t.id) : undefined;
-    edit(drafts.current.get(t.id) ?? { text: '', scope: t.turns.at(-1)!.scope });
+    const saved = drafts.current.get(t.id) ?? { text: '', scope: t.turns.at(-1)!.scope };
+    edit({ ...saved, scope: { ...saved.scope, linkedNotes: false } });
     showHistory(false);
   }
   async function remove(t: Topic) {
@@ -229,7 +258,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   }
   function inspect() {
     const data = get();
-    return modelPrompt(data, prepareTurn(data, scope, text.trim(), last), contextTurn, undefined, thread.slice(0, -1));
+    return modelPrompt(data, prepareTurn(data, scope, text.trim(), last), contextTurn, thread.slice(0, -1));
   }
   function ask(useModel: boolean, question = text.trim()) {
     if (!question || job.current) return;
@@ -255,7 +284,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
       return;
     }
     edit(d => ({ ...d, text: question }));
-    void submit(turn, modelPrompt(data, turn, contextTurn, undefined, thread.slice(0, -1)));
+    void submit(turn, modelPrompt(data, turn, contextTurn, thread.slice(0, -1)));
   }
   function analyze(summary: string) {
     if (job.current || !canAnalyze) return;
@@ -294,6 +323,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
 
   const follow = useCallback((s: AssistantSource) => {
     setThread([]);
+    select(t => t && endNoteSearch(t));
     edit(d => ({
       scope: { projects: [s.projectId ?? s.id], phaseId: s.kind === 'phase' ? s.id : undefined, notes: [] },
       text: d.text || (s.kind === 'phase' ? '这个阶段怎么排？' : '这个项目怎么排？'),
@@ -362,7 +392,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
         <Composer stop={busy ? stop : undefined} continuing={!!topic} localReport={!!insightQuery(text, last && sameScope(last.scope, scope) ? last.report : undefined)} model={model} engine={config.model} choose={switchEngine} scope={scope} value={text} quick={small} input={input} send={ask} plan={() => plan(planIntent(text) ?? (scope.taskId ? 'steps' : 'project'))}
           inspect={inspect} removePrevious={contextTurn ? () => setThread([]) : undefined}
           change={value => { fail(''); edit(d => ({ ...d, text: value })); cheer(false); }}
-          cite={refs => { setThread([]); edit(d => ({ ...d, scope: refs })); }} />
+          cite={cite} />
     </div>
   </Frame>;
 }

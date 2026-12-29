@@ -1,3 +1,4 @@
+import { resolveScope } from '../domain/assistant/scope';
 import { clean, namedProjects } from '../domain/assistant/context';
 import { buildTask, uid } from '../domain/taskPatch';
 import { DELIVERABLE_STATUS_LABEL, TASK_BOARD_LABEL, type DailyReview, type Project, type SandglassSnapshot, type Task } from '../domain/types';
@@ -53,25 +54,13 @@ export function suggestedDate(goal: string, base: string, day = todayIso()) {
 }
 
 export function dayFacts(data: SandglassSnapshot, day: string, scope: Scope, goal = '') {
-  const { projects, taskId, phaseId } = scope;
-  if (!projects.length && !taskId && (scope.overview === false || scope.notes.length || phaseId)) return '';
-  const named = namedProjects(data.projects, goal);
-  if (!projects.length && (named.length > 1 || (!named.length && /只看|只复盘|仅限/.test(goal)))) return '';
-  const allowed = data.projects.filter(p => (!projects.length || projects.includes(p.id)) &&
-    (!named.length || named.includes(p)) && (!phaseId || p.milestones.some(m => m.id === phaseId)));
-  const ids = new Set(allowed.map(p => p.id));
-  const inScope = (id: string | null) => {
-    if (taskId && !projects.length) return id === null && !named.length;
-    return id ? ids.has(id) : !projects.length && !phaseId && !named.length;
-  };
-  const tasks = data.tasks.filter(t => inScope(t.projectId) && (!taskId || t.id === taskId) &&
-    (!phaseId || t.milestoneId === phaseId));
-  const taskIds = new Set(tasks.map(t => t.id));
+  const view = resolveScope(data, scope);
+  const named = namedProjects(view.projects, goal);
+  if (!scope.projects.length && (named.length > 1 || (!named.length && /只看|只复盘|仅限/.test(goal)))) return '';
+  const { tasks, projects, focusSessions } = named.length ? resolveScope(data, scope, named.map(p => p.id)) : view;
   const done = tasks.filter(t => t.done && t.completedAt && isoDateOfTs(t.completedAt) === day);
-  const minutes = data.focusSessions.filter(f => inScope(f.projectId) && isoDateOfTs(f.endedAt) === day &&
-    (!(taskId || phaseId) || !!f.taskId && taskIds.has(f.taskId))).reduce((sum, f) => sum + f.durationMinutes, 0);
-  const delivered = allowed.flatMap(p => p.deliverables.filter(d => (!phaseId || d.milestoneId === phaseId) &&
-    (!taskId || tasks.some(t => t.projectId === p.id && t.deliverableId === d.id)) &&
+  const minutes = focusSessions.filter(f => isoDateOfTs(f.endedAt) === day).reduce((sum, f) => sum + f.durationMinutes, 0);
+  const delivered = projects.flatMap(p => p.deliverables.filter(d =>
     d.statusHistory.some(h => h.date === day && h.status === 'delivered')));
   return [done.length && '完成了' + done.slice(0, 5).map(t => '「' + t.title + '」').join('、'),
     minutes && '专注 ' + Math.round(minutes) + ' 分钟',

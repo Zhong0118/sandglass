@@ -42,7 +42,7 @@ export function historyAnswer(c: Context) {
   for (const n of c.notes) {
     const direct = n.refs.some(r => r.kind === 'task' ? r.id === task?.id :
       r.kind === 'milestone' ? r.id === phase : r.id === deliveryId);
-    add(source('note', n, n.projectId), n.content, isoDateOfTs(n.updatedAt), direct);
+    add(source('note', n, n.projectId), n.content.replace(/!\[[^\]]*\]\([^)]*\)/g, '〔图片〕'), isoDateOfTs(n.updatedAt), direct);
   }
   for (const r of c.dailyReviews) {
     add(source('review', { id: r.date, title: r.date + ' 复盘' }),

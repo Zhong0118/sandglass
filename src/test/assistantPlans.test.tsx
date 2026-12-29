@@ -250,3 +250,33 @@ it('模型只生成候选，手改和取消勾选后才写入', async () => {
   await act(async () => fireEvent.click(screen.getByRole('button', { name: '确认应用 1 项' })));
   expect(get().tasks[0].subtasks.map(t => t.title)).toEqual(['校对时间轴']);
 });
+
+it('按阶段增补计划只预览该阶段，确认时仍保留未授权的原阶段和交付物', async () => {
+  const config = { endpoint: 'https://example.org', model: 'mock', protocol: 'chat' as const };
+  const base = seed.projects[0];
+  const first = { ...base.milestones[0], id: 'first', title: '已选阶段' };
+  const second = { ...first, id: 'second', title: '其他阶段' };
+  const existing = { ...base.deliverables[0], milestoneId: second.id, title: '其他交付' };
+  const current = { ...base, status: 'active' as const, startDate: day, deadline: shiftIso(day, 21),
+    milestones: [first, second], deliverables: [existing] };
+  store.setState({ projects: [current] });
+  useAssistant.getState().update({ mode: 'model', config });
+  vi.mocked(runModel).mockResolvedValueOnce({ text: '{"phases":[{"title":"增补","deliverable":"样片","criteria":"音画同步","tasks":[]}]}', tokens: 8 });
+  const scope = { projects: [current.id], phaseId: first.id, notes: [] };
+  render(<Planning config={config} scope={scope} initial="project" text="/计划" back={vi.fn()}/>);
+  const preview = document.querySelector('pre')!.textContent!;
+  expect(preview).toContain(first.title);
+  expect(preview).not.toMatch(/其他阶段|其他交付/);
+  fireEvent.click(screen.getByRole('button', { name: '生成草案' }));
+  const confirm = await screen.findByRole('button', { name: '确认应用 2 项' });
+  expect(vi.mocked(runModel).mock.calls.at(-1)![1]).toBe(preview);
+  await act(async () => fireEvent.click(confirm));
+  expect(get().projects[0].milestones.map(m => m.title)).toEqual([first.title, second.title, '增补']);
+  expect(get().projects[0].deliverables.map(d => d.title)).toEqual([existing.title, '样片']);
+});
+
+it('移除最后一个引用后调排期不自动选中首个项目', () => {
+  render(<Planning scope={{ projects: [], notes: [], overview: false }} initial="schedule" text="/排期" back={vi.fn()}/>);
+  expect(screen.getByRole('button', { name: '预览联动排期' })).toBeDisabled();
+  expect(screen.getByLabelText('规划项目')).not.toHaveTextContent(seed.projects[0].title);
+});

@@ -25,6 +25,18 @@ export function extendTopic(topic: Topic | undefined, turn: Turn): Topic {
     updated: turn.time, archived: false, turns: [...(topic?.turns ?? []), turn],
   };
 }
+// 临时授权只在当前引用下有效。检索片段也可能出现在本机答复正文里，不能写入话题历史。
+export function endNoteSearch(topic: Topic): Topic {
+  if (!topic.turns.some(t => t.scope.linkedNotes)) return topic;
+  return { ...topic, turns: topic.turns.map(t => {
+    if (!t.scope.linkedNotes) return t;
+    const scope = { ...t.scope, linkedNotes: false };
+    const excerpt = t.sources.some(s => s.kind === 'note' && !scope.notes.includes(s.id));
+    if (!excerpt) return { ...t, scope };
+    return { ...t, scope, sources: [], list: undefined, local: undefined,
+      text: t.model ? t.text : '关联笔记片段已清除，可重新授权后查询。' };
+  }) };
+}
 export function topicProjects(topic: Topic) {
   return [...new Set(topic.turns.flatMap(t => t.scope.projects))];
 }

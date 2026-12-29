@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Check, CheckCheck, RotateCcw } from 'lucide-reac
 import { applyDraft, dayFacts, draftPlan, labels, planKinds, planPrompt, selectedRows, suggestedDate,
   type PlanDraft, type PlanInput, type PlanKind, type Row } from '../../assistant/plan';
 import { useAssistant, type Scope } from '../../assistant/state';
+import { resolveScope } from '../../domain/assistant/scope';
 import { namedProjects } from '../../domain/assistant/context';
 import { keyOf, type Target } from '../../domain/schedule';
 import { runModel, type ModelConfig } from '../../platform/assistantModel';
@@ -30,8 +31,12 @@ export function Planning(props: Props) {
 }
 
 function PlanEditor({ onState, initial: kind, text, scope, config, back, lock }: Props & { lock: (value: boolean) => void }) {
-  const projects = useSandglassStore(s => s.projects).filter(p => p.status !== 'done');
-  const tasks = useSandglassStore(s => s.tasks).filter(t => !t.done);
+  const allProjects = useSandglassStore(s => s.projects);
+  const allTasks = useSandglassStore(s => s.tasks);
+  const focusSessions = useSandglassStore(s => s.focusSessions);
+  const view = resolveScope({ projects: allProjects, tasks: allTasks, focusSessions, notes: [] }, scope);
+  const projects = view.projects.filter(p => p.status !== 'done');
+  const tasks = view.tasks.filter(t => !t.done);
   const settings = useAssistant(s => s.prefs);
   const day = todayIso();
   const [goal, setGoal] = useState(() => text.replace(/^\/(?:计划|拆解|排期|顺延|复盘)\s*/, '')
@@ -39,7 +44,7 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock }:
   const [projectId, setProject] = useState(() => {
     if (kind === 'project' && /(?:创建|新建).*项目/.test(text)) return '';
     if (scope.taskId) return scope.projects[0] ?? '';
-    return namedProjects(projects, text).find(p => (!scope.projects.length || scope.projects.includes(p.id)) &&
+    return namedProjects(projects, text).find(p =>
       !text.split(/[，,。；]/).some(part =>
       part.includes(p.title) && /不动|不变|别动|不能动|不延期|不要动/.test(part)))?.id || scope.projects[0] ||
       (kind === 'schedule' ? projects[0]?.id : '') || '';
@@ -47,9 +52,7 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock }:
   const project = projects.find(p => p.id === projectId);
   const available = tasks.filter(t => {
     if (kind === 'schedule' && !t.dueDate) return false;
-    if (projectId) return t.projectId === projectId;
-    // 独立任务在面板打开期间转入项目后，需重新选择所在项目。
-    return t.id !== scope.taskId || t.projectId === null;
+    return !projectId || t.projectId === projectId;
   });
   const [item, setItem] = useState(() => {
     if (kind === 'steps' && scope.taskId) return available.find(t => t.id === scope.taskId)?.id ?? '';
@@ -77,6 +80,8 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock }:
   const input: PlanInput = { kind: kind === 'schedule' ? 'project' : kind, goal: goal.trim(), day, deadline,
     task: kind === 'steps' ? task : undefined, project: kind === 'project' ? project : undefined,
     review: kind === 'review' ? get().dailyReviews.find(r => r.date === day) : undefined };
+  // 发送时只用范围内的阶段和交付物。确认写入仍须校验原项目对象，不能用裁剪后的副本覆盖项目。
+  const original = project && allProjects.find(p => p.id === project.id);
   const facts = kind === 'review' ? dayFacts(get(), day, scope, goal) : '';
   const model = config && settings.mode === 'model' && kind !== 'schedule' ? config : undefined;
   const chosen = draft && selectedRows(draft.rows);
@@ -103,10 +108,10 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock }:
     if (panel.current?.querySelector('[data-date-field]:invalid')) { fail('请先修正日期'); return; }
     if (kind === 'schedule' && project) {
       const target: Target = { projectId: project.id, taskId: task?.id, milestoneId: phase?.id };
-      const skip = projects.filter(p => p.id !== project.id && goal.split(/[，,。；]/).some(part =>
+      const skip = allProjects.filter(p => p.status !== 'done' && p.id !== project.id && goal.split(/[，,。；]/).some(part =>
         part.includes(p.title) && /不动|不变|别动|不能动|不延期|不要动/.test(part))).flatMap(p =>
         [keyOf({ projectId: p.id }), ...p.milestones.map(m => keyOf({ projectId: p.id, milestoneId: m.id })),
-          ...tasks.filter(t => t.projectId === p.id).map(t => keyOf({ projectId: p.id, taskId: t.id }))]);
+          ...allTasks.filter(t => !t.done && t.projectId === p.id).map(t => keyOf({ projectId: p.id, taskId: t.id }))]);
       get().editSchedule({ target, date: deadline, assistant: { skip }, scope: /联动|关联|一起/.test(goal) ? 'linked' : undefined });
       back();
       useAssistant.getState().hide(true);
@@ -123,7 +128,7 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock }:
     try {
       const output = remote && await runModel(remote, planPrompt(input, facts), () => {}, job.signal);
       if (job.signal.aborted) return;
-      preview(draftPlan(input, facts, output?.text));
+      preview(draftPlan(input.project ? { ...input, project: original } : input, facts, output?.text));
       panel.current?.scrollTo?.(0, 0);
     } catch (e) {
       if (!job.signal.aborted) fail(e instanceof Error ? e.message : '请重新生成草案');

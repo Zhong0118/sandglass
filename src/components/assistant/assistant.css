@@ -177,6 +177,7 @@
 .as-chip, .as-tag { min-width: 0; font-size: calc(11px + var(--ui-step, 0px)); }
 .as-chip { padding: 2px 8px; background: var(--as-quiet); max-width: min(230px, 82%); }
 .as-tag { max-width: 18%; }
+.as-chip[aria-pressed=true] { background: var(--as-soft); color: var(--accent-ink); }
 .as-chip i, .as-tag i { width: 6px; height: 6px; flex: none; border-radius: var(--radius-dot); }
 .as-field { display: flex; align-items: center; gap: 7px; min-width: 0; background: var(--as-quiet); color: var(--ink-muted); padding: 9px 11px; border-radius: 14px; }
 .as-tabs { display: flex; align-items: center; gap: 20px; padding-top: 12px; border-bottom: 1px solid var(--hairline); }

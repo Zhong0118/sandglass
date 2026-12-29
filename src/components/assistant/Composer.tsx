@@ -1,7 +1,7 @@
 import { useRef, useState, type RefObject } from 'react';
 import { Square, ArrowUp, Plus, AtSign, Check, ChevronDown, Laptop, Sparkles, FileText, FolderClosed, Layers3, Search, Eye, X } from 'lucide-react';
 import { useSandglassStore } from '../../store/useSandglassStore';
-import { useAssistant, names, type Scope } from '../../assistant/state';
+import { blankScope, useAssistant, names, type Scope } from '../../assistant/state';
 import { isImeKey } from '../../utils/ime';
 import { ModelPicker } from './ModelSettings';
 import { AnchoredPopover } from '../AnchoredPopover';
@@ -15,7 +15,8 @@ export function Composer({ stop, continuing, localReport, model, engine, choose,
   const prefs = useAssistant(s => s.prefs);
   const projects = useSandglassStore(s => s.projects);
   const notes = useSandglassStore(s => s.notes);
-  const task = useSandglassStore(s => scope.taskId ? s.tasks.find(t => t.id === scope.taskId) : undefined);
+  const task = useSandglassStore(s => scope.taskId ? s.tasks.find(t => t.id === scope.taskId &&
+    (!t.projectId || scope.projects.includes(t.projectId)) && (!scope.phaseId || t.milestoneId === scope.phaseId)) : undefined);
   const anchor = useRef<HTMLButtonElement>(null);
   const engines = useRef<HTMLButtonElement>(null);
   const [pickingModel, setPickingModel] = useState(false);
@@ -36,10 +37,15 @@ export function Composer({ stop, continuing, localReport, model, engine, choose,
     input.current?.focus();
   }
   const phase = projects.find(p => p.id === scope.projects[0])?.milestones.find(m => m.id === scope.phaseId);
+  const selected = new Set(projects.filter(p => scope.projects.includes(p.id)).map(p => p.id));
+  const availableNotes = scope.projects.length ? notes.filter(n => n.projectId && selected.has(n.projectId)) : notes;
+  const canSearch = selected.size > 0 &&
+    (!scope.phaseId || !!phase) && (!scope.taskId || !!task);
+  const search = canSearch && !!scope.linkedNotes;
   const needle = query.trim().toLowerCase();
   const list: Reference[] = picker ? [
-    ...projects.map(p => ({ kind: 'projects' as const, title: p.title, id: p.id, hint: p.groupName || '项目' })),
-    ...notes.map(n => ({ kind: 'notes' as const, title: n.title || '无标题笔记', id: n.id, hint: '笔记' })),
+    ...projects.filter(p => (!scope.phaseId && (!scope.taskId || task?.projectId === null)) || scope.projects.includes(p.id)).map(p => ({ kind: 'projects' as const, title: p.title, id: p.id, hint: p.groupName || '项目' })),
+    ...availableNotes.map(n => ({ kind: 'notes' as const, title: n.title || '无标题笔记', id: n.id, hint: '笔记' })),
   ].filter(o => o.title.toLowerCase().includes(needle)) : [];
   function open(at: number) {
     caret.current = at;
@@ -63,9 +69,15 @@ export function Composer({ stop, continuing, localReport, model, engine, choose,
   function select({ kind, id }: Pick<Reference, 'kind' | 'id'>) {
     const ids = scope[kind];
     const remove = ids.includes(id);
-    const reset = remove && kind === 'projects' && id === scope.projects[0];
-    cite({ ...scope, overview: false, [kind]: remove ? ids.filter(v => v !== id) : [...ids, id],
-      ...(reset ? { phaseId: undefined, taskId: task?.projectId === null ? task.id : undefined } : {}) });
+    const next = remove ? ids.filter(v => v !== id) : [...ids, id];
+    if (kind === 'notes') {
+      cite({ ...scope, overview: false, notes: next, linkedNotes: false });
+    } else {
+      const keep = scope.notes.filter(key => notes.some(n => n.id === key && n.projectId && next.includes(n.projectId)));
+      const reset = remove && id === scope.projects[0];
+      cite({ ...scope, overview: false, projects: next, notes: keep, linkedNotes: false,
+        ...(reset ? { phaseId: undefined, taskId: task?.projectId === null ? task.id : undefined } : {}) });
+    }
     if (picker) resume();
     else input.current?.focus();
   }
@@ -74,13 +86,18 @@ export function Composer({ stop, continuing, localReport, model, engine, choose,
       const p = projects.find(p => p.id === id);
       return { title: p?.title ?? '项目已删除', color: p?.color, remove: () => select({ kind: 'projects', id }) };
     }),
-    ...(scope.phaseId ? [{ title: phase?.title ?? '阶段已删除', color: '', remove: () => cite({ ...scope, phaseId: undefined }) }] : []),
-    ...(scope.taskId ? [{ title: task?.title ?? '任务已删除', color: '', remove: () => cite({ ...scope, taskId: undefined }) }] : []),
-    ...scope.notes.map(id => ({ title: notes.find(n => n.id === id)?.title ?? '笔记已删除', color: '',
+    ...(scope.phaseId ? [{ title: phase?.title ?? '阶段已删除', color: '', remove: () => cite({ ...scope, overview: false, linkedNotes: false, phaseId: undefined }) }] : []),
+    ...(scope.taskId ? [{ title: task?.title ?? '任务已删除', color: '', remove: () => cite({ ...scope, overview: false, linkedNotes: false, taskId: undefined }) }] : []),
+    ...scope.notes.map(id => ({ title: availableNotes.find(n => n.id === id)?.title ?? '笔记已失效', color: '',
       remove: () => select({ kind: 'notes', id }) })),
   ];
   return <div className="as-composer" data-engine={useModel && !localReport ? 'model' : 'local'}>
-    {refs.length > 0 && <div className="as-scroll as-refs" inert={!!stop}>
+    {refs.length > 0 && <div className="as-scroll as-refs">
+      {canSearch && <button className="as-chip" aria-label="按需检索关联笔记" aria-pressed={search}
+        title="按需检索所选项目的关联笔记，仅显示限长片段" disabled={!!stop && !search}
+        onClick={() => cite({ ...scope, linkedNotes: !search })}>
+        <FileText size={12}/>{search ? '可查关联笔记' : '仅显式引用笔记'}
+      </button>}
       {refs.map((r, i) => <button className="as-chip" key={i} title={'移除引用 · ' + r.title} onClick={r.remove}>
         {r.color && <i style={{ background: r.color }} />}<span className="truncate">{r.title}</span><X size={11} />
       </button>)}
@@ -133,7 +150,10 @@ export function Composer({ stop, continuing, localReport, model, engine, choose,
             cite({ ...scope, overview: false, projects: projects.map(p => p.id) }); resume();
           }}><Layers3 size={14} />引用全部 {projects.length} 个项目</button>}
       </AnchoredPopover>
-      {localReport ? <span className="as-local"><Laptop size={13}/>本次在本机统计</span> : !refs.length && (useModel && projects.length ?
+      {!refs.length && scope.overview === false && !useModel ?
+        <button className="as-action" aria-label="恢复全部项目" onClick={() => cite(blankScope())}>
+          未引用资料 · 恢复全部项目
+        </button> : localReport ? <span className="as-local"><Laptop size={13}/>本次在本机统计</span> : !refs.length && (useModel && projects.length ?
         <button className="as-action as-overview" aria-pressed={!!scope.overview}
           onClick={() => cite({ ...scope, overview: !scope.overview })}
           title={scope.overview ? '移除项目概览，只发送问题' : '附上项目名、各层级的截止与逾期统计、阶段进度和交付状态'}>
@@ -149,6 +169,7 @@ export function Composer({ stop, continuing, localReport, model, engine, choose,
           {inspecting && <div className="as-inspect text-xs">
             <strong className="break-all">{engine}</strong>
             <div className="mb-2 break-all text-[var(--ink-muted)]">{prefs.config.endpoint}</div>
+            <p className="mb-2">{search ? '可按需检索关联笔记。限所选项目，仅在本机返回短片段，不随问题发送。' : '笔记范围 · 仅显式引用'}</p>
             {removePrevious && <button className="sg-link mb-2" onClick={removePrevious}>移除上轮问答</button>}
             <pre>{inspect()}</pre>
           </div>}

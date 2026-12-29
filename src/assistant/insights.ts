@@ -1,3 +1,4 @@
+import { resolveScope } from '../domain/assistant/scope';
 import { DELIVERABLE_STATUS_LABEL, TASK_BOARD_LABEL, type DeliverableStatus, type DueCategory, type SandglassSnapshot } from '../domain/types';
 import { isOverdue } from '../domain/projectStatus';
 import { currentDeliverables, deliveryConfirmations } from '../domain/delivery';
@@ -15,7 +16,7 @@ export type Query = {
 };
 type Row = { label: string; meta?: string; value: string; size?: number; id?: string; project?: string; kind?: 'project' | 'phase' | 'task' | 'due' | 'delivery' | 'note' };
 export type Report = {
-  title: string; detail: string; rows: Row[]; summary?: Record<string, number>; bars?: { label: string; seconds: number }[];
+  title: string; detail: string; rows: Row[]; unavailable?: boolean; summary?: Record<string, number>; bars?: { label: string; seconds: number }[];
 };
 
 const deliveryStatuses = Object.keys(DELIVERABLE_STATUS_LABEL) as DeliverableStatus[];
@@ -91,22 +92,23 @@ export function rangeTitle(q: Query, days: string[]) {
 }
 
 type Data = Pick<SandglassSnapshot, 'projects' | 'tasks' | 'focusSessions' | 'dueItems' | 'notes'>;
-export function reportFor(data: Data, scope: Scope, query: Query, endDay: number, device?: DeviceDay[], now = new Date()): Report {
+export function reportFor(input: Data, scope: Scope, query: Query, endDay: number, device?: DeviceDay[], now = new Date()): Report {
   const today = todayIso(now);
   const { dates, previous } = periods(query, endDay);
-  const projects = scope.projects.length
-    ? scope.projects.filter(id => !query.projectIds || query.projectIds.includes(id)) : query.projectIds ?? [];
-  const unrestricted = !scope.projects.length && query.projectIds === undefined;
-  const inScope = (id: string | null) => unrestricted || !!id && projects.includes(id);
-  const tasks = data.tasks.filter(t => inScope(t.projectId) && (!scope.phaseId || scope.phaseId === t.milestoneId) && (!scope.taskId || t.id === scope.taskId));
-  const taskIds = new Set(tasks.map(t => t.id));
+  const data = resolveScope(input, scope, query.projectIds);
+  const unrestricted = data.mode === 'all';
+  if (data.mode === 'none' || (!unrestricted && (query.kind === 'screen' || query.kind === 'due'))) {
+    return { title: '当前范围内没有可用的记录', detail: '请重新选择引用范围。', rows: [], unavailable: true };
+  }
+  const projects = unrestricted ? [] : data.projects.map(p => p.id);
+  const tasks = data.tasks;
   const inPeriod = (d: string) => query.window === 'all' || (query.window === 'late' ? d < today :
     query.window === 'soon' ? daysFromToday(d, today) <= 7 : dates.includes(d));
   function currentReport(): Report {
     const rows: Row[] = [];
     const summary: Record<string, number> = {};
     for (const p of data.projects) {
-      if (!inScope(p.id) || (unrestricted && p.status === 'done') || scope.taskId) continue;
+      if ((unrestricted && p.status === 'done') || scope.taskId) continue;
       const phases = new Map(p.milestones.map(m => [m.id, m.title]));
       for (const d of currentDeliverables(p, { phaseId: scope.phaseId, statuses: query.statuses })) {
         const label = DELIVERABLE_STATUS_LABEL[d.status];
@@ -131,14 +133,14 @@ export function reportFor(data: Data, scope: Scope, query: Query, endDay: number
         (waiting && date < today ? '等待跟进' : dueRelative(daysFromToday(date, today))) });
     };
     if (query.kind === 'due') {
-      for (const item of data.dueItems) {
+      for (const item of input.dueItems) {
         if (item.endedAt || (item.autoRenew && item.dueDate < today) || (query.window === 'remind' && !inRemindWindow(item, today))) continue;
         if (query.category && query.category !== item.category) continue;
         if (query.renew && !(item.autoRenew || item.category === 'subscription' || item.category === 'member')) continue;
         add('due', item.id, item.title, item.dueDate);
       }
     } else {
-      const active = new Map(data.projects.filter(p => p.status !== 'done' && inScope(p.id)).map(p => [p.id, p]));
+      const active = new Map(data.projects.filter(p => p.status !== 'done').map(p => [p.id, p]));
       for (const p of active.values()) {
         if (!scope.phaseId && !scope.taskId) add('project', p.id, p.title, p.deadline, p.id, '项目');
         if (scope.taskId) continue;
@@ -170,7 +172,7 @@ export function reportFor(data: Data, scope: Scope, query: Query, endDay: number
     if (query.kind === 'completed') {
       for (const task of tasks) if (task.done) add('task', task.id, task.title, task.completedAt);
     } else if (query.kind === 'confirmed' && !scope.taskId) {
-      for (const project of data.projects.filter(p => inScope(p.id))) {
+      for (const project of data.projects) {
         const range = { phaseId: scope.phaseId, confirmedFrom: dates[0], confirmedTo: dates.at(-1) };
         for (const { card, record, version, date, confirmedAt } of deliveryConfirmations(project, now, range)) {
           events.push({ kind: 'delivery', id: card.id, label: record.title || card.title, project: project.id, time: confirmedAt,
@@ -179,10 +181,8 @@ export function reportFor(data: Data, scope: Scope, query: Query, endDay: number
         }
       }
     } else if (query.kind === 'notes') {
-      for (const note of data.notes) {
-        if (!inScope(note.projectId) || scope.notes.length && !scope.notes.includes(note.id)) continue;
-        if (scope.taskId && !note.refs.some(r => r.kind === 'task' && r.id === scope.taskId)) continue;
-        if (scope.phaseId && !note.refs.some(r => r.kind === 'milestone' && r.id === scope.phaseId)) continue;
+      // 本机全局新建统计只读取标题和时间，不把正文交给问答或模型。
+      for (const note of unrestricted ? input.notes : data.notes) {
         add('note', note.id, note.title || '无标题笔记', note.createdAt);
       }
     }
@@ -199,7 +199,7 @@ export function reportFor(data: Data, scope: Scope, query: Query, endDay: number
       detail: query.kind === 'confirmed' ? '仅统计有确认时间的验收记录。' : '',
       rows: events, summary: count ? { [metric + '数']: count, 有记录天数: new Set(events.map(r => isoDateOfTs(r.time))).size } : undefined };
   }
-  const matched = data.focusSessions.filter(f => inScope(f.projectId) && (!(scope.taskId || scope.phaseId) || !!f.taskId && taskIds.has(f.taskId)));
+  const matched = data.focusSessions;
   const byDay = new Map(device?.map(d => [d.date, d]));
   const current = dates.map(date => byDay.get(date) ?? { date, apps: {}, keys: [], clicks: [], scroll: [], travel: [],
     keyHeat: {}, combos: {}, keyboardUnavailable: false, mouseUnavailable: false, keymapUnavailable: false });

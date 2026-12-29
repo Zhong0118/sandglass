@@ -1,8 +1,9 @@
 import { create } from 'zustand';
 import type { ModelConfig } from '../platform/assistantModel';
 import { eraseTopics } from './topics';
+import type { Scope } from '../domain/assistant/scope';
 
-export type Scope = { projects: string[]; notes: string[]; phaseId?: string; taskId?: string; overview?: boolean };
+export type { Scope };
 export const blankScope = (): Scope => ({ projects: [], notes: [] });
 
 export type Preferences = {
