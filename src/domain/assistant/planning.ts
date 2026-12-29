@@ -14,7 +14,7 @@ export const calendarScope = (c: Context) => c.partial
   ? '仅按授权项目在流沙的日程，其他项目冲突未核实。' : '仅按流沙已排日程。';
 
 // 同一个人的时间轴只扣一次。固定时段按日历的规则展开，包括没有手填结束时间的日程。
-function slots(tasks: Task[], date: string) {
+export function slots(tasks: Task[], date: string) {
   return tasks.flatMap(task => {
     const slot = calendarDate(task) === date ? taskSlot(task) : null;
     return slot ? [{ ...slot, task }] : [];

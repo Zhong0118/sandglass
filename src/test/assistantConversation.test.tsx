@@ -989,3 +989,56 @@ it('细台上的那句话取自引用它的句子，没有结果的查询也占�
   expect(claimOf(turn, 3)).toBe('');
   expect(entries(turn)).toMatchObject([{ number: 1 }, { number: 2 }, { look: '按关键词查了授权笔记', status: 'empty' }]);
 });
+
+it('重开同一话题不默认带入模型历史，眼睛里选择沿用上文才带入', async () => {
+  useAssistant.getState().update({ mode: 'model', config });
+  mount();
+  click('AI 模型');
+  vi.mocked(runModel).mockResolvedValueOnce({ text: '旧话题结论', tokens: 5 });
+  fill('官网周五上线不能改');
+  click('发送');
+  await screen.findByText('旧话题结论');
+  await act(async () => { click('接着聊并保存'); });
+  const saved = vi.mocked(saveTopic).mock.calls.at(-1)![0];
+  vi.mocked(listTopics).mockResolvedValueOnce([saved]);
+  click('切换话题');
+  fireEvent.click(await screen.findByRole('button', { name: /^官网周五上线不能改/ }));
+  fill('接着规划');
+  click('查看发送内容');
+  expect(document.querySelector('pre')).not.toHaveTextContent('旧话题结论');
+  click('沿用上文');
+  expect(document.querySelector('pre')).toHaveTextContent('官网周五上线不能改');
+  click('移除上轮问答');
+  expect(document.querySelector('pre')).not.toHaveTextContent('官网周五上线不能改');
+});
+
+it('50 轮后的联动草案仍跳过明确不动的官网，修订后可再联动', async () => {
+  const [a, b] = data.projects;
+  useSandglassStore.setState({ projects: [
+    { ...a, status: 'active', title: '品牌', scheduleLinks: [{ projectId: b.id }], startDate: '2099-01-04', deadline: '2099-01-08', milestones: [] },
+    { ...b, status: 'active', title: '官网', startDate: '2099-01-09', deadline: '2099-01-13', milestones: [] },
+  ], tasks: [] });
+  useAssistant.getState().update({ mode: 'model', config });
+  mount({ projects: [a.id, b.id], notes: [] });
+  click('AI 模型');
+  async function ask(question: string, text: string) {
+    vi.mocked(runModel).mockResolvedValueOnce({ text, tokens: 1 });
+    fill(question);
+    fireEvent.keyDown(screen.getByLabelText('向项目助理提问'), { key: 'Enter' });
+    await screen.findByText(text);
+  }
+  for (let i = 1; i <= 50; i++) await ask(i === 3 ? '官网周五上线不能改' : '继续核对' + i, '收到' + i);
+  expect(vi.mocked(runModel).mock.calls.at(-1)![1]).toContain('官网周五上线不能改');
+  async function schedule() {
+    fill('品牌往后挪两天，联动调整');
+    click('发送');
+    click('看清单，接着说');
+    await screen.findByText('「品牌」往后 2 天，到 01/10');
+    return useMarks.getState().dates!.get(`project:${b.id}`)?.on;
+  }
+  expect(await schedule()).toBe(false);
+  click('不用了');
+  await ask('官网改为周一上线，可以改期了', '知道了');
+  expect(vi.mocked(runModel).mock.calls.at(-1)![1]).not.toContain('官网周五上线不能改');
+  expect(await schedule()).toBe(true);
+}, 20000);

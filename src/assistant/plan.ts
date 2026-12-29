@@ -9,10 +9,10 @@ import type { AssistantPatch } from '../store/types';
 import type { Scope } from './state';
 import { daysFromToday, isoDateOfTs, parseDateInput, shiftIso, todayIso } from '../utils/date';
 
-export type PlanKind = 'project' | 'steps' | 'review' | 'schedule';
-export const planKinds = { project: '项目计划', steps: '拆任务', schedule: '调排期', review: '写复盘' } as const;
+export type PlanKind = 'project' | 'steps' | 'review' | 'schedule' | 'slots';
+export const planKinds = { project: '项目计划', steps: '拆任务', schedule: '调排期', review: '写复盘', slots: '排验收时段' } as const;
 export type PlanInput = {
-  kind: Exclude<PlanKind, 'schedule'>; goal: string; day: string; deadline: string;
+  kind: Exclude<PlanKind, 'schedule' | 'slots'>; goal: string; day: string; deadline: string;
   task?: Task; project?: Project; review?: DailyReview;
 };
 export const labels = { phase: '阶段', delivery: '交付物', task: '任务', step: '子步骤',
@@ -24,6 +24,8 @@ export type Row = {
 export type PlanDraft = { input: PlanInput; rows: Row[] };
 
 export function planIntent(text: string): PlanKind | undefined {
+  if (/^\/验收/.test(text) || (/验收/.test(text) && /时段|时间|空档|日程/.test(text) &&
+      /安排|排出|找出|帮我找|找两个|选出|排两个|提议|预留/.test(text) && !/别|不要|不用|不必|无需|不能|[吗么？?]$/.test(text))) return 'slots';
   if (/^\/拆解/.test(text)) return 'steps';
   if (/^\/复盘/.test(text)) return 'review';
   if (/^\/计划/.test(text)) return 'project';

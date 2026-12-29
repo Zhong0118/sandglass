@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, CalendarDays, Check, ChevronDown, FolderKanban, LayoutList } from 'lucide-react';
 import { applyDraft, dayFacts, draftPlan, labels, planKinds, planPrompt, selectedRows, suggestedDate,
   type PlanDraft, type PlanInput, type PlanKind, type Row } from '../../assistant/plan';
+import { applyReviews, proposeReviews, refreshReview, reviewIssue, slotEnd, type ReviewSlot } from '../../assistant/reviewSlots';
 import { useMarks } from '../../assistant/marks';
 import { useAssistant, type Scope } from '../../assistant/state';
 import { resolveScope } from '../../domain/assistant/scope';
@@ -19,12 +20,12 @@ import { Strip } from './Strip';
 
 const get = useSandglassStore.getState;
 const modes = (Object.keys(planKinds) as PlanKind[]).map(value => ({ value, label: planKinds[value] }));
-const fixed = /(?:截止|交付|上线|项目)(?:日期?|时间)?[^，,。；]{0,4}(?:不动|不变|别动|不能动|不要动|不改|别改)/;
-const unchanged = /不动|不变|别动|不能动|不延期|不要动|不改|别改/;
-const said = (text: string) => text.trim().replace(/^\/(?:计划|拆解|排期|顺延|复盘)\s*/, '');
+const fixed = /(?:截止|交付|上线|项目)(?:日期?|时间)?[^，,。；]{0,4}(?:不动|不变|别动|不能动|不要动|不能改|不改|别改)/;
+const unchanged = /不动|不变|别动|不能动|不能改|不延期|不要动|不改|别改/;
+const said = (text: string) => text.trim().replace(/^\/(?:计划|拆解|排期|顺延|复盘|验收)\s*/, '');
 type Props = {
   onState?: (state: 'idle' | 'thinking' | 'pending' | 'done') => void; initial: PlanKind; text: string; scope: Scope; config?: ModelConfig; back: () => void;
-  visible?: boolean; fold?: boolean; onFold?: (value: boolean) => void; paused?: boolean;
+  requirements?: string[]; visible?: boolean; fold?: boolean; onFold?: (value: boolean) => void; paused?: boolean;
 };
 
 /** 草案接在对话后面。能对应到页面某一行的改动同时标在页面上 */
@@ -38,7 +39,7 @@ export function Planning(props: Props) {
   </section>;
 }
 
-function PlanEditor({ onState, initial: kind, text, scope, config, back, lock, picker, visible = true, fold = false, onFold, paused = true }: Props & { lock: (value: boolean) => void; picker: ReactNode }) {
+function PlanEditor({ onState, initial: kind, text, requirements, scope, config, back, lock, picker, visible = true, fold = false, onFold, paused = true }: Props & { lock: (value: boolean) => void; picker: ReactNode }) {
   const allProjects = useSandglassStore(s => s.projects);
   const allTasks = useSandglassStore(s => s.tasks);
   const focusSessions = useSandglassStore(s => s.focusSessions);
@@ -52,6 +53,7 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock, p
     .replace(kind === 'review' ? /^(?:请)?(?:帮我)?(?:写|生成|整理|追加|做)(?:一下|一份|今天|今日|的)*复盘[，,：:\s]*/ :
       kind === 'steps' ? /^(?:请)?(?:帮我)?(?:拆解|拆分)(?:一下)?[，,：:\s]*/ : /^(?:请)?(?:帮我)?(?:创建|新建)(?:一个)?项目[：:\s]*/, '').slice(0, 120));
   const parts = goal.split(/[，,。；]/);
+  const constraints = kind === 'schedule' && requirements ? [...parts, ...requirements] : parts;
   const [projectId, setProject] = useState(() => {
     if (kind === 'project' && /(?:创建|新建).*项目/.test(text)) return '';
     if (scope.taskId) return scope.projects[0] ?? '';
@@ -64,7 +66,7 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock, p
     return !projectId || t.projectId === projectId;
   });
   // 「上线日别动」说的是不改什么，不能据此选中叫「上线」的阶段。
-  const keepDeadline = kind === 'schedule' && parts.some(part => fixed.test(part) &&
+  const keepDeadline = kind === 'schedule' && constraints.some(part => fixed.test(part) &&
     !allProjects.some(p => p.id !== projectId && part.includes(p.title)));
   const asked = parts.filter(part => !unchanged.test(part)).join('，');
   const [item, setItem] = useState(() => {
@@ -82,6 +84,7 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock, p
   const oldDate = task?.dueDate || phase?.date || project?.deadline;
   const deadline = customDate || suggestedDate(goal, kind === 'schedule' && oldDate || day, day) ||
     (kind === 'schedule' ? shiftIso(oldDate || day, 3) : project?.deadline || shiftIso(day, 13));
+  const [reviews, setReviews] = useState(() => kind === 'slots' ? proposeReviews(get(), scope, text) : undefined);
   const [draft, preview] = useState<PlanDraft>();
   const [error, fail] = useState('');
   const [loading, load] = useState(false);
@@ -92,7 +95,7 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock, p
   const controller = useRef<AbortController | null>(null);
   const applying = useRef(false);
   const panel = useRef<HTMLDivElement>(null);
-  const input: PlanInput = { kind: kind === 'schedule' ? 'project' : kind, goal: goal.trim(), day, deadline,
+  const input: PlanInput = { kind: kind === 'schedule' || kind === 'slots' ? 'project' : kind, goal: goal.trim(), day, deadline,
     task: kind === 'steps' ? task : undefined, project: kind === 'project' ? project : undefined,
     review: kind === 'review' ? get().dailyReviews.find(r => r.date === day) : undefined };
   // 发送时只用范围内的阶段和交付物。确认写入仍须校验原项目对象，不能用裁剪后的副本覆盖项目。
@@ -104,8 +107,8 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock, p
     kind === 'project' ? (projectId ? !!project : !!goal.trim()) : !!project && ((!item && !keepDeadline) || phase || task) && oldDate && deadline !== oldDate);
 
   useEffect(() => {
-    onState?.(message ? 'done' : loading || saving ? 'thinking' : draft || schedule ? 'pending' : 'idle');
-  }, [onState, message, loading, saving, draft, schedule]);
+    onState?.(message ? 'done' : loading || saving ? 'thinking' : draft || schedule || reviews?.rows.length ? 'pending' : 'idle');
+  }, [onState, message, loading, saving, draft, schedule, reviews]);
   useEffect(() => {
     load(false);
     lock(false);
@@ -120,7 +123,7 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock, p
   function scheduleRequest(): ScheduleRequest | undefined {
     if (!project) return;
     const target: Target = { projectId: project.id, taskId: task?.id, milestoneId: phase?.id };
-    const skip = allProjects.filter(p => p.status !== 'done' && p.id !== project.id && parts.some(part =>
+    const skip = allProjects.filter(p => p.status !== 'done' && p.id !== project.id && constraints.some(part =>
       part.includes(p.title) && unchanged.test(part))).flatMap(p =>
       [keyOf({ projectId: p.id }), ...p.milestones.map(m => keyOf({ projectId: p.id, milestoneId: m.id })),
         ...allTasks.filter(t => !t.done && t.projectId === p.id).map(t => keyOf({ projectId: p.id, taskId: t.id }))]);
@@ -150,7 +153,7 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock, p
     } finally { if (controller.current === job) stop(); }
   }
 
-  async function apply(run: () => Promise<() => Promise<void>>, count: number) {
+  async function apply(run: () => Promise<() => Promise<void>>, count: number, readBack?: () => string) {
     if (applying.current) return;
     applying.current = true;
     save(true);
@@ -159,7 +162,7 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock, p
     try {
       const reverse = await run();
       remember(() => reverse);
-      notify('已应用 ' + count + ' 项改动');
+      notify(readBack ? readBack() : '已应用 ' + count + ' 项改动');
       preview(undefined);
       arrange(undefined);
     } catch (e) { fail(e instanceof Error ? e.message : '未能应用草案'); }
@@ -217,6 +220,50 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock, p
   </div>;
 
   const cancel = <button className="as-action" disabled={saving} onClick={back}>不用了</button>;
+  if (reviews) {
+    const { rows, count } = reviews;
+    const selected = rows.filter(r => r.selected);
+    const change = (row: ReviewSlot, patch: Partial<ReviewSlot>) => {
+      fail('');
+      const select = patch.selected ?? true;
+      setReviews({ count, rows: rows.map(r => r === row ? { ...r, ...patch, selected: select }
+        : select && row.card === r.card ? { ...r, selected: false } : r) });
+    };
+    const recheck = (row: ReviewSlot) => {
+      try { setReviews({ count, rows: refreshReview(get(), scope, rows, row) }); fail(''); }
+      catch (e) { fail(e instanceof Error ? e.message : '请重新核对'); }
+    };
+    const submit = () => {
+      if (panel.current?.querySelector('[data-date-field]:invalid')) { fail('请先修正日期'); return; }
+      void apply(() => get().saveAssistantPlan(s => applyReviews(s, scope, rows)), selected.length, () => {
+        const saved = get().tasks.filter(t => selected.some(r => r.taskId === t.id));
+        return '已写入 ' + saved.length + ' 个验收时段 · ' + saved.map(t =>
+          t.title + ' ' + t.scheduledDate + ' ' + t.scheduledStart + '–' + t.scheduledEnd).join('、');
+      });
+    };
+    return <div ref={panel}>
+      <p className="as-lead">{!count ? '当前范围没有待验收的交付物' : !rows.length ? '未来 7 天没有可用的 30 分钟时段' :
+        count + ' 项待验收，按目标日期先排 ' + Math.min(count, rows.length) + ' 项'}</p>
+      <div className="as-plan-top">{picker}<small>本机避开日历忙时 · 只建关联任务，交付物仍待验收</small></div>
+      <div inert={saving}>{rows.map((row, i) => {
+        const issue = row.selected && !saving && reviewIssue(get(), scope, rows, row);
+        return <div className="as-plan-row" key={row.taskId}>
+          <button type="button" role="checkbox" aria-checked={row.selected} aria-label={'验收时段 ' + (i + 1)}
+            onClick={() => change(row, { selected: !row.selected })}><Mark checked={row.selected}/>时段 {i + 1}</button>
+          <p>{row.project} · {row.card.title}{row.card.targetDate && ' · 目标 ' + row.card.targetDate}</p>
+          <div className="as-plan-dates flex flex-wrap items-center gap-1">
+            <DateField required value={row.date} label={'验收日期 ' + (i + 1)} onChange={date => change(row, { date })}/>
+            <input type="time" className="sg-bare" aria-label={'开始时间 ' + (i + 1)} value={row.start}
+              onChange={e => change(row, { start: e.target.value })}/><span>– {slotEnd(row.start)}</span>
+          </div>
+          {issue && <p className="as-plan-error">{issue} <button className="as-action" onClick={() => recheck(row)}>重新核对这项</button></p>}
+        </div>;
+      })}</div>
+      {error && <div role="alert" className="as-plan-error">未写入 · {error}</div>}
+      <div className="as-plan-actions"><small role="status">{saving ? '排队保存中…' : selected.length ? '等待确认' : ''}</small>
+        {cancel}<button className="as-primary" disabled={saving || !selected.length} onClick={submit}>确认安排 {selected.length} 项</button></div>
+    </div>;
+  }
   if (schedule) return <ScheduleDraft request={schedule} keepDeadline={keepDeadline} visible={visible}>{(api: DraftApi, list) => {
     const submit = <button className="as-primary" disabled={saving || !api.count} onClick={() => void apply(api.apply, api.count)}>{saving ? '保存中…' : '应用 ' + api.count + ' 项'}</button>;
     return <>

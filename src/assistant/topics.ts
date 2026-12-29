@@ -11,6 +11,9 @@ export type Turn = AssistantAnswer & Partial<Pick<ReadAnswer, 'steps' | 'citatio
   scope: Scope;
   time: number;
   model?: string;
+  service?: string;
+  continued?: boolean;
+  noteVersions?: Record<string, number>;
   local?: string;
 };
 export type Topic = {

@@ -7,7 +7,7 @@ import type { AssistantSource } from '../../domain/assistant';
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { useAssistant, type Scope } from '../../assistant/state';
-import { localReport, modelPrompt, prepareTurn, sameScope } from '../../assistant/answer';
+import { conversationContext, localReport, modelPrompt, prepareTurn, resumeTurns, sameScope, serviceOf } from '../../assistant/answer';
 import { resolveScope, scopeMode } from '../../domain/assistant/scope';
 import { endNoteSearch, extendTopic, listTopics, saveTopic, removeTopic, type Topic, type Turn, type HistoryFilter } from '../../assistant/topics';
 import { useSandglassStore } from '../../store/useSandglassStore';
@@ -37,7 +37,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   const [topics, list] = useState<Topic[]>([]);
   const [planState, setPlanState] = useState<'idle' | 'thinking' | 'pending' | 'done'>('idle');
   // 规划有自己的问题，输入框留给下一句。放弃时把原话还回去。
-  const [plan, setPlan] = useState<{ kind: PlanKind; text: string }>();
+  const [plan, setPlan] = useState<{ kind: PlanKind; text: string; requirements?: string[] }>();
   const planning = plan?.kind;
   const [suggested, suggest] = useState<AssistantSource>();
   const split = useCallback((source: AssistantSource) => { suggest(source); setPlanState('idle'); setPlan({ kind: 'steps', text: '' }); }, []);
@@ -49,7 +49,9 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   }
   function startPlan(kind: PlanKind, said = '') {
     leavePlan();
-    setPlan({ kind, text: said });
+    const requirements = contextTurn && !contextTurn.report
+      ? conversationContext(thread, said, resolveScope(get(), scope).projects).requirements : undefined;
+    setPlan({ kind, text: said, requirements });
     edit(d => ({ ...d, text: '' }));
   }
   // 指着工作台时纸面折成细台。walk 逐处看依据，fold 是草案标在页面上。
@@ -60,6 +62,8 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   const [quick, setQuick] = useState(!launch.history);
   const [draft, edit] = useState<Draft>({ scope: launch.scope, text: launch.text ?? '' });
   const [thread, setThread] = useState<Turn[]>([]);
+  const [reopened, setReopened] = useState(false);
+  const carry = useRef(false);
   const [alternate, setAlternate] = useState('');
   const config = alternate ? { ...prefs.config, model: alternate } : prefs.config;
   const previousModelTurn = thread.at(-1);
@@ -89,7 +93,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   const shown = visible && !folded;
   const small = quick && !history && !planning;
   const { scope, text } = draft;
-  const contextTurn = previousModelTurn && sameScope(previousModelTurn.scope, scope) ? previousModelTurn : undefined;
+  const contextTurn = previousModelTurn && previousModelTurn.service === serviceOf(config) && previousModelTurn.model === config.model && sameScope(previousModelTurn.scope, scope) ? previousModelTurn : undefined;
   // 从全局本机统计切到模型时，输入框会默认勾上项目概览。分析本身仍然只发汇总。
   const canAnalyze = last?.report && !last.model && sameScope({ ...last.scope, overview: last.scope.overview ?? (scope.overview || undefined) }, scope);
   function switchEngine(useModel: boolean, id?: string) {
@@ -102,6 +106,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     }
   }
   const get = useSandglassStore.getState;
+  const canResume = reopened && topic && !busy && !contextTurn && resumeTurns(get(), scope, config, topic.turns).length > 0;
   // 有聊过的内容或草稿就留着，空白窗口收起后下次按当前页面重新打开。
   const cancel = useDialogCancel(visible, () => hide(!!topic || !!planning || !!text.trim() || busy));
   useDialogEscape(visible, () => {
@@ -129,6 +134,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
       fail('引用范围已变更，原请求已停止');
     }
     setThread([]);
+    setReopened(false);
     setWalk(undefined);
     select(t => t && endNoteSearch(t));
     edit(d => ({ ...d, scope: refs }));
@@ -154,6 +160,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   }
   function reset() {
     leavePlan();
+    setReopened(false);
     setWalk(undefined);
     setAlternate('');
     interrupt();
@@ -268,6 +275,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     highlight(index);
     setQuick(false);
     select(endNoteSearch(t));
+    setReopened(true);
     restore.current = index < 0 ? positions.current.get(t.id) : undefined;
     const saved = drafts.current.get(t.id) ?? { text: '', scope: t.turns.at(-1)!.scope };
     edit({ ...saved, scope: { ...saved.scope, linkedNotes: false } });
@@ -334,6 +342,8 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   async function submit(turn: Turn, prompt: string) {
     const controller = new AbortController();
     job.current = controller;
+    carry.current = !!contextTurn && !turn.report;
+    setReopened(false);
     fail('');
     display('');
     stick.current = true;
@@ -356,10 +366,14 @@ export default function Conversation({ launch, visible, quiet, paused }: {
       }
       if (current()) {
         const checked = result.steps.length > 0 || !!result.stop;
-        const reply: Turn = { ...turn, ...result, model: config.model, local: checked ? undefined : turn.text,
+        const reply: Turn = { ...turn, ...result, model: config.model, service: serviceOf(config),
+          continued: carry.current,
+          noteVersions: turn.scope.notes.length ? Object.fromEntries(resolveScope(get(), turn.scope).notes
+            .filter(n => turn.scope.notes.includes(n.id)).map(n => [n.id, n.updatedAt])) : undefined,
+          local: checked ? undefined : turn.text,
           sources: checked && !turn.sources.some(s => s.focus) ? result.steps.flatMap(step => step.sources) : turn.sources };
         // 等待期间用户可能已从发送范围移除上文。
-        setThread(current => contextTurn ? [...current, reply] : [reply]);
+        setThread(current => reply.continued ? [...current, reply] : [reply]);
         if (turn.report && topic) {
           const updated = { ...topic, updated: Date.now(), turns: [...topic.turns.slice(0, -1), reply] };
           select(updated);
@@ -470,7 +484,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
             <Search size={13}/><span className="as-found"><b>{step.summary}</b><small>{step.status === 'ok' ? step.sources.length + ' 条' : emptyText[step.status]}</small></span></li>)}</ol>}
           {!stream && <div className="as-thinking" role="status"><i/><i/><i/>{progress.length ? '已查 ' + progress.length + ' 处，正在整理' : '正在整理'}</div>}
         </div></div>}
-        {plan && planning && !busy && <div className="as-slot"><Planning key={planning + (suggested?.id ?? '')} onState={setPlanState} initial={planning} text={plan.text} config={model ? config : undefined} back={planState === 'done' ? leavePlan : cancelPlan}
+        {plan && planning && !busy && <div className="as-slot"><Planning key={planning + (suggested?.id ?? '')} onState={setPlanState} initial={planning} text={plan.text} requirements={plan.requirements} config={model ? config : undefined} back={planState === 'done' ? leavePlan : cancelPlan}
           visible={visible} fold={fold} onFold={putFold} paused={paused || quiet}
           scope={suggested ? { projects: suggested.projectId ? [suggested.projectId] : [], taskId: suggested.id, notes: [] } : scope}/></div>}
       </div>
@@ -478,8 +492,9 @@ export default function Conversation({ launch, visible, quiet, paused }: {
         <span role="status">{failure}</span>
         {text.trim() && <button className="as-action" onClick={() => ask(false)}>仅用本机回答</button>}
       </div>}
-      {!planned && <Composer stop={busy ? stop : undefined} continuing={!!topic} localReport={localReport(report, model && prefs.mode === 'model')} model={model} engine={config.model} choose={switchEngine} scope={scope} value={text} input={input} send={ask} plan={kind => startPlan(kind, text.trim())}
-        inspect={inspect} removePrevious={contextTurn ? () => setThread([]) : undefined}
+      {!planned && <Composer stop={busy ? stop : undefined} continuing={!!topic} localReport={planIntent(text.trim()) === 'slots' || localReport(report, model && prefs.mode === 'model')} model={model} engine={config.model} choose={switchEngine} scope={scope} value={text} input={input} send={ask} plan={kind => startPlan(kind, text.trim())}
+        inspect={inspect} removePrevious={contextTurn ? () => { carry.current = false; setThread([]); } : undefined}
+        resumePrevious={canResume ? () => { setThread(resumeTurns(get(), scope, config, topic.turns)); setReopened(false); } : undefined}
         change={value => { fail(''); edit(d => ({ ...d, text: value })); cheer(false); }}
         cite={cite} />}
     </div>

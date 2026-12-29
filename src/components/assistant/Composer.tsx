@@ -1,5 +1,5 @@
 import { useRef, useState, type RefObject } from 'react';
-import { Square, ArrowUp, Plus, Check, ChevronDown, Laptop, FileText, FolderClosed, GitCompareArrows, CalendarRange, ListTree, NotebookPen, Layers3, Search, Eye, X } from 'lucide-react';
+import { Clock, Square, ArrowUp, Plus, Check, ChevronDown, Laptop, FileText, FolderClosed, GitCompareArrows, CalendarRange, ListTree, NotebookPen, Layers3, Search, Eye, X } from 'lucide-react';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { blankScope, useAssistant, names, type Scope } from '../../assistant/state';
 import { planKinds, type PlanKind } from '../../assistant/plan';
@@ -8,12 +8,12 @@ import { ModelPicker } from './ModelSettings';
 import { AnchoredPopover } from '../AnchoredPopover';
 
 type Reference = { kind: 'projects' | 'notes'; title: string; id: string; hint?: string };
-const planIcons = { project: CalendarRange, steps: ListTree, schedule: GitCompareArrows, review: NotebookPen };
+const planIcons = { project: CalendarRange, steps: ListTree, schedule: GitCompareArrows, review: NotebookPen, slots: Clock };
 
 /** 只留四样：加号、一句范围、回答方式、发送 */
-export function Composer({ stop, continuing, localReport, model, engine, choose, scope, value, change, cite, send, input, inspect, plan, removePrevious }: {
+export function Composer({ stop, continuing, localReport, model, engine, choose, scope, value, change, cite, send, input, inspect, plan, removePrevious, resumePrevious }: {
   stop?: () => void; continuing?: boolean; localReport?: boolean; model: boolean; engine: string; choose: (value: boolean, name?: string) => void; scope: Scope; value: string; change: (text: string) => void; cite: (refs: Scope) => void;
-  plan: (kind: PlanKind) => void; send: (model: boolean) => void; input: RefObject<HTMLTextAreaElement | null>; inspect: () => string; removePrevious?: () => void;
+  plan: (kind: PlanKind) => void; send: (model: boolean) => void; input: RefObject<HTMLTextAreaElement | null>; inspect: () => string; removePrevious?: () => void; resumePrevious?: () => void;
 }) {
   const prefs = useAssistant(s => s.prefs);
   const projects = useSandglassStore(s => s.projects);
@@ -169,6 +169,8 @@ export function Composer({ stop, continuing, localReport, model, engine, choose,
               '可按需检索关联笔记。只限所选项目，查到时向模型发送限长片段和行号，不发送全文、路径或原图' : '可按需检索所选项目的关联笔记' : '笔记范围 · 仅显式引用'}</small></span>
               <button className="as-switch" aria-label="按需检索关联笔记" aria-pressed={search} disabled={!!stop && !search}
                 onClick={() => cite({ ...scope, linkedNotes: !search })}/></div>}
+            {resumePrevious && useModel && <div className="as-inspect-row"><span className="flex-1">同一服务与范围<small>默认不发送旧问答</small></span>
+              <button className="as-action" onClick={resumePrevious}>沿用上文</button></div>}
             {removePrevious && useModel && <div className="as-inspect-row"><span className="flex-1">上轮问答<small>节选，方便接着追问</small></span>
               <button className="as-action" onClick={removePrevious}>移除上轮问答</button></div>}
             {useModel && <details><summary>看原文，发往 {engine}<ChevronDown size={12}/></summary>
