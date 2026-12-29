@@ -245,12 +245,12 @@ describe('首页与项目工作台导航', () => {
     fireEvent.click(check.getByRole('button', { name: '返回核对' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '确认交付' })).not.toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '项目概况' }));
-    expect(screen.getByText('交付验收 0/1')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: '项目概况' })).toHaveTextContent('交付验收0/1');
     const again = await selectDelivered();
     fireEvent.click(again.getByRole('checkbox', { name: /回归记录/ }));
     fireEvent.click(again.getByRole('button', { name: '确认交付' }));
     expect(await screen.findByText(/确认交付 · 验收依据 1 项/)).toBeInTheDocument();
-    expect(screen.getByText('交付验收 1/1')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: '项目概况' })).toHaveTextContent('交付验收1/1');
   });
 
   it('默认提前三天，改为零后首页只保留今天到期的提醒', async () => {

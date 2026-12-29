@@ -5,6 +5,7 @@ import { isWindows } from '../../platform/system';
 import { timerIsActive } from '../../platform/timerService';
 import { isImeKey } from '../../utils/ime';
 import { Companion, FloatingCompanion } from './Companion';
+import { switchEntry } from './switchEntry';
 
 const Conversation = lazy(() => import('./Conversation'));
 
@@ -19,8 +20,9 @@ export function AssistantEntry() {
   const { visible, launch, open, hide } = useAssistant();
   if (mode === 'off' || entry === 'hidden' || (entry === 'float' && !quiet)) return null;
   const label = (visible ? '收起' : launch ? '继续与' : '问问') + names[animal] + (launch && !visible ? '对话' : '');
-  return <button aria-label={label} title={label + (isWindows ? ' · Ctrl+J' : ' · ⌘J')} aria-expanded={visible}
+  return <button aria-label={label} title={label + (isWindows ? ' · Ctrl+J' : ' · ⌘J') + '\n右键' + (entry === 'float' ? '固定在顶栏' : '改为悬浮')} aria-expanded={visible}
     className="px-btn grid h-8 w-8 place-items-center rounded-[var(--radius-md)] hover:bg-[var(--bg-hover)]"
+    onContextMenu={e => { e.preventDefault(); switchEntry(); }}
     onClick={() => visible ? hide(true) : open()}>
     <Companion animal={animal} paused={paused || visible} state={quiet ? 'quiet' : 'idle'} size={27} />
   </button>;
@@ -28,7 +30,7 @@ export function AssistantEntry() {
 
 export function AssistantHost() {
   const { animal, entry, mode, paused, quiet } = useAppearance();
-  const { launch, visible, update, open, hide, epoch, hint } = useAssistant();
+  const { launch, visible, open, hide, epoch, hint } = useAssistant();
   const full = useSandglassStore(s => s.hyperfocusOpen);
   const ready = useSandglassStore(s => s.settings.onboarded);
   const enabled = mode !== 'off' && ready && !full;
@@ -47,7 +49,7 @@ export function AssistantHost() {
 
   return <>
     {enabled && !visible && entry === 'float' && !quiet && <FloatingCompanion animal={animal} state="idle"
-      hint={hint} paused={paused} onOpen={() => open()} onDock={() => update({ entry: 'header' })} />}
+      hint={hint} paused={paused} onOpen={() => open()} onDock={switchEntry} />}
     {launch && <Suspense fallback={null}>
       <Conversation key={epoch} launch={launch} visible={visible && enabled} quiet={quiet} paused={paused} />
     </Suspense>}

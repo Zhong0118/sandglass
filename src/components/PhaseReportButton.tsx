@@ -10,17 +10,15 @@ export function PhaseReportButton({ project, milestoneId, children, className, s
   project: Project; milestoneId: string | null; children: ReactNode; className?: string; style?: React.CSSProperties; title?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [links, setLinks] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const close = () => { setOpen(false); button.current?.focus({ preventScroll: true }); };
   return <>
-    <button ref={button} type="button" tabIndex={0} title={title} className={className} style={style} onClick={() => { setLinks(false); setOpen(true); }}>{children}</button>
-    {open && <ReportContents project={project} milestoneId={milestoneId} links={links} changeLinks={setLinks} close={close}/>}
+    <button ref={button} type="button" tabIndex={0} title={title} className={className} style={style} onClick={() => setOpen(true)}>{children}</button>
+    {open && <PhaseReportDialog project={project} milestoneId={milestoneId} close={close}/>}
   </>;
 }
-function ReportContents({ project, milestoneId, links, changeLinks, close }: {
-  project: Project; milestoneId: string | null; links: boolean; changeLinks: (v: boolean) => void; close: () => void;
-}) {
+export function PhaseReportDialog({ project, milestoneId, close }: { project: Project; milestoneId: string | null; close: () => void }) {
+  const [links, setLinks] = useState(false);
   const tasks = useSandglassStore(s => s.tasks);
   const focusSessions = useSandglassStore(s => s.focusSessions);
   const notes = useSandglassStore(s => s.notes);
@@ -46,7 +44,7 @@ function ReportContents({ project, milestoneId, links, changeLinks, close }: {
   return <Dialog open containFocus onClose={close} size="md" ariaLabel={title}>
     <header className="flex items-center justify-between px-5 pt-4"><h2 className="sg-section-title">{title}</h2>
       <button type="button" tabIndex={0} onClick={close} aria-label="关闭汇报"><X size={16}/></button></header>
-    <label className="flex items-center gap-2 px-5 py-3 text-xs"><input autoFocus type="checkbox" tabIndex={0} checked={links} onChange={e => changeLinks(e.target.checked)}/>附上网页链接</label>
+    <label className="flex items-center gap-2 px-5 py-3 text-xs"><input autoFocus type="checkbox" tabIndex={0} checked={links} onChange={e => setLinks(e.target.checked)}/>附上网页链接</label>
     <pre className="mx-5 min-h-0 overflow-y-auto whitespace-pre-wrap break-words rounded-[var(--radius-md)] bg-[var(--bg-elevated)] p-3 text-xs leading-relaxed">{markdown}</pre>
     <footer className="flex justify-end gap-3 px-5 py-3 text-xs"><button type="button" tabIndex={0} onClick={close}>关闭</button>
       <button type="button" tabIndex={0} className="px-btn-primary rounded-[var(--radius-btn)] bg-[var(--accent)] px-3 py-1.5" onClick={() => void copy()}>复制汇报</button></footer>

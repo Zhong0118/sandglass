@@ -103,6 +103,7 @@ export function Insight({ query, scope, analysis, walk }: { query: Query; scope:
       return linked ? <button key={i} className="as-stat" onClick={() => { const at = records.indexOf(r); if (at >= 0 && walk) walk(at, list); else open(r); }}>{content}</button> : <div className="as-stat" key={i}>{content}</div>;
     })}
     <div className="as-response-actions">
+      {walk && list.length > 0 && <button className="as-action" title="折成底部一行，在原页面标出这些记录" onClick={() => walk(0, list)}>在工作台{list.length > 1 && '逐处'}看</button>}
       {report.rows.length > 5 && <button className="as-action" onClick={() => show(!expanded)}>{expanded ? '收起' : '查看全部 ' + report.rows.length + ' 项'}<ChevronDown size={13}/></button>}
       {summary && analysis && <div className="as-analyze flex flex-wrap items-center gap-2">
         <button className="as-action" onClick={() => analysis.run(summary)}><Sparkles size={14}/>让模型分析汇总</button>

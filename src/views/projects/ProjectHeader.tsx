@@ -13,9 +13,10 @@ import type { NavigationOrigin } from '../../store/types';
 import { DeliverableResources } from './DeliverableResources';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Archive, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Copy, FileSearch, Flag, FolderOpen, History, PanelLeft, Plus, X } from 'lucide-react';
-import { PhaseReportButton } from '../../components/PhaseReportButton';
+import { AnchoredPopover } from '../../components/AnchoredPopover';
+import { PhaseReportDialog } from '../../components/PhaseReportButton';
+import { PixelMeter } from '../../components/PixelMeter';
 import { Dialog } from '../../components/Dialog';
-import { useLocalPref } from '../../hooks/useLocalPref';
 import { useToday } from '../../hooks/useToday';
 import { needsFollowUp } from '../../domain/projectStatus';
 import { PinButton } from '../../components/PinButton';
@@ -40,8 +41,6 @@ const STATUS_HINT: Record<ProjectStatus, string> = {
   blocked: '写下等待原因。设置跟进日后，过了那天再提醒',
   done: '做完了：记下完成日期，收进项目切换菜单里的已归档',
 };
-
-const Sep = () => <span style={{ color: 'var(--ink-faint, var(--ink-muted))' }}>·</span>;
 
 /** 「资料 N」：本地路径和外部链接收进一个下拉，目录原位查看，链接在外部打开 */
 export function ResourceMenu({ project, onBind, origin }: { project: Project; onBind: () => void; origin?: NavigationOrigin }) {
@@ -148,19 +147,52 @@ export function ResourceMenu({ project, onBind, origin }: { project: Project; on
   );
 }
 
-/** 项目头一行：状态 · 上次停在 · 资料。点「项目概况」换成起止、进度、投入、重点标记和复制汇报。阻塞原因、已归档另起一行 */
+/** 「项目概况」：起止、三项进度和投入收在下拉卡片里，项目头那一行不动 */
+function OverviewMenu({ health }: { health: ProjectHealthItem }) {
+  const { project, work } = health;
+  const [open, setOpen] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const rows = [
+    { label: '阶段收尾', done: work.closed, total: project.milestones.length, title: `阶段推进 ${health.progress.percent}% · 已收尾阶段加当前阶段任务进度，交付单独验收` },
+    { label: '任务完成', done: work.done, total: work.total, title: '整个项目的任务完成数，不含重复任务' },
+    { label: '交付验收', done: work.delivered, total: project.deliverables.length, title: '已交付 / 全部交付物' },
+  ].filter(r => r.total > 0);
+  return <>
+    <button ref={anchor} type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="sg-link inline-flex shrink-0 items-center gap-1 px-1 py-1">
+      项目概况<ChevronDown size={14} className={`transition-transform duration-150 ${open ? 'rotate-180' : ''}`}/>
+    </button>
+    <AnchoredPopover anchor={anchor} open={open} onClose={() => setOpen(false)} width={316} label="项目概况" avoidEdges>
+      <dl className="grid grid-cols-[auto_1fr_auto] items-center gap-x-4 gap-y-2.5 px-2 pb-3 pt-1.5 text-[13px]">
+        <dt className="text-[var(--ink-muted)]">起止</dt>
+        <dd className="font-mono-num col-span-2 text-right">{project.deadline ? dateRangeLabel(project.startDate, project.deadline) : `${project.startDate} 起`}</dd>
+        {rows.map(({ label, done, total, title }) => <div key={label} className="contents" title={title}>
+          <dt className="text-[var(--ink-muted)]">{label}</dt>
+          <dd aria-hidden><PixelMeter dots blocks={Math.min(20, total)} height={6} value={100 * done / total} color="var(--progress)" emptyColor="var(--dot-inactive)"/></dd>
+          <dd className="font-mono-num text-right">{done}/{total}</dd>
+        </div>)}
+        <dt className="text-[var(--ink-muted)]">累计投入</dt>
+        <dd className="font-mono-num col-span-2 text-right">{formatHoursShort(health.totalFocusMinutes)}</dd>
+      </dl>
+      <div className="flex items-center justify-between border-t border-[var(--hairline)] pt-1.5">
+        {project.status !== 'done' && <PinButton projectId={project.id} pinned={project.pinned} withLabel />}
+        <button type="button" className="ml-auto flex h-6 items-center gap-1 rounded-[var(--radius-sm)] px-1.5 text-xs font-medium text-[var(--accent-ink)] hover:bg-[var(--bg-hover)]" title="复制结构化项目汇报（Markdown）"
+          onClick={() => { setOpen(false); setReporting(true); }}><Copy size={12}/>复制项目汇报</button>
+      </div>
+    </AnchoredPopover>
+    {reporting && <PhaseReportDialog project={project} milestoneId={null} close={() => { setReporting(false); anchor.current?.focus({ preventScroll: true }); }}/>}
+  </>;
+}
+
+/** 项目头一行：状态 · 重点 · 上次停在 · 资料 · 项目概况。阻塞原因、已归档另起一行 */
 export function ProjectHeader({ health, onOpenContext, resourceOrigin }: { health: ProjectHealthItem; onOpenContext: () => void; resourceOrigin?: NavigationOrigin }) {
   const project = health.project;
   const mark = useMarks(s => markOf(s.mark, `project:${project.id}`));
   const today = useToday();
-  const [details, setDetails] = useLocalPref('sandglass.project.details', false, (v): v is boolean => typeof v === 'boolean');
-  const brief = !details;
   const quietWait = !!project.blockedFollowUpDate && !needsFollowUp(project.blockedFollowUpDate, today);
   const setProjectStatus = useSandglassStore((s) => s.setProjectStatus);
   // 「阻塞」原因输入框；带上项目 id
   const [blockDraft, setBlockDraft] = useState<{ projectId: string; reason: string; followUp: string } | null>(null);
-  const { work } = health;
-  const range = project.deadline ? dateRangeLabel(project.startDate, project.deadline) : `${project.startDate} 起`;
 
   return (
     <>
@@ -178,47 +210,11 @@ export function ProjectHeader({ health, onOpenContext, resourceOrigin }: { healt
             title={STATUS_HINT[project.status]}
             menuWidth={200}
           />
-          {brief && project.status !== 'done' && <PinButton projectId={project.id} pinned={project.pinned} />}
+          {project.status !== 'done' && <PinButton projectId={project.id} pinned={project.pinned} />}
           <DraftDate mark={`project:${project.id}`} name={project.title + ' 截止日'} />
-          {brief ? <div className="min-w-0 flex-1"><ResumeRow key={project.id} project={project} origin={resourceOrigin} /></div> : <>
-            <span className="font-mono-num" style={{ color: 'var(--ink-muted)' }}>{range}</span>
-            {project.milestones.length > 0 && <>
-              <Sep />
-              <span className="font-mono-num" title={`阶段推进 ${health.progress.percent}% · 已收尾阶段加当前阶段任务进度，交付单独验收`}>
-                阶段收尾 {work.closed}/{project.milestones.length}
-              </span>
-            </>}
-            {work.total > 0 && <>
-              <Sep />
-              <span className="font-mono-num" title="整个项目的任务完成数，不含重复任务">任务完成 {work.done}/{work.total}</span>
-            </>}
-            {project.deliverables.length > 0 && (
-              <>
-                <Sep />
-                <span className="font-mono-num" title="已交付 / 全部交付物">
-                  交付验收 {work.delivered}/{work.deliveries}
-                </span>
-              </>
-            )}
-            <Sep />
-            <span className="font-mono-num">投入 {formatHoursShort(health.totalFocusMinutes)}</span>
-          </>}
+          <div className="min-w-0 flex-1"><ResumeRow key={project.id} project={project} origin={resourceOrigin} /></div>
           <ResourceMenu project={project} onBind={onOpenContext} origin={resourceOrigin} />
-
-          {!brief && <div className="ml-auto flex items-center gap-2">
-            {project.status !== 'done' && <PinButton projectId={project.id} pinned={project.pinned} withLabel />}
-            <PhaseReportButton project={project} milestoneId={null}
-              className="sg-link flex h-7 items-center gap-1 px-1"
-              title="复制结构化项目汇报（Markdown）"
-            >
-              <Copy size={12} />
-              复制项目汇报
-            </PhaseReportButton>
-          </div>}
-          <button type="button" aria-expanded={details}
-            onClick={() => setDetails(!details)} className="sg-link inline-flex items-center gap-1 px-1 py-1">
-            项目概况<ChevronDown size={14} className={details ? 'rotate-180' : ''}/>
-          </button>
+          <OverviewMenu key={project.id} health={health} />
         </div>
 
         {project.status === 'blocked' && (
@@ -233,7 +229,6 @@ export function ProjectHeader({ health, onOpenContext, resourceOrigin }: { healt
             <span className="truncate">阻塞：{project.blockedReason || '（未写原因）'}{project.blockedFollowUpDate && (quietWait ? ` · ${project.blockedFollowUpDate} 再问` : ' · 待跟进')}</span>
           </button>
         )}
-        {!brief && <ResumeRow key={project.id} project={project} origin={resourceOrigin} />}
         {project.status === 'done' && (
           <div
             className="flex w-fit flex-wrap items-center gap-2 rounded-[var(--radius-sm)] px-2 py-1 text-xs"
