@@ -6,13 +6,14 @@
  * 助手不用自己推算，也不容易算错。写操作的参数校验在 agentWrite.ts。
  */
 import { PROJECT_STATUS_LABEL, type Deliverable, type NoteItem, type Project, type SandglassSnapshot, type Task, type TimerSnapshot } from './types';
-import { computeProjectHealth, phaseTaskCounts, runningFocusMinutes } from './telemetry';
-import { isOverdue, isTodayTodo, liveTasks, personalTodos } from './projectStatus';
+import { phaseTaskCounts, runningFocusMinutes } from './telemetry';
+import { page, projectFacts, taskFactsFor, type PageOptions, type TaskFact } from './workFacts';
+import { isTodayTodo, liveTasks, personalTodos } from './projectStatus';
 import { phaseCode, phaseName, phaseOverdueDays } from './phase';
 import { resolveNoteRef } from './noteRefs';
 import { deliverableMaterials, deliverableNotes, isNoteEvidence } from './deliverables';
 import { currentDeliverables, deliveryConfirmations } from './delivery';
-import { daysFromToday, isoDateOfTs, shiftIso, todayIso } from '../utils/date';
+import { isoDateOfTs, shiftIso, todayIso } from '../utils/date';
 import { computeWeeklyReport, weekStartOf, weeklyReportMarkdown } from '../utils/weeklyReport';
 import { buildProjectPhaseReportMarkdown } from '../utils/artifactExport';
 
@@ -85,25 +86,24 @@ const phaseLabel = (p: Project | undefined, milestoneId: string | null) => {
 };
 
 /** 任务的摘要：列表里用 */
-function taskBrief(t: Task, projects: Map<string, Project>, today: string) {
-  const p = t.projectId ? projects.get(t.projectId) : undefined;
+function taskBrief(t: Task, p: Project | undefined, fact: TaskFact) {
   return {
     id: t.id,
     title: t.title,
-    project: p?.title ?? null,
-    projectId: t.projectId,
-    projectStatus: p ? p.status : undefined,
+    project: fact.project,
+    projectId: fact.projectId,
+    projectStatus: fact.projectStatus,
     pinnedProject: p?.pinned || undefined,
-    phase: phaseLabel(p, t.milestoneId),
-    phaseId: t.milestoneId,
-    board: t.boardStatus,
-    done: t.done,
+    phase: phaseLabel(p, fact.phaseId),
+    phaseId: fact.phaseId,
+    board: fact.board,
+    done: fact.done,
     priority: t.priority,
     dueDate: t.dueDate,
-    overdueDays: isOverdue(t, today) ? -daysFromToday(t.dueDate!, today) : undefined,
+    overdueDays: fact.overdueDays,
     todayPick: t.isFocus || undefined,
-    waiting_on: t.waitingOn ? { kind: t.waitingOn.kind, id: t.waitingOn.id, project_id: t.waitingOn.projectId } : null,
-    waitingFor: t.waitingFor || undefined,
+    waiting_on: fact.waitingOn ? { kind: fact.waitingOn.kind, id: fact.waitingOn.id, project_id: fact.waitingOn.projectId } : null,
+    waitingFor: fact.waitingFor,
     followUpDate: t.waitingFor ? t.followUpDate || undefined : undefined,
     scheduledDate: t.scheduledDate,
     ...(t.scheduledEndDate && { scheduledEndDate: t.scheduledEndDate }),
@@ -117,16 +117,8 @@ function taskBrief(t: Task, projects: Map<string, Project>, today: string) {
 
 const projectMap = (s: SandglassSnapshot) => new Map(s.projects.map((p) => [p.id, p]));
 
-interface PageOptions { limit?: number; offset?: number }
-
 function pageOptions(args: Record<string, unknown>): PageOptions {
   return { limit: int(args.limit, 'limit', 1, 100), offset: int(args.offset, 'offset', 0, Number.MAX_SAFE_INTEGER) };
-}
-
-function page<T>(rows: T[], { limit = 50, offset = 0 }: PageOptions) {
-  const items = rows.slice(offset, offset + limit);
-  const next = offset + items.length;
-  return { items, meta: { total: rows.length, nextOffset: next < rows.length ? next : null } };
 }
 
 function phaseInfo(p: Project, tasks: Task[], today: string, phases: Project['milestones'], offset: number) {
@@ -154,57 +146,54 @@ function phaseInfo(p: Project, tasks: Task[], today: string, phases: Project['mi
 
 export function listProjects(s: SandglassSnapshot, opts: { includeArchived?: boolean } = {}, now = new Date()) {
   const today = todayIso(now);
-  return computeProjectHealth(s.projects, s.tasks, s.focusSessions, now)
-    .filter((h) => opts.includeArchived || h.project.status !== 'done')
-    .map((h) => {
-      const p = h.project;
-      const tasks = s.tasks.filter((t) => t.projectId === p.id && !t.done);
-      const idx = p.milestones.findIndex((m) => !m.done);
-      const current = idx >= 0 ? p.milestones[idx] : null;
-      const late = p.status === 'done' ? [] : p.milestones.filter((m) => phaseOverdueDays(m, today) > 0);
-      return {
-        id: p.id,
-        title: p.title,
-        status: p.status,
-        statusLabel: PROJECT_STATUS_LABEL[p.status],
-        blockedReason: p.status === 'blocked' ? p.blockedReason : undefined,
-        blockedFollowUpDate: p.status === 'blocked' ? p.blockedFollowUpDate || undefined : undefined,
-        pinned: p.pinned || undefined,
-        completedAt: p.completedAt ? isoDateOfTs(p.completedAt) : undefined,
-        tag: p.tag || null,
-        groupName: p.groupName,
-        stakeholder: p.stakeholder || null,
-        start: p.startDate,
-        deadline: p.deadline,
-        daysLeft: h.daysLeft,
-        progress: `${h.progress.label} · ${h.progressPercent}%`,
-        currentPhase: current
-          ? { id: current.id, code: phaseCode(idx), title: phaseName(current.title), start: current.startDate, end: current.date, overdueDays: phaseOverdueDays(current, today) || undefined }
-          : null,
-        overduePhases: late.length ? late.map((m) => ({ id: m.id, title: phaseName(m.title), overdueDays: phaseOverdueDays(m, today) })) : undefined,
-        openTasks: tasks.length,
-        overdueTasks: tasks.filter((t) => isOverdue(t, today)).length || undefined,
-        stagnantDays: h.stagnant ? h.daysSinceActivity : undefined,
-        focusHours: Math.round((h.totalFocusMinutes / 60) * 10) / 10,
-        resumeNote: p.resumeNote || null,
-      };
-    });
+  return projectFacts(s, now, opts.includeArchived).map(h => projectSummary(h, today));
+}
+
+function projectSummary(h: ReturnType<typeof projectFacts>[number], today: string) {
+  const { project: p, current, currentIndex: idx, overduePhases: late } = h;
+  return {
+    id: p.id,
+    title: p.title,
+    status: p.status,
+    statusLabel: PROJECT_STATUS_LABEL[p.status],
+    blockedReason: p.status === 'blocked' ? p.blockedReason : undefined,
+    blockedFollowUpDate: p.status === 'blocked' ? p.blockedFollowUpDate || undefined : undefined,
+    pinned: p.pinned || undefined,
+    completedAt: p.completedAt ? isoDateOfTs(p.completedAt) : undefined,
+    tag: p.tag || null,
+    groupName: p.groupName,
+    stakeholder: p.stakeholder || null,
+    start: p.startDate,
+    deadline: p.deadline,
+    daysLeft: h.daysLeft,
+    progress: `${h.progress.label} · ${h.progressPercent}%`,
+    currentPhase: current
+      ? { id: current.id, code: phaseCode(idx), title: phaseName(current.title), start: current.startDate, end: current.date, overdueDays: phaseOverdueDays(current, today) || undefined }
+      : null,
+    overduePhases: late.length ? late.map((m) => ({ id: m.id, title: phaseName(m.title), overdueDays: phaseOverdueDays(m, today) })) : undefined,
+    openTasks: h.open.length,
+    overdueTasks: h.overdueTasks || undefined,
+    stagnantDays: h.stagnant ? h.daysSinceActivity : undefined,
+    focusHours: Math.round((h.totalFocusMinutes / 60) * 10) / 10,
+    resumeNote: p.resumeNote || null,
+  };
 }
 
 export function getProject(s: SandglassSnapshot, projectId: string, now = new Date(),
   options: PageOptions & { confirmedFrom?: string; confirmedTo?: string } = {}) {
   const today = todayIso(now);
   const p = findProject(s, projectId);
-  const summary = listProjects({ ...s, projects: [p] }, { includeArchived: true }, now)[0];
-  const projects = projectMap(s);
-  const tasks = s.tasks.filter((t) => t.projectId === p.id);
+  const facts = projectFacts({ ...s, projects: [p] }, now, true)[0];
+  const summary = projectSummary(facts, today);
+  const describe = taskFactsFor(s, today);
+  const tasks = facts.tasks;
   const since = now.getTime() - 7 * 86_400_000;
   const phases = page(p.milestones, options);
   const late = page(summary.overduePhases ?? [], options);
   const deliverables = page(p.deliverables, options);
   const confirmations = options.confirmedFrom || options.confirmedTo
     ? page(deliveryConfirmations(p, now, options), options) : undefined;
-  const open = page(tasks.filter((t) => !t.done), options);
+  const open = page(facts.open, options);
   const done = page(tasks.filter((t) => t.done && t.completedAt && t.completedAt >= since)
     .sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0)), options);
   const notes = page(s.notes.filter((n) => n.projectId === p.id).sort((a, b) => b.updatedAt - a.updatedAt), options);
@@ -226,7 +215,7 @@ export function getProject(s: SandglassSnapshot, projectId: string, now = new Da
         currentStatus: card.status, recordId: record.id, version, date, confirmedAt,
       })),
     }),
-    openTasks: open.items.map((t) => taskBrief(t, projects, today)),
+    openTasks: open.items.map(t => taskBrief(t, p, describe(t))),
     doneLast7Days: done.items.map((t) => ({ id: t.id, title: t.title, completedOn: isoDateOfTs(t.completedAt!) })),
     notes: notes.items.map((n) => ({ id: n.id, title: n.title || '无标题', updatedOn: isoDateOfTs(n.updatedAt) })),
     links: links.items.map((l) => ({ label: l.label, url: l.url })),
@@ -245,14 +234,15 @@ export function getTask(s: SandglassSnapshot, taskId: string, now = new Date()) 
   const projects = projectMap(s);
   const p = t.projectId ? projects.get(t.projectId) : undefined;
   const ms = p?.milestones.find((m) => m.id === t.milestoneId);
-  const deliverable = p?.deliverables.find((d) => d.id === t.deliverableId);
+  const fact = taskFactsFor(s, today)(t);
+  const link = fact.fromStep;
   return {
-    ...taskBrief(t, projects, today),
+    ...taskBrief(t, p, fact),
     notes: t.notes || null,
-    fromStep: t.fromStep && { taskId: t.fromStep.taskId, stepId: t.fromStep.stepId, index: t.fromStep.index },
+    fromStep: link && { taskId: link.taskId, stepId: link.stepId, index: link.index },
     subtaskList: t.subtasks.map(({ id, title, done }) => ({ id, title, done })),
     phaseDates: ms ? { start: ms.startDate, end: ms.date, overdueDays: phaseOverdueDays(ms, today) || undefined } : undefined,
-    deliverable: deliverable ? { id: deliverable.id, title: deliverable.title, status: deliverable.status } : null,
+    deliverable: fact.deliverable,
     actualMinutes: t.actualMinutes || undefined,
     createdOn: isoDateOfTs(t.createdAt),
     completedOn: t.completedAt ? isoDateOfTs(t.completedAt) : undefined,
@@ -265,10 +255,11 @@ export function getTask(s: SandglassSnapshot, taskId: string, now = new Date()) 
 export function getToday(s: SandglassSnapshot, now = new Date(), extras: AgentReadExtras = {}, options: PageOptions = {}) {
   const today = todayIso(now);
   const projects = projectMap(s);
+  const describe = taskFactsFor(s, today);
   const live = liveTasks(s.tasks, s.projects);
   const eligible = live
     .filter((t) => isTodayTodo(t, today))
-    .map((t) => taskBrief(t, projects, today))
+    .map(t => taskBrief(t, t.projectId ? projects.get(t.projectId) : undefined, describe(t)))
     .sort((a, b) => (b.overdueDays ?? 0) - (a.overdueDays ?? 0) || (a.scheduledTime ?? '99').localeCompare(b.scheduledTime ?? '99'));
   const todo = page(eligible, options);
   const doneToday = page(s.tasks.filter((t) => !t.personalTodoLane && t.done && t.completedAt && isoDateOfTs(t.completedAt) === today), options);

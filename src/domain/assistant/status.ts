@@ -2,11 +2,12 @@ import { isoDateOfTs, shiftIso } from '../../utils/date';
 import { projectTimeline } from '../activity';
 import { computeAttention, pauseLabel } from '../attention';
 import { calendarDate, taskSlot } from '../calendar';
-import { computeProjectHealth, isManualSession } from '../telemetry';
-import { countsForProgress, projectWork } from '../workProgress';
+import { projectFacts, taskFactsFor } from '../workFacts';
+import { phaseTaskCounts, isManualSession } from '../telemetry';
+import { projectWork } from '../workProgress';
 import type { AssistantSource } from '../assistant';
 import { DELIVERABLE_STATUS_LABEL, type Milestone, type Project, type Task } from '../types';
-import { answerList, brief, estimated, response, source, waiting, waitReason, type Context } from './context';
+import { answerList, brief, estimated, response, source, taskLabels, waiting, waitReason, type Context } from './context';
 import { calendarScope, choices, gaps } from './planning';
 
 const status = { active: '推进中', planned: '规划中', blocked: '阻塞', done: '已归档' };
@@ -19,9 +20,8 @@ export function inventory(c: Context) {
   const filter = /没启动|未启动|规划中/.test(c.question) ? 'planned' : /归档/.test(c.question) ? 'done' :
     /阻塞|受阻/.test(c.question) ? 'blocked' : /推进中/.test(c.question) ? 'active' : null;
   const projects = c.projects.filter(p => !filter || p.status === filter);
-  const health = computeProjectHealth(projects, c.tasks, c.focusSessions, c.now);
-  const sources = health.map(({ project: p, work, atRisk }) => {
-    const current = p.milestones.find(m => !m.done);
+  const health = projectFacts({ ...c, projects }, c.now, true);
+  const sources = health.map(({ project: p, work, atRisk, current }) => {
     const detail = [state(p, c), current && '阶段「' + brief(current.title) + '」',
       `完成 ${work.done}/${work.total} 项`, p.deadline && p.deadline + ' 截止', atRisk && '临近或已过截止',
       work.review && `${work.review} 项待验收`, work.rework && `${work.rework} 项返工`,
@@ -36,7 +36,8 @@ export function inventory(c: Context) {
 function phaseDetail(p: Project, m: Milestone, c: Context) {
   const tasks = c.tasks.filter(t => t.projectId === p.id && t.milestoneId === m.id);
   const pending = tasks.filter(t => !t.done);
-  const regular = pending.filter(countsForProgress).length;
+  const progress = phaseTaskCounts(tasks, m.id);
+  const regular = progress.total - progress.done;
   const known = pending.filter(estimated);
   const minutes = known.reduce((n, t) => n + t.estimatedMinutes, 0);
   const waitingCount = pending.filter(waiting).length;
@@ -59,7 +60,7 @@ function phaseDetail(p: Project, m: Milestone, c: Context) {
   return [m.startDate + ' 至 ' + m.date, (p.attentionPause || p.status === 'blocked') && state(p, c),
     m.done && '已收尾', !m.done && !tasks.length && '未拆任务',
     !m.done && !pending.length && !open.length && (tasks.length || cards.length) && '待收尾',
-    tasks.length && `已完成 ${tasks.length - pending.length}/${tasks.length} 项任务`,
+    progress.total && `已完成 ${progress.done}/${progress.total} 项任务`,
     !tasks.length && !cards.length && '无交付物', open.length && `${open.length} 项未交付`,
     review && `${review} 项待验收`, rework && `${rework} 项返工`,
     regular && `未完成 ${regular} 项`, pending.length > regular && `周期 ${pending.length - regular} 项`,
@@ -122,14 +123,18 @@ export function diagnose(c: Context) {
 function taskDetail(t: Task, c: Context) {
   const next = choices(c).items[0];
   const p = c.projects.find(p => t.projectId === p.id);
-  const detail = [t.done ? '已完成' : waiting(t) ? '等待' + waitReason(t, c) : '未完成', p && state(p, c),
-    t.scheduledDate && '已排 ' + t.scheduledDate, t.dueDate && t.dueDate + ' 截止',
+  const fact = taskFactsFor(c, c.today)(t);
+  const detail = [taskLabels[fact.board], !t.done && fact.waiting && '等待' + waitReason(t, c), p && state(p, c),
+    fact.fromStep && '从「' + brief(fact.fromStep.title) + '」的子步骤转出',
+    fact.deliverable && '支撑「' + brief(fact.deliverable.title) + '」',
+    fact.scheduledDate && '已排 ' + fact.scheduledDate + (fact.scheduledEndDate ? ' 至 ' + fact.scheduledEndDate : ''),
+    fact.dueDate && fact.dueDate + ' 截止',
     next?.detail || (estimated(t) ? `预估 ${t.estimatedMinutes} 分钟` : '未估时')].filter(Boolean).join('，');
   return response(brief(t.title) + '，' + detail + '。', [next ?? source('task', t, t.projectId, detail)]);
 }
 
 export function startDay(c: Context) {
-  const health = computeProjectHealth(c.projects, c.tasks, c.focusSessions, c.now);
+  const health = projectFacts(c, c.now, true);
   const attention = computeAttention(health, c.tasks, c.today, 3);
   const { items, tip } = choices(c, 30);
   const picks: AssistantSource[] = [];

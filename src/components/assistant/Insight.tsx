@@ -9,7 +9,7 @@ import { useSandglassStore } from '../../store/useSandglassStore';
 import { TimePlot } from '../../views/screenTime/TimePlot';
 import { duration } from '../../views/screenTime/model';
 
-const names = { deliveries: '交付物', due: '到期事项', deadlines: '工作台', screen: '屏幕时间', focus: '专注记录', completed: '任务完成时间', confirmed: '交付确认时间', notes: '新建笔记' };
+const names = { tasks: '任务', deliveries: '交付物', due: '到期事项', deadlines: '工作台', screen: '屏幕时间', focus: '专注记录', completed: '任务完成时间', confirmed: '交付确认时间', notes: '新建笔记' };
 
 export type Analysis = { config: ModelConfig; run: (summary: string) => void };
 
@@ -65,6 +65,7 @@ export function Insight({ query, scope, analysis }: { query: Query; scope: Scope
       useDevice.setState({ range: { date: query.date, scope: query.unit, app: row?.label } });
       s.jumpTo('screen');
     } else if (query.kind === 'due') s.jumpTo('due');
+    else if (query.kind === 'tasks') s.jumpTo('tasks');
     else if (query.kind === 'notes') s.jumpTo('notes');
     else if (query.kind === 'deliveries') {
       const ids = scope.projects.length ? scope.projects.filter(id => !query.projectIds || query.projectIds.includes(id)) : query.projectIds;

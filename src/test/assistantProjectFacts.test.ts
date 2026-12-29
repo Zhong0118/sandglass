@@ -40,7 +40,7 @@ it('引用项目后优先保留列表末尾的超期明细，所有状态都统�
   const snapshot = { ...data, projects: [many], tasks: [...Array.from({length:32}, (_,i) => ({ ...task, id:'t'+i, title: '任务' + i, dueDate: today })), task] };
   const refs = { ...blankScope(), projects: [p.id] };
   const text = modelPrompt(snapshot, prepareTurn(snapshot, refs, '帮我评估发刊进度'));
-  for (const value of ['样稿阶段','样稿包','校对样稿','待验收','需返工','节选', yesterday]) expect(text).toContain(value);
+  for (const value of ['样稿阶段','样稿包','校对样稿','待核验','需返工','节选', yesterday]) expect(text).toContain(value);
   expect(text).not.toMatch(/"rework"|"review"/);
 });
 
@@ -76,7 +76,8 @@ it('给已有项目补计划、拆任务分别提供对应的日期和进度', (
   expect(plan).toContain(yesterday);
   expect(plan).toContain('需返工');
   const steps = planPrompt({ ...input, kind: 'steps', task }, '');
-  expect(steps).toContain('待验收');
+  expect(steps).toContain('待核验');
+  expect(steps).not.toContain('待验收');
   expect(steps).toContain('"任务截止":"' + yesterday + '"');
   expect(steps).not.toContain('样稿包');
 });

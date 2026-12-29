@@ -703,3 +703,18 @@ it('只在工作台把显式笔记移走时，预览和后续请求同步移除�
   await screen.findByText('收到');
   expect(vi.mocked(runModel).mock.calls[1][1]).toBe(preview);
 });
+
+it('任务查询逐条按 ID 回跳，另一个项目的同名任务不参与汇总', () => {
+  const { data, projectId } = agentFixture();
+  const task = { ...data.tasks[0], boardStatus: 'review' as const };
+  const other = { ...task, id: 'other', projectId: data.projects[1].id, milestoneId: null };
+  useSandglassStore.setState({ ...data, tasks: [other, task] });
+  mount({ projects: [projectId], notes: [] });
+  fill('哪些任务待核验？');
+  click('本机查询');
+  expect(screen.getByText('1 项任务')).toBeVisible();
+  fireEvent.click(screen.getByText(task.title));
+  expect(useSandglassStore.getState()).toMatchObject({ view: 'projects', selectedProjectId: projectId,
+    pendingProjectTarget: { kind: 'tab', tab: 'board', phase: task.milestoneId } });
+  expect(runModel).not.toHaveBeenCalled();
+});

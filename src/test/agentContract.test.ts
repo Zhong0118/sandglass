@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { prepareTurn } from '../assistant/answer';
+import { modelMaterials, prepareTurn } from '../assistant/answer';
 import { reportFor } from '../assistant/insights';
 import { AGENT_READ_METHODS, AGENT_TOOLS, AGENT_WRITE_METHODS } from '../domain/agentTools';
 import { handleAgentRequest } from '../platform/agentService';
@@ -81,6 +81,13 @@ function checkFacts(results: { isError?: boolean; content: { type: string; text:
   });
   expect(projects).toEqual(expect.arrayContaining(data.projects.map(p => expect.objectContaining({ id: p.id, title: '论文' }))));
   expect(legacy).toMatchObject({ id: projectId, groupName: '研究', scheduleLinks: [{ projectId: data.projects[1].id }] });
+  const materials = modelMaterials(data, { projects: [projectId], notes: [] }).项目资料![0];
+  expect(legacy.paging.openTasks).toEqual({ total: 2, nextOffset: null });
+  expect(legacy.phases).toContainEqual(expect.objectContaining({ id: data.tasks[0].milestoneId, tasks: '0/2', current: true }));
+  expect(materials).toMatchObject({ 进度: legacy.progress, 任务数: 2, 非周期任务: 2, 已完成任务: 0, 任务节选: expect.arrayContaining([
+    expect.objectContaining({ 任务: task.title, 转出自: '整理表格', 关联交付物: task.deliverable.title,
+      安排日期: task.scheduledDate, 安排结束: task.scheduledEndDate, 截止: task.dueDate }),
+  ]) });
   expect(legacy).not.toHaveProperty('confirmations');
   expect(legacy.paging).not.toHaveProperty('confirmations');
   expect(task).toMatchObject({ id: 'child', projectId, fromStep: { taskId: 'parent', stepId: 's1', index: 0 } });

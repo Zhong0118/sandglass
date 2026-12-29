@@ -1,9 +1,10 @@
 import type { AssistantAnswer, AssistantQuery, AssistantSource } from '../assistant';
-import type { Milestone, Project, SandglassSnapshot, Task } from '../types';
+import { TASK_BOARD_LABEL, type Milestone, type Project, type SandglassSnapshot, type Task } from '../types';
 import { todayIso } from '../../utils/date';
 import { phaseName } from '../phase';
 import { planTaskIndex } from '../timePlan';
 import { waitTarget } from '../waiting';
+export { isWaiting as waiting } from '../workFacts';
 
 export type Context = Pick<SandglassSnapshot, 'projects' | 'tasks' | 'notes' | 'dailyReviews' | 'focusSessions' | 'activity'> & {
   now: Date;
@@ -43,7 +44,8 @@ export function answerList(heading: string, sources: AssistantSource[], footer =
   return { text: [heading, ...lines, footer].filter(Boolean).join('\n'), sources, list: { heading, footer } };
 }
 export const estimated = (t: Task) => t.estimateSource === 'manual' && Number.isInteger(t.estimatedMinutes) && t.estimatedMinutes > 0;
-export const waiting = (t: Task) => !!(t.waitingFor || t.waitingOn);
+// 任务核验和交付物验收分别表述，底层状态码仍为 review。
+export const taskLabels = { ...TASK_BOARD_LABEL, review: '待核验' };
 export function waitReason(t: Task, c: Context) {
   // waitingFor 可能是其他项目的关联标题快照。有关联时只解析当前获准的目标。
   if (t.waitingOn) return brief(waitTarget(t.waitingOn, c.tasks, c.projects)?.title || '前置事项');

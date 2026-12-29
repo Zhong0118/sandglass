@@ -1,8 +1,9 @@
 import { insightQuery } from './insights';
 import { answerLocally, type AssistantSource } from '../domain/assistant';
-import { clean, namedProjects } from '../domain/assistant/context';
+import { clean, namedProjects, taskLabels } from '../domain/assistant/context';
 import { resolveScope } from '../domain/assistant/scope';
-import { DELIVERABLE_STATUS_LABEL, PROJECT_STATUS_LABEL, TASK_BOARD_LABEL, type SandglassSnapshot, type Task } from '../domain/types';
+import { projectFacts, taskFactsFor, isWaiting } from '../domain/workFacts';
+import { DELIVERABLE_STATUS_LABEL, PROJECT_STATUS_LABEL, type SandglassSnapshot } from '../domain/types';
 import { todayIso } from '../utils/date';
 import type { Scope } from './state';
 import type { Turn } from './topics';
@@ -56,29 +57,24 @@ function counts(labels: string[]) {
 
 // 先计算完整分布，再截取明细。首页概览只带项目名、日期和计数。
 export function modelMaterials(data: SandglassSnapshot, scope: Scope) {
-  const today = todayIso();
+  const now = new Date();
+  const today = todayIso(now);
   const view = resolveScope(data, scope);
   const overview = scope.overview && view.mode === 'all';
   const independent = scope.taskId
     ? view.tasks.find(t => t.id === scope.taskId && t.projectId === null) : undefined;
-  const grouped = new Map<string, Task[]>();
-  for (const t of view.tasks) {
-    if (!t.projectId) continue;
-    const group = grouped.get(t.projectId);
-    if (group) group.push(t);
-    else grouped.set(t.projectId, [t]);
-  }
-  const selected = overview || view.mode === 'selected' ? view.projects : [];
-  const projects = selected.map(p => {
-    const tasks = grouped.get(p.id) ?? [];
+  const describe = taskFactsFor(view, today);
+  const selected = overview || view.mode === 'selected' ? projectFacts(view, now, true) : [];
+  const projects = selected.map(({ project: p, tasks, current, work, progress, progressPercent }) => {
     const open = p.status !== 'done';
     const info = {
       项目: short(p.title), 状态: PROJECT_STATUS_LABEL[p.status], 暂缓: !!p.attentionPause, 截止: p.deadline,
-      阶段数: p.milestones.length, 已完成阶段: p.milestones.filter(m => m.done).length,
+      进度: scope.phaseId || scope.taskId ? undefined : progress.label + ' · ' + progressPercent + '%',
+      阶段数: p.milestones.length, 已完成阶段: work.closed,
       阶段期限: deadlines(p.milestones.filter(m => open && !m.done).map(m => m.date), today),
-      任务数: tasks.length, 任务状态: counts(tasks.map(t => TASK_BOARD_LABEL[t.boardStatus])),
-      任务期限: deadlines(tasks.filter(t => open && !t.done && !t.waitingFor).map(t => t.dueDate), today),
-      等待跟进数: tasks.filter(t => !t.done && t.waitingFor).length,
+      任务数: tasks.length, 非周期任务: work.total, 已完成任务: work.done, 任务状态: counts(tasks.map(t => taskLabels[t.boardStatus])),
+      任务期限: deadlines(tasks.filter(t => open && !t.done && !isWaiting(t)).map(t => t.dueDate), today),
+      等待跟进数: tasks.filter(t => !t.done && isWaiting(t)).length,
       交付物数: p.deliverables.length, 交付状态: counts(p.deliverables.map(d => DELIVERABLE_STATUS_LABEL[d.status])),
       交付期限: deadlines(p.deliverables.filter(d => open && d.status !== 'delivered').map(d => d.targetDate), today),
     };
@@ -90,15 +86,22 @@ export function modelMaterials(data: SandglassSnapshot, scope: Scope) {
     const excerpt = <T>(items: T[], limit: number, key: (item: T) => string) =>
       [...items].sort((a, b) => key(a).localeCompare(key(b))).slice(0, limit);
     return {
-      ...info, 当前阶段: phase(scope.phaseId ?? null),
+      ...info, 当前阶段: scope.phaseId || scope.taskId ? undefined : phase(current?.id ?? null),
+      引用阶段: phase(scope.phaseId ?? null),
       阶段节选: excerpt(p.milestones, 30, m => priority(m.date, m.done, m.id === scope.phaseId))
-        .map(m => ({ 阶段: short(m.title), 开始: m.startDate, 截止: m.date, 状态: m.done ? '已完成' : '未完成' })),
+        .map(m => ({ 阶段: short(m.title), 开始: m.startDate, 截止: m.date, 状态: m.done ? '已完成' : '未完成',
+          非周期任务: work.phases.get(m.id)?.total, 已完成任务: work.phases.get(m.id)?.done })),
       任务节选: excerpt(tasks.filter(t => !t.done || t.id === scope.taskId), 30,
         t => priority(t.dueDate, t.done, t.id === scope.taskId))
-        .map(t => ({ 任务: short(t.title), 当前任务: t.id === scope.taskId || undefined, 阶段: phase(t.milestoneId),
-          状态: TASK_BOARD_LABEL[t.boardStatus], 等待跟进: !!t.waitingFor, 等待前置: !!t.waitingOn,
-          安排日期: t.scheduledDate, 起止: t.scheduledStart ? [t.scheduledStart, t.scheduledEnd] : undefined, 截止: t.dueDate,
-          预估分钟: t.estimateSource === 'manual' ? t.estimatedMinutes : undefined })),
+        .map(t => {
+          const fact = describe(t);
+          return { 任务: short(fact.title), 当前任务: fact.id === scope.taskId || undefined, 阶段: phase(fact.phaseId),
+            状态: taskLabels[fact.board], 等待跟进: fact.waiting, 等待前置: !!t.waitingOn,
+            转出自: fact.fromStep && short(fact.fromStep.title), 关联交付物: fact.deliverable ? short(fact.deliverable.title) : undefined,
+            安排日期: fact.scheduledDate, 安排结束: fact.scheduledEndDate || undefined, 截止: fact.dueDate,
+            起止: t.scheduledStart ? [t.scheduledStart, t.scheduledEnd] : undefined,
+            预估分钟: t.estimateSource === 'manual' ? t.estimatedMinutes : undefined };
+        }),
       交付节选: excerpt(p.deliverables, 15, d => priority(d.targetDate, d.status === 'delivered', false))
         .map(d => ({ 交付物: short(d.title), 阶段: phase(d.milestoneId), 状态: DELIVERABLE_STATUS_LABEL[d.status],
           截止: d.targetDate, 验收项数: d.criteria.length, 已勾选: d.criteria.filter(c => c.checkedOn).length })),
@@ -108,8 +111,8 @@ export function modelMaterials(data: SandglassSnapshot, scope: Scope) {
   const notes = view.notes.filter(n => scope.notes.includes(n.id)).map(n => ({ 笔记: short(n.title), 节选: short(n.content) }));
   return {
     项目概览: overview ? projects : undefined, 项目资料: overview ? undefined : projects, 授权笔记: notes.length ? notes : undefined,
-    独立任务: independent ? { 任务: short(independent.title), 状态: TASK_BOARD_LABEL[independent.boardStatus],
-      等待: !!(independent.waitingOn || independent.waitingFor), 日期: independent.scheduledDate,
+    独立任务: independent ? { 任务: short(independent.title), 状态: taskLabels[independent.boardStatus],
+      等待: !!(independent.waitingOn || independent.waitingFor), 日期: independent.scheduledDate, 安排结束: independent.scheduledEndDate || undefined,
       截止: independent.dueDate, 预估分钟: independent.estimateSource === 'manual' ? independent.estimatedMinutes : undefined } : undefined,
   };
 }

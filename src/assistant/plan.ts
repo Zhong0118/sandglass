@@ -1,7 +1,7 @@
 import { resolveScope } from '../domain/assistant/scope';
-import { clean, namedProjects } from '../domain/assistant/context';
+import { clean, namedProjects, taskLabels } from '../domain/assistant/context';
 import { buildTask, uid } from '../domain/taskPatch';
-import { DELIVERABLE_STATUS_LABEL, TASK_BOARD_LABEL, type DailyReview, type Project, type SandglassSnapshot, type Task } from '../domain/types';
+import { DELIVERABLE_STATUS_LABEL, type DailyReview, type Project, type SandglassSnapshot, type Task } from '../domain/types';
 import { buildProject } from '../store/projectActions';
 import type { AssistantPatch } from '../store/types';
 import type { Scope } from './state';
@@ -82,7 +82,7 @@ export function planPrompt(input: PlanInput, facts: string) {
       已有交付节选: kind === 'project' ? project?.deliverables.slice(0, 15).map(d => ({
         交付物: clean(d.title), 状态: DELIVERABLE_STATUS_LABEL[d.status], 截止: d.targetDate,
       })) : undefined,
-      任务: task && clean(task.title), 任务状态: task && TASK_BOARD_LABEL[task.boardStatus], 任务截止: task?.dueDate,
+      任务: task && clean(task.title), 任务状态: task && taskLabels[task.boardStatus], 任务截止: task?.dueDate,
       已有步骤: task?.subtasks.map(t => clean(t.title)).slice(0, 30),
       今日进展: kind === 'review' ? clean(facts) : undefined })].join('\n');
 }

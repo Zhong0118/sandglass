@@ -1,6 +1,7 @@
 import { resolveScope } from '../domain/assistant/scope';
-import { DELIVERABLE_STATUS_LABEL, TASK_BOARD_LABEL, type DeliverableStatus, type DueCategory, type SandglassSnapshot } from '../domain/types';
-import { isOverdue } from '../domain/projectStatus';
+import { taskLabels } from '../domain/assistant/context';
+import { queryTasks } from '../domain/workFacts';
+import { DELIVERABLE_STATUS_LABEL, type TaskBoardStatus, type DeliverableStatus, type DueCategory, type SandglassSnapshot } from '../domain/types';
 import { currentDeliverables, deliveryConfirmations } from '../domain/delivery';
 import { DUE_CATEGORIES, dueRelative, inRemindWindow } from '../domain/dueItems';
 import { daysFromToday, formatTimeHHMM, isoDateOfTs, parseDateInput, parseIsoDate, shiftIso, shiftMonthIso, todayIso } from '../utils/date';
@@ -10,7 +11,8 @@ import type { DeviceDay } from '../platform/screenTime';
 import type { Scope } from './state';
 
 export type Query = {
-  kind: 'due' | 'deadlines' | 'focus' | 'screen' | 'completed' | 'confirmed' | 'notes' | 'deliveries';
+  kind: 'due' | 'deadlines' | 'focus' | 'screen' | 'completed' | 'confirmed' | 'notes' | 'deliveries' | 'tasks';
+  boards?: TaskBoardStatus[]; waiting?: boolean; scheduled?: boolean; unphased?: boolean;
   statuses?: DeliverableStatus[]; targets?: Row['kind'][];
   date: string; unit: Unit; rolling?: number; projectIds?: string[]; target?: Row['kind']; window?: 'late' | 'soon' | 'all' | 'remind'; renew?: boolean; category?: DueCategory;
 };
@@ -38,6 +40,12 @@ export function insightQuery(text: string, last?: Query, today = todayIso()): Qu
     last?.kind === 'deliveries' && (/那|其中|呢/.test(q) || statuses.length > 0);
   const statusQuestion = delivery && !/为什么|为何|怎么做|原因|设计交付物|规划|建议|历史|如何处理|怎么处理/.test(q) &&
     (statuses.length || /状态|清单|进度|多少|有哪些|列出|看看|全部|所有|^交付物[？?]?$/.test(q));
+  const boards = (Object.keys(taskLabels) as TaskBoardStatus[]).filter(key => q.includes(taskLabels[key]));
+  const waiting = /在等|等待中|等待跟进/.test(q);
+  const scheduled = /排了|已排|排在|排期|安排的/.test(q);
+  const unphased = /无阶段|没有阶段|未分阶段|未关联阶段/.test(q);
+  const taskList = q.includes('任务') && !/建议|怎么|如何|为什么|原因|笔记|交付物|规划|调整|顺延|拆解/.test(q) &&
+    (boards.length > 0 || waiting || scheduled || unphased || /任务.*(?:状态|清单)/.test(q));
   const category = DUE_CATEGORIES.find(c => c.key !== 'other' && q.includes(c.label))?.key;
   const kind = /屏幕(?:使用|时长|时间|统计)|用电脑|电脑用|电脑使用|亮屏|用屏|哪个应用用|最常用的?应用|应用使用时间|应用时长|软件用得最多|哪些应用|应用用时|用得最久的应用/.test(q) ? 'screen' :
     /(?:确认了|已确认|验收[了过]|已验收|交付了).{0,8}(?:交付物|成果|哪些|几项)|交付物.{0,8}(?:验收时间|何时验收|验收过)|哪些.{0,8}验收过/.test(q) ? 'confirmed' :
@@ -46,7 +54,7 @@ export function insightQuery(text: string, last?: Query, today = todayIso()): Qu
     /到期事项|续费|账单|到期提醒/.test(q) || (category && /到期|到哪天|逾期|过期|提醒|哪些|多少/.test(q)) ? 'due' :
     (latePattern.test(q) || /到期|哪些.*截止|截止.*有哪些/.test(q) || calendar && /截止日期|截止时间|何时截止|几号截止|什么时候截止/.test(q))
       ? (calendar || /超时|超期|超过截止|过了截止|工作|待办/.test(q) || last?.kind === 'deadlines' || last?.kind === 'deliveries' ? 'deadlines' : 'due') :
-    statusQuestion ? 'deliveries' :
+    taskList ? 'tasks' : statusQuestion ? 'deliveries' :
     /专注(?:呢|了|在哪|记录|总计|多[久长少]|时长|时间|投入|统计|时数|分布)|(?:多少|多久|时长|时间|分析|统计).*专注|投入(?:了|时间|时长|分布|多[久少])|各项目.*(?:用时|耗时|时间|投入)|时间(?:都)?去哪|时间分配|工时统计|花了多少时间|用了多少时间|花了多久|花在哪/.test(q) ? 'focus' :
     /^(?:那|换成|看看)?(?:今[天日]|昨天|明天|[上本这下]个?[周月]|近(?:7|七|30|三十)天|逾期的?|续费的?)(?:呢|怎么样|如何)?[?？]?$/.test(q) ? last?.kind : undefined;
   if (!kind) return;
@@ -64,7 +72,11 @@ export function insightQuery(text: string, last?: Query, today = todayIso()): Qu
   const window = latePattern.test(q) ? 'late' : /所有|全部|截止日期|截止时间|何时截止|什么时候截止|几号截止/.test(q) && !dates ? 'all' :
     /提醒/.test(q) && !dates ? 'remind' : !dates && carry ? last.window :
       /最近|未来/.test(q) || !dates ? 'soon' : undefined;
+  const taskFilter = kind === 'tasks' && !taskList && last
+    ? { boards: last.boards, scheduled: last.scheduled, waiting: last.waiting, unphased: last.unphased }
+    : { boards: boards.length ? boards : undefined, scheduled, waiting: waiting || undefined, unphased };
   return { kind, unit, date, rolling: carry ? last.rolling : rolling,
+    ...(kind === 'tasks' || kind === 'deadlines' && q.includes('任务') ? taskFilter : {}),
     targets: kind === 'deadlines' ? calendar ? targets : last?.kind === 'deliveries' ? ['delivery'] : last?.kind === kind ? last.targets : undefined : undefined,
     statuses: kind === 'confirmed' && statuses.includes('review') ? ['review'] :
       (kind === 'deliveries' || kind === 'deadlines' && delivery) && statuses.length ? statuses : undefined,
@@ -85,7 +97,7 @@ export function periods(query: Query, endDay: number) {
 }
 
 export function rangeTitle(q: Query, days: string[]) {
-  if (q.kind === 'deliveries') return '当前状态';
+  if (q.kind === 'deliveries' || q.kind === 'tasks' && !q.scheduled) return '当前状态';
   return q.window === 'soon' ? '逾期及未来 7 天' : q.window === 'late' ? '已逾期' :
     q.window === 'all' ? '全部未结束' : q.window === 'remind' ? '提醒期内' :
     days.length === 1 ? days[0] : days[0] + ' 至 ' + days.at(-1);
@@ -124,6 +136,23 @@ export function reportFor(input: Data, scope: Scope, query: Query, endDay: numbe
       rows, summary: rows.length ? summary : undefined };
   }
   if (query.kind === 'deliveries') return currentReport();
+  if (query.kind === 'tasks') {
+    const { items } = queryTasks(data, {
+      boards: query.boards, waiting: query.waiting, phaseId: query.unphased ? null : undefined,
+      date: query.scheduled ? { field: 'scheduled', from: dates[0], to: dates.at(-1)! } : undefined,
+    }, today, { limit: tasks.length });
+    const rows = items.map(t => ({
+      kind: 'task' as const, id: t.id, project: t.projectId ?? undefined, label: t.title,
+      value: taskLabels[t.board] + (t.waiting && !t.done ? ' · 等待跟进' : ''),
+      meta: [t.project ?? '未关联项目', t.phase ?? '无阶段',
+        t.scheduledDate && '安排 ' + t.scheduledDate + (t.scheduledEndDate ? ' 至 ' + t.scheduledEndDate : ''),
+        t.dueDate && '截止 ' + t.dueDate, t.fromStep && '转出自「' + t.fromStep.title + '」',
+        t.deliverable && '支撑「' + t.deliverable.title + '」'].filter(Boolean).join(' · '),
+    }));
+    return { title: rows.length ? rows.length + ' 项任务' : '没有匹配的任务',
+      detail: query.scheduled ? '按安排日期统计，跨天任务只列一次。' : '',
+      rows, summary: rows.length ? { 任务数: rows.length } : undefined };
+  }
   if (query.kind === 'due' || query.kind === 'deadlines') {
     const records: (Row & { date: string; waiting?: boolean })[] = [];
     const add = (kind: Row['kind'], id: string, label: string, date: string | null, project?: string, meta?: string, waiting = false) => {
@@ -140,8 +169,8 @@ export function reportFor(input: Data, scope: Scope, query: Query, endDay: numbe
         add('due', item.id, item.title, item.dueDate);
       }
     } else {
-      const active = new Map(data.projects.filter(p => p.status !== 'done').map(p => [p.id, p]));
-      for (const p of active.values()) {
+      for (const p of data.projects) {
+        if (p.status === 'done') continue;
         if (!scope.phaseId && !scope.taskId) add('project', p.id, p.title, p.deadline, p.id, '项目');
         if (scope.taskId) continue;
         for (const m of p.milestones) if (!m.done && (!scope.phaseId || m.id === scope.phaseId)) add('phase', m.id, m.title, m.date, p.id, p.title + ' · 阶段');
@@ -149,11 +178,12 @@ export function reportFor(input: Data, scope: Scope, query: Query, endDay: numbe
           add('delivery', d.id, d.title, d.targetDate, p.id, p.title + ' · 交付物 · ' + DELIVERABLE_STATUS_LABEL[d.status]);
         }
       }
-      for (const t of tasks) {
-        if (t.done || (t.projectId && !active.has(t.projectId)) || (query.window === 'late' && !isOverdue(t, today))) continue;
-        const name = t.projectId ? active.get(t.projectId)?.title : '临时待办';
+      const due = queryTasks(data, { done: false, boards: query.boards, waiting: query.waiting, phaseId: query.unphased ? null : undefined,
+        date: !query.window ? { field: 'due', from: dates[0], to: dates.at(-1)! } : undefined }, today, { limit: tasks.length });
+      for (const t of due.items) {
+        if (query.window === 'late' && !t.overdueDays) continue;
         add('task', t.id, t.title, t.dueDate, t.projectId ?? undefined,
-          name + ' · 任务 · ' + (t.waitingFor ? '等待跟进' : TASK_BOARD_LABEL[t.boardStatus]), !!t.waitingFor);
+          (t.project ?? '未关联项目') + ' · 任务 · ' + (t.waiting ? '等待跟进' : taskLabels[t.board]), t.waiting);
       }
     }
     records.sort((a, b) => a.date.localeCompare(b.date));
@@ -170,7 +200,9 @@ export function reportFor(input: Data, scope: Scope, query: Query, endDay: numbe
       events.push({ kind, id, label, project, time, value: isoDateOfTs(time).slice(5) + ' · ' + formatTimeHHMM(time) });
     };
     if (query.kind === 'completed') {
-      for (const task of tasks) if (task.done) add('task', task.id, task.title, task.completedAt);
+      const done = queryTasks(data, { includeArchived: true,
+        date: { field: 'completed', from: dates[0], to: dates.at(-1)! } }, today, { limit: tasks.length });
+      for (const task of done.items) add('task', task.id, task.title, task.completedAt, task.projectId ?? undefined);
     } else if (query.kind === 'confirmed' && !scope.taskId) {
       for (const project of data.projects) {
         const range = { phaseId: scope.phaseId, confirmedFrom: dates[0], confirmedTo: dates.at(-1) };
