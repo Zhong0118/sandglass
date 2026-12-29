@@ -12,6 +12,7 @@ import { TASK_BOARD_LABEL, type NoteItem, type NoteRef, type Project, type Task 
 import { useSessionScroll } from '../hooks/useSessionState';
 import type { NavigationOrigin } from '../store/types';
 import { useSandglassStore } from '../store/useSandglassStore';
+import { useMarks } from '../assistant/marks';
 
 interface PreviewContext {
   note: NoteItem;
@@ -21,6 +22,15 @@ interface PreviewContext {
   convert: (offset: number) => void;
   edit?: (patch: Partial<NoteItem>) => void;
 }
+type HtmlNode = { type: string; position?: { start: { line: number } }; properties?: Record<string, unknown>; children?: HtmlNode[] };
+// 记下每块正文在原文里的起始行，来源定位时使用。
+const lines = () => (tree: HtmlNode) => {
+  function walk(node: HtmlNode) {
+    if (node.type === 'element' && node.position) node.properties = { ...node.properties, dataLine: node.position.start.line };
+    node.children?.forEach(walk);
+  }
+  walk(tree);
+};
 const Preview = createContext<PreviewContext>(null!);
 
 const components: Components = {
@@ -67,7 +77,7 @@ const components: Components = {
       }
     }
     return (
-      <li className="sg-note-todo" data-done={checked || undefined}>
+      <li className="sg-note-todo" data-line={node?.position?.start.line} data-done={checked || undefined}>
         <button type="button" role="checkbox" aria-checked={checked} aria-label={task ? task.title : row.text}
           className="shrink-0" disabled={!task && !edit} onClick={toggle}>
           <Icon size={16} />
@@ -103,11 +113,19 @@ export function NotePreview({ note, origin, edit, split }: {
   const tasks = useSandglassStore((s) => s.tasks);
   const pane = useSessionScroll('note.preview.' + note.id);
   const { open, convert, notice } = useNoteActions(note, project, tasks, origin, pos => 'note-link-' + pos);
+  const mark = useMarks(s => s.mark?.key === `note:${note.id}` ? s.mark : undefined);
+  useEffect(() => {
+    if (!mark) return;
+    const blocks = [...pane.current?.querySelectorAll<HTMLElement>(':is(p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, tr)[data-line]') ?? []];
+    const target = blocks.filter(el => Number(el.dataset.line) <= (mark.line ?? 1)).at(-1);
+    target?.setAttribute('data-mark', String(mark.number));
+    return () => target?.removeAttribute('data-mark');
+  }, [mark, pane, note.content]);
   return (
     <div className={edit ? 'flex h-full min-h-0 min-w-0 flex-col' : undefined} style={{ borderLeft: split ? '1px solid var(--hairline)' : undefined }}>
       <div ref={pane} className={'sg-prose text-sm [overflow-wrap:anywhere]' + (edit ? ' min-h-0 flex-1 overflow-y-auto px-4 py-1' : '')}>
         <Preview.Provider value={{ note, project, tasks, open, convert, edit }}>
-          <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} rehypePlugins={[rehypeSanitize]} components={components}>
+          <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} rehypePlugins={[rehypeSanitize, lines]} components={components}>
             {note.content || '*暂无正文内容*'}
           </ReactMarkdown>
         </Preview.Provider>

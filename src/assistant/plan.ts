@@ -32,6 +32,8 @@ export function planIntent(text: string): PlanKind | undefined {
   if (/^(?:请|帮我|请帮我)?(?:写|生成|整理|追加|做)(?:一下|一份|今天|今日|的)*复盘/.test(text)) return 'review';
   const request = text.replace(/(?:别|不要|不用|不许|不必|不想|不能|无需|不)[^，,。；;！？\n]*?(?:顺延|推迟|延期|改期|调到|重新安排|调整排期)/g, '');
   if (/(?:帮我|请|把).*(?:顺延|推迟|延期|改期|调到|重新安排|调整排期)|^(?:顺延|调整排期)/.test(request)) return 'schedule';
+  // 「往后挪两天」说清了改多少，不用再带「帮我」。
+  if (/(?:往后|向后)(?:挪|推|延|移)[^，,。；！？!?]{0,3}(?:天|周)|(?:往后|向后)(?:挪|推|延|移)?到/.test(request) && !/[吗么？?]$/.test(request)) return 'schedule';
   if (/^(?:请|帮我|请帮我|把)?.{0,20}(?:拆成|拆分成|拆解)(?:任务|一下|这|几|成|为|子)/.test(text)) return 'steps';
   if (/^(?:请|帮我|请帮我)?(?:新建|创建|规划|制定|生成|设计|补充).*(?:项目|计划|阶段)/.test(text)) return 'project';
 }

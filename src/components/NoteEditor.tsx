@@ -11,9 +11,12 @@ import { useNoteActions } from '../hooks/useNoteActions';
 import WritingArea from './WritingArea';
 import { noteWidgets } from './noteWidgets';
 import { imagePaste } from './noteImages';
+import { markedLine, setMarkedLine } from './noteMark';
+import { useMarks } from '../assistant/marks';
 import { isImeKey } from '../utils/ime';
 import './markdownField.css';
 
+const extensions = [imagePaste, markedLine];
 const icons = { task: SquareCheck, milestone: Flag, deliverable: Package };
 
 function positionMenu(view: EditorView, start: number, menu: HTMLDivElement) {
@@ -86,6 +89,13 @@ export function NoteEditor({ note, project, edit, origin, mode }: {
     if (mode !== 'preview') view.requestMeasure();
   }, [mode]);
 
+  const mark = useMarks(s => s.mark?.key === `note:${note.id}` ? s.mark : undefined);
+  // 编辑器按需加载，内容替换后也要重新标出原文行。
+  useLayoutEffect(() => {
+    const view = area.current;
+    if (view) setMarkedLine(view, mode === 'preview' ? undefined : mark);
+  }, [mark, mode, note.id]);
+
   useLayoutEffect(() => {
     const view = area.current;
     if (!view) return;
@@ -150,7 +160,7 @@ export function NoteEditor({ note, project, edit, origin, mode }: {
         }}
       >
         <WritingArea ref={area} label="笔记正文" placeholder="直接写正文，支持 Markdown，输入 @ 关联任务、交付物或阶段…"
-          value={note.content} onChange={change} source={mode !== 'edit'} widgets={widgets} extension={imagePaste} />
+          value={note.content} onChange={change} source={mode !== 'edit'} widgets={widgets} extension={extensions} />
       </div>
       {notice}
       {mention && createPortal(

@@ -1,3 +1,4 @@
+import { DraftDate } from '../../components/DraftMark';
 import { ProjectLinkKind } from '../../components/ProjectLinkKind';
 import { useDialogEscape } from '../../hooks/useDialogKeyboard';
 import { LocalMaterial } from './LocalMaterial';
@@ -176,6 +177,7 @@ export function ProjectHeader({ health, onOpenContext, resourceOrigin, compact }
           />
           {brief ? <div className="min-w-0 flex-1"><ResumeRow key={project.id} project={project} origin={resourceOrigin} /></div> : <>
             <span className="font-mono-num" style={{ color: 'var(--ink-muted)' }}>{range}</span>
+            <DraftDate mark={`project:${project.id}`} name={project.title + ' 截止日'} />
             {project.milestones.length > 0 && <>
               <Sep />
               <span className="font-mono-num" title={`阶段推进 ${health.progress.percent}% · 已收尾阶段加当前阶段任务进度，交付单独验收`}>

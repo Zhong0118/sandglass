@@ -1,9 +1,11 @@
 import { insightQuery } from '../../assistant/insights';
+import { emptyText, entries, visit } from '../../assistant/evidence';
+import { useMarks } from '../../assistant/marks';
 import { MarkdownText } from '../MarkdownText';
 import { duration } from '../../domain/assistant/planning';
 import type { AssistantSource } from '../../domain/assistant';
-import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowUpRight, CalendarClock, ChartNoAxesColumn, Clock3, Folders, ListChecks } from 'lucide-react';
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Search } from 'lucide-react';
 import { useAssistant, type Scope } from '../../assistant/state';
 import { localReport, modelPrompt, prepareTurn, sameScope } from '../../assistant/answer';
 import { resolveScope, scopeMode } from '../../domain/assistant/scope';
@@ -14,7 +16,8 @@ import { runModel } from '../../platform/assistantModel';
 import { readPrompt, runReadOnlyTurn, type ReadAnswer } from '../../assistant/toolLoop';
 import type { ReadStep } from '../../assistant/readTools';
 import { Frame } from './Frame';
-import { History } from './History';
+import { History, ProjectFilter } from './History';
+import { WalkStrip } from './Strip';
 import { Reply } from './Reply';
 import { Planning } from './Planning';
 import { planIntent, type PlanKind } from '../../assistant/plan';
@@ -33,10 +36,25 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   const [topic, select] = useState<Topic>();
   const [topics, list] = useState<Topic[]>([]);
   const [planState, setPlanState] = useState<'idle' | 'thinking' | 'pending' | 'done'>('idle');
-  const [planning, plan] = useState<PlanKind>();
+  // 规划有自己的问题，输入框留给下一句。放弃时把原话还回去。
+  const [plan, setPlan] = useState<{ kind: PlanKind; text: string }>();
+  const planning = plan?.kind;
   const [suggested, suggest] = useState<AssistantSource>();
-  const split = useCallback((source: AssistantSource) => { suggest(source); plan('steps'); }, []);
-  function leavePlan() { setPlanState('idle'); plan(undefined); suggest(undefined); }
+  const split = useCallback((source: AssistantSource) => { suggest(source); setPlanState('idle'); setPlan({ kind: 'steps', text: '' }); }, []);
+  function leavePlan() { setPlanState('idle'); setPlan(undefined); suggest(undefined); putFold(false); }
+  function cancelPlan() {
+    const said = plan?.text;
+    leavePlan();
+    if (said) edit(d => ({ ...d, text: d.text || said }));
+  }
+  function startPlan(kind: PlanKind, said = '') {
+    leavePlan();
+    setPlan({ kind, text: said });
+    edit(d => ({ ...d, text: '' }));
+  }
+  // 指着工作台时纸面折成细台。walk 逐处看依据，fold 是草案标在页面上。
+  const [walk, setWalk] = useState<{ turn: Turn; at: number }>();
+  const [fold, putFold] = useState(false);
   const [history, showHistory] = useState(!!launch.history);
   const [filter, setFilter] = useState(initial);
   const [quick, setQuick] = useState(!launch.history);
@@ -66,7 +84,10 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   const active = useRef(true);
   const last = topic?.turns.at(-1);
   const busy = stream !== undefined;
-  const small = !planning && quick && (!history || !!topic);
+  const planned = !!planning && planState !== 'done';
+  const folded = !!walk || !!planning && fold;
+  const shown = visible && !folded;
+  const small = quick && !history && !planning;
   const { scope, text } = draft;
   const contextTurn = previousModelTurn && sameScope(previousModelTurn.scope, scope) ? previousModelTurn : undefined;
   // 从全局本机统计切到模型时，输入框会默认勾上项目概览。分析本身仍然只发汇总。
@@ -81,18 +102,21 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     }
   }
   const get = useSandglassStore.getState;
-  const cancel = useDialogCancel(visible, () => hide());
+  // 有聊过的内容或草稿就留着，空白窗口收起后下次按当前页面重新打开。
+  const cancel = useDialogCancel(visible, () => hide(!!topic || !!planning || !!text.trim() || busy));
   useDialogEscape(visible, () => {
-    if (busy) stop();
-    else if (planning) leavePlan();
+    if (walk) setWalk(undefined);
+    else if (planning && fold) putFold(false);
+    else if (busy) stop();
+    else if (planned && planState === 'idle') cancelPlan();
     else if (history) showHistory(false);
     else cancel();
   });
 
   // 只在用户主动打开、返回或新建对话时聚焦。
   useLayoutEffect(() => {
-    if (visible && !history && !planning) input.current?.focus({ preventScroll: true });
-  }, [visible, history, planning, focusRequest]);
+    if (shown && !history && !planned) input.current?.focus({ preventScroll: true });
+  }, [shown, history, planned, focusRequest]);
   function interrupt() {
     job.current?.abort();
     job.current = null;
@@ -129,6 +153,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   }
   function reset() {
     leavePlan();
+    setWalk(undefined);
     setAlternate('');
     interrupt();
     setThread([]);
@@ -149,7 +174,9 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     reset();
     select(undefined);
     setQuick(!next.history);
-    edit({ scope: next.scope, text: next.text ?? '' });
+    // 用模型问全局问题时默认附上项目概览，可以在范围里移除。
+    const global = model && next.scope.overview === undefined && scopeMode(next.scope) === 'all';
+    edit({ scope: global ? { ...next.scope, overview: true } : next.scope, text: next.text ?? '' });
     showHistory(!!next.history);
   }
   useLayoutEffect(() => {
@@ -184,9 +211,9 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   }, [history, visible]);
   useLayoutEffect(() => {
     const el = scroll.current;
-    if (!el || history || planning) return;
+    if (!el || history || planned) return;
     // 展开长回复后即使已经读到底，返回时也不再执行首次回答的顶端定位。
-    if (!visible) {
+    if (!shown) {
       restore.current = reading.current;
       return;
     }
@@ -218,7 +245,11 @@ export default function Conversation({ launch, visible, quiet, paused }: {
         return () => observer.disconnect();
       }
     }
-  }, [last, history, planning, visible, hit, busy, streamed]);
+  }, [last, history, planned, shown, hit, busy, streamed]);
+
+  useLayoutEffect(() => {
+    if (planning && shown) scroll.current?.lastElementChild?.scrollIntoView?.({ block: 'start' });
+  }, [planning, planState, shown]);
 
   async function save(current: Topic) {
     const t = endNoteSearch(current);
@@ -268,13 +299,14 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   }
   function ask(useModel: boolean, question = text.trim()) {
     if (!question || job.current) return;
+    if (planning) leavePlan();
     const intent = planIntent(question);
     if (intent) {
+      startPlan(intent, question);
       if (intent === 'steps' && !scope.taskId && last?.sources[0]?.focus && sameScope(last.scope, scope) &&
           /^(?:\/|请|帮我|请帮我)?(?:拆解|拆分)(?:一下)?(?:它|这项|这个|这项任务|这个任务)?[。！!？?]?$/.test(question)) {
         suggest(last.sources[0]);
       }
-      plan(intent);
       return;
     }
     const data = get();
@@ -343,6 +375,36 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     }
   }
 
+  // 逐处看依据。跳转产生的返回记录只留最初那一条，「回到」仍回提问前的页面。
+  const place = useRef({ view: '', project: '' as string | null, depth: 0 });
+  const go = useCallback((turn: Turn, at: number) => {
+    const entry = entries(turn)[at];
+    if (!entry) return;
+    setWalk(old => {
+      if (!old) place.current.depth = useSandglassStore.getState().backStack.length;
+      return { turn, at };
+    });
+  }, []);
+  useLayoutEffect(() => {
+    if (!walk || !visible) return;
+    const { source, number, cleared } = entries(walk.turn)[walk.at];
+    if (source && !cleared && visit(source)) {
+      const { depth } = place.current;
+      useSandglassStore.setState(s => ({ backStack: s.backStack.slice(0, depth + 1) }));
+      if (source.kind !== 'review' && source.kind !== 'session') useMarks.setState({ mark: { key: `${source.kind}:${source.id}`, number: number!, line: source.line } });
+    }
+    const { view, selectedProjectId } = useSandglassStore.getState();
+    // 用户自己去了别的页，细台让开。
+    const unwatch = useSandglassStore.subscribe(s => {
+      if (s.view === view && s.selectedProjectId === selectedProjectId) return;
+      setWalk(undefined);
+      hide(true);
+    });
+    return () => { unwatch(); useMarks.setState({ mark: undefined }); };
+  }, [walk, visible, hide]);
+  const hint = planState === 'pending' ? '草案还没应用' : topic ? '回到对话' : undefined;
+  useEffect(() => { useAssistant.setState({ hint }); return () => useAssistant.setState({ hint: undefined }); }, [hint]);
+
   const follow = useCallback((s: AssistantSource) => {
     setThread([]);
     select(t => t && endNoteSearch(t));
@@ -360,41 +422,37 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   const report = insightQuery(text, last && sameScope(last.scope, scope) ? last.report : undefined);
   const frameState = quiet || !visible ? 'quiet' : planning ? planState : history ? 'idle' : busy ? 'thinking' :
     text ? 'listening' : done ? 'done' : 'idle';
-  const firstQuestion = topic?.turns.length === 1 && topic.title === topic.turns[0].question.replace(/\s+/g, ' ').slice(0, 48);
-  const title = firstQuestion ? (scope.overview ? '项目概览' : '项目对话') : topic?.title ?? '新对话';
-  return <Frame keep={quick && topic && !busy && !history ? () => { setQuick(false); void save(topic); } : undefined} hidden={!visible} quick={small} history={history} title={planning ? '草拟计划' : small ? '快问' : title}
-    state={frameState} paused={paused || quiet || !visible} busy={busy || !!planning} onHistory={() => showHistory(!history)}
-    onNew={() => { fresh({ scope: useAssistant.getState().current }); setQuick(false); }} close={cancel}>
-    {storage && <p role="status" className="px-4 py-1 text-xs text-[var(--danger)]">{storage}</p>}
-    {history && <><button className="as-dismiss" aria-label="收起历史" onClick={() => showHistory(false)} /><History topics={topics} filter={filter} set={setFilter} select={openTopic} back={() => showHistory(false)}
-      update={t => { if (topic?.id === t.id) select(t); void save(t); }} remove={t => void remove(t)} /></>}
-    {planning && <Planning onState={setPlanState} initial={planning} text={text} config={model ? config : undefined} back={leavePlan}
-      scope={suggested ? { projects: suggested.projectId ? [suggested.projectId] : [], taskId: suggested.id, notes: [] } : scope}/>}
-    <div className="as-content" style={planning ? { display: 'none' } : undefined} inert={history || !!planning}>
+  // 只有一问时，标题和问题是同一句，不重复说。
+  const title = topic && (topic.turns.length > 1 || topic.title !== topic.turns[0].question.replace(/\s+/g, ' ').slice(0, 48)) ? topic.title : small ? '快问' : '话题';
+  const numbers = useMemo(() => ({ numbers: new Set(progress.flatMap(step => step.sources.map(s => s.number))) }), [progress]);
+  const startNew = () => { fresh({ scope: useAssistant.getState().current }); setQuick(false); };
+  const single = !history && (topic?.turns.length ?? 0) + (busy || planning ? 1 : 0) < 2;
+  return <>{walk && visible && <WalkStrip turn={walk.turn} list={entries(walk.turn)} at={walk.at} go={at => setWalk({ turn: walk.turn, at })} back={() => setWalk(undefined)} paused={paused || quiet}/>}
+  <Frame keep={quick && topic && !busy && !history ? () => { setQuick(false); void save(topic); } : undefined} hidden={!shown} quick={small} single={single} history={history} title={title}
+    filter={<ProjectFilter filter={filter} set={setFilter}/>} state={frameState} paused={paused || quiet || !shown} busy={busy || planState === 'thinking'} onHistory={() => showHistory(!history)}
+    onNew={topic || planning ? startNew : undefined} close={cancel}>
+    {storage && <p role="status" className="as-failure">{storage}</p>}
+    {history && <History topics={topics} filter={filter} set={setFilter} select={openTopic} fresh={startNew}
+      update={t => { if (topic?.id === t.id) select(t); void save(t); }} remove={t => void remove(t)} />}
+    <div className="as-content" hidden={history} inert={history}>
       <div className="as-scroll as-body" ref={scroll} onScroll={e => {
         const el = e.currentTarget;
-        if (!visible || history || planning) return;
+        if (!shown || history || planned) return;
         reading.current = el.scrollTop;
         if (el.scrollTop === anchor.current) return;
         anchor.current = -1;
         stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
       }}>
-        {!topic && !busy && <div className="as-examples">
-          {!quick && <h2>想从哪件事开始？</h2>}
-          {examples.map(q => {
-            const Icon = q.includes('到期') ? CalendarClock : q.includes('时间') ? ChartNoAxesColumn : q.includes('分钟') ? Clock3 : /项目|阶段/.test(q) ? Folders : ListChecks;
-            return <button key={q} onClick={() => ask(model, q)} disabled={!!text.trim()}>
-              <Icon size={15} />{q}<ArrowUpRight size={13} />
-            </button>;
-          })}
+        {!topic && !busy && !planning && <div className="as-examples">
+          {examples.map(q => <button key={q} onClick={() => ask(model, q)} disabled={!!text.trim()}>{q}</button>)}
         </div>}
         {topic?.turns.map((turn, i) => {
           const prior = topic.turns[i - 1];
-          const canAdjust = !busy && !text && turn === last && sameScope(turn.scope, scope);
+          const canAdjust = !busy && !text && !planning && turn === last && sameScope(turn.scope, scope);
           const previousMinutes = prior?.sources[0]?.minutes;
-          return <div key={topic.id + ':' + i} className={hit === i ? 'as-hit' : ''}>
+          return <div key={topic.id + ':' + i} className={'as-slot' + (hit === i ? ' as-hit' : '')}>
             <Reply analysis={turn === last && canAnalyze && !busy && !text && model && prefs.mode === 'model' ? { config, run: analyze } : undefined}
-              turn={turn} prior={prior} superseded={i < recentTimed}
+              turn={turn} prior={prior} superseded={i < recentTimed} walk={go}
               split={canAdjust ? split : undefined}
               restore={canAdjust && previousMinutes && prior.sources[0]?.focus && duration(prior.question) &&
                 previousMinutes > (turn.sources[0]?.minutes ?? 0) ? () => ask(model, '我又有 ' + previousMinutes + ' 分钟，怎么安排？') : undefined}
@@ -402,21 +460,25 @@ export default function Conversation({ launch, visible, quiet, paused }: {
               follow={busy ? undefined : follow}/>
           </div>;
         })}
-        {busy && <div className="as-stream">
-          <div className="as-question">{text || '分析汇总'}</div>
-          {progress.map(step => <div key={step.index} className="as-origin">{step.index}. {step.summary}</div>)}
-          {stream && streamed ? <div className="as-markdown"><MarkdownText file text={streamed}/></div> :
-            <div className="as-thinking" role="status"><i/><i/><i/>{progress.length ? '已查 ' + progress.length + ' 处，正在整理' : '正在整理'}</div>}
-        </div>}
+        {busy && <div className="as-slot"><div className="as-stream as-turn">
+          <h3 className="as-question">{text || '分析汇总'}</h3>
+          {stream && streamed && <div className="as-markdown"><MarkdownText file text={streamed} cite={numbers}/></div>}
+          {progress.length > 0 && <ol className="as-notes" aria-label="正在查证">{progress.map(step => <li key={step.index} className="as-evidence" data-zero={step.status !== 'ok' || undefined}>
+            <Search size={13}/><span className="as-found"><b>{step.summary}</b><small>{step.status === 'ok' ? step.sources.length + ' 条' : emptyText[step.status]}</small></span></li>)}</ol>}
+          {!stream && <div className="as-thinking" role="status"><i/><i/><i/>{progress.length ? '已查 ' + progress.length + ' 处，正在整理' : '正在整理'}</div>}
+        </div></div>}
+        {plan && planning && !busy && <div className="as-slot"><Planning key={planning + (suggested?.id ?? '')} onState={setPlanState} initial={planning} text={plan.text} config={model ? config : undefined} back={planState === 'done' ? leavePlan : cancelPlan}
+          visible={visible} fold={fold} onFold={putFold} paused={paused || quiet}
+          scope={suggested ? { projects: suggested.projectId ? [suggested.projectId] : [], taskId: suggested.id, notes: [] } : scope}/></div>}
       </div>
-        {!busy && failure && <div className="as-failure">
-          <span role="status">{failure}</span>
-          {text.trim() && <button className="as-action" onClick={() => ask(false)}>仅用本机回答</button>}
-        </div>}
-        <Composer stop={busy ? stop : undefined} continuing={!!topic} localReport={localReport(report, model && prefs.mode === 'model')} model={model} engine={config.model} choose={switchEngine} scope={scope} value={text} quick={small} input={input} send={ask} plan={() => plan(planIntent(text) ?? (scope.taskId ? 'steps' : 'project'))}
-          inspect={inspect} removePrevious={contextTurn ? () => setThread([]) : undefined}
-          change={value => { fail(''); edit(d => ({ ...d, text: value })); cheer(false); }}
-          cite={cite} />
+      {!busy && failure && <div className="as-failure">
+        <span role="status">{failure}</span>
+        {text.trim() && <button className="as-action" onClick={() => ask(false)}>仅用本机回答</button>}
+      </div>}
+      {!planned && <Composer stop={busy ? stop : undefined} continuing={!!topic} localReport={localReport(report, model && prefs.mode === 'model')} model={model} engine={config.model} choose={switchEngine} scope={scope} value={text} input={input} send={ask} plan={kind => startPlan(kind, text.trim())}
+        inspect={inspect} removePrevious={contextTurn ? () => setThread([]) : undefined}
+        change={value => { fail(''); edit(d => ({ ...d, text: value })); cheer(false); }}
+        cite={cite} />}
     </div>
-  </Frame>;
+  </Frame></>;
 }

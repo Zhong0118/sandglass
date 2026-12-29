@@ -5,11 +5,10 @@ import { sandglassRepository } from '../data/repository';
 import { useSandglassStore as store } from '../store/useSandglassStore';
 import { applyDraft, dayFacts, draftPlan, planIntent, planPrompt, suggestedDate, type PlanInput } from '../assistant/plan';
 import { useAssistant } from '../assistant/state';
-import { keyOf } from '../domain/schedule';
 import { normalizeActivity } from '../domain/activity';
 import { shiftIso, todayIso } from '../utils/date';
 import { Planning } from '../components/assistant/Planning';
-import ScheduleDialog from '../components/ScheduleDialog';
+import { useMarks } from '../assistant/marks';
 import { runModel } from '../platform/assistantModel';
 
 vi.mock('../platform/assistantModel', () => ({ runModel: vi.fn() }));
@@ -131,6 +130,8 @@ it('指令识别与相对日期不影响普通问答', () => {
   expect(planIntent('我有哪些项目')).toBeUndefined();
   expect(planIntent('帮我创建一个项目')).toBe('project');
   expect(planIntent('帮我顺延三天')).toBe('schedule');
+  expect(planIntent('CRM 往后挪两天，上线日别动')).toBe('schedule');
+  expect(planIntent('CRM 能往后挪两天吗？')).toBeUndefined();
   expect(suggestedDate('实验改到周五', day, '2026-12-28')).toBe('2027-01-01');
   expect(suggestedDate('顺延三天', '2026-12-31')).toBe('2027-01-03');
   expect(suggestedDate('顺延2天', '2026-12-31')).toBe('2027-01-02');
@@ -203,24 +204,45 @@ it('拆解面板打开期间任务转入项目，发送预览不会沿用新项�
   expect(screen.getByRole('button', { name: '生成草案' })).toBeDisabled();
 });
 
-it('关联排期复用现有预览，带入跳过项、确认、来源与安全撤销', async () => {
+it('调排期标在页面行上，按联动规则计算，跳过点名不动的项目，应用记来源且可撤销', async () => {
   const [a, b] = seed.projects;
+  const phase = { ...a.milestones[0], id: 'now', title: '定稿', done: false, startDate: '2099-01-04', date: '2099-01-08' };
   const projects = [
-    { ...a, title: '品牌', scheduleLinks: [{ projectId: b.id }], startDate: '2099-01-04', deadline: '2099-01-08' },
-    { ...b, title: '官网', startDate: '2099-01-09', deadline: '2099-01-13' },
+    { ...a, status: 'active' as const, title: '品牌', scheduleLinks: [{ projectId: b.id }], startDate: '2099-01-04', deadline: '2099-01-08', milestones: [phase] },
+    { ...b, status: 'active' as const, title: '官网', startDate: '2099-01-09', deadline: '2099-01-13', milestones: [] },
   ];
-  const request = { target: { projectId: a.id }, date: '2099-01-10', assistant: { skip: [keyOf({ projectId: b.id })] } };
-  store.setState({ projects, scheduleEditor: request });
-  render(<ScheduleDialog request={request}/>);
-  expect(screen.getByRole('checkbox', { name: '本次顺延官网' })).toHaveAttribute('aria-checked', 'false');
+  store.setState({ projects, tasks: [{ ...task, projectId: a.id, milestoneId: phase.id, scheduledDate: null, dueDate: '2099-01-06' }] });
+  render(<Planning scope={{ projects: [a.id], notes: [] }} initial="schedule" text="品牌往后挪两天，官网不动" back={vi.fn()} onFold={vi.fn()}/>);
+  await screen.findByText('「品牌」往后 2 天，到 01/10');
+  const dates = () => useMarks.getState().dates!;
+  expect(dates().get(`project:${a.id}`)).toMatchObject({ from: '2099-01-08', to: '2099-01-10', on: true });
+  expect(dates().get('phase:now')).toMatchObject({ to: '2099-01-10', on: true });
+  expect(dates().get(`task:${task.id}`)).toMatchObject({ to: '2099-01-08', on: true });
+  expect(dates().get(`project:${b.id}`)).toMatchObject({ on: false });
+  // 页面行和清单是同一份草案，在哪边勾掉都一样。
+  act(() => dates().get(`task:${task.id}`)!.toggle!());
+  expect(screen.getByRole('checkbox', { name: '改期 ' + task.title })).toHaveAttribute('aria-checked', 'false');
   expect(sandglassRepository.save).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: '应用顺延' }));
-  await waitFor(() => expect(get().scheduleEditor).toBe(null));
-  expect(get().projects[0].deadline).toBe(request.date);
-  expect(get().projects[1].deadline).toBe('2099-01-13');
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '应用 2 项' })));
+  expect(get().projects.map(p => p.deadline)).toEqual(['2099-01-10', '2099-01-13']);
+  expect(get().projects[0].milestones[0].date).toBe('2099-01-10');
+  expect(get().tasks[0].dueDate).toBe('2099-01-06');
   expect(get().activity[0].agent).toBe('流沙助理');
-  act(() => get().toastAction?.run());
-  await waitFor(() => expect(get().projects[0].deadline).toBe(projects[0].deadline));
+  expect(useMarks.getState().dates).toBeUndefined();
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '撤销本次' })));
+  expect(get().projects[0].deadline).toBe('2099-01-08');
+});
+
+it('说了上线日别动时只挪当前阶段，后面的阶段保持原期并提示重叠', async () => {
+  const [a] = seed.projects;
+  const phase = (id: string, startDate: string, date: string) => ({ ...a.milestones[0], id, title: id, done: false, startDate, date });
+  store.setState({ tasks: [], projects: [{ ...a, status: 'active', title: '品牌', startDate: '2099-01-01', deadline: '2099-01-08',
+    milestones: [phase('制作', '2099-01-01', '2099-01-04'), phase('上线', '2099-01-05', '2099-01-08')] }] });
+  render(<Planning scope={{ projects: [a.id], notes: [] }} initial="schedule" text="品牌往后挪两天，上线日别动" back={vi.fn()} onFold={vi.fn()}/>);
+  await screen.findByText('「制作」往后 2 天，到 01/06');
+  expect(screen.getByRole('alert')).toHaveTextContent('「上线」仍按原期，会和前面重叠');
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '应用 1 项' })));
+  expect(get().projects[0]).toMatchObject({ deadline: '2099-01-08', milestones: [{ date: '2099-01-06' }, { startDate: '2099-01-05', date: '2099-01-08' }] });
 });
 
 it('撤销新项目时保存失败保留完整记录，仍可重试', async () => {

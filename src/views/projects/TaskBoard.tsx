@@ -1,3 +1,5 @@
+import { markOf, useMarks } from '../../assistant/marks';
+import { DraftDate, DraftSteps } from '../../components/DraftMark';
 import { revealRecord } from '../revealRecord';
 import { useLayoutEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -61,6 +63,7 @@ function TaskBoardCard({
   const upstream = task.waitingOn;
   const wait = task.waitingFor && !task.done && <WaitingChip task={task} today={today} currentProjectId={task.projectId} projects={projects} />;
   const doneSubs = task.subtasks.filter((s) => s.done).length;
+  const mark = useMarks(s => markOf(s.mark, `task:${task.id}`));
 
   const badges = milestoneLabel || (!task.done && (task.isFocus || task.priority === 'high'));
   const handle = (
@@ -78,6 +81,7 @@ function TaskBoardCard({
   return (
     <div
       ref={setNodeRef}
+      data-mark={mark}
       style={{
         background: 'var(--bg-surface)',
         border: '1px solid var(--hairline)',
@@ -122,6 +126,7 @@ function TaskBoardCard({
           <DeliverableChip label={deliverableLabel} />
         </div>
       )}
+      <DraftSteps taskId={task.id} />
 
       <div
         className="font-mono-num flex flex-wrap items-center justify-between gap-1 pt-1 text-[11px] @min-[930px]:pt-2"
@@ -134,7 +139,7 @@ function TaskBoardCard({
             </span>
           )}
           <span>{task.actualMinutes > 0 ? `${task.actualMinutes}m` : `${task.estimatedMinutes}m`}</span>
-          {task.dueDate && <span>{task.dueDate.slice(5)}</span>}
+          {task.dueDate && <DraftDate mark={`task:${task.id}`} name={task.title}><span>{task.dueDate.slice(5)}</span></DraftDate>}
         </div>
         {canMove && (
           <Select ariaLabel={`移动任务：${task.title}`} display="移至" variant="ghost" align="end"

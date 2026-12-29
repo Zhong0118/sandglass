@@ -40,6 +40,8 @@ interface State {
   visible: boolean;
   epoch: number;
   current: Scope;
+  /** 收起后形象旁的一句提示 */
+  hint?: string;
   update: (change: Partial<Preferences>) => boolean;
   open: (options?: Partial<Launch>) => void;
   hide: (keep?: boolean) => void;

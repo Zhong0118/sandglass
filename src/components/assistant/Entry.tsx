@@ -28,7 +28,7 @@ export function AssistantEntry() {
 
 export function AssistantHost() {
   const { animal, entry, mode, paused, quiet } = useAppearance();
-  const { launch, visible, update, open, hide, epoch } = useAssistant();
+  const { launch, visible, update, open, hide, epoch, hint } = useAssistant();
   const full = useSandglassStore(s => s.hyperfocusOpen);
   const ready = useSandglassStore(s => s.settings.onboarded);
   const enabled = mode !== 'off' && ready && !full;
@@ -47,7 +47,7 @@ export function AssistantHost() {
 
   return <>
     {enabled && !visible && entry === 'float' && !quiet && <FloatingCompanion animal={animal} state="idle"
-      paused={paused} onOpen={() => open()} onDock={() => update({ entry: 'header' })} />}
+      hint={hint} paused={paused} onOpen={() => open()} onDock={() => update({ entry: 'header' })} />}
     {launch && <Suspense fallback={null}>
       <Conversation key={epoch} launch={launch} visible={visible && enabled} quiet={quiet} paused={paused} />
     </Suspense>}

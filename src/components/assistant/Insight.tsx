@@ -82,13 +82,13 @@ export function Insight({ query, scope, analysis }: { query: Query; scope: Scope
     } catch { store().showToast('无法写入剪贴板，请选中文字复制'); }
   };
   return <div className="as-report">
+    <p className="as-lead">{report.title}</p>
+    {report.detail && <p>{report.detail}</p>}
     <div className="as-origin">
-      <button disabled={report.unavailable} onClick={() => open()}><Icon size={15}/>{names[query.kind]}<ArrowUpRight size={12}/></button>
+      <button disabled={report.unavailable} onClick={() => open()}><Icon size={14}/>{names[query.kind]}<ArrowUpRight size={12}/></button>
       <span>{range}{enabled && prefs.paused && ' · 已暂停'}</span>
       {enabled && <button aria-label="刷新屏幕时间" onClick={() => reload(n => n + 1)}><RefreshCw size={13}/></button>}
     </div>
-    <h3>{report.title}</h3>
-    {report.detail && <p>{report.detail}</p>}
     {enabled && nativeError && <p>{nativeError}</p>}
     {screen && !enabled && <button className="as-action" onClick={() => open()}>打开屏幕时间<ArrowUpRight size={13}/></button>}
     {report.bars && <div className="as-time-plot" aria-label={screen ? '屏幕时间分布' : '专注时间分布'}>

@@ -1,3 +1,5 @@
+import { markOf, useMarks } from '../../assistant/marks';
+import { DraftDate } from '../../components/DraftMark';
 import { MarkdownField } from '../../components/MarkdownField';
 import { PhaseBlockers } from './PhaseBlockers';
 import { TaskCheck } from './TaskCheck';
@@ -113,6 +115,7 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
   const [editor, setEditor] = useState<{ id?: string; section: 'title' | 'materials' | 'criteria'; trigger: HTMLElement } | null>(null);
   const openPhaseSlip = useSandglassStore(s => s.openPhaseSlip);
   const today = todayIso();
+  const mark = useMarks(s => s.mark);
   const editPhase = (ms: Phase) => {
     setEditMsId(ms.id);
     setMsTitle(ms.title);
@@ -131,13 +134,13 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
     <section aria-label={label} className="min-w-0">
       <h4 className="sg-label mb-1">{label} {items.length}</h4>
       {items.map(t => (
-        <div key={t.id} className="flex items-center gap-1 rounded-[var(--radius-sm)] py-0.5 text-[13px] hover:bg-[var(--bg-hover)]">
+        <div key={t.id} data-mark={markOf(mark, `task:${t.id}`)} className="flex items-center gap-1 rounded-[var(--radius-sm)] py-0.5 text-[13px] hover:bg-[var(--bg-hover)]">
           <TaskCheck task={t} />
           <button type="button" onClick={() => openTaskDialog({ taskId: t.id })}
             className={`min-w-0 flex-1 break-words py-1 text-left hover:text-[var(--accent-ink)] ${t.done ? 'text-[var(--ink-muted)] line-through' : ''}`}>
             {t.title}
           </button>
-          {t.dueDate && <span className="num text-xs text-[var(--ink-muted)]">{t.dueDate.slice(5)}</span>}
+          {t.dueDate && <DraftDate mark={`task:${t.id}`} name={t.title}><span className="num text-xs text-[var(--ink-muted)]">{t.dueDate.slice(5)}</span></DraftDate>}
         </div>
       ))}
     </section>
@@ -268,7 +271,7 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
           const focused = focusedTarget?.kind === 'milestone' ? focusedTarget.id === ms.id
             : focusedTarget?.kind === 'deliverable' && msDeliverables.some(d => d.id === focusedTarget.id);
           if (project.milestones.length > 7 && milestoneFilter === 'all' && setMilestoneFilter && !focused) {
-            return <div key={ms.id} className="sg-row flex items-center gap-2">
+            return <div key={ms.id} data-mark={markOf(mark, `phase:${ms.id}`)} className="sg-row flex items-center gap-2">
               <button type="button" onClick={() => setMilestoneFilter(ms.id)}
                 aria-label={'查看阶段：' + phaseName(ms.title)} title={phaseName(ms.title) + ' · ' + ms.startDate + ' ~ ' + ms.date}
                 className="flex min-w-0 flex-1 items-center gap-2 py-3 text-left text-xs text-[var(--ink-muted)] hover:bg-[var(--bg-hover)]">
@@ -281,6 +284,7 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
                 <WorkSignals row={row} compact />
                 <ChevronRight size={14} />
               </button>
+              <DraftDate mark={`phase:${ms.id}`} name={phaseName(ms.title)} />
               {editButton(ms)}
             </div>;
           }
@@ -291,7 +295,7 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
               className="sg-row sg-phase-content py-5"
               style={{ opacity: ms.done ? 0.78 : 1 }}
             >
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+              <div data-mark={markOf(mark, `phase:${ms.id}`)} className="mb-2 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <button
                     type="button"
@@ -313,6 +317,7 @@ export function PhasesPanel({ project, projectTasks, toolbar, phaseNav, work = p
                   <span className="font-mono-num" style={{ color: 'var(--ink-muted)' }}>
                     {ms.startDate} ~ {ms.date}
                   </span>
+                  <DraftDate mark={`phase:${ms.id}`} name={phaseName(ms.title)} />
                   {!ms.done && project.status !== 'done' && (
                     <button type="button" className="sg-link" aria-label={`调整排期 · ${phaseName(ms.title)}`}
                       onClick={() => useSandglassStore.getState().editSchedule({ target: { projectId: project.id, milestoneId: ms.id } })}>

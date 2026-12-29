@@ -1,26 +1,31 @@
 import { Insight, type Analysis } from './Insight';
-import { memo, useState } from 'react';
-import { ArrowUpRight, BookOpen, ChevronDown, Clock3, Copy, Play, FolderClosed, FileText, ListChecks, Undo2 } from 'lucide-react';
+import { memo, useMemo, useState } from 'react';
+import { ArrowUpRight, ChevronDown, Clock3, Copy, FileText, Flag, FolderClosed, NotebookPen, Package, Play, Search, SquareCheckBig, Undo2 } from 'lucide-react';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { timerIsActive } from '../../platform/timerService';
 import { locate, prepareTurn } from '../../assistant/answer';
-import { isoDateOfTs } from '../../utils/date';
+import { emptyText, entries, visit, type Entry } from '../../assistant/evidence';
 import type { Turn } from '../../assistant/topics';
 import type { AssistantSource } from '../../domain/assistant';
 import { duration } from '../../domain/assistant/planning';
 import { useAssistant } from '../../assistant/state';
 import { MarkdownText } from '../MarkdownText';
 
-type Props = { restore?: () => void; analysis?: Analysis; split?: (s: AssistantSource) => void; shorten?: () => void; superseded?: boolean; turn: Turn; prior?: Turn; follow?: (s: AssistantSource) => void };
-function TimeStrip({ minutes, steps }: { minutes: number; steps?: string[] }) {
+const icons = { project: FolderClosed, phase: Flag, task: SquareCheckBig, note: FileText, deliverable: Package, review: NotebookPen, session: Clock3 };
+type Props = {
+  restore?: () => void; analysis?: Analysis; split?: (s: AssistantSource) => void; shorten?: () => void; superseded?: boolean;
+  turn: Turn; prior?: Turn; follow?: (s: AssistantSource) => void; walk?: (turn: Turn, i: number) => void;
+};
+
+/** 一颗点一分钟，超过一小时按比例合并 */
+function TimeDots({ minutes, steps }: { minutes: number; steps?: string[] }) {
   const edge = Math.max(1, Math.round(minutes / 5));
   const parts = minutes < 5 ? [minutes] : [edge, minutes - edge * 2, edge];
   const labels = steps && steps.length >= 2 ? [steps[0], steps[1], '记录结果'] : ['准备材料', steps?.[0] || '推进任务', '记录结果'];
-  return <div className="as-strip" aria-label={minutes + ' 分钟分配'}>
-    {parts.map((n, i) => <span key={i} style={{ flexGrow: n }} aria-hidden>
-      {Array.from({ length: Math.max(1, Math.round(n / Math.ceil(minutes / 30))) }, (_, j) => <i key={j}/>)}
-    </span>)}
-    <div>{parts.map((n, i) => <span key={i} title={labels[i]}><b>{parts.length === 1 ? '专注' : labels[i]}</b> <small>{n} 分钟</small></span>)}</div>
+  const unit = Math.ceil(minutes / 60);
+  return <div className="as-dots" aria-label={minutes + ' 分钟分配'}>
+    <div aria-hidden>{parts.flatMap((n, i) => Array.from({ length: Math.max(1, Math.round(n / unit)) }, (_, j) => <i key={i + '-' + j} data-part={parts.length === 1 ? 1 : i}/>))}</div>
+    <p>{parts.map((n, i) => <span key={i} title={labels[i]}><i data-part={parts.length === 1 ? 1 : i}/><b>{parts.length === 1 ? '专注' : labels[i]}</b><small>{n} 分钟</small></span>)}</p>
   </div>;
 }
 function CopyReply({ turn }: { turn: Turn }) {
@@ -29,33 +34,13 @@ function CopyReply({ turn }: { turn: Turn }) {
     try { await navigator.clipboard.writeText(turn.text); showToast('已复制回复'); }
     catch { showToast('无法写入剪贴板，请选中文字复制'); }
   };
-  return <button className="as-icon as-copy" title="复制回复" aria-label="复制回复" onClick={() => void copy()}><Copy size={15}/></button>;
+  return <button className="as-icon as-copy" title="复制回复" aria-label="复制回复" onClick={() => void copy()}><Copy size={14}/></button>;
 }
 
-function Evidence({ turn, prior, source: s, index, follow, featured, shorten, split, restore, superseded }: Props & { featured?: boolean; source: AssistantSource; index: number }) {
-  const available = useSandglassStore(data => !!locate(data, s));
-  const busy = useSandglassStore(data => timerIsActive(data.timer));
-  function visit() {
+function useFocus(turn: Turn, prior: Turn | undefined, s?: AssistantSource) {
+  return async () => {
     const data = useSandglassStore.getState();
-    if (!locate(data, s)) return;
-    useAssistant.getState().hide(true);
-    switch (s.kind) {
-      case 'project': data.openProject(s.id); break;
-      case 'phase': data.openProject(s.projectId!, s.id, 'milestones'); break;
-      case 'task': data.openRecord('task', s.id); break;
-      case 'note': data.openNote(s.id); break;
-      case 'deliverable': data.openDeliverable(s.projectId!, s.id); break;
-      case 'review':
-      case 'session':
-        data.setReviewTab('day');
-        data.openReview('day', s.kind === 'review' ? s.id : isoDateOfTs(data.focusSessions.find(v => v.id === s.id)!.endedAt));
-        data.jumpTo('telemetry');
-        break;
-    }
-  }
-  async function focus() {
-    const data = useSandglassStore.getState();
-    if (timerIsActive(data.timer)) return;
+    if (!s || timerIsActive(data.timer)) return;
     const fresh = prepareTurn(data, turn.scope, turn.question, prior);
     const option = fresh.sources.find(row => row.kind === 'task' && row.id === s.id && row.focus);
     if (!option || option.minutes !== s.minutes) {
@@ -63,98 +48,87 @@ function Evidence({ turn, prior, source: s, index, follow, featured, shorten, sp
     }
     await data.startFocus(s.id, 'pomodoro', option.minutes, data.timer.revision);
     if (timerIsActive(useSandglassStore.getState().timer)) useAssistant.getState().hide(true);
-  }
-  if (featured && available && s.minutes) {
-    return <div className="as-suggestion">
-      {turn.model && <div className="as-origin">本机可执行的安排</div>}
-      <button className="as-subject" onClick={visit}>{s.action || s.label}<ArrowUpRight size={15} /></button>
-      <p>{s.timing}{s.action ? '从「' + s.label + '」开始。' : ''}{s.reason || s.detail}</p>
-      <TimeStrip minutes={s.minutes} steps={s.steps} />
-      <div className="as-response-actions">
-        {!busy && <button className="as-primary" onClick={() => void focus()} aria-label={'专注 ' + s.minutes + ' 分钟'}>
-          <Play fill="currentColor" size={13} />开始专注 · {s.minutes} 分钟
-        </button>}
-        {split && <button className="as-action" onClick={() => split(s)}>拆成步骤</button>}
-        {restore && <button className="as-action" onClick={restore}><Undo2 size={14}/>改回 {prior?.sources[0]?.minutes} 分钟</button>}
-        {!restore && s.minutes > 15 && shorten && <button className="as-action" onClick={shorten}><Clock3 size={14} />只剩 15 分钟</button>}
-        <CopyReply turn={turn}/>
-      </div>
-    </div>;
-  }
-  return <div className="as-evidence">
-    <button className="flex min-w-0 flex-1 items-baseline gap-2 text-left" onClick={visit} title={s.detail} disabled={!available}>
-      <span className="shrink-0 whitespace-nowrap text-[var(--ink-muted)]">{index + 1}.</span>
-      <span className="min-w-0">
-        <span className="font-medium text-[var(--ink-primary)]">{s.label} {available ? <ArrowUpRight className="inline-block" size={12} /> : '已移除'}</span>
-        {(turn.list || s.line) && s.detail && <span className="mt-0.5 block text-xs text-[var(--ink-muted)]">{s.detail}</span>}
-      </span>
+  };
+}
+
+/** 可以直接开工的一项 */
+function Suggestion({ turn, prior, source: s, shorten, split, restore }: Props & { source: AssistantSource }) {
+  const available = useSandglassStore(data => !!locate(data, s));
+  const busy = useSandglassStore(data => timerIsActive(data.timer));
+  const focus = useFocus(turn, prior, s);
+  if (!available) return <p className="as-text">「{s.label}」已移除，可以重新提问</p>;
+  return <div className="as-suggestion">
+    <button className="as-subject" title="打开任务" onClick={() => { if (visit(s)) useAssistant.getState().hide(true); }}>{s.action || s.label}<ArrowUpRight size={14} /></button>
+    <p>{s.timing}{s.action ? '从「' + s.label + '」开始。' : ''}{s.reason || s.detail}</p>
+    <TimeDots minutes={s.minutes!} steps={s.steps} />
+    <div className="as-response-actions">
+      {!busy && <button className="as-primary" onClick={() => void focus()} aria-label={'专注 ' + s.minutes + ' 分钟'}>开始专注 {s.minutes} 分钟</button>}
+      {restore && <button className="as-action" onClick={restore}><Undo2 size={14}/>改回 {prior?.sources[0]?.minutes} 分钟</button>}
+      {!restore && s.minutes! > 15 && shorten && <button className="as-action" onClick={shorten}>只剩 15 分钟</button>}
+      {split && <button className="as-action" onClick={() => split(s)}>拆成步骤</button>}
+      <CopyReply turn={turn}/>
+    </div>
+  </div>;
+}
+
+function Evidence({ turn, prior, entry, index, follow, superseded, walk }: Props & { entry: Entry; index: number }) {
+  const s = entry.source;
+  const available = useSandglassStore(data => !!s && !entry.cleared && !!locate(data, s));
+  const busy = useSandglassStore(data => timerIsActive(data.timer));
+  const focus = useFocus(turn, prior, s);
+  if (!s) return <li className="as-evidence" data-zero><Search size={13}/><span className="as-found"><b>{entry.look}</b><small>{emptyText[entry.status ?? 'empty']}</small></span></li>;
+  const Icon = icons[s.kind];
+  const note = entry.cleared ? '' : available ? s.detail : '已移除';
+  return <li className="as-evidence">
+    <button className="as-source" disabled={!available} title={entry.look ?? s.detail}
+      onClick={() => { if (walk) walk(turn, index); else if (visit(s)) useAssistant.getState().hide(true); }}>
+      <em>{entry.number}</em><Icon size={13}/><span className="as-found"><b>{s.label}</b>{note && <small>{note}</small>}</span>
     </button>
     {follow && available && (s.kind === 'project' || s.kind === 'phase') &&
       <button className="as-action" onClick={() => follow(s)} title={'只看' + s.label}>追问</button>}
     {!superseded && s.focus && s.kind === 'task' && available && !busy &&
       <button className="as-action" onClick={() => void focus()}><Play size={12} />{s.minutes ? '专注 ' + s.minutes + ' 分钟' : '开始专注'}</button>}
-  </div>;
+  </li>;
 }
 
-export const Reply = memo(function Reply({ restore, analysis, turn, prior, follow, shorten, split, superseded }: Props) {
-  const [limit, more] = useState(5);
+export const Reply = memo(function Reply({ restore, analysis, turn, prior, follow, shorten, split, superseded, walk }: Props) {
+  const [limit, more] = useState(6);
   const [first] = turn.sources;
   const timed = !!duration(turn.question) && first?.focus && first.minutes;
-  const rows = <>{turn.sources.slice(0, limit).map((s, i) =>
-    <Evidence superseded={superseded} turn={turn} prior={prior} key={i} source={s} index={i} follow={follow} />)}
-    {turn.sources.length > limit && <button className="sg-link mt-1" onClick={() => more(n => n + 10)}>
-      再看 {Math.min(10, turn.sources.length - limit)} 项
-    </button>}
-  </>;
+  const list = useMemo(() => entries(turn), [turn]);
+  const checked = !!turn.steps?.length;
+  const cite = useMemo(() => checked ? { numbers: new Set(turn.citations?.map(c => c.number)),
+    open: walk && ((n: number) => walk(turn, list.findIndex(e => e.number === n))) } : undefined, [checked, turn, list, walk]);
+  const rows = list.length > 0 && <ol className="as-notes" aria-label="依据">
+    {list.slice(0, limit).map((entry, i) => timed && !i ? null : <Evidence key={i} turn={turn} prior={prior} entry={entry} index={i} follow={follow}
+      superseded={superseded} walk={walk}/>)}
+    {list.length > limit && <li><button className="as-action" onClick={() => more(n => n + 10)}>再看 {Math.min(10, list.length - limit)} 条</button></li>}
+  </ol>;
   const actions = turn.sources.some(s => s.focus);
-  const hasDetails = turn.sources.length > 0 || turn.local && turn.scope.projects.length > 0;
-  const intro = turn.steps?.length ? <details className="as-basis">
-    <summary>查证依据 · {turn.steps.length} 处<ChevronDown size={13}/></summary>
-    {turn.steps.map(step => <div key={step.index} className="as-basis-rows">
-      <div className="as-origin">{step.summary}
-        {step.status !== 'ok' && ' · ' + { empty: '没有记录', unauthorized: '这部分没有开放', unavailable: '数据还没加载' }[step.status]}
-      </div>
-      {step.sources.map(s => s.cleared ?
-        <button key={s.number} disabled>{s.number}. {s.label}</button> :
-        <Evidence turn={turn} prior={prior} key={s.number} source={s} index={s.number - 1} follow={follow}/>)}
-    </div>)}
-  </details> : hasDetails && <details className="as-basis">
-    <summary>
-      <span className="as-source-icons" aria-hidden>
-        {turn.sources.some(s => s.projectId || s.kind === 'project') ? <FolderClosed size={20}/> : <BookOpen size={20}/>}
-        {actions ? <ListChecks size={20}/> : <FileText size={20}/>}
-      </span>
-      {turn.model ? (turn.sources.length ? '相关记录 · ' + turn.sources.length + ' 条' : '本机参考') : '参考了 ' + turn.sources.length + ' 条记录'}<ChevronDown size={13}/>
-    </summary>
-    <div className="as-basis-rows">
-      {turn.local && !turn.sources.length && <p className="as-text">{turn.local}</p>}
-      {timed ? turn.sources.map((s, i) => <Evidence key={i} turn={turn} prior={prior} index={i} source={s}
-        superseded={i === 0 || superseded}/>) : rows}
-    </div>
+  // 查证过的依据直接列出。随问题附上的资料只是参考，收在一行里。
+  const basis = checked ? rows : (list.length > (timed ? 1 : 0) || turn.local && turn.scope.projects.length > 0) && <details className="as-basis">
+    <summary>{timed ? '其他可做的 ' + (list.length - 1) + ' 项' : list.length ? '参考了 ' + list.length + ' 条记录' : '本机参考'}<ChevronDown size={13}/></summary>
+    {turn.local && !list.length ? <p className="as-text">{turn.local}</p> : rows}
   </details>;
+  const text = turn.model && <div className="as-markdown"><MarkdownText file text={turn.text} cite={cite}/></div>;
   return <article className="as-turn">
-    <div className="as-question">{turn.question}</div>
+    <h3 className="as-question">{turn.question}</h3>
     {turn.report ? <>
       <Insight query={turn.report} scope={turn.scope} analysis={analysis}/>
-      {turn.model && <div className="as-markdown as-analysis-output">
-        <details className="as-origin"><summary>{turn.model} · 分析时的汇总</summary>{turn.analysisSummary}</details>
-        <MarkdownText file text={turn.text}/>
+      {turn.model && <div className="as-analysis-output">{text}
+        <details className="as-basis"><summary>{turn.model} · 分析时的汇总<ChevronDown size={13}/></summary><p>{turn.analysisSummary}</p></details>
       </div>}
-    </> : <>
-      {!(timed && superseded) && (turn.model || timed || !turn.list && !actions) && intro}
-      {turn.model && !(timed && superseded) && <div className="as-markdown"><MarkdownText file text={turn.text}/></div>}
-      {timed && superseded ? <details className="as-previous">
-        <summary><ChevronDown size={14}/>之前的 {first.minutes} 分钟安排</summary>
-        {turn.model && intro}
-        {turn.model && <div className="as-markdown"><MarkdownText file text={turn.text}/></div>}
-        <p>{first.label}</p><p>{first.detail}</p>
-        <TimeStrip minutes={first.minutes!} steps={first.steps}/>
-      </details> : timed ? <Evidence featured turn={turn} prior={prior} source={first} index={0}
-        shorten={shorten} restore={restore} split={split}/> : !turn.model && (turn.list ? <>
-          <p className="as-lead">{turn.list.heading}</p>
-          <div className="my-2">{rows}</div>
-          <p className="as-foot">{turn.list.footer}</p>
-        </> : <><div className="as-text">{turn.text}</div>{actions && rows}</>)}
+    </> : timed && superseded ? <details className="as-basis">
+      <summary>之前的 {first.minutes} 分钟安排<ChevronDown size={13}/></summary>
+      {text}<p>{first.label}</p><p>{first.detail}</p>
+      <TimeDots minutes={first.minutes!} steps={first.steps}/>
+    </details> : <>
+      {text}
+      {timed ? <Suggestion turn={turn} prior={prior} source={first} shorten={shorten} restore={restore} split={split}/> :
+        !turn.model && (turn.list ? <><p className="as-lead">{turn.list.heading}</p>{rows}<p className="as-foot">{turn.list.footer}</p></> :
+          <><div className="as-text">{turn.text}</div>{actions && rows}</>)}
+      {(turn.model || timed || !turn.list && !actions) && basis}
+      {checked && walk && list.some(e => e.source && !e.cleared) && <button className="as-action as-walk" onClick={() => walk(turn, 0)}>到工作台上逐处看</button>}
       {!timed && <div className="as-byline">
         <span className="truncate">{turn.model || '本机规则'}</span>
         <time title={new Date(turn.time).toLocaleString('zh-CN')}>{new Date(turn.time).toTimeString().slice(0, 5)}</time>

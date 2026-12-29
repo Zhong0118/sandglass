@@ -1,3 +1,5 @@
+import { markOf, useMarks } from '../../assistant/marks';
+import { DraftTasks } from '../../components/DraftMark';
 import { MarkdownField } from '../../components/MarkdownField';
 import { pathForDisplay } from '../../domain/localPath';
 import { Mark } from '../../components/DeliveryMaterial';
@@ -50,6 +52,7 @@ export function DeliverableCard({ project, item: d, tasks, work, waiting, target
   edit: (section: 'title' | 'materials' | 'criteria', origin: HTMLElement) => void;
 }) {
   const notes = useSandglassStore(s => s.notes);
+  const mark = useMarks(s => markOf(s.mark, `deliverable:${d.id}`));
   const store = useSandglassStore.getState;
   const [expanded, setExpanded] = useState(!!target || !!panoramaOrigin);
   const status = useRef<HTMLButtonElement>(null);
@@ -108,7 +111,7 @@ export function DeliverableCard({ project, item: d, tasks, work, waiting, target
 
   return (
     <div ref={card} className="sg-row @container min-w-0 py-1.5">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+      <div data-mark={mark} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         {panoramaOrigin ? <h3 className="min-w-0 flex-1 break-words text-sm font-semibold">{d.title}</h3> :
         <button type="button" aria-expanded={expanded} aria-controls={region} onClick={() => setExpanded(!expanded)}
           className="flex min-w-0 flex-[1_1_120px] items-center gap-1.5 py-1 text-left text-[13px] font-semibold">
@@ -134,6 +137,7 @@ export function DeliverableCard({ project, item: d, tasks, work, waiting, target
           onClick={e => check(e.currentTarget)}>验收</button>}
       </div>
 
+      <DraftTasks tasks={own} />
       {(expanded || showFiles) && <div className="py-1.5">
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <span className="sg-label">{canReview && showFiles ? '选择定稿' : d.status === 'delivered' ? '当前材料' : '交付材料'}</span>

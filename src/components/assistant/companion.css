@@ -210,6 +210,21 @@
 .sg-floating-companion[data-dragging='false']:is(:hover, :focus-within) .sg-companion-dock { opacity: 1; pointer-events: auto; }
 .sg-companion-dock:hover { color: var(--accent-ink); background: var(--accent-soft); }
 .sg-companion-dock:active { box-shadow: none; }
+.sg-companion-hint {
+  position: absolute;
+  right: calc(100% + 2px);
+  bottom: 18px;
+  padding: 3px 9px;
+  white-space: nowrap;
+  pointer-events: none;
+  font-size: 12.5px;
+  color: var(--ink-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+}
+.sg-floating-companion[data-facing='right'] .sg-companion-hint { right: auto; left: calc(100% + 2px); }
 .sg-companion-badge {
   position: absolute;
   bottom: calc(100% + 5px);

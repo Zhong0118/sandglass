@@ -1,36 +1,43 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, CheckCheck, RotateCcw } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowRight, Check, ChevronDown, LayoutList } from 'lucide-react';
 import { applyDraft, dayFacts, draftPlan, labels, planKinds, planPrompt, selectedRows, suggestedDate,
   type PlanDraft, type PlanInput, type PlanKind, type Row } from '../../assistant/plan';
+import { useMarks } from '../../assistant/marks';
 import { useAssistant, type Scope } from '../../assistant/state';
 import { resolveScope } from '../../domain/assistant/scope';
 import { namedProjects } from '../../domain/assistant/context';
-import { keyOf, type Target } from '../../domain/schedule';
+import { keyOf, type ScheduleRequest, type Target } from '../../domain/schedule';
 import { runModel, type ModelConfig } from '../../platform/assistantModel';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { shiftIso, todayIso } from '../../utils/date';
 import { DateField } from '../DateField';
 import { Mark } from '../DeliveryMaterial';
-import { Segmented } from '../Segmented';
 import { Select } from '../Select';
+import { openSchedule } from '../../assistant/evidence';
+import { ScheduleDraft, type DraftApi } from './ScheduleDraft';
+import { Strip } from './Strip';
 
 const get = useSandglassStore.getState;
-const modes = (Object.keys(planKinds) as PlanKind[]).map(key => ({ key, label: planKinds[key] }));
-type Props = { onState?: (state: 'idle' | 'thinking' | 'pending' | 'done') => void; initial: PlanKind; text: string; scope: Scope; config?: ModelConfig; back: () => void };
+const modes = (Object.keys(planKinds) as PlanKind[]).map(value => ({ value, label: planKinds[value] }));
+const fixed = /(?:截止|交付|上线|项目)(?:日期?|时间)?[^，,。；]{0,4}(?:不动|不变|别动|不能动|不要动|不改|别改)/;
+const said = (text: string) => text.trim().replace(/^\/(?:计划|拆解|排期|顺延|复盘)\s*/, '');
+type Props = {
+  onState?: (state: 'idle' | 'thinking' | 'pending' | 'done') => void; initial: PlanKind; text: string; scope: Scope; config?: ModelConfig; back: () => void;
+  visible?: boolean; fold?: boolean; onFold?: (value: boolean) => void; paused?: boolean;
+};
 
+/** 草案接在对话后面。能对应到页面某一行的改动同时标在页面上 */
 export function Planning(props: Props) {
   const [kind, set] = useState(props.initial);
   const [locked, lock] = useState(false);
+  const picker = <Select ariaLabel="草案类型" variant="ghost" options={modes} value={kind} onChange={set} disabled={locked} menuWidth={150} className="as-kind"/>;
   return <section className="as-planning" aria-label="规划工作区">
-    <div className="as-plan-top flex items-center gap-2">
-      <button className="as-icon" title="返回对话" aria-label="返回对话" onClick={props.back}><ArrowLeft size={16}/></button>
-      <div className="min-w-0 flex-1" inert={locked}><Segmented options={modes} value={kind} onChange={set} label="规划类型"/></div>
-    </div>
-    <PlanEditor {...props} initial={kind} key={kind} lock={lock}/>
+    <h3 className="as-question">{said(props.text) || planKinds[props.initial]}</h3>
+    <PlanEditor {...props} initial={kind} text={kind === props.initial ? props.text : ''} key={kind} lock={lock} picker={picker}/>
   </section>;
 }
 
-function PlanEditor({ onState, initial: kind, text, scope, config, back, lock }: Props & { lock: (value: boolean) => void }) {
+function PlanEditor({ onState, initial: kind, text, scope, config, back, lock, picker, visible = true, fold = false, onFold, paused = true }: Props & { lock: (value: boolean) => void; picker: ReactNode }) {
   const allProjects = useSandglassStore(s => s.projects);
   const allTasks = useSandglassStore(s => s.tasks);
   const focusSessions = useSandglassStore(s => s.focusSessions);
@@ -39,8 +46,10 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock }:
   const tasks = view.tasks.filter(t => !t.done);
   const settings = useAssistant(s => s.prefs);
   const day = todayIso();
-  const [goal, setGoal] = useState(() => text.replace(/^\/(?:计划|拆解|排期|顺延|复盘)\s*/, '')
-    .replace(/^(?:请)?(?:帮我)?(?:创建|新建)(?:一个)?项目[：:\s]*/, '').slice(0, 120));
+  // 标题已经写着原话，表单里只留去掉口令后的内容。
+  const [goal, setGoal] = useState(() => said(text)
+    .replace(kind === 'review' ? /^(?:请)?(?:帮我)?(?:写|生成|整理|追加|做)(?:一下|一份|今天|今日|的)*复盘[，,：:\s]*/ :
+      kind === 'steps' ? /^(?:请)?(?:帮我)?(?:拆解|拆分)(?:一下)?[，,：:\s]*/ : /^(?:请)?(?:帮我)?(?:创建|新建)(?:一个)?项目[：:\s]*/, '').slice(0, 120));
   const [projectId, setProject] = useState(() => {
     if (kind === 'project' && /(?:创建|新建).*项目/.test(text)) return '';
     if (scope.taskId) return scope.projects[0] ?? '';
@@ -54,13 +63,15 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock }:
     if (kind === 'schedule' && !t.dueDate) return false;
     return !projectId || t.projectId === projectId;
   });
+  // 「上线日别动」说的是不改什么，不能据此选中叫「上线」的阶段。
+  const asked = goal.split(/[，,。；]/).filter(part => !/不动|不变|别动|不能动|不要动|不延期/.test(part)).join('，');
   const [item, setItem] = useState(() => {
     if (kind === 'steps' && scope.taskId) return available.find(t => t.id === scope.taskId)?.id ?? '';
     if (kind === 'steps' && !projectId && (scope.overview === false || scope.notes.length)) return '';
     const candidates = kind === 'steps' && scope.phaseId ? available.filter(t => t.milestoneId === scope.phaseId) : available;
-    return candidates.find(t => goal.includes(t.title))?.id || available.find(t => t.id === scope.taskId)?.id ||
+    return candidates.find(t => asked.includes(t.title))?.id || available.find(t => t.id === scope.taskId)?.id ||
       (kind === 'steps' ? candidates.find(t => t.isFocus)?.id ?? candidates[0]?.id :
-        project?.milestones.find(m => !m.done && (goal.includes(m.title) || m.id === scope.phaseId))?.id) || '';
+        project?.milestones.find(m => !m.done && (asked.includes(m.title) || m.id === scope.phaseId))?.id) || '';
   });
   const task = available.find(t => t.id === item);
   const phase = project?.milestones.find(m => m.id === item && !m.done);
@@ -74,6 +85,7 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock }:
   const [saving, save] = useState(false);
   const [undo, remember] = useState<() => Promise<void>>();
   const [message, notify] = useState('');
+  const [schedule, arrange] = useState<ScheduleRequest>();
   const controller = useRef<AbortController | null>(null);
   const applying = useRef(false);
   const panel = useRef<HTMLDivElement>(null);
@@ -89,8 +101,8 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock }:
     kind === 'project' ? (projectId ? !!project : !!goal.trim()) : !!project && (!item || phase || task) && oldDate && deadline !== oldDate);
 
   useEffect(() => {
-    onState?.(message ? 'done' : loading || saving ? 'thinking' : draft ? 'pending' : 'idle');
-  }, [onState, message, loading, saving, draft]);
+    onState?.(message ? 'done' : loading || saving ? 'thinking' : draft || schedule ? 'pending' : 'idle');
+  }, [onState, message, loading, saving, draft, schedule]);
   useEffect(() => {
     load(false);
     lock(false);
@@ -102,21 +114,25 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock }:
     load(false);
     lock(false);
   }
+  const keepDeadline = kind === 'schedule' && fixed.test(goal);
+  function scheduleRequest(): ScheduleRequest | undefined {
+    if (!project) return;
+    // 说了截止日不动时，挪的是当前阶段。
+    const inner = phase ?? (keepDeadline && !task ? project.milestones.find(m => !m.done) : undefined);
+    const target: Target = { projectId: project.id, taskId: task?.id, milestoneId: inner?.id };
+    const skip = allProjects.filter(p => p.status !== 'done' && p.id !== project.id && goal.split(/[，,。；]/).some(part =>
+      part.includes(p.title) && /不动|不变|别动|不能动|不延期|不要动/.test(part))).flatMap(p =>
+      [keyOf({ projectId: p.id }), ...p.milestones.map(m => keyOf({ projectId: p.id, milestoneId: m.id })),
+        ...allTasks.filter(t => !t.done && t.projectId === p.id).map(t => keyOf({ projectId: p.id, taskId: t.id }))]);
+    if (keepDeadline && inner) skip.push(...project.milestones.slice(project.milestones.indexOf(inner) + 1).map(m => keyOf({ projectId: project.id, milestoneId: m.id })));
+    const date = inner && inner !== phase && !customDate ? suggestedDate(goal, inner.date, day) || shiftIso(inner.date, 3) : deadline;
+    return { target, date, assistant: { skip }, scope: /联动|关联|一起/.test(goal) ? 'linked' : undefined };
+  }
   async function generate(remote?: ModelConfig) {
     if (controller.current || !ready) return;
     fail('');
     if (panel.current?.querySelector('[data-date-field]:invalid')) { fail('请先修正日期'); return; }
-    if (kind === 'schedule' && project) {
-      const target: Target = { projectId: project.id, taskId: task?.id, milestoneId: phase?.id };
-      const skip = allProjects.filter(p => p.status !== 'done' && p.id !== project.id && goal.split(/[，,。；]/).some(part =>
-        part.includes(p.title) && /不动|不变|别动|不能动|不延期|不要动/.test(part))).flatMap(p =>
-        [keyOf({ projectId: p.id }), ...p.milestones.map(m => keyOf({ projectId: p.id, milestoneId: m.id })),
-          ...allTasks.filter(t => !t.done && t.projectId === p.id).map(t => keyOf({ projectId: p.id, taskId: t.id }))]);
-      get().editSchedule({ target, date: deadline, assistant: { skip }, scope: /联动|关联|一起/.test(goal) ? 'linked' : undefined });
-      back();
-      useAssistant.getState().hide(true);
-      return;
-    }
+    if (kind === 'schedule') { arrange(scheduleRequest()); return; }
     if (kind === 'project' && project?.deadline && deadline > project.deadline) {
       fail('计划交付日超出了项目截止日，请先调整排期或选更早的日期');
       return;
@@ -129,59 +145,100 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock }:
       const output = remote && await runModel(remote, planPrompt(input, facts), () => {}, job.signal);
       if (job.signal.aborted) return;
       preview(draftPlan(input.project ? { ...input, project: original } : input, facts, output?.text));
-      panel.current?.scrollTo?.(0, 0);
     } catch (e) {
       if (!job.signal.aborted) fail(e instanceof Error ? e.message : '请重新生成草案');
     } finally { if (controller.current === job) stop(); }
   }
 
-  async function confirm() {
-    if (applying.current || !draft || !chosen?.length) return;
-    if (panel.current?.querySelector<HTMLInputElement>('[data-date-field]:invalid')) {
-      fail('请先修正日期'); return;
-    }
+  async function apply(run: () => Promise<() => Promise<void>>, count: number) {
+    if (applying.current) return;
     applying.current = true;
     save(true);
     lock(true);
     fail('');
     try {
-      const reverse = await get().saveAssistantPlan(state => applyDraft(state, draft));
+      const reverse = await run();
       remember(() => reverse);
-      notify('已应用 ' + chosen.length + ' 项改动');
+      notify('已应用 ' + count + ' 项改动');
       preview(undefined);
+      arrange(undefined);
     } catch (e) { fail(e instanceof Error ? e.message : '未能应用草案'); }
     finally { applying.current = false; save(false); lock(false); }
   }
+  function confirm() {
+    if (!draft || !chosen?.length) return;
+    if (panel.current?.querySelector<HTMLInputElement>('[data-date-field]:invalid')) {
+      fail('请先修正日期'); return;
+    }
+    void apply(() => get().saveAssistantPlan(state => applyDraft(state, draft)), chosen.length);
+  }
+  // 拆出的步骤贴在项目任务卡下面，独立任务没有对应的卡片，只在纸上改。
+  const placed = kind === 'steps' && draft?.input.task?.projectId ? draft.input.task.id : undefined;
+  const steps = useMemo(() => placed && draft ? { taskId: placed, rows: draft.rows,
+    toggle: (i: number) => { fail(''); preview(d => d && { ...d, rows: d.rows.map((r, k) => k === i ? { ...r, selected: !r.selected } : r) }); },
+    edit: (i: number, title: string) => { fail(''); preview(d => d && { ...d, rows: d.rows.map((r, k) => k === i ? { ...r, title, selected: true } : r) }); },
+  } : undefined, [placed, draft]);
+  useEffect(() => {
+    if (!visible || !steps) return;
+    useMarks.setState({ steps });
+    return () => useMarks.setState({ steps: undefined });
+  }, [steps, visible]);
+  const show = useRef(onFold);
+  useEffect(() => { show.current = onFold; });
+  useEffect(() => { if (placed) { get().openRecord('task', placed); show.current?.(true); } }, [placed]);
+  useEffect(() => { if (schedule) { openSchedule(schedule); show.current?.(true); } }, [schedule]);
+  // 一句话说清了对象和日期就直接给草案，这一步只在本机计算。
+  const direct = useRef(kind === 'schedule' && !!text && !!ready && !!suggestedDate(text, day, day));
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在打开时算一次
+  useEffect(() => { if (direct.current) { direct.current = false; arrange(scheduleRequest()); } }, []);
+
   const update = (row: Row, patch: Partial<Row>) => {
     fail('');
     if (draft) preview({ ...draft, rows: draft.rows.map(r => r === row ? { ...r, ...patch } : r) });
   };
-  if (message) return <div className="as-plan-result">
-    <CheckCheck size={24} color="var(--accent)"/><strong>{message}</strong>
-    <span>可在「最近改动」查看记录</span>
-    {error && <div role="alert">{error}</div>}
-    <div className="flex gap-2">
-      {undo && <button className="as-action" disabled={saving} onClick={async () => {
-        save(true);
-        try { await undo(); remember(undefined); notify('已撤销这次改动'); }
-        catch (e) { fail(e instanceof Error ? e.message : '未能撤销'); }
-        finally { save(false); }
-      }}><RotateCcw size={14}/>撤销本次</button>}
-      <button className="as-primary" onClick={back}>回到对话</button>
-    </div>
+  const revert = undo && <button className="as-action" disabled={saving} onClick={async () => {
+    save(true);
+    try { await undo(); remember(undefined); notify('已撤销这次改动'); }
+    catch (e) { fail(e instanceof Error ? e.message : '未能撤销'); }
+    finally { save(false); }
+  }}>撤销本次</button>;
+  const strip = (content: ReactNode, actions: ReactNode) => fold && visible && <Strip state={message ? 'done' : 'pending'} paused={paused}><div className="as-strip-row">
+    {content}<button type="button" className="as-icon" aria-label="看清单，接着说" title="看清单，接着说" onClick={() => onFold?.(false)}><LayoutList size={16}/></button>{actions}
+    <button type="button" className="as-icon" aria-label="收起助理" title="收起，内容留着" onClick={() => useAssistant.getState().hide(true)}><ChevronDown size={17}/></button>
+  </div></Strip>;
+  if (message) return <div className="as-plan-result" role="status">
+    <Check size={15} strokeWidth={3}/><span>{message}</span>{revert}
+    {error && <div role="alert" className="as-plan-error">{error}</div>}
+    {strip(<span className="as-strip-text"><b>{message}</b>{error ? <small role="alert">{error}</small> : undo ? <small>也可以在「最近改动」里查看</small> : null}</span>, revert)}
   </div>;
 
+  const cancel = <button className="as-action" disabled={saving} onClick={back}>不用了</button>;
+  if (schedule) return <ScheduleDraft request={schedule} keepDeadline={keepDeadline} visible={visible}>{(api: DraftApi, list) => {
+    const submit = <button className="as-primary" disabled={saving || !api.count} onClick={() => void apply(api.apply, api.count)}>{saving ? '保存中…' : '应用 ' + api.count + ' 项'}</button>;
+    return <>
+      <p className="as-lead">{api.lead}</p>
+      <div className="as-plan-top">{picker}{api.note && <small>{api.note}</small>}<span className="flex-1"/><button className="as-action" onClick={() => { openSchedule(schedule); onFold?.(true); }}>在页面上看</button></div>
+      <div inert={saving}>{list}</div>
+      {(error || api.warning) && <div role="alert" className="as-plan-error" data-soft={!error || undefined}>{error || api.warning}</div>}
+      <div className="as-plan-actions"><button className="as-action" disabled={saving} onClick={() => { arrange(undefined); fail(''); }}>重新选</button>{cancel}{submit}</div>
+      {strip(<span className="as-strip-text"><b>{api.lead}</b><small>{error || api.warning || '改动标在页面上，可以逐项勾掉或改'}</small></span>, submit)}
+    </>;
+  }}</ScheduleDraft>;
+
+  const submit = <button className="as-primary" aria-label={saving ? undefined : '确认应用 ' + (chosen?.length ?? 0) + ' 项'} disabled={saving || !chosen?.length} onClick={confirm}>{saving ? '保存中…' : '应用 ' + chosen?.length + ' 项'}</button>;
   return <>
-    <div className="as-scroll as-plan-body" ref={panel} inert={loading || saving}>
+    {!draft && <div className="as-plan-top">{picker}</div>}
+    <div className="as-plan-body" ref={panel} inert={loading || saving}>
       {draft ? <>
         <div className="as-plan-summary">
-          <strong>{kind === 'project' ? (draft.input.project ? '增补 · ' + draft.input.project.title : '新建项目 · ' + draft.input.goal)
-            : kind === 'steps' ? draft.input.task?.title : day + ' · 追加复盘'}</strong>
-          <span>{kind === 'project' ? '交付日 ' + draft.input.deadline + '，只添加选中的内容' :
-            kind === 'steps' ? '保留已有步骤，勾选后追加' : '保留原文和心情，待办与到期提醒独立选择'}</span>
-          {kind === 'project' && <button className="sg-link" onClick={() => preview({ ...draft, rows: draft.rows.map(r =>
+          <p className="as-lead">{kind === 'project' ? (draft.input.project ? '增补 · ' + draft.input.project.title : '新建项目 · ' + draft.input.goal)
+            : kind === 'steps' ? draft.input.task?.title : day + ' · 追加复盘'}</p>
+          <div className="as-plan-top">{picker}<small>{kind === 'project' ? '交付日 ' + draft.input.deadline + '，只添加选中的内容' :
+            kind === 'steps' ? '保留已有步骤，勾选后追加' : '保留原文和心情，待办与到期提醒独立选择'}</small>
+          {placed && <button className="as-action ml-auto" onClick={() => { get().openRecord('task', placed); onFold?.(true); }}>在页面上看</button>}
+          {kind === 'project' && <button className="as-action ml-auto" onClick={() => preview({ ...draft, rows: draft.rows.map(r =>
             ({ ...r, selected: r.kind === 'phase' ? r.selected : !draft.rows.some(c => c.selected && c.kind !== 'phase') })) })}>
-            {draft.rows.some(c => c.selected && c.kind !== 'phase') ? '只选阶段' : '选回交付物和任务'}</button>}
+            {draft.rows.some(c => c.selected && c.kind !== 'phase') ? '只选阶段' : '选回交付物和任务'}</button>}</div>
         </div>
         {draft.rows.map((r, i) => {
           if (r.parent !== undefined && !draft.rows[r.parent].selected) return null;
@@ -234,14 +291,13 @@ function PlanEditor({ onState, initial: kind, text, scope, config, back, lock }:
     {error && <div role="alert" className="as-plan-error">{error}</div>}
     <div className="as-plan-actions">
       {draft ? <>
-        <button className="as-action" disabled={saving} onClick={() => { preview(undefined); fail(''); }}>重新规划</button>
-        <button className="as-primary" disabled={saving || !chosen?.length} onClick={() => void confirm()}>
-          <Check size={14}/>{saving ? '保存中…' : '确认应用 ' + chosen?.length + ' 项'}</button>
-      </> : loading ? <button className="as-action" onClick={stop}>停止生成</button> : <>
+        <button className="as-action" disabled={saving} onClick={() => { preview(undefined); fail(''); }}>重新规划</button>{cancel}{submit}
+      </> : loading ? <button className="as-action" onClick={stop}>停止生成</button> : <>{cancel}
         {model && <button className="as-action" disabled={!ready} onClick={() => void generate()}>用本机模板</button>}
         <button className="as-primary" disabled={!ready} onClick={() => void generate(model)}>
           {kind === 'schedule' ? '预览联动排期' : '生成草案'}<ArrowRight size={14}/></button>
       </>}
     </div>
+    {placed && strip(<span className="as-strip-text"><b>给「{draft!.input.task!.title}」加 {chosen?.length} 步</b><small>{error || '步骤贴在任务下面，可以逐项勾掉或改'}</small></span>, submit)}
   </>;
 }

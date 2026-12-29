@@ -7,6 +7,8 @@ import { useSandglassStore } from '../store/useSandglassStore';
 import { blankScope, useAssistant, type Scope } from '../assistant/state';
 import { modelPrompt, prepareTurn } from '../assistant/answer';
 import { extendTopic, findTopics, listTopics, saveTopic } from '../assistant/topics';
+import { claimOf, entries } from '../assistant/evidence';
+import { useMarks } from '../assistant/marks';
 import { modelStatus, runModel } from '../platform/assistantModel';
 import { AssistantEntry, AssistantHost } from '../components/assistant/Entry';
 import Conversation from '../components/assistant/Conversation';
@@ -26,7 +28,20 @@ const config = { ...base.prefs.config, endpoint: 'http://localhost:11434/v1', mo
 function mount(refs = scope) {
   return render(<Conversation launch={{ scope: refs }} visible quiet={false} paused />);
 }
-const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+// 输入区收成四样，其余操作在浮层里。先打开对应的浮层再点。
+const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+function reveal(name: string) {
+  if (/^(?:按需检索关联笔记|移除上轮问答|恢复全部项目|移除引用)/.test(name) && !document.querySelector('.as-inspect')) press(/^查看(?:发送内容|引用范围)$/);
+  if (/^(?:AI 模型|本机规则)$/.test(name) && !screen.queryByRole('dialog', { name: '回答方式' })) press('回答方式');
+  if (name === '引用项目或笔记') press('草拟计划或引用资料');
+}
+function click(name: string) {
+  if (name === '查看发送内容' && document.querySelector('.as-inspect')) return;
+  reveal(name);
+  press(name);
+}
+function inPanel(name: string) { reveal(name); return screen.getByRole('button', { name }); }
+const removeRef = (title: string) => click('移除引用 · ' + title);
 const fill = (value: string) => fireEvent.change(screen.getByLabelText('向项目助理提问'), { target: { value } });
 function sendFirst() {
   setupQuestion();
@@ -73,7 +88,7 @@ it('快问不写话题，转到长对话才保存，手动改项目后引用取�
   mount();
   fill('我有哪些项目');
   fireEvent.keyDown(screen.getByLabelText('向项目助理提问'), { key: 'Enter', isComposing: true });
-  expect(screen.queryByText('接着聊并保存')).toBeNull();
+  expect(screen.queryByRole('button', { name: '接着聊并保存' })).toBeNull();
   click('提问');
   expect(saveTopic).not.toHaveBeenCalled();
   await act(async () => { click('接着聊并保存'); });
@@ -144,7 +159,7 @@ it('停止后延迟到达的流式内容不能污染下一轮，原问题可交�
   click('仅用本机回答');
   await act(async () => { call[2]('迟到内容'); finish({ text: '已丢弃回复', tokens: 5 }); });
   expect(document.body.textContent).not.toMatch(/迟到内容|已丢弃回复/);
-  expect(screen.getByText('接着聊并保存')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '接着聊并保存' })).toBeInTheDocument();
 });
 
 it('断网失败直接保留可编辑的原问题，不自动重试', async () => {
@@ -271,7 +286,7 @@ it('输入法提交全角＠和普通输入事件都能引用项目，方向键�
   const search = screen.getByLabelText('查找项目或笔记');
   fireEvent.keyDown(search, { key: 'ArrowDown' });
   fireEvent.keyDown(search, { key: 'Enter' });
-  expect(screen.getByTitle('移除引用 · ' + data.projects[1].title)).toBeInTheDocument();
+  expect(inPanel('移除引用 · ' + data.projects[1].title)).toBeInTheDocument();
   expect(box).toHaveValue('看看');
   fireEvent.change(box, { target: { value: '看看@进度', selectionStart: 3, selectionEnd: 3 } });
   fireEvent.keyDown(screen.getByLabelText('查找项目或笔记'), { key: 'Enter' });
@@ -294,12 +309,12 @@ it('移除项目再引用另一项目，拆解不会沿用旧推荐任务', () =
     mount();
     click('我有 30 分钟');
     expect(prepareTurn(useSandglassStore.getState(), scope, '我有 30 分钟').sources[0]).toMatchObject({ id: 'task-0', focus: true });
-    fireEvent.click(screen.getByTitle('移除引用 · 方案0'));
+    removeRef('方案0');
     click('引用项目或笔记');
     const search = screen.getByLabelText('查找项目或笔记');
     fireEvent.keyDown(search, { key: 'ArrowDown' });
     fireEvent.keyDown(search, { key: 'Enter' });
-    expect(screen.getByTitle('移除引用 · 方案1')).toBeInTheDocument();
+    expect(inPanel('移除引用 · 方案1')).toBeInTheDocument();
     click('AI 模型');
     fill('帮我拆解');
     click('发送');
@@ -395,7 +410,7 @@ it('同名项目只发送所选事实，移除评审笔记后下一次实际请�
   await screen.findByText('上次评审的摘录');
   const calls = vi.mocked(runModel).mock.calls;
   expect(calls[0][1]).toContain('第二条需补单位');
-  fireEvent.click(screen.getByTitle('移除引用 · 评审意见'));
+  removeRef('评审意见');
   fill('还有什么建议？');
   click('发送');
   await screen.findByText('已重新盘点');
@@ -411,7 +426,7 @@ it('已引用的项目被移除后范围不会扩展为全部项目，也不附�
   vi.mocked(runModel).mockResolvedValueOnce({ text: '第一轮内容', tokens: 10 });
   sendFirst();
   await screen.findByText('第一轮内容');
-  fireEvent.click(screen.getByTitle('移除引用 · ' + project.title));
+  removeRef(project.title);
   fill('还有呢');
   click('查看发送内容');
   const payload = document.querySelector('pre')!.textContent!;
@@ -425,6 +440,7 @@ it('服务变更不沿用旧授权，明确关闭概览只发送问题', async (
   vi.mocked(runModel).mockResolvedValueOnce({ text: '旧服务答复', tokens: 7 });
   mount(blankScope());
   click('AI 模型');
+  click('查看发送内容');
   fireEvent.click(screen.getByTitle('移除项目概览，只发送问题'));
   fill('今天周几？');
   click('查看发送内容');
@@ -561,7 +577,7 @@ it('先查本机统计再切换模型，授权分析后可以追问，改引用�
 it('回答方式直接选择，点当前模式不反转，草稿不丢，统计保留本机提示', () => {
   useAssistant.getState().update({ mode: 'model', config });
   mount(blankScope());
-  const selected = (name: string) => screen.getByRole('button', { name, pressed: true });
+  const selected = (name: string) => { reveal(name); return screen.getByRole('button', { name: name === '本机规则' ? /^本机规则/ : name, pressed: true }); };
   expect(selected('本机规则')).toBeVisible();
   fill('本周的专注时间');
   click('AI 模型');
@@ -571,10 +587,10 @@ it('回答方式直接选择，点当前模式不反转，草稿不丢，统计�
   expect(screen.getByText('本次在本机统计')).toBeVisible();
   expect(screen.queryByRole('button', { name: '查看发送内容' })).toBeNull();
   fill('项目怎么排？');
-  expect(screen.getByRole('button', {name:'选择对话模型'})).toHaveTextContent(config.model);
+  expect(screen.getByRole('button', { name: '回答方式' })).toHaveTextContent(config.model);
   click('本机规则');
   expect(selected('本机规则')).toBeVisible();
-  expect(screen.queryByRole('button', {name:'选择对话模型'})).toBeNull();
+  expect(screen.getByRole('button', { name: '回答方式' })).toHaveTextContent('本机规则');
   expect(runModel).not.toHaveBeenCalled();
 });
 
@@ -587,7 +603,7 @@ it('从展开的助理打开到期记录先收起聊天，定位到原页面，�
   fill('最近有哪些到期事项？');
   click('本机查询');
   click('接着聊并保存');
-  click('放大');
+  fireEvent.doubleClick(document.querySelector('.as-head')!);
   const row = await screen.findByText('验收证书');
   const scroller = row.closest('.as-body') as HTMLElement;
   Object.defineProperties(scroller, { scrollHeight: { value: 2390 }, clientHeight: { value: 480 } });
@@ -601,14 +617,14 @@ it('从展开的助理打开到期记录先收起聊天，定位到原页面，�
   act(() => useAssistant.getState().open());
   expect(await screen.findByText('验收证书')).toBeVisible();
   expect(scroller.scrollTop).toBe(1910);
-  expect(screen.getByRole('button', { name: '还原' })).toBeVisible();
+  expect(document.querySelector('.as-window')).toHaveAttribute('data-full');
 });
 
 it('移除最后一个独立任务后保留空范围，只有主动恢复才回到全局', () => {
   const task = { ...data.tasks[0], title: '独立待办', projectId: null, milestoneId: null };
   useSandglassStore.setState({ tasks: [task] });
   mount({ ...blankScope(), taskId: task.id });
-  fireEvent.click(screen.getByTitle('移除引用 · 独立待办'));
+  removeRef('独立待办');
   fill('我有哪些项目？');
   click('提问');
   expect(document.body).not.toHaveTextContent(project.title);
@@ -627,7 +643,7 @@ it('关联笔记授权在引用栏和发送预览中一致，撤权时中断请�
   mount({ projects: [projectId], notes: [] });
   click('AI 模型');
   const label = '按需检索关联笔记';
-  expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'false');
+  expect(inPanel(label)).toHaveAttribute('aria-pressed', 'false');
   click('查看发送内容');
   expect(document.querySelector('.as-inspect')).toHaveTextContent('仅显式引用');
   fireEvent.keyDown(window, { key: 'Escape' });
@@ -644,7 +660,7 @@ it('关联笔记授权在引用栏和发送预览中一致，撤权时中断请�
   expect(signal?.aborted).toBe(true);
   await act(async () => finish({ text: '过期片段', tokens: 3 }));
   expect(document.body).not.toHaveTextContent('过期片段');
-  expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'false');
+  expect(inPanel(label)).toHaveAttribute('aria-pressed', 'false');
 });
 
 it('缩小项目范围立即清掉关联笔记片段，重新选择同一项目不恢复旧授权', () => {
@@ -655,11 +671,11 @@ it('缩小项目范围立即清掉关联笔记片段，重新选择同一项目�
   fill('查找笔记「单位」');
   click('提问');
   expect(document.body).toHaveTextContent('第二条需补单位');
-  fireEvent.click(screen.getByTitle('移除引用 · 论文'));
+  removeRef('论文');
   expect(document.body).not.toHaveTextContent('第二条需补单位');
   click('引用项目或笔记');
   fireEvent.keyDown(screen.getByLabelText('查找项目或笔记'), { key: 'Enter' });
-  expect(screen.getByRole('button', { name: '按需检索关联笔记' })).toHaveAttribute('aria-pressed', 'false');
+  expect(inPanel('按需检索关联笔记')).toHaveAttribute('aria-pressed', 'false');
   expect(document.body).not.toHaveTextContent('第二条需补单位');
 });
 
@@ -677,7 +693,7 @@ it('授权查到的片段不存入历史，工作台解除关联时连同当前�
   expect(JSON.stringify(saved)).not.toMatch(/评审意见|第二条需补单位/);
   act(() => useSandglassStore.setState({ notes: [{ ...data.notes[0], refs: [] }] }));
   expect(document.body).not.toHaveTextContent('第二条需补单位');
-  expect(screen.getByRole('button', { name: '按需检索关联笔记' })).toHaveAttribute('aria-pressed', 'false');
+  expect(inPanel('按需检索关联笔记')).toHaveAttribute('aria-pressed', 'false');
 });
 
 it('只在工作台把显式笔记移走时，预览和后续请求同步移除已失效的材料和对话', async () => {
@@ -755,18 +771,27 @@ it('模型查待验收后按原交付物追问评审，先显示步骤，回跳�
   expect(first.report).toBeUndefined();
   fill('评审说的第二条改了吗？');
   click('发送');
-  await screen.findByText('第二条需补单位[1]，还无法判断是否修改。');
+  await screen.findByText(/还无法判断是否修改。/);
   expect(model.mock.calls[2][1]).toContain('"deliverableId": "form"');
   expect(model.mock.calls[2][1]).not.toMatch(/待审表格\[1\]|第二条需补单位/);
   expect(model.mock.calls[3][4]?.history[0].results[0].output).toMatchObject({
     items: [{ id: 'note', line: 1, sourceNumber: 1, snippet: '第二条需补单位' }],
   });
-  const summaries = screen.getAllByText(/查证依据 · 1 处/);
-  summaries.forEach(s => fireEvent.click(s));
-  fireEvent.click(screen.getByRole('button', { name: /1\. 待审表格/ }));
+  // 点编号后纸面折成细台，写出这处依据说明了什么，返回时仍在同一问。
+  const cites = screen.getAllByRole('button', { name: '依据 1' });
+  expect(cites).toHaveLength(2);
+  fireEvent.click(cites[0]);
   expect(openDeliverable).toHaveBeenCalledWith(projectId, 'form');
-  fireEvent.click(screen.getByRole('button', { name: /1\. 评审意见 第 1 行/ }));
+  expect(useMarks.getState().mark).toMatchObject({ key: 'deliverable:form', number: 1 });
+  expect(screen.queryByLabelText('向项目助理提问')).not.toBeVisible();
+  press('回到回答');
+  fireEvent.click(screen.getByRole('button', { name: /评审意见.*第 1 行/ }));
   expect(openNote).toHaveBeenCalledWith('note');
+  expect(useMarks.getState().mark).toMatchObject({ key: 'note:note', line: 1 });
+  expect(screen.getByRole('dialog')).toHaveTextContent('第二条需补单位');
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(useMarks.getState().mark).toBeUndefined();
+  expect(screen.getByLabelText('向项目助理提问')).toBeVisible();
   fill('继续');
   click('查看发送内容');
   expect(document.querySelector('pre')!.textContent).not.toContain('第二条需补单位');
@@ -776,11 +801,10 @@ it('模型查待验收后按原交付物追问评审，先显示步骤，回跳�
   expect(JSON.stringify(saved)).not.toMatch(/第二条需补单位|评审意见|toolCalls|snippet/);
   expect(saved.turns[1]).toMatchObject({ citations: [], steps: [{ sources: [{ number: 1, cleared: true, id: '' }] }] });
   vi.mocked(listTopics).mockResolvedValueOnce([saved]);
-  click('历史');
+  click('切换话题');
   fireEvent.click(await screen.findByRole('button', { name: /^这周哪些交付需要我验收？/ }));
-  expect(screen.getByRole('button', { name: '按需检索关联笔记' })).toHaveAttribute('aria-pressed', 'false');
-  for (const s of screen.getAllByText(/查证依据 · 1 处/)) if (!s.closest('details')!.open) fireEvent.click(s);
-  expect(screen.getByRole('button', { name: '1. 笔记片段已清除' })).toBeDisabled();
+  expect(inPanel('按需检索关联笔记')).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.getByRole('button', { name: /^1\s*笔记片段已清除$/ })).toBeDisabled();
   expect(document.body).not.toHaveTextContent('第二条需补单位');
 });
 
@@ -853,4 +877,38 @@ it('模型请求未授权项目仅收到拒绝状态，伪造编号和结论不�
   await screen.findByText(/现有依据不足，无法判断/);
   expect(model.mock.calls[1][4]?.history[0].results[0].output).toEqual({ status: 'unauthorized' });
   expect(document.body.textContent).not.toMatch(/都改好了|另一个项目的表格/);
+});
+
+it('自己去别的页面时细台让开，对话留着', async () => {
+  const { data, projectId } = agentFixture();
+  useSandglassStore.setState({ ...data, view: 'today', settings: { ...data.settings, onboarded: true } });
+  useAssistant.getState().update({ mode: 'model', config });
+  vi.mocked(runModel).mockResolvedValueOnce(lookup('deliverables', { status: 'review' }))
+    .mockResolvedValueOnce({ text: '待审表格在等验收[1]。', tokens: 3 });
+  render(<AssistantHost/>);
+  act(() => useAssistant.getState().open({ scope: { projects: [projectId], notes: [] } }));
+  await screen.findByLabelText('向项目助理提问');
+  click('AI 模型');
+  fill('哪些要验收？');
+  click('发送');
+  fireEvent.click(await screen.findByRole('button', { name: '依据 1' }));
+  expect(useSandglassStore.getState().view).toBe('projects');
+  expect(screen.getByRole('button', { name: '回到回答' })).toBeVisible();
+  act(() => useSandglassStore.getState().setView('today'));
+  expect(useAssistant.getState()).toMatchObject({ visible: false, hint: '回到对话' });
+  expect(useMarks.getState().mark).toBeUndefined();
+  act(() => useAssistant.getState().open());
+  expect(screen.getByRole('button', { name: '依据 1' })).toBeVisible();
+});
+
+it('细台上的那句话取自引用它的句子，没有结果的查询也占一处', () => {
+  const text = '## 结论\n- **接口**还在推进[1]。单测做了一半。[2]';
+  const at = (number: number) => ({ number, start: text.indexOf(`[${number}]`), end: text.indexOf(`[${number}]`) + 3 });
+  const turn = { ...prepareTurn(data, scope, '改了吗'), text, citations: [at(1), at(2)],
+    steps: [{ index: 1, name: 'tasks', summary: '查了任务', status: 'ok' as const, sources: [1, 2].map(number => ({ kind: 'task' as const, id: 't' + number, label: '任务' + number, number })) },
+      { index: 2, name: 'notes', summary: '按关键词查了授权笔记', status: 'empty' as const, sources: [] }] };
+  expect(claimOf(turn, 1)).toBe('接口还在推进');
+  expect(claimOf(turn, 2)).toBe('单测做了一半');
+  expect(claimOf(turn, 3)).toBe('');
+  expect(entries(turn)).toMatchObject([{ number: 1 }, { number: 2 }, { look: '按关键词查了授权笔记', status: 'empty' }]);
 });

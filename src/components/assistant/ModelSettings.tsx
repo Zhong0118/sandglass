@@ -2,18 +2,12 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Check, ChevronDown, LoaderCircle, RefreshCw } from 'lucide-react';
 import { clearModelKey, listModels, modelStatus, runModel, saveModelKey, type ModelConfig, type ModelProtocol } from '../../platform/assistantModel';
 import { isImeKey } from '../../utils/ime';
+import { services } from '../../assistant/modelServices';
 import { AnchoredPopover } from '../AnchoredPopover';
 import { Select } from '../Select';
 
 const field = 'sg-field min-w-0 w-full border border-[var(--hairline)] rounded-[var(--radius-md)] bg-[var(--bg-field)] px-2 py-1.5 text-xs';
 const button = 'px-btn rounded-[var(--radius-btn)] bg-[var(--badge-bg)] px-3 py-1.5 text-xs disabled:opacity-50';
-const services = [
-  { value: 'https://api.openai.com/v1', label: 'OpenAI', protocol: 'chat' },
-  { value: 'https://api.anthropic.com/v1', label: 'Anthropic', protocol: 'anthropic' },
-  { value: 'https://generativelanguage.googleapis.com/v1beta', label: 'Google Gemini', protocol: 'gemini' },
-  { value: 'http://localhost:11434/v1', label: 'Ollama', protocol: 'chat' },
-  { value: '', label: '自定义', protocol: 'chat' },
-] satisfies { value: string; label: string; protocol: ModelProtocol }[];
 const formats = [
   { value: 'chat', label: 'OpenAI Chat Completions' }, { value: 'responses', label: 'OpenAI Responses' },
   { value: 'anthropic', label: 'Anthropic Messages' }, { value: 'gemini', label: 'Google Gemini' },
@@ -174,7 +168,7 @@ export function ModelSettings({ config, save }: { config: ModelConfig; save: (co
       job.current = null;
     }
   };
-  return <section className="mb-3 space-y-3 rounded-[var(--radius-lg)] border border-[var(--hairline)] bg-[var(--bg-field)] p-4 text-xs">
+  return <section className="mb-3 space-y-3 pb-3 text-xs">
     <fieldset disabled={!!busy} className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,max(220px,45%)),1fr))] gap-3">
       <div className="grid min-w-0 gap-1.5">服务商
         <Select ariaLabel="服务商" value={preset} options={services} onChange={value => {

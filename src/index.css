@@ -627,3 +627,55 @@ button {
   outline-offset: -2px;
   box-shadow: inset 0 0 0 100vmax var(--accent-soft);
 }
+
+/* 助理指到某一行时：编号贴在行首，草案日期写在原日期旁边。各页只加 data-mark，不关心助理怎么展示。 */
+[data-mark] {
+  position: relative;
+  border-radius: var(--radius-md);
+  background-color: var(--accent-soft) !important;
+  outline: 1.5px solid var(--accent);
+}
+.sg-phase-list [data-mark] { padding-right: 28px; }
+[data-mark]::before {
+  content: attr(data-mark);
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 0;
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 0 var(--radius-sm) 0 var(--radius-sm);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: 700 12px/20px var(--font-mono);
+  text-align: center;
+  text-indent: 0;
+}
+.sg-cite {
+  display: inline-block;
+  position: relative;
+  min-width: 17px;
+  margin: 0 1px 0 3px;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font: 600 12px/17px var(--font-mono);
+  text-align: center;
+  vertical-align: 1px;
+}
+.sg-cite::after { content: ''; position: absolute; inset: -4px; }
+.sg-cite:is(:hover:enabled, [aria-current]) { background: var(--accent); color: var(--on-accent); }
+.sg-draft {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--ink-muted);
+  font: 12px/1.6 var(--font-mono);
+  white-space: nowrap;
+}
+.sg-draft b { color: var(--accent-ink); font-weight: 600; }
+.sg-draft[data-off] b { color: var(--ink-muted); text-decoration: line-through; }

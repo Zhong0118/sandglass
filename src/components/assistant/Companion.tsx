@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { motion } from 'framer-motion';
 import { Ear, Ellipsis, FileQuestion, PanelTopClose } from 'lucide-react';
 import { useLocalPref } from '../../hooks/useLocalPref';
 import { CompanionArt, type ArtProps } from './companionArt';
+export type { ArtProps };
 import './companion.css';
 
 type CompanionProps = ArtProps & { paused?: boolean };
@@ -68,7 +70,8 @@ const arrows: Record<string, Point> = {
   ArrowUp: { x: 0, y: -10 }, ArrowDown: { x: 0, y: 10 },
 };
 
-export function FloatingCompanion({ animal, state, paused, onOpen, onDock }: CompanionProps & {
+export function FloatingCompanion({ animal, state, paused, hint, onOpen, onDock }: CompanionProps & {
+  hint?: string;
   onOpen: () => void;
   onDock: () => void;
 }) {
@@ -122,7 +125,7 @@ export function FloatingCompanion({ animal, state, paused, onOpen, onDock }: Com
       data-dragging={!!preview}
       onContextMenu={event => { event.preventDefault(); event.stopPropagation(); onDock(); }}>
       <button type="button" className="sg-companion-open"
-        aria-label={`${names[animal]}快问${Badge ? '，' + labels[state] : ''}`}
+        aria-label={`${names[animal]}快问${Badge ? '，' + labels[state] : hint ? '，' + hint : ''}`}
         aria-description="拖动或按方向键移动，右键收起到顶部"
         onPointerDown={start} onPointerMove={move} onPointerUp={finish}
         onPointerCancel={finish} onLostPointerCapture={finish}
@@ -138,8 +141,9 @@ export function FloatingCompanion({ animal, state, paused, onOpen, onDock }: Com
           if (!suppressClick.current) onOpen();
           suppressClick.current = false;
         }}>
-        <Companion animal={animal} state={state} paused={paused} size={size} />
+        <motion.span layoutId="assistant-pet" layoutDependency={size} className="block" transition={{ type: 'spring', stiffness: 260, damping: 28 }}><Companion animal={animal} state={state} paused={paused} size={size} /></motion.span>
       </button>
+      {hint && !Badge && <span className="sg-companion-hint" aria-hidden="true">{hint}</span>}
       {Badge && (
         <span className="sg-companion-badge" data-below={position.y < 40} aria-hidden="true">
           <Badge size={17} strokeWidth={2.3} />{labels[state]}

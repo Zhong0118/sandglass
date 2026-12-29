@@ -1,16 +1,19 @@
 import { useRef, useState, type RefObject } from 'react';
-import { Square, ArrowUp, Plus, AtSign, Check, ChevronDown, Laptop, Sparkles, FileText, FolderClosed, Layers3, Search, Eye, X } from 'lucide-react';
+import { Square, ArrowUp, Plus, Check, ChevronDown, Laptop, FileText, FolderClosed, GitCompareArrows, CalendarRange, ListTree, NotebookPen, Layers3, Search, Eye, X } from 'lucide-react';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { blankScope, useAssistant, names, type Scope } from '../../assistant/state';
+import { planKinds, type PlanKind } from '../../assistant/plan';
 import { isImeKey } from '../../utils/ime';
 import { ModelPicker } from './ModelSettings';
 import { AnchoredPopover } from '../AnchoredPopover';
 
 type Reference = { kind: 'projects' | 'notes'; title: string; id: string; hint?: string };
+const planIcons = { project: CalendarRange, steps: ListTree, schedule: GitCompareArrows, review: NotebookPen };
 
-export function Composer({ stop, continuing, localReport, model, engine, choose, scope, value, change, cite, send, quick, input, inspect, plan, removePrevious }: {
+/** 只留四样：加号、一句范围、回答方式、发送 */
+export function Composer({ stop, continuing, localReport, model, engine, choose, scope, value, change, cite, send, input, inspect, plan, removePrevious }: {
   stop?: () => void; continuing?: boolean; localReport?: boolean; model: boolean; engine: string; choose: (value: boolean, name?: string) => void; scope: Scope; value: string; change: (text: string) => void; cite: (refs: Scope) => void;
-  plan: () => void; send: (model: boolean) => void; quick: boolean; input: RefObject<HTMLTextAreaElement | null>; inspect: () => string; removePrevious?: () => void;
+  plan: (kind: PlanKind) => void; send: (model: boolean) => void; input: RefObject<HTMLTextAreaElement | null>; inspect: () => string; removePrevious?: () => void;
 }) {
   const prefs = useAssistant(s => s.prefs);
   const projects = useSandglassStore(s => s.projects);
@@ -19,21 +22,19 @@ export function Composer({ stop, continuing, localReport, model, engine, choose,
     (!t.projectId || scope.projects.includes(t.projectId)) && (!scope.phaseId || t.milestoneId === scope.phaseId)) : undefined);
   const anchor = useRef<HTMLButtonElement>(null);
   const engines = useRef<HTMLButtonElement>(null);
-  const [pickingModel, setPickingModel] = useState(false);
-  const [nextModel, editModel] = useState('');
-  const inspectAnchor = useRef<HTMLButtonElement>(null);
-  const [inspecting, setInspecting] = useState(false);
+  const range = useRef<HTMLButtonElement>(null);
   const composing = useRef(false);
   const caret = useRef(0);
-  const [picker, toggle] = useState(false);
+  const [menu, toggle] = useState<'add' | 'refs' | 'range' | 'engine'>();
+  const [nextModel, editModel] = useState<string>();
   const [cursor, highlight] = useState(0);
   const [query, setQuery] = useState('');
   const configured = prefs.mode === 'model' && !!prefs.config.model;
   const useModel = configured && model;
-  function switchMode(next: boolean) {
-    if (next !== useModel) choose(next);
-    setInspecting(false);
-    setPickingModel(false);
+  function switchMode(next: boolean, name?: string) {
+    if (next !== useModel || name) choose(next, name);
+    toggle(undefined);
+    editModel(undefined);
     input.current?.focus();
   }
   const phase = projects.find(p => p.id === scope.projects[0])?.milestones.find(m => m.id === scope.phaseId);
@@ -43,16 +44,16 @@ export function Composer({ stop, continuing, localReport, model, engine, choose,
     (!scope.phaseId || !!phase) && (!scope.taskId || !!task);
   const search = canSearch && !!scope.linkedNotes;
   const needle = query.trim().toLowerCase();
-  const list: Reference[] = picker ? [
+  const list: Reference[] = menu === 'refs' ? [
     ...projects.filter(p => (!scope.phaseId && (!scope.taskId || task?.projectId === null)) || scope.projects.includes(p.id)).map(p => ({ kind: 'projects' as const, title: p.title, id: p.id, hint: p.groupName || '项目' })),
     ...availableNotes.map(n => ({ kind: 'notes' as const, title: n.title || '无标题笔记', id: n.id, hint: '笔记' })),
   ].filter(o => o.title.toLowerCase().includes(needle)) : [];
   function open(at: number) {
     caret.current = at;
     highlight(0);
-    toggle(true);
+    toggle('refs');
   }
-  function close() { toggle(false); setQuery(''); }
+  function close() { toggle(undefined); setQuery(''); }
   function resume() {
     close();
     input.current?.focus({ preventScroll: true });
@@ -78,32 +79,26 @@ export function Composer({ stop, continuing, localReport, model, engine, choose,
       cite({ ...scope, overview: false, projects: next, notes: keep, linkedNotes: false,
         ...(reset ? { phaseId: undefined, taskId: task?.projectId === null ? task.id : undefined } : {}) });
     }
-    if (picker) resume();
-    else input.current?.focus();
+    if (menu === 'refs') resume();
   }
   const refs = [
     ...scope.projects.map(id => {
       const p = projects.find(p => p.id === id);
-      return { title: p?.title ?? '项目已删除', color: p?.color, remove: () => select({ kind: 'projects', id }) };
+      return { title: p?.title ?? '项目已删除', kind: '项目', color: p?.color, remove: () => select({ kind: 'projects', id }) };
     }),
-    ...(scope.phaseId ? [{ title: phase?.title ?? '阶段已删除', color: '', remove: () => cite({ ...scope, overview: false, linkedNotes: false, phaseId: undefined }) }] : []),
-    ...(scope.taskId ? [{ title: task?.title ?? '任务已删除', color: '', remove: () => cite({ ...scope, overview: false, linkedNotes: false, taskId: undefined }) }] : []),
-    ...scope.notes.map(id => ({ title: availableNotes.find(n => n.id === id)?.title ?? '笔记已失效', color: '',
+    ...(scope.phaseId ? [{ title: phase?.title ?? '阶段已删除', kind: '阶段', color: '', remove: () => cite({ ...scope, overview: false, linkedNotes: false, phaseId: undefined }) }] : []),
+    ...(scope.taskId ? [{ title: task?.title ?? '任务已删除', kind: '任务', color: '', remove: () => cite({ ...scope, overview: false, linkedNotes: false, taskId: undefined }) }] : []),
+    ...scope.notes.map(id => ({ title: availableNotes.find(n => n.id === id)?.title ?? '笔记已失效', kind: '笔记', color: '',
       remove: () => select({ kind: 'notes', id }) })),
   ];
-  return <div className="as-composer" data-engine={useModel && !localReport ? 'model' : 'local'}>
-    {refs.length > 0 && <div className="as-scroll as-refs">
-      {canSearch && <button className="as-chip" aria-label="按需检索关联笔记" aria-pressed={search}
-        title="按需检索所选项目的关联笔记，仅显示限长片段" disabled={!!stop && !search}
-        onClick={() => cite({ ...scope, linkedNotes: !search })}>
-        <FileText size={12}/>{search ? '可查关联笔记' : '仅显式引用笔记'}
-      </button>}
-      {refs.map((r, i) => <button className="as-chip" key={i} title={'移除引用 · ' + r.title} onClick={r.remove}>
-        {r.color && <i style={{ background: r.color }} />}<span className="truncate">{r.title}</span><X size={11} />
-      </button>)}
-    </div>}
-    <textarea className="sg-bare" rows={quick ? 1 : 2} aria-label="向项目助理提问" value={stop ? '' : value} readOnly={!!stop} maxLength={4000} ref={input}
-      placeholder={stop ? '正在回答…' : (continuing ? '继续聊' : '问' + names[prefs.animal]) + '，输入 @ 引用项目或笔记'}
+  // 说最具体的那一项，其余在浮层里看。
+  const main = refs.find(r => r.kind === '任务') ?? refs.find(r => r.kind === '阶段') ?? refs[0];
+  const summary = main ? main.title + (refs.length > 1 ? ' 等 ' + refs.length + ' 项' : '') + (search ? '，可查关联笔记' : '')
+    : scope.overview === false || useModel && !scope.overview ? useModel ? '只发送问题' : '没有引用资料'
+      : useModel ? '全部项目概览' : '全部项目';
+  return <div className="as-composer">
+    <textarea className="sg-bare" rows={1} aria-label="向项目助理提问" value={stop ? '' : value} readOnly={!!stop} maxLength={4000} ref={input}
+      placeholder={stop ? '正在查，可以随时停下' : continuing ? '接着问' : '问' + names[prefs.animal] + '一件事，@ 引用资料'}
       onChange={e => update(e.currentTarget)}
       onCompositionStart={() => { composing.current = true; }}
       onCompositionEnd={e => { composing.current = false; update(e.currentTarget); }}
@@ -112,11 +107,16 @@ export function Composer({ stop, continuing, localReport, model, engine, choose,
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (value.trim()) send(useModel); }
       }} />
     <div className="as-toolbar">
-      <div className="as-input-tools" inert={!!stop}>
-      <button className="as-icon" aria-label="草拟计划" title="草拟计划、拆任务、调排期或写复盘" onClick={plan}><Plus size={17}/></button>
-      <button className="as-icon" aria-label="引用项目或笔记" aria-expanded={picker} title="引用项目或笔记" ref={anchor}
-        onClick={() => picker ? close() : open(input.current?.selectionStart ?? value.length)}><AtSign size={15} /></button>
-      <AnchoredPopover anchor={anchor} open={picker} onClose={close} width={316} label="引用资料">
+      <button className="as-icon" aria-label="草拟计划或引用资料" title="草拟计划或引用资料" aria-expanded={menu === 'add' || menu === 'refs'} inert={!!stop} ref={anchor}
+        onClick={() => menu === 'add' || menu === 'refs' ? close() : toggle('add')}><Plus size={16}/></button>
+      <AnchoredPopover anchor={anchor} open={menu === 'add'} onClose={close} width={208} label="草拟计划或引用资料">
+        {(Object.keys(planKinds) as PlanKind[]).map(kind => {
+          const Icon = planIcons[kind];
+          return <button key={kind} className="sg-menu-item w-full" onClick={() => { close(); plan(kind); }}><Icon size={14}/>{planKinds[kind]}</button>;
+        })}
+        <button className="sg-menu-item mt-1 w-full border-t border-[var(--hairline)]" onClick={() => open(input.current?.selectionStart ?? value.length)}><FolderClosed size={14}/>引用项目或笔记</button>
+      </AnchoredPopover>
+      <AnchoredPopover anchor={anchor} open={menu === 'refs'} onClose={close} width={316} label="引用资料">
         <label className="as-search">
           <Search size={14} />
           <input className="sg-bare min-w-0 flex-1" autoFocus placeholder="查找项目或笔记" aria-label="查找项目或笔记"
@@ -140,7 +140,7 @@ export function Composer({ stop, continuing, localReport, model, engine, choose,
               onMouseMove={() => highlight(i)} aria-pressed={scope[o.kind].includes(o.id)} onClick={() => select(o)}>
               {o.kind === 'projects' ? <FolderClosed size={14} /> : <FileText size={14} />}
               <span className="min-w-0 flex-1 truncate text-left">{o.title}</span>
-              <span className="max-w-20 truncate text-[11px] opacity-70">{o.hint}</span>
+              <span className="max-w-20 truncate text-xs text-[var(--ink-muted)]">{o.hint}</span>
               {scope[o.kind].includes(o.id) && <Check size={14} />}
             </button>)}
           {!list.length && <p className="sg-empty">没有匹配的资料</p>}
@@ -150,63 +150,53 @@ export function Composer({ stop, continuing, localReport, model, engine, choose,
             cite({ ...scope, overview: false, projects: projects.map(p => p.id) }); resume();
           }}><Layers3 size={14} />引用全部 {projects.length} 个项目</button>}
       </AnchoredPopover>
-      {!refs.length && scope.overview === false && !useModel ?
-        <button className="as-action" aria-label="恢复全部项目" onClick={() => cite(blankScope())}>
-          未引用资料 · 恢复全部项目
-        </button> : localReport ? <span className="as-local"><Laptop size={13}/>本次在本机统计</span> : !refs.length && (useModel && projects.length ?
-        <button className="as-action as-overview" aria-pressed={!!scope.overview}
-          onClick={() => cite({ ...scope, overview: !scope.overview })}
-          title={scope.overview ? '移除项目概览，只发送问题' : '附上项目名、各层级的截止与逾期统计、阶段进度和交付状态'}>
-          <Layers3 size={13} /><span className="truncate">{scope.overview ? '项目概览 · ' + projects.length : '仅问题'}</span>
-          {scope.overview && <X size={11} />}
-        </button> : <span className="as-context"><FolderClosed size={13}/>{useModel ? '仅问题' : '全部项目'}</span>)}
-      </div>
-      <div className="as-answer-tools" inert={!!stop}>
-      {useModel && !localReport && <>
-        <button className="as-icon" ref={inspectAnchor} onClick={() => setInspecting(!inspecting)}
-          aria-expanded={inspecting} aria-label="查看发送内容" title="查看发送内容"><Eye size={15} /></button>
-        <AnchoredPopover anchor={inspectAnchor} open={inspecting} width={340} align="end" label="发送范围" onClose={() => setInspecting(false)}>
-          {inspecting && <div className="as-inspect text-xs">
-            <strong className="break-all">{engine}</strong>
-            <div className="mb-2 break-all text-[var(--ink-muted)]">{prefs.config.endpoint}</div>
-            <p className="mb-2">{search ? '可按需检索关联笔记。仅限所选项目，查到时向模型发送限长片段和行号，不发送全文、路径或原图。' : '笔记范围 · 仅显式引用'}</p>
-            {refs.length || scope.overview ? <p className="mb-2">模型最多按当前范围补查 4 次。下方为首次发送的正文。</p> : null}
-            {removePrevious && <button className="sg-link mb-2" onClick={removePrevious}>移除上轮问答</button>}
-            <pre>{inspect()}</pre>
+      {localReport ? <span className="as-range is-static"><Laptop size={14}/>本次在本机统计</span> : <>
+        <button className="as-range" ref={range} aria-expanded={menu === 'range'} aria-label={useModel ? '查看发送内容' : '查看引用范围'} title={summary}
+          onClick={() => toggle(menu === 'range' ? undefined : 'range')}><Eye size={14}/><span className="truncate">{summary}</span></button>
+        <AnchoredPopover anchor={range} open={menu === 'range'} width={344} label={useModel ? '发送范围' : '引用范围'} onClose={() => toggle(undefined)}>
+          {menu === 'range' && <div className="as-inspect">
+            <strong>{useModel ? '这次会发送' : '在本机查这些'}</strong>
+            {refs.map((r, i) => <div className="as-inspect-row" key={i}>
+              {r.color ? <i style={{ background: r.color }}/> : null}<span className="min-w-0 flex-1 truncate" title={r.title}>{r.title}</span><small>{r.kind}</small>
+              <button className="as-icon" title={'移除引用 · ' + r.title} aria-label={'移除引用 · ' + r.title} onClick={r.remove}><X size={13}/></button>
+            </div>)}
+            {!refs.length && useModel && projects.length > 0 && <div className="as-inspect-row"><span className="flex-1">项目概览<small>{projects.length} 个项目的名称、进度和截止统计</small></span>
+              <button className="as-switch" role="switch" aria-checked={!!scope.overview} aria-label="附上项目概览" title={scope.overview ? '移除项目概览，只发送问题' : '附上项目概览'}
+                onClick={() => cite({ ...scope, overview: !scope.overview })}/></div>}
+            {!refs.length && !useModel && <div className="as-inspect-row"><span className="flex-1">{scope.overview === false ? '没有引用资料' : '全部项目'}</span>
+              {scope.overview === false && <button className="as-action" onClick={() => cite(blankScope())}>恢复全部项目</button>}</div>}
+            {canSearch && <div className="as-inspect-row"><span className="flex-1">按需查关联笔记<small>{search ? useModel ?
+              '可按需检索关联笔记。只限所选项目，查到时向模型发送限长片段和行号，不发送全文、路径或原图' : '可按需检索所选项目的关联笔记' : '笔记范围 · 仅显式引用'}</small></span>
+              <button className="as-switch" aria-label="按需检索关联笔记" aria-pressed={search} disabled={!!stop && !search}
+                onClick={() => cite({ ...scope, linkedNotes: !search })}/></div>}
+            {removePrevious && useModel && <div className="as-inspect-row"><span className="flex-1">上轮问答<small>节选，方便接着追问</small></span>
+              <button className="as-action" onClick={removePrevious}>移除上轮问答</button></div>}
+            {useModel && <details><summary>看原文，发往 {engine}<ChevronDown size={12}/></summary>
+              <p className="break-all">{prefs.config.endpoint}</p>
+              {refs.length || scope.overview ? <p>模型最多按当前范围补查 4 次，这里是首次发送的正文</p> : null}
+              <pre>{inspect()}</pre></details>}
           </div>}
         </AnchoredPopover>
       </>}
-      {useModel && !localReport && <>
-        <button className="as-action as-engine" ref={engines} title={'切换模型 · ' + engine} aria-label="选择对话模型"
-          aria-expanded={pickingModel} onClick={() => { editModel(engine); setPickingModel(!pickingModel); }}>
-          <span className="truncate">{engine}</span><ChevronDown size={13} />
-        </button>
-        <AnchoredPopover anchor={engines} open={pickingModel} width={308} align="end" label="选择对话模型" onClose={() => setPickingModel(false)}>
-          <div className="space-y-2 text-xs">
-            <strong>本次对话</strong>
-            <ModelPicker inline draft={{ ...prefs.config, model: nextModel }} change={editModel} secret="" />
-            <div className="flex items-center justify-between">
-              <button className="as-action" onClick={() => setPickingModel(false)}>取消</button>
-              <button className="as-primary" disabled={!nextModel.trim()} onClick={() => {
-                choose(true, nextModel.trim()); setPickingModel(false); input.current?.focus();
-              }}>使用此模型</button>
-            </div>
-          </div>
-        </AnchoredPopover>
-      </>}
-      {configured ? <div className="as-modes" role="group" aria-label="回答方式" data-model={useModel}>
-        <button type="button" aria-pressed={!useModel} onClick={() => switchMode(false)} title="用本机规则回答，不请求模型">
-          <Laptop size={14}/>本机规则
-        </button>
-        <button type="button" aria-pressed={useModel} onClick={() => switchMode(true)} title="使用所选模型对话">
-          <Sparkles size={14}/>AI 模型
-        </button>
-      </div> : !localReport && <span className="as-offline"><Laptop size={14}/>本机规则</span>}
-      </div>
-      {stop ? <button className="as-primary" aria-label="停止" title="停止回答" onClick={stop}><Square size={13} fill="currentColor"/></button> :
-      <button className="as-primary" aria-label={localReport ? '本机查询' : useModel ? '发送' : '提问'}
+      <span className="as-toolbar-end" inert={!!stop}>
+        {configured ? <>
+          <button className="as-engine" ref={engines} aria-label="回答方式" aria-expanded={menu === 'engine'} title="这次用谁回答"
+            onClick={() => toggle(menu === 'engine' ? undefined : 'engine')}>{!useModel && <Laptop size={13}/>}<span className="truncate">{useModel ? engine : '本机规则'}</span><ChevronDown size={12}/></button>
+          <AnchoredPopover anchor={engines} open={menu === 'engine'} width={288} align="end" label="回答方式" onClose={() => { toggle(undefined); editModel(undefined); }}>
+            <button className="sg-menu-item w-full" aria-pressed={!useModel} aria-label="本机规则" onClick={() => switchMode(false)}><span className="flex-1 text-left">本机规则<small className="as-hint">不联网，查记录和算时间</small></span>{!useModel && <Check size={14}/>}</button>
+            <button className="sg-menu-item w-full" aria-pressed={useModel} aria-label="AI 模型" onClick={() => switchMode(true)}><span className="min-w-0 flex-1 truncate text-left">{engine}<small className="as-hint">发送给所选模型</small></span>{useModel && <Check size={14}/>}</button>
+            {nextModel === undefined ? <button className="sg-menu-item w-full text-[var(--ink-muted)]" aria-label="选择对话模型" onClick={() => editModel(engine)}>换一个模型</button> :
+              <div className="space-y-2 border-t border-[var(--hairline)] px-1 pt-2 text-xs">
+                <ModelPicker inline draft={{ ...prefs.config, model: nextModel }} change={editModel} secret="" />
+                <button className="as-primary ml-auto" disabled={!nextModel.trim()} onClick={() => switchMode(true, nextModel.trim())}>使用此模型</button>
+              </div>}
+          </AnchoredPopover>
+        </> : !localReport && <span className="as-engine is-static"><Laptop size={13}/>本机规则</span>}
+      </span>
+      {stop ? <button className="as-send" aria-label="停止" title="停止回答" onClick={stop}><Square size={11} fill="currentColor"/></button> :
+      <button className="as-send" aria-label={localReport ? '本机查询' : useModel ? '发送' : '提问'}
         title={localReport ? '在本机查询' : useModel ? '发送给 ' + engine : '本机提问'} disabled={!value.trim()} onClick={() => send(useModel)}>
-        <ArrowUp size={17} strokeWidth={2.4} />
+        <ArrowUp size={16} strokeWidth={2.4} />
       </button>}
     </div>
   </div>;
