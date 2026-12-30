@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { normalize, resolve } from 'node:path';
@@ -68,7 +68,8 @@ const env = await main(`window.__TAURI_INTERNALS__.invoke('agent_env_check').the
   && bridgePath === ${JSON.stringify(normalize(process.argv[2]))})`);
 const check = await main(`window.__TAURI_INTERNALS__.invoke('agent_selftest')`);
 console.log('Installed self-test', { node: process.version, pathsMatch: env, ok: check.ok, tools: check.toolCount, ms: check.millis });
-if (!env || !check.ok || check.toolCount !== 27) throw Error('Installed bridge or self-test failed');
+const expectedToolCount = Object.keys(JSON.parse(readFileSync(resolve('src/test/mcpTools.json'), 'utf8'))).length;
+if (!env || !check.ok || check.toolCount !== expectedToolCount) throw Error('Installed bridge or self-test failed');
 
 // Resolve a running program from a Unicode install path, then decode its icon in WebView2.
 const icon = await main(`(async () => {

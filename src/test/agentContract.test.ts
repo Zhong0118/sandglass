@@ -72,7 +72,7 @@ async function bridge(requests: Request[]) {
   return rows.map(row => row.result);
 }
 
-it('原 27 个工具与新增的 search_tasks 保留名称、读写分类、必填参数、类型和嵌套枚举', async () => {
+it('所有工具保留契约中的名称、读写分类、必填参数、类型和嵌套枚举', async () => {
   const [hello, list] = await bridge([{ method: 'initialize', params: { protocolVersion: '2024-11-05' } }, { method: 'tools/list' }]);
   expect(hello).toMatchObject({ protocolVersion: '2024-11-05', serverInfo: { name: 'sandglass', version: __APP_VERSION__ } });
   expect(hello.instructions).toContain('先读后写');
@@ -284,7 +284,7 @@ it('在线经过应用的读取入口，旧调用省略日期，确认请求不�
   }
 });
 
-it('离线时 18 个动作全部拒写，撤权后读写均拒绝', async () => {
+it('离线时所有写入工具均拒写，撤权后读写均拒绝', async () => {
   const access = join(dir, 'agent-access');
   writeFileSync(access, 'enabled');
   for (const result of await bridge(writes.map(name => call(name)))) {
@@ -298,7 +298,7 @@ it('离线时 18 个动作全部拒写，撤权后读写均拒绝', async () => 
 
 // 与桥一致，macOS 用系统 sqlite3，Windows 离线读取要求 Node 22.13+ 或 23.6+。
 const sqlite = process.platform === 'win32' ? process.getBuiltinModule('node:sqlite') : undefined;
-it.runIf(sqlite || existsSync('/usr/bin/sqlite3'))('离线时 10 个读取工具使用同一快照，标注只读且不修改数据库', async () => {
+it.runIf(sqlite || existsSync('/usr/bin/sqlite3'))('离线时所有读取工具使用同一快照，标注只读且不修改数据库', async () => {
   const dbPath = join(dir, 'sandglass.db');
   const create = 'CREATE TABLE sandglass_kv (key TEXT PRIMARY KEY, value TEXT);';
   const json = JSON.stringify(data);

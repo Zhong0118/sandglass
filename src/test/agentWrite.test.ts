@@ -8,6 +8,7 @@ import { handleAgentRequest } from '../platform/agentService';
 import { timerService } from '../platform/timerService';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { daysFromToday, shiftIso } from '../utils/date';
+import schemas from './mcpTools.json';
 
 const now = new Date(2026, 10, 28, 10, 30);
 const st = () => useSandglassStore.getState();
@@ -90,7 +91,7 @@ describe('工具清单', () => {
         await expect(result, t.name).rejects.not.toThrow(/未知/);
       }
     }
-    expect(AGENT_TOOLS).toHaveLength(28);
+    expect(AGENT_TOOLS).toHaveLength(Object.keys(schemas).length);
     expect(AGENT_INSTRUCTIONS).toContain('先读后写');
   });
 
