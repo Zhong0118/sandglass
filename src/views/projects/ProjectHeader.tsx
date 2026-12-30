@@ -31,6 +31,7 @@ import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { formatHoursShort, isoDateOfTs } from '../../utils/date';
 import { displayUrl } from './shared';
+import { PendingDeliveries } from '../../components/Intake';
 import { HandoffRow, ResumeRow } from './ResumeRow';
 
 export type StudioTab = 'board' | 'milestones' | 'notes' | 'context';
@@ -245,6 +246,7 @@ export function ProjectHeader({ health, onOpenContext, resourceOrigin }: { healt
             </button>
           </div>
         )}
+        <PendingDeliveries projectId={project.id} />
         <HandoffRow project={project} origin={resourceOrigin} />
       </section>
 

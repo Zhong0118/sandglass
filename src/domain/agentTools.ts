@@ -26,7 +26,7 @@ const acceptance = {
   criteria: { type: 'array', description: '完整验收条件；编辑时保留 id，[] 清空，省略保留。勾选日期由流沙记录。',
     items: obj({ id: s('已有条件 id'), title: s('验收条件'), checked: b('勾选或撤销，省略保留原值') }, ['title']) },
   evidence_note_ids: { type: 'array', items: { type: 'string' }, description: '作为证据的本项目笔记 id；[] 取消证据，仍保留笔记关联' },
-  confirm_incomplete: b('仍有条件未勾选时，确认要交付才传 true'),
+  confirm_incomplete: b('兼容旧请求，允许提请核对未勾选条件，仍需本人确认'),
 };
 
 const RUNNING = '（需要流沙正在运行）';
@@ -288,7 +288,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'add_deliverable',
     write: true,
-    description: `给项目加交付物（要交出去的成果），默认挂在当前阶段。交接仅提交 review 待验收${RUNNING}。`,
+    description: `给项目加交付物（要交出去的成果），默认挂在当前阶段。交接仅提交 review 待验收。旧版 delivered 仅登记待确认请求，pending 为 true 时尚未交付，需本人在流沙确认后回读${RUNNING}。`,
     inputSchema: obj(
       {
         project_id: s('项目 id 或名称'),
@@ -305,7 +305,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'update_deliverable',
     write: true,
-    description: `修改交付物的状态、日期、结果说明、名称、所属阶段，以及材料、验收条件和证据。交接仅提交 review 待验收${RUNNING}。`,
+    description: `修改交付物的状态、日期、结果说明、名称、所属阶段，以及材料、验收条件和证据。交接仅提交 review 待验收。旧版 delivered 仅登记待确认请求，pending 为 true 时尚未交付，需本人在流沙确认后回读${RUNNING}。`,
     inputSchema: obj(
       {
         project_id: s('项目 id 或名称'),

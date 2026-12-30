@@ -2,10 +2,11 @@ import { daysFromToday, isoDateOfTs } from '../utils/date';
 import { projectHeaderStatus } from './pageStatus';
 import { phaseOverdueDays } from './phase';
 import { needsFollowUp, archivedProjectIds, inArchivedProject, onHomeTracks } from './projectStatus';
+import type { PendingDelivery } from './intake';
 import type { ProjectHealthItem } from './telemetry';
 import type { Deliverable, Project, Task } from './types';
 
-export type AttentionKind = 'rework' | 'phase_overdue' | 'deliverable_overdue' | 'blocked' | 'deliverable_due' | 'review' | 'revisit' | 'stale';
+export type AttentionKind = 'rework' | 'phase_overdue' | 'deliverable_overdue' | 'blocked' | 'deliverable_due' | 'review' | 'task_review' | 'pending' | 'revisit' | 'stale';
 export interface AttentionReason {
   kind: AttentionKind;
   tone: 'danger' | 'warning' | 'accent';
@@ -13,6 +14,8 @@ export interface AttentionReason {
   tail: string;
   milestoneId?: string;
   deliverableId?: string;
+  taskId?: string;
+  requests?: PendingDelivery[];
   urgency: number;
 }
 export interface AttentionItem {
@@ -21,7 +24,7 @@ export interface AttentionItem {
 }
 
 const priority: Record<AttentionKind, number> = {
-  rework: 0, phase_overdue: 1, deliverable_overdue: 2, blocked: 3, deliverable_due: 4, review: 5, revisit: 6, stale: 7,
+  rework: 0, phase_overdue: 1, deliverable_overdue: 2, blocked: 3, deliverable_due: 4, review: 5, task_review: 5, pending: 5, revisit: 6, stale: 7,
 };
 
 export function compareReasons(a: AttentionReason, b: AttentionReason) {
@@ -42,7 +45,7 @@ export function pauseLabel(pause: NonNullable<Project['attentionPause']>, today:
   return pause.reviewDate < today ? '待回看 · ' + reviewDateLabel(pause.reviewDate, today) : reviewDateLabel(pause.reviewDate, today) + ' 回看';
 }
 
-export function computeAttention(health: ProjectHealthItem[], tasks: Task[], today: string, lookaheadDays: number): AttentionItem[] {
+export function computeAttention(health: ProjectHealthItem[], tasks: Task[], today: string, lookaheadDays: number, requests: PendingDelivery[] = []): AttentionItem[] {
   const items: AttentionItem[] = [];
   for (const item of health) {
     const { project } = item;
@@ -82,7 +85,7 @@ export function computeAttention(health: ProjectHealthItem[], tasks: Task[], tod
           tone: 'danger', urgency: days === null ? 0 : -days });
         continue;
       }
-      if (d.status === 'review') {
+      if (d.status === 'review' && (!d.targetDate || d.targetDate >= today)) {
         reasons.push({ kind: 'review', deliverableId: d.id, head: title + '待验收', tail: '', tone: 'accent', urgency: 0 });
         continue;
       }
@@ -93,9 +96,21 @@ export function computeAttention(health: ProjectHealthItem[], tasks: Task[], tod
       reasons.push({
         kind: days < 0 ? 'deliverable_overdue' : 'deliverable_due', deliverableId: d.id,
         tone: days < 0 ? 'danger' : 'warning', urgency: -days,
-        head: title + (days < 0 ? `已过 ${-days} 天` : dueLabel(days)),
+        head: title + (days < 0 ? `已过 ${-days} 天` : dueLabel(days)) + (d.status === 'review' ? ' · 待验收' : ''),
         tail: pending ? `，还有 ${pending} 项任务没做完` : '',
       });
+    }
+    for (const task of projectTasks) {
+      if (!task.done && task.boardStatus === 'review') reasons.push({
+        kind: 'task_review', taskId: task.id, head: `任务「${task.title}」待核验`, tail: '', tone: 'accent', urgency: 0,
+      });
+    }
+    for (const request of requests) {
+      if (request.projectId !== project.id) continue;
+      const reason = reasons.find(r => r.deliverableId === request.id);
+      if (reason) (reason.requests ??= []).push(request);
+      else reasons.push({ kind: 'pending', deliverableId: request.id, requests: [request],
+        head: `交付「${request.title}」待确认`, tail: '', tone: 'accent', urgency: 0 });
     }
     if (project.status === 'blocked' && (!project.blockedFollowUpDate || needsFollowUp(project.blockedFollowUpDate, today))) {
       const follow = !!project.blockedFollowUpDate;

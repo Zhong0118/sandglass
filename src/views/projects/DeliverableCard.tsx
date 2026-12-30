@@ -16,6 +16,7 @@ import { StatusMark } from '../../components/StatusMark';
 import { countsForProgress, type ProjectWork } from '../../domain/workProgress';
 import { waitersOf } from '../../domain/waiting';
 import { Select } from '../../components/Select';
+import { ReviewSource } from '../../components/Intake';
 import { DELIVERABLE_OPTIONS } from '../../components/statusOptions';
 import { deliverableMaterials, deliverableNotes, isNoteEvidence, type DeliverableInput } from '../../domain/deliverables';
 import type { Deliverable, Project, Task } from '../../domain/types';
@@ -130,6 +131,7 @@ export function DeliverableCard({ project, item: d, tasks, work, waiting, target
           onClick={e => check(e.currentTarget, true)}>查看定稿{d.records && d.records.length > 1 ? ' · ' + d.records.length : ''}</button>}
         <button type="button" aria-label={'交付历程：' + d.title} className="sg-link text-xs"
           onClick={e => { e.currentTarget.focus({ preventScroll: true }); store().showTimeline({ projectId: project.id, cardId: d.id }); }}>历程</button>
+        {canReview && <ReviewSource projectId={project.id} object="delivery" id={d.id} />}
         <Select ref={status} ariaLabel={'交付物验收状态：' + d.title} variant="chip" value={d.status} options={DELIVERABLE_OPTIONS}
           onChange={value => void store().chooseDeliverableStatus(project.id, d.id, value, picked)} />
         {canReview && !showFiles && <button type="button"

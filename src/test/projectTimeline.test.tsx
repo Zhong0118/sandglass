@@ -95,32 +95,41 @@ it('旧清单与同日的已交付状态去重，阶段收尾没有依据时不�
   expect(rows[1]).toMatchObject({ action: 'finish', legacy: true, at: 0, date: '' });
 });
 
-it('后来仅标记已交付，不会覆盖旧版保留的无时间清单，也不重复计数', async () => {
+async function acceptDelivery(result: unknown) {
+  expect(result).toMatchObject({ pending: true });
+  const { pendingId } = result as { pendingId: string };
+  store().openPendingDelivery(pendingId);
+  await store().confirmPendingDelivery(pendingId, { confirmation: { note: '', files: [] } });
+  store().closeDeliveryCheck();
+}
+
+it('后来确认交付，不会覆盖旧版保留的无时间清单，也不重复计数', async () => {
   const old = { id: 'v1', title: '旧版', confirmedAt: null, materials: [], notes: [], note: '' };
   const receipt = { ...old, id: 'v2', confirmedAt: Date.now() };
   useSandglassStore.setState({ projects: [{ ...project, deliverables: [{ ...card, status: 'delivered',
     statusHistory: [old, receipt].map(() => ({ status: 'delivered', date: todayIso() })), records: [old, receipt] }] }] });
   await save('rework', '标题');
-  await handleAgentRequest('update_deliverable', { project_id: project.id, deliverable_id: card.id, status: 'delivered' });
+  await acceptDelivery(await handleAgentRequest('update_deliverable', { project_id: project.id, deliverable_id: card.id, status: 'delivered' }));
   const deliveries = timeline().filter(r => r.action === 'deliver');
-  expect(deliveries.map(r => r.recordId)).toEqual([undefined, 'v2', 'v1']);
+  const id = store().projects[0].deliverables[0].records!.at(-1)!.id;
+  expect(deliveries.map(r => r.recordId)).toEqual([id, 'v2', 'v1']);
   // 部分旧备份只有清单，没有与之对应的日期或状态流水。
   const current = store().projects[0].deliverables[0];
   const restored = { ...project, deliverables: [{ ...current, statusHistory: current.statusHistory.slice(2) }] };
   const recent = store().activity.map(e => ({ ...e, statusIndex: e.statusIndex! - 2 }));
-  expect(projectTimeline(restored, recent).filter(r => r.action === 'deliver').map(r => r.recordId)).toEqual([undefined, 'v2', 'v1']);
+  expect(projectTimeline(restored, recent).filter(r => r.action === 'deliver').map(r => r.recordId)).toEqual([id, 'v2', 'v1']);
 });
 
 it('助手新建默认状态交付物记为新建，首次重交不会给之前的交付再加一条记录', async () => {
   const result = await handleAgentRequest('add_deliverable', { project_id: project.id, title: '主片' }) as { id: string };
   expect(store().activity[0]).toMatchObject({ action: 'create', objectId: result.id });
-  await handleAgentRequest('update_deliverable', { project_id: project.id, deliverable_id: card.id, status: 'delivered' });
+  await acceptDelivery(await handleAgentRequest('update_deliverable', { project_id: project.id, deliverable_id: card.id, status: 'delivered' }));
   await confirm('定稿');
   const deliveries = timeline().filter(r => r.action === 'deliver');
   expect(deliveries).toHaveLength(2);
   const records = store().projects[0].deliverables[0].records!;
   expect(deliveries.map(e => e.recordId)).toEqual([records[1].id, records[0].id]);
-  expect(store().activity.find(e => e.agent && e.objectId === card.id)?.recordId).toBeUndefined();
+  expect(store().activity.find(e => e.agent && e.objectId === card.id)?.recordId).toBe(records[0].id);
 });
 
 it('写盘失败时不显示成功事件，保留的任务改动重试成功后只有一条，交付回退后不留下假清单', async () => {
@@ -392,7 +401,7 @@ it('助手面对同名交付物拒绝写入，ID 优先于名称', async () => {
   expect(store().activity).toHaveLength(0);
   expect(store().tasks[0].waitingOn).toEqual(waitingOn);
   useSandglassStore.setState({ projects: [{ ...project, deliverables: [{ ...card, title: second.id }, second] }] });
-  await update(second.id);
+  await acceptDelivery(await update(second.id));
   expect(store().projects[0].deliverables.map(d => d.status)).toEqual(['review', 'delivered']);
   expect(store().tasks[0].waitingOn).toEqual(waitingOn);
 });

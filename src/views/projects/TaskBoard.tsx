@@ -16,6 +16,7 @@ import { TASK_BOARD_LABEL, type Project, type Task, type TaskBoardStatus } from 
 import { WaitingChip } from '../../components/WaitingChip';
 import { useToday } from '../../hooks/useToday';
 import { useSessionScroll } from '../../hooks/useSessionState';
+import { ReviewSource } from '../../components/Intake';
 import { useSandglassStore } from '../../store/useSandglassStore';
 
 const BOARD_COLS: TaskBoardStatus[] = ['todo', 'doing', 'review', 'done'];
@@ -33,6 +34,30 @@ function BoardDragPreview() {
       </div>}
     </DragOverlay>, document.body,
   );
+}
+
+function ReviewActions({ task }: { task: Task }) {
+  const [returning, setReturning] = useState(false);
+  const [reason, setReason] = useState('');
+  const store = useSandglassStore.getState;
+  return <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+    {task.projectId && <ReviewSource projectId={task.projectId} object="task" id={task.id} />}
+    {returning ? <form className="flex w-full flex-wrap gap-2" onSubmit={e => {
+      e.preventDefault();
+      const latest = store().tasks.find(t => t.id === task.id);
+      if (!latest || latest.done || latest.boardStatus !== 'review') return;
+      void store().updateTask(task.id, { boardStatus: 'doing',
+        ...(reason.trim() && { notes: [latest.notes, '退回原因：' + reason.trim()].filter(Boolean).join('\n') }) });
+    }}>
+      <input autoFocus aria-label="退回原因" placeholder="退回原因（选填）" className="w-full rounded bg-[var(--bg-elevated)] p-1"
+        value={reason} onChange={e => setReason(e.target.value)} />
+      <button type="submit" className="sg-link">确认退回</button>
+      <button type="button" onClick={() => setReturning(false)}>取消</button>
+    </form> : <>
+      <button type="button" className="sg-link" onClick={() => void store().toggleTaskDone(task.id)}>核验通过</button>
+      <button type="button" className="sg-link" onClick={() => setReturning(true)}>退回进行中</button>
+    </>}
+  </div>;
 }
 
 function TaskBoardCard({
@@ -108,6 +133,7 @@ function TaskBoardCard({
         {handle}
       </div>
 
+      {canMove && !task.done && task.boardStatus === 'review' && <ReviewActions task={task} />}
       {wait && <div className="mt-1.5">
         {upstream?.kind === 'deliverable' && projects.some(p => p.id === upstream.projectId && p.deliverables.some(d => d.id === upstream.id))
           ? <button type="button" id={'board-wait-' + task.id} aria-label={'查看等待的交付物：' + task.waitingFor} className="flex max-w-full hover:underline"

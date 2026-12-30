@@ -88,20 +88,22 @@ export function createProjectActions(set: SetStore, get: GetStore, overwriteWith
     return confirmed;
   }
 
-  function prepareDeliverableSave(projectId: string, deliverableId: string | null, patch: DeliverableInput) {
+  function prepareDeliverableSave(projectId: string, deliverableId: string | null, patch: DeliverableInput,
+    pending?: Parameters<ProjectActions['prepareDeliverableSave']>[3]) {
     const p = get().projects.find(project => project.id === projectId);
     if (!p) throw new Error('找不到所属项目');
     if (deliverableId !== null && !p.deliverables.some(d => d.id === deliverableId)) throw new Error('这项交付物已被移除');
-    const id = deliverableId ?? uid('del');
+    const id = deliverableId ?? pending?.id ?? uid('del');
     const notes = get().notes;
-    const draft = writeDeliverable(p, notes, id, patch);
+    const draft = writeDeliverable(p, notes, id, patch, Date.now(), pending?.materials);
     const moves = patch.materials ? sharedMaterialMoves(get().projects, p, draft.project) : [];
     const save = async () => {
       const confirmed = moves.length ? await confirmMoves(moves) : [];
+      pending?.validate();
       if (get().projects.find(project => project.id === projectId) !== p) {
         throw new Error('项目资料已变更，请重新保存');
       }
-      const result = moves.length || get().notes !== notes ? writeDeliverable(p, get().notes, id, patch) : draft;
+      const result = moves.length || get().notes !== notes ? writeDeliverable(p, get().notes, id, patch, Date.now(), pending?.materials) : draft;
       const previous = p.deliverables.find(d => d.id === id);
       if (previous && savingDeliveries.has(previous)) throw new Error('这项交付物正在保存，请稍后重试');
       const released = previous && previous.status !== 'delivered' && result.deliverable.status === 'delivered'
@@ -139,7 +141,8 @@ export function createProjectActions(set: SetStore, get: GetStore, overwriteWith
             pendingActivity: s.pendingActivity.filter(e => !events.includes(e)),
             projects: restore(s.projects, applied.projects, before.projects).map(current => {
               // 同期改名或编辑另一张卡会替换项目对象，仍需撤回尚未保存的这张卡。
-              if (current.id !== projectId || current === p || !previous || !current.deliverables.includes(result.deliverable)) return current;
+              if (current.id !== projectId || current === p || !current.deliverables.includes(result.deliverable)) return current;
+              if (!previous) return pruneMaterials({ ...current, deliverables: current.deliverables.filter(d => d !== result.deliverable) });
               return { ...current, deliverables: current.deliverables.map(d => d === result.deliverable ? previous : d) };
             }),
             tasks: restore(s.tasks, applied.tasks, before.tasks),
@@ -468,6 +471,7 @@ export function createProjectActions(set: SetStore, get: GetStore, overwriteWith
           const statusBar = s.settings.statusBar;
           return {
             projects: unlinkSchedule(remaining, { projectId: id }),
+            pendingDeliveries: s.pendingDeliveries.filter(r => r.projectId !== id),
             tasks: s.tasks.filter(t => !deleteTasks || t.projectId !== id).map(t => {
               let next = t.waitingOn?.projectId === id ? { ...t, waitingOn: null } : t;
               if (t.fromStep && removed.has(t.fromStep.taskId)) next = { ...next, fromStep: undefined };

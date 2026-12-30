@@ -43,9 +43,9 @@ describe('项目关注安排', () => {
   it('回看与返工、验收、阻塞跟进合在一行，原来的事项优先', () => {
     const card = seed.projects[0].deliverables[0];
     const items = reminders({ ...project, status: 'blocked', blockedFollowUpDate: '2026-12-17',
-      deliverables: [{ ...card, status: 'rework' }, { ...card, id: 'two', status: 'review' }] });
+      deliverables: [{ ...card, status: 'rework' }, { ...card, id: 'two', status: 'review', targetDate: '2026-12-17' }] });
     expect(items).toHaveLength(1);
-    expect(items[0].reasons.map(r => r.kind)).toEqual(['rework', 'blocked', 'review', 'revisit']);
+    expect(items[0].reasons.map(r => r.kind)).toEqual(['rework', 'deliverable_overdue', 'blocked', 'revisit']);
   });
 
   it('自动推荐跳过暂缓项目，保留清单、手选、主推和已经开始的专注', () => {

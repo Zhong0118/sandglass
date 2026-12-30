@@ -1,3 +1,5 @@
+import type { DeliveryPreview, PendingDelivery } from '../domain/intake';
+import type { IntakeActions } from './intake';
 import type { StoreApi } from 'zustand';
 import type { ScheduleData, ScheduleRequest } from '../domain/schedule';
 import type { Relocation } from '../domain/localMaterials';
@@ -78,7 +80,7 @@ export interface ResumePrompt extends ResumeLinks {
   draft: string | null;
 }
 
-export interface SandglassStore extends TaskActions, ProjectActions, FocusActions, PersistenceActions, DueActions {
+export interface SandglassStore extends IntakeActions, TaskActions, ProjectActions, FocusActions, PersistenceActions, DueActions {
   phase: 'loading' | 'ready' | 'error';
   error: string | null;
   saveError: string | null;
@@ -146,7 +148,9 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   /** 确认交付 / 修改验收依据的弹窗 */
   timeline: { projectId: string | null; cardId?: string; recordId?: string; agentId?: string; rejected?: boolean } | null;
   showTimeline: (timeline: SandglassStore['timeline']) => void;
-  deliveryCheck: { projectId: string; deliverableId: string; transition?: 'rework' | 'review'; history?: boolean; picked?: string[] } | null;
+  pendingDeliveries: PendingDelivery[];
+  confirmedDeliveries: Map<string, { id: string; recordId: string }>;
+  deliveryCheck: { preview?: DeliveryPreview; projectId: string; deliverableId: string; transition?: 'rework' | 'review'; history?: boolean; picked?: string[] } | null;
   taskDefaults?: Pick<SandglassStore['taskDialog'], 'defaultProjectId' | 'defaultMilestoneId' | 'defaultScheduledDate'>;
   taskDialog: {
     open: boolean;
@@ -324,7 +328,7 @@ export interface ProjectActions {
   toggleMilestone: (projectId: string, milestoneId: string) => Promise<void>;
   deleteMilestone: (projectId: string, milestoneId: string) => Promise<boolean>;
 
-  prepareDeliverableSave: (projectId: string, id: string | null, input: DeliverableInput) => { id: string; needsConfirmation: boolean; save: () => Promise<Deliverable> };
+  prepareDeliverableSave: (projectId: string, id: string | null, input: DeliverableInput, pending?: { id: string; materials: string[]; validate: () => void }) => { id: string; needsConfirmation: boolean; save: () => Promise<Deliverable> };
   addDeliverable: (
     projectId: string,
     input: DeliverableInput & { title: string },

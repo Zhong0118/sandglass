@@ -151,7 +151,8 @@ export function startDay(c: Context) {
       r.kind === 'blocked' ? state(p, c) + '，可先放下' : brief(r.head + r.tail);
     const d = p.deliverables.find(d => d.id === r.deliverableId);
     const m = p.milestones.find(m => m.id === r.milestoneId);
-    add(source(d ? 'deliverable' : m ? 'phase' : 'project', d ?? m ?? p, p.id, why));
+    const task = c.tasks.find(t => t.id === r.taskId && t.projectId === p.id);
+    add(task ? source('task', task, p.id, why) : source(d ? 'deliverable' : m ? 'phase' : 'project', d ?? m ?? p, p.id, why));
   }
   items.forEach(add);
   for (const t of c.tasks) {

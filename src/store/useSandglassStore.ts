@@ -12,6 +12,7 @@ import { currentWindowLabel, desktopBridge, type WindowLabel } from '../platform
 import { IDLE_TIMER, timerService } from '../platform/timerService';
 import { todayIso } from '../utils/date';
 import { createFocusActions } from './focusActions';
+import { createIntakeActions } from './intake';
 import { activitySetter } from './activity';
 import { createPersistence } from './persistence';
 import { createResumeActions, EMPTY_WORK_CONTEXT } from './projectHandoff';
@@ -73,6 +74,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
     view: 'today',
     hyperfocusOpen: false,
     ...EMPTY_WORK_CONTEXT,
+    ...createIntakeActions(set, get),
     homeModeSwitchedAt: 0,
     cmdkOpen: false,
     cmdkSwitch: false,

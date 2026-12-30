@@ -55,7 +55,12 @@ describe('交付物验收', () => {
     expect(list).toEqual([expect.objectContaining({ id: 'report', projectId: 'crm', materials, criteria: [first, second], relatedNoteIds: ['regression'], evidenceNoteIds: ['regression'] })]);
     await expect(write({ title: '不应保存', status: 'delivered' })).rejects.toThrow(/未勾选/);
     expect(card().title).toBe('上线验收报告');
-    await write({ status: 'delivered', confirm_incomplete: true });
+    const pending = await write({ status: 'delivered', confirm_incomplete: true }) as { pendingId: string };
+    expect(pending).toMatchObject({ pending: true, status: 'review' });
+    expect(card().statusHistory).toEqual([]);
+    st().openPendingDelivery(pending.pendingId);
+    await st().confirmPendingDelivery(pending.pendingId, { confirmation: { note: '', files: [] } });
+    expect(card().records).toHaveLength(1);
     // 旧卡没有状态记录：第一次改状态时先记下改之前的状态
     expect(card().statusHistory).toEqual([{ status: 'review', date: todayIso() }, { status: 'delivered', date: todayIso() }]);
     await st().updateDeliverable('crm', 'report', { status: 'delivered', outcomeNote: '已签收' });
@@ -278,7 +283,8 @@ it('同名定稿按 ID 冻结，重载、改名和再次交付不改前次清单
 it('第一次重交旧数据时保留旧依据，不虚构时间或摘要，损坏记录拒绝导入', async () => {
   useSandglassStore.setState(crm());
   const file = deliverableMaterials(project(), card())[1];
-  await write({ status: 'delivered', evidence_note_ids: ['regression'], materials: [{ id: file.id, evidence: true }] });
+  // 模拟旧版已经落盘、尚无验收清单的数据。
+  await st().updateDeliverable('crm', 'report', { status: 'delivered', evidenceNoteIds: ['regression'], materials: [{ id: file.id, evidence: true }] });
   await st().updateDeliverable('crm', 'report', {
     status: 'delivered', evidenceNoteIds: [], materials: [], confirmation: { note: '本次无附件', files: [] },
   });

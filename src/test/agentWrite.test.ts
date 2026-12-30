@@ -385,7 +385,13 @@ describe('写：项目、阶段、交付物', () => {
     const waiter = st().tasks.find(t => t.projectId === p.id && !t.done)!;
     await call('update_task', { task_id: waiter.id, waiting_on: { kind: 'deliverable', id: d.id, project_id: p.id } });
     const u = await call('update_deliverable', { project_id: p.id, deliverable_id: d.id, status: 'delivered', outcome_note: '已提交' });
-    expect(u).toMatchObject({ status: 'delivered', outcomeNote: '已提交' });
+    expect(u).toMatchObject({ status: 'not_started', pending: true, id: d.id });
+    expect(st().tasks.find(t => t.id === waiter.id)?.waitingOn?.id).toBe(d.id);
+    const pending = String(u.pendingId);
+    st().openPendingDelivery(pending);
+    await st().confirmPendingDelivery(pending, { confirmation: { note: '', files: [] } });
+    expect(st().projects[0].deliverables.find(item => item.id === d.id)).toMatchObject({ status: 'delivered', outcomeNote: '已提交' });
+    expect(st().tasks.find(t => t.id === waiter.id)?.waitingOn).toBeNull();
     expect(st().toast).toContain(waiter.title + ' 可以开始了');
   });
 });

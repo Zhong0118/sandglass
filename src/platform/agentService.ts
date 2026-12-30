@@ -29,7 +29,6 @@ import {
   parseWriteNote,
   parseWriteReview,
 } from '../domain/agentWrite';
-import { waitersOf } from '../domain/waiting';
 import { phaseName } from '../domain/phase';
 import type { SandglassSnapshot, TimerSnapshot } from '../domain/types';
 import { useSandglassStore } from '../store/useSandglassStore';
@@ -63,12 +62,16 @@ function savedDeliverable(projectId: string, id: string) {
   if (!project || !item) throw new AgentInputError('交付物已移除');
   return deliverableResult(state, project, item);
 }
-const say = (msg: string) => store().showToast(`本地 Agent ${msg}`);
+const focusing = () => store().timer.running || store().hyperfocusOpen;
+function say(msg: string) {
+  if (!focusing()) store().showToast(`本地 Agent ${msg}`);
+}
 let agentWrites: Promise<void> = Promise.resolve();
 type AgentRequestContext = { generation: number; expiresAt: number; client?: string };
 
 /** 需要用户点确认的操作：把主窗口带到前面，弹出确认，不等结果 */
 function askUser(run: () => Promise<boolean>) {
+  if (focusing()) throw new AgentInputError('正在专注，请结束后再提交需要弹窗确认的操作');
   if (store().confirmDialog) throw new AgentInputError('流沙已有操作待确认，请先处理该弹窗');
   void desktopBridge.showMainWindow().catch(() => {});
   void run().then((changed) => changed ? store().flushPersist() : undefined)
@@ -84,11 +87,14 @@ function phaseResult(projectId: string, milestoneId: string) {
 export async function handleAgentRequest(method: string, args: Record<string, unknown>, context?: AgentRequestContext): Promise<unknown> {
   if (AGENT_READ_METHODS.includes(method)) {
     await agentWrites;
+    // 本人点确认后，等验收清单和等待关系一起落盘再对外返回。
+    if (store().pendingActivity.some(e => e.agent && e.recordId)) await store().flushPersist(true);
     assertAgentAccess(context);
     return runAgentRead(snapshot(), method, args, new Date(), { timer: store().timer });
   }
   if (!AGENT_WRITE_METHODS.includes(method)) throw new AgentInputError(`未知的操作：${method}`);
   const request = agentWrites.then(async () => {
+    if (store().pendingActivity.some(e => e.agent && e.recordId)) await store().flushPersist(true);
     assertAgentAccess(context);
     const result = await runAgentWrite(snapshot(), method, args, agentLabel(context?.client));
     if (!(result && 'pending' in result && result.pending)) {
@@ -230,6 +236,7 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
       const { project, patch, status, reason, pinned, proposal } = parseUpdateProject(snap, args);
       if (pinned !== undefined) patch.pinned = pinned;
       let pending: string | undefined;
+      if (status === 'done' && focusing()) throw new AgentInputError('正在专注，请结束后再提交归档请求');
       if (status === 'done' && store().confirmDialog) throw new AgentInputError('流沙已有操作待确认，请先处理该弹窗');
       const handoff = proposal?.content ? await store().addNote('quick', {
         purpose: 'handoff', projectId: project.id, title: '外部交接', content: proposal.content, refs: proposal.refs,
@@ -279,6 +286,10 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
     case 'update_deliverable': {
       const parsed = method === 'add_deliverable' ? parseAddDeliverable(snap, args) : parseUpdateDeliverable(snap, args);
       const projectId = parsed.project.id;
+      const input = 'deliverable' in parsed ? parsed.patch : parsed.input;
+      if (input.status === 'delivered') {
+        return store().enqueueDelivery(parsed.project, 'deliverable' in parsed ? parsed.deliverable.id : null, input, agent);
+      }
       const change = 'deliverable' in parsed
         ? write.prepareDeliverableSave(projectId, parsed.deliverable.id, parsed.patch)
         : write.prepareDeliverableSave(projectId, null, parsed.input);
@@ -287,9 +298,7 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
         return { id: change.id, projectId, pending: true, message: '请在流沙确认共享资料的位置变更，不必重复提交。' };
       }
       const saved = await change.save();
-      const released = 'deliverable' in parsed && parsed.deliverable.status !== 'delivered' && saved.status === 'delivered'
-        && waitersOf('deliverable', saved.id, snap.tasks, projectId).length > 0;
-      if (!released) say(`${method === 'add_deliverable' ? '添加' : '更新'}了交付物「${saved.title}」`);
+      say(`${method === 'add_deliverable' ? '添加' : '更新'}了交付物「${saved.title}」`);
       return savedDeliverable(projectId, saved.id);
     }
 

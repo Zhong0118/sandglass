@@ -122,7 +122,7 @@ export function isNoteEvidence(note: NoteItem, id: string) {
 }
 
 /** 只传 ID 时绑定原件；携带材料字段时新增或编辑，同一目标复用已有记录。 */
-function bindMaterial(resources: Resources, input: MaterialBinding, legacyId?: string): string {
+function bindMaterial(resources: Resources, input: MaterialBinding, legacyId?: string, reservedId?: string): string {
   if (!('kind' in input)) {
     if (!resources.links.some(l => l.id === input.id) && !resources.localPaths.some(p => p.id === input.id)) {
       throw new Error('这条材料已移除，请重新选择');
@@ -143,7 +143,7 @@ function bindMaterial(resources: Resources, input: MaterialBinding, legacyId?: s
   const matching = all.find(m => materialKey(m.kind, m.value) === target && m.id !== current?.id);
   if (!current && matching) return matching.id;
   if (current && matching && materialKey(current.kind, current.value) !== target) throw new Error('项目里已有这个目标，请选择已有材料');
-  let id = current?.id ?? legacyId ?? uid('mat');
+  let id = current?.id ?? legacyId ?? reservedId ?? uid('mat');
   if (legacyId) {
     let n = 1;
     while (all.some(m => m.id === id)) id = legacyId + '-' + n++;
@@ -253,7 +253,7 @@ function updatedCriteria(d: Deliverable, input: CriterionInput[], date: string) 
   });
 }
 /** 校验和生成整个变更后一次写入。记录实际状态变化，修改材料或成果说明不会刷新验收日期。 */
-export function writeDeliverable(project: Project, notes: NoteItem[], id: string, input: DeliverableInput, now = Date.now()) {
+export function writeDeliverable(project: Project, notes: NoteItem[], id: string, input: DeliverableInput, now = Date.now(), materialIds?: string[]) {
   const date = todayIso(new Date(now));
   const old = project.deliverables.find(d => d.id === id);
   const d: Deliverable = old ? { ...old } : { id, title: '', status: 'not_started', milestoneId: null, targetDate: null,
@@ -287,8 +287,9 @@ export function writeDeliverable(project: Project, notes: NoteItem[], id: string
   const pool = { links: project.links, localPaths: project.localPaths };
   if (input.materials) {
     const seen = new Set<string>();
-    d.materialRefs = input.materials.map(m => {
-      const resourceId = bindMaterial(pool, m);
+    d.materialRefs = input.materials.map((m, i) => {
+      const resourceId = bindMaterial(pool, m, undefined, materialIds?.[i]);
+      if (materialIds && materialIds[i] !== resourceId) throw new Error('材料已变化，请重新核对');
       if (seen.has(resourceId)) throw new Error('同一份材料只需添加一次');
       seen.add(resourceId);
       return { id: resourceId, evidence: m.evidence ?? old?.materialRefs.find(r => r.id === resourceId)?.evidence ?? false };

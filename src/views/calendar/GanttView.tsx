@@ -109,9 +109,10 @@ export function GanttView({ tabs }: { tabs: ReactNode }) {
     () => computeProjectHealth(projects, tasks, focusSessions),
     [focusSessions, projects, tasks],
   );
+  const requests = useSandglassStore(s => s.pendingDeliveries);
   const attention = useMemo(
-    () => new Map(computeAttention(allHealth, tasks, today, deliverableLookaheadDays).map(({ health, reasons }) => [health.project.id, reasons[0]])),
-    [allHealth, tasks, today, deliverableLookaheadDays],
+    () => new Map(computeAttention(allHealth, tasks, today, deliverableLookaheadDays, requests).map(({ health, reasons }) => [health.project.id, reasons[0]])),
+    [allHealth, tasks, today, deliverableLookaheadDays, requests],
   );
   const doneCount = allHealth.filter((h) => h.project.status === 'done').length;
   const healthList = showDone ? allHealth : allHealth.filter((h) => h.project.status !== 'done');

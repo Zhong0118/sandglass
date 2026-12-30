@@ -4,8 +4,9 @@ import { motion, type Variants } from 'framer-motion';
 import { ArrowRight, CalendarClock, ChevronDown, ChevronRight, CircleCheck, CirclePause, FolderKanban } from 'lucide-react';
 import { replaceSessionState } from '../../hooks/useSessionState';
 import { AttentionPlanButton, PauseActions } from '../../components/AttentionPlan';
+import { PendingRow, ReviewSource } from '../../components/Intake';
 import { EmptyState } from '../../components/EmptyState';
-import { computeAttention, pauseLabel, type AttentionItem } from '../../domain/attention';
+import { computeAttention, pauseLabel, type AttentionItem, type AttentionReason } from '../../domain/attention';
 import { onHomeTracks } from '../../domain/projectStatus';
 import { resumeTaskOf } from '../../domain/resume';
 import type { ProjectHealthItem, TodayStats } from '../../domain/telemetry';
@@ -59,13 +60,31 @@ function PauseDetail({ project, today, withTitle }: { project: Project; today: s
 function AttentionRow({ item, tasks, first, today }: { item: AttentionItem; tasks: Task[]; first: boolean; today: string }) {
   const { project } = item.health;
   const [reason, ...others] = item.reasons.filter(r => r.kind !== 'revisit');
-  const openProject = useSandglassStore((s) => s.openProject);
+  const [expanded, setExpanded] = useState(false);
+  const openProject = useSandglassStore(s => s.openProject);
+  const style = { borderTop: first ? undefined : borderTop };
+  if (!reason) return <div style={style}><PauseDetail project={project} today={today} withTitle /></div>;
+  return <div className="space-y-2 px-4 py-3" style={style}>
+    <div className="flex items-baseline gap-2">
+      <button type="button" onClick={() => openProject(project.id)} className="truncate text-left text-[13px] font-semibold hover:text-[var(--accent-ink)]">
+        {project.title}
+      </button>
+      {!!others.length && <button type="button" className="sg-link shrink-0 text-xs" aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)} title={others.map(r => r.head).join('\n')}>{expanded ? '收起' : `另有 ${others.length} 处`}</button>}
+    </div>
+    {(expanded ? [reason, ...others] : [reason]).map(r =>
+      <ReasonRow key={r.kind + (r.taskId ?? r.deliverableId ?? r.milestoneId ?? '')} reason={r} project={project} tasks={tasks} />)}
+    {project.attentionPause && <PauseDetail project={project} today={today} />}
+  </div>;
+}
+
+function ReasonRow({ reason, project, tasks }: { reason: AttentionReason; project: Project; tasks: Task[] }) {
+  const openProject = useSandglassStore(s => s.openProject);
   const openPhaseSlip = useSandglassStore((s) => s.openPhaseSlip);
   const openDeliverable = useSandglassStore((s) => s.openDeliverable);
   const startFocus = useSandglassStore((s) => s.startFocus);
   const timer = useSandglassStore(s => s.timer);
-  const style = { borderTop: first ? undefined : borderTop };
-  if (!reason) return <div style={style}><PauseDetail project={project} today={today} withTitle /></div>;
+  const review = project.deliverables.some(d => d.id === reason.deliverableId && d.status === 'review');
   const resume = reason.kind === 'stale' && !timerIsActive(timer) ? resumeTaskOf(project, tasks) : null;
   const resumeTask = resume?.waitingFor ? null : resume;
   let label = '打开项目';
@@ -78,39 +97,31 @@ function AttentionRow({ item, tasks, first, today }: { item: AttentionItem; task
     const cardId = reason.deliverableId;
     label = '看返工原因';
     onClick = () => useSandglassStore.getState().showTimeline({ projectId: project.id, cardId, rejected: true });
+  } else if (reason.taskId) {
+    const id = reason.taskId;
+    label = '去核验';
+    onClick = () => useSandglassStore.getState().openRecord('task', id);
   } else if (reason.deliverableId) {
     const id = reason.deliverableId;
-    label = reason.kind === 'review' ? '去验收' : '看交付物';
+    label = review ? '去验收' : '看交付物';
     onClick = () => openDeliverable(project.id, id);
   } else if (resumeTask) {
     label = '接着做';
     onClick = () => void startFocus(resumeTask.id, 'pomodoro', undefined, timer.revision);
   }
 
-  return (
-    <div className="px-4 py-3" style={style}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="min-w-0 flex-1 basis-[11.5rem] border-l-[3px] pl-2.5" style={{ borderColor: project.color }}>
-          <button type="button" onClick={() => openProject(project.id)} className="block max-w-full truncate text-left text-[13px] font-semibold hover:text-[var(--accent-ink)]">
-            {project.title}
-          </button>
-          <div className="mt-0.5 flex min-w-0 items-baseline gap-1.5 text-[12.5px]" style={{ color: 'var(--ink-secondary)' }}>
-            <span className="line-clamp-2 min-w-0 break-words" title={reason.head + reason.tail}>
-              <span className="font-semibold" style={{ color: reason.tone === 'accent' ? 'var(--accent-ink)' : `var(--${reason.tone})` }}>{reason.head}</span>{reason.tail}
-            </span>
-            {others.length > 0 && (
-              <span className="shrink-0 text-[12px]" style={{ color: 'var(--ink-muted)' }} title={others.map((r) => r.head).join('\n')}>另有 {others.length} 处</span>
-            )}
-          </div>
-        </div>
-        <div className="ml-auto flex shrink-0 items-center gap-4">
-          <RowAction urgent={reason.tone === 'danger'} onClick={onClick} title={resumeTask ? `接着做：${resumeTask.title}` : undefined}>{label}</RowAction>
-          {reason.kind === 'stale' && <AttentionPlanButton project={project} pause />}
-        </div>
+  return <div className="border-l-[3px] pl-2.5" style={{ borderColor: project.color }}>
+    {reason.kind !== 'pending' && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-[var(--ink-secondary)]">
+      <div className="min-w-0 flex-1 basis-[11.5rem] break-words">
+        <span className="font-semibold" style={{ color: reason.tone === 'accent' ? 'var(--accent-ink)' : `var(--${reason.tone})` }}>{reason.head}</span>{reason.tail}
+        {reason.taskId && <ReviewSource projectId={project.id} object="task" id={reason.taskId} />}
+        {review && reason.deliverableId && <ReviewSource projectId={project.id} object="delivery" id={reason.deliverableId} />}
       </div>
-      {project.attentionPause && <PauseDetail project={project} today={today} />}
-    </div>
-  );
+      <RowAction urgent={reason.tone === 'danger'} onClick={onClick} title={resumeTask ? `接着做：${resumeTask.title}` : undefined}>{label}</RowAction>
+      {reason.kind === 'stale' && <AttentionPlanButton project={project} pause />}
+    </div>}
+    {reason.requests?.map(request => <PendingRow key={request.pendingId} request={request} />)}
+  </div>;
 }
 
 /** 首页最多列几项快到期的到期事项（F8） */
@@ -153,7 +164,8 @@ interface AttentionColumnProps {
 export function AttentionColumn({ health, tasks, todayStats, lookaheadDays, variants }: AttentionColumnProps) {
   const jumpTo = useSandglassStore((s) => s.jumpTo);
   const openProject = useSandglassStore((s) => s.openProject);
-  const items = useMemo(() => computeAttention(health, tasks, todayStats.todayDate, lookaheadDays), [health, tasks, todayStats.todayDate, lookaheadDays]);
+  const requests = useSandglassStore(s => s.pendingDeliveries);
+  const items = useMemo(() => computeAttention(health, tasks, todayStats.todayDate, lookaheadDays, requests), [health, tasks, todayStats.todayDate, lookaheadDays, requests]);
   const dueItems = useSandglassStore((s) => s.dueItems);
   const showDue = useDevice(s => s.prefs.due);
   const due = useMemo(

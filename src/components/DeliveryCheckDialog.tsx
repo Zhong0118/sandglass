@@ -9,7 +9,8 @@ import { useDialogCancel } from '../hooks/useDialogKeyboard';
 import { isTauriRuntime } from '../data/repository';
 import { releaseUnclaimedCopies } from '../store/deliveryCopies';
 import { deliverySize, imageType } from '../domain/delivery';
-import { deliverableMaterials, deliverableNotes, isNoteEvidence, materialName } from '../domain/deliverables';
+import { deliverableMaterials, deliverableNotes, isNoteEvidence, materialName, type DeliverableInput } from '../domain/deliverables';
+import type { PendingDelivery } from '../domain/intake';
 import type { Deliverable, FileStamp, NoteItem, Project } from '../domain/types';
 import { captureDelivery, fileStamp, targetFor } from '../platform/delivery';
 import { materialMessage } from '../platform/materials';
@@ -18,8 +19,8 @@ import { useSandglassStore } from '../store/useSandglassStore';
 export function DeliveryCheckDialog() {
   const check = useSandglassStore(s => s.deliveryCheck);
   const closeCheck = useSandglassStore(s => s.closeDeliveryCheck);
-  const notes = useSandglassStore(s => s.notes);
-  const project = useSandglassStore(s => check && s.projects.find(p => p.id === check.projectId));
+  const notes = useSandglassStore(s => check?.preview?.notes ?? s.notes);
+  const project = useSandglassStore(s => check && (check.preview?.project ?? s.projects.find(p => p.id === check.projectId)));
   const card = project?.deliverables.find(d => d.id === check?.deliverableId);
   const close = useDialogCancel(!!card, closeCheck);
   const operation = useRef<AbortController | null>(null);
@@ -41,7 +42,7 @@ export function DeliveryCheckDialog() {
             useSandglassStore.getState().showTimeline({ projectId: project.id, cardId: card.id, recordId });
           }}
           repeat={() => useSandglassStore.getState().openDeliveryCheck(project.id, card.id)} />
-      : <CheckBody initial={check?.picked} key={card.id} project={project} card={card} notes={notes} operation={operation} close={close} />)}
+      : <CheckBody request={check?.preview?.request} initial={check?.picked} key={check?.preview?.request.pendingId ?? card.id} project={project} card={card} notes={notes} operation={operation} close={close} />)}
   </Dialog>;
 }
 
@@ -88,12 +89,13 @@ function toggled(prev: Set<string>, id: string) {
   return next;
 }
 
-function CheckBody({ project, card, notes, operation, close, initial }: {
+function CheckBody({ project, card, notes, operation, close, initial, request }: {
+  request?: PendingDelivery;
   initial?: string[];
   project: Project; card: Deliverable; notes: NoteItem[]; operation: RefObject<AbortController | null>; close: () => void;
 }) {
   const get = useSandglassStore.getState;
-  const again = !!card.records?.length || card.status === 'delivered';
+  const again = !!card.records?.length || (!request && card.status === 'delivered');
   const [busy, setBusy] = useState(false);
   const [verified, setVerified] = useState(new Set<string>());
   const unchecked = card.criteria.filter(c => !c.checkedOn);
@@ -111,8 +113,8 @@ function CheckBody({ project, card, notes, operation, close, initial }: {
     card.milestoneId, card.criteria.filter(c => c.checkedOn), materials, related.map(n => [n.id, n.updatedAt, isNoteEvidence(n, card.id)])]);
   const [startedWith] = useState(basis);
   const stale = !busy && startedWith !== basis;
-  const [picked, setPicked] = useState(() => new Set(initial ?? (again ? [] : materials.filter(m => m.evidence).map(m => m.id))));
-  const [noteIds, setNoteIds] = useState(() => new Set(again ? [] : related.filter(n => isNoteEvidence(n, card.id)).map(n => n.id)));
+  const [picked, setPicked] = useState(() => new Set(initial ?? (again && !request ? [] : materials.filter(m => m.evidence).map(m => m.id))));
+  const [noteIds, setNoteIds] = useState(() => new Set(again && !request ? [] : related.filter(n => isNoteEvidence(n, card.id)).map(n => n.id)));
   const [kept, setKept] = useState(new Set<string>());
   const [note, setNote] = useState('');
   const [layout, setLayout] = useState<'list' | 'grid'>('list');
@@ -170,15 +172,17 @@ function CheckBody({ project, card, notes, operation, close, initial }: {
       const captured = await captureDelivery(requests, controller.signal);
       created = captured.created;
       if (controller.signal.aborted) throw 'cancelled';
-      if (get().projects.find(p => p.id === project.id) !== project || get().notes !== notes)
+      if (!request && (get().projects.find(p => p.id === project.id) !== project || get().notes !== notes))
         throw new Error('项目或笔记有变化，请重新核对');
-      await get().updateDeliverable(project.id, card.id, {
+      const choices: DeliverableInput = {
         status: 'delivered', confirmIncomplete: true,
         criteria: verified.size ? card.criteria.map(c => ({ id: c.id, title: c.title, checked: !!c.checkedOn || verified.has(c.id) })) : undefined,
         materials: card.materialRefs.map(ref => ({ id: ref.id, evidence: picked.has(ref.id) })),
         evidenceNoteIds: related.filter(n => noteIds.has(n.id)).map(n => n.id),
         confirmation: { note, files: captured.files },
-      });
+      };
+      if (request) await get().confirmPendingDelivery(request.pendingId, choices);
+      else await get().updateDeliverable(project.id, card.id, choices);
       close();
     } catch (err) {
       await releaseUnclaimedCopies(get, created);
@@ -202,6 +206,12 @@ function CheckBody({ project, card, notes, operation, close, initial }: {
       <DeliveryClose disabled={busy} close={close} />
     </div>
     <fieldset disabled={busy || stale} className="@container min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto px-5 pb-4 text-xs">
+      {request && <div className="space-y-1 break-words">
+        <p>{request.agent} 提请{request.create ? '新增并交付' : '交付'}，确认后才生效</p>
+        <p>目标日期 · {card.targetDate || '未设置'} · 阶段 · {stage?.title || '未分阶段'}</p>
+        <p>交付结果 · {card.outcomeNote || '未填写'}</p>
+        {card.criteria.filter(c => c.checkedOn).map(c => <p key={c.id}>已勾选 · {c.title}</p>)}
+      </div>}
       {!!unchecked.length && <div>
         {open.length ? <p className="flex items-center gap-1.5 text-[var(--warning)]"><AlertTriangle size={13} />
           还有 {open.length} 条验收条件没勾，直接交付会保留未勾选状态

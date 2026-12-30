@@ -103,7 +103,8 @@ function FoldedSummary({ rows, onPick }: { rows: ProjectHealthItem[]; onPick: (i
   const tasks = useSandglassStore(s => s.tasks);
   const days = useSandglassStore(s => s.settings.deliverableLookaheadDays);
   const { minutes, range } = groupSummary(rows);
-  const risks = computeAttention(rows, tasks, todayIso(), days);
+  const requests = useSandglassStore(s => s.pendingDeliveries);
+  const risks = computeAttention(rows, tasks, todayIso(), days, requests);
   return <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 pl-6 text-[12px] text-[var(--ink-muted)]">
     <span className="font-mono-num">{range}</span><span>投入 {formatHoursShort(minutes)}</span>
     {risks.length > 0 && <button type="button" className="sg-link" onClick={() => onPick(risks[0].health.project.id)}

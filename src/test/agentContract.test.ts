@@ -160,6 +160,18 @@ it('在线经过应用的读取入口，旧调用省略日期，确认请求不�
     expect(useSandglassStore.getState().confirmDialog).toBeTruthy();
     expect(useSandglassStore.getState().tasks).toEqual(data.tasks);
     const claude = { method: 'initialize', params: { clientInfo: { name: 'Claude Code' } } };
+    const legacy = { ...project, status: 'delivered', confirm_incomplete: true, outcome_note: '终稿' };
+    const [, added, updated] = await bridge([claude, call('add_deliverable', { ...legacy, title: '附录' }),
+      call('update_deliverable', { ...legacy, deliverable_id: 'form' })]);
+    const queued = useSandglassStore.getState().pendingDeliveries;
+    expect(queued).toHaveLength(2);
+    for (const [result, status] of [[added, null], [updated, 'review']]) {
+      const body = JSON.parse(result.content[0].text);
+      expect(body).toMatchObject({ projectId, pending: true, status, message: '尚未交付，请在流沙确认后回读。' });
+      expect(queued).toContainEqual(expect.objectContaining({ id: body.id, pendingId: body.pendingId, agent: 'Claude Code' }));
+    }
+    expect(useSandglassStore.getState().projects).toEqual(data.projects);
+    expect(useSandglassStore.getState().confirmDialog).toBeTruthy();
     const [, linked] = await bridge([claude, call('add_task', { ...project, title: '复算', deliverable_id: 'pdf' })]);
     const task = JSON.parse(linked.content[0].text);
     expect(task).toMatchObject({ projectId, deliverableId: 'pdf' });
