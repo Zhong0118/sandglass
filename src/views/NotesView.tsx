@@ -1,16 +1,17 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { NoteHistory } from '../components/NoteHistory';
 import { NotePreview } from '../components/NotePreview';
 import { Segmented } from '../components/Segmented';
 import { NoteEditor } from '../components/NoteEditor';
-import { Pin, EyeOff, Plus, Trash2, ExternalLink, BookOpen, FlaskConical, FileText, Users, ChevronDown, NotebookPen, SearchX, PanelLeftOpen, PanelLeftClose } from 'lucide-react';
+import { Pin, EyeOff, Plus, Search, Trash2, ExternalLink, BookOpen, FlaskConical, FileText, Users, ChevronDown, NotebookPen, SearchX, PanelLeftOpen, PanelLeftClose } from 'lucide-react';
 import {
   NOTE_TEMPLATE_LABEL,
   READING_STATUS_LABEL,
   type NoteItem,
   type NoteTemplate,
+  type Project,
   type ReadingStatus,
 } from '../domain/types';
 import { desktopBridge } from '../platform/desktop';
@@ -21,6 +22,7 @@ import { ResizeHandle } from '../components/ResizeHandle';
 import { useLocalPref } from '../hooks/useLocalPref';
 import { clampWidth, isWidthIn, type SidebarSize } from '../utils/resizable';
 import { useSessionState } from '../hooks/useSessionState';
+import { useToday } from '../hooks/useToday';
 import { useSandglassStore } from '../store/useSandglassStore';
 import { formatTimeHHMM, isoDateOfTs } from '../utils/date';
 import { EmptyState } from '../components/EmptyState';
@@ -54,8 +56,16 @@ const NOTE_LIST: SidebarSize = { rail: 220, min: 220, max: 420 };
 const NOTE_LIST_DEFAULT = 276;
 const isNoteListWidth = isWidthIn(NOTE_LIST);
 
+/** 交接有自己的分组，不参与置顶 */
+const isPinned = (n: NoteItem) => !!n.pinned && n.purpose !== 'handoff';
+
+const PINNED = '置顶';
+
 /** 选中标记：只取直线段，上下各让出一个圆角，不跟着弧度弯 */
 const selectedBar = { top: 'max(var(--radius-md), 6px)', bottom: 'max(var(--radius-md), 6px)', background: 'var(--accent)' };
+
+/** 列表顶上的筛选和排序是次要控件，只留文字 */
+const quietSelect = { color: 'var(--ink-muted)', fontWeight: 500 };
 
 /** 笔记标题：长标题自动换行（最多 3 行后滚动），不再被右侧控件挤成截断 */
 function NoteTitle({ value, onChange }: { value: string; onChange: (title: string) => void }) {
@@ -92,17 +102,95 @@ function NoteTitle({ value, onChange }: { value: string; onChange: (title: strin
       }}
       aria-label="笔记标题"
       placeholder="笔记标题"
-      className="sg-display max-h-[5.4em] min-w-0 flex-1 basis-full @min-[500px]:basis-0 resize-none overflow-y-auto bg-transparent py-0.5 text-[18px] leading-[1.35] outline-none"
+      className="sg-display max-h-[5.4em] min-w-0 flex-1 basis-full @min-[600px]:basis-0 resize-none overflow-y-auto bg-transparent py-0.5 text-[18px] leading-[1.35] outline-none"
       style={{ color: 'var(--ink-primary)' }}
     />
   );
 }
+
+/** 一行笔记。改正文时只重画正在编辑的那行 */
+const NoteRow = memo(function NoteRow({ note: n, project: proj, isSel, group, heading, first, sortBy, order, today, select }: {
+  note: NoteItem; project?: Project; isSel: boolean; group: string | null; heading: string | null; first: boolean;
+  sortBy: NoteSort; order: string; today: string; select: (id: string) => void;
+}) {
+  const stamp = sortBy === 'created' ? n.createdAt : n.updatedAt;
+  const pinned = isPinned(n);
+  return (
+    <motion.div layout="position" layoutDependency={order} className="flex flex-col"
+      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}>
+      {heading && (
+        <div className={`sg-label flex items-center gap-1.5 px-3 pb-1 ${first ? 'pt-1' : 'pt-3'}`}>
+          {(sortBy === 'project' || heading === PINNED) && (
+            <span className="grid w-[13px] shrink-0 place-items-center">
+              {heading === PINNED ? <Pin size={12} aria-hidden="true" /> : (
+                <span className="h-1.5 w-1.5 rounded-[var(--radius-dot)]" style={{ background: proj?.color ?? 'var(--hairline-strong)' }} />
+              )}
+            </span>
+          )}
+          <span className="truncate">{heading}</span>
+        </div>
+      )}
+      <div className="group/row relative">
+        <button
+          onClick={() => select(n.id)}
+          aria-current={isSel || undefined}
+          className="relative block w-full rounded-[var(--radius-md)] px-3 py-2.5 text-left transition-colors group-hover/row:bg-[var(--bg-hover)]"
+          style={{
+            background: isSel ? 'var(--bg-surface)' : undefined,
+            boxShadow: isSel ? 'var(--shadow-card)' : undefined,
+          }}
+        >
+          {isSel && (
+            <span
+              aria-hidden="true"
+              className="absolute left-0 w-[2px]"
+              style={selectedBar}
+            />
+          )}
+          <div className={`flex items-center gap-1.5 text-[13px] font-medium ${pinned ? 'pr-5' : n.purpose === 'handoff' ? '' : 'group-hover/row:pr-5 group-has-[:focus-visible]/row:pr-5'}`}
+            style={{ color: 'var(--ink-primary)' }}>
+            <span className="shrink-0" style={{ color: 'var(--ink-muted)' }}>
+              {TEMPLATES.find((t) => t.key === n.template)?.icon}
+            </span>
+            <span className="min-w-0 flex-1 truncate">{n.title || '未命名笔记'}</span>
+            {n.private && <EyeOff size={12} aria-label="对 AI 和 MCP 隐藏" className="shrink-0 text-[var(--ink-muted)]" />}
+          </div>
+          {/* 与标题文字左对齐，组标题写过的不再重复 */}
+          <div className="num mt-1 flex items-center justify-between gap-2 pl-[19px] text-[12px]" style={{ color: 'var(--ink-muted)' }}>
+            <span className="flex min-w-0 items-center gap-1.5">
+              {proj && group !== proj.title ? (
+                <>
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]" style={{ background: proj.color }} />
+                  <span className="truncate">{proj.title}</span>
+                </>
+              ) : (
+                group !== NOTE_TEMPLATE_LABEL[n.template] && NOTE_TEMPLATE_LABEL[n.template]
+              )}
+            </span>
+            <span className="shrink-0" title={`${isoDateOfTs(stamp)} ${formatTimeHHMM(stamp)}`}>
+              {isoDateOfTs(stamp) === today ? formatTimeHHMM(stamp) : isoDateOfTs(stamp).slice(5)}
+            </span>
+          </div>
+        </button>
+        {n.purpose !== 'handoff' && (
+          <button type="button" aria-label="置顶" aria-pressed={pinned} title={pinned ? '取消置顶' : '置顶'}
+            onClick={() => void useSandglassStore.getState().updateNote(n.id, { pinned: !pinned })}
+            className={`sg-icon-btn absolute right-2 top-2 h-6 w-6 hover:text-[var(--accent-ink)] aria-pressed:bg-transparent ${pinned
+              ? '' : 'opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100'}`}>
+            <Pin size={12} />
+          </button>
+        )}
+      </div>
+    </motion.div>
+  );
+});
 
 export function NotesView() {
   const [listWidth, setListWidth] = useLocalPref('sandglass.notes.listWidth', NOTE_LIST_DEFAULT, isNoteListWidth);
   const [listPreview, setListPreview] = useState<number | null>(null);
   const listW = listPreview ?? listWidth;
   const { notes, projects, addNote, updateNote, deleteNote, pendingNoteId, pendingNoteEdit, pendingNoteReturn, consumePendingNote, openDeliverable } = useSandglassStore();
+  const today = useToday();
   const serviceButton = useRef<HTMLButtonElement>(null);
   // 选中的笔记、筛选、搜索词、编辑模式换页再回来还在（S3）
   const [filter, setFilter] = useSessionState<'all' | NoteTemplate>('notes.filter', 'all');
@@ -152,7 +240,7 @@ export function NotesView() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = notes
-      .filter(n => listMode === 'all' || (n.pinned && n.purpose !== 'handoff'))
+      .filter(n => listMode === 'all' || isPinned(n))
       .filter((n) => filter === 'all' || n.template === filter)
       .filter((n) => !q || n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q));
     const byTime = (a: NoteItem, b: NoteItem) =>
@@ -160,19 +248,21 @@ export function NotesView() {
     const projectRank = (n: NoteItem) => (n.projectId && projectById.has(n.projectId) ? projectById.get(n.projectId)!.order : Number.MAX_SAFE_INTEGER);
     const typeRank = (n: NoteItem) => TEMPLATES.findIndex((t) => t.key === n.template);
     return list.sort((a, b) => {
-      if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+      if (isPinned(a) !== isPinned(b)) return isPinned(a) ? -1 : 1;
       if (sortBy === 'project') return projectRank(a) - projectRank(b) || byTime(a, b);
       if (sortBy === 'type') return typeRank(a) - typeRank(b) || byTime(a, b);
       return byTime(a, b);
     });
   }, [filter, listMode, notes, projectById, query, sortBy]);
-  /** 按项目 / 类型排序时，在每组第一条前插入组标题 */
+  /** 按项目 / 类型排序时，在每组第一条前插入组标题。「全部」里置顶的自成一组，同一个项目不会出现两次标题 */
   const groupOf = (n: NoteItem): string | null => {
+    if ((sortBy !== 'project' && sortBy !== 'type') || n.purpose === 'handoff') return null;
+    if (listMode === 'all' && isPinned(n)) return PINNED;
     if (sortBy === 'project') return n.projectId && projectById.has(n.projectId) ? projectById.get(n.projectId)!.title : '未关联项目';
-    if (sortBy === 'type') return NOTE_TEMPLATE_LABEL[n.template];
-    return null;
+    return NOTE_TEMPLATE_LABEL[n.template];
   };
 
+  const inMode = listMode === 'all' ? notes : notes.filter(isPinned);
   const ordinary = filtered.filter(n => n.purpose !== 'handoff');
   const handoffs = filtered.filter(n => n.purpose === 'handoff');
   const searching = !!query.trim();
@@ -200,72 +290,21 @@ export function NotesView() {
     void updateNote(activeNote.id, patch);
   };
 
-  const handleCreate = async (tpl: NoteTemplate) => {
-    const created = await addNote(tpl);
+  const handleCreate = async (tpl: NoteTemplate, pinned = false) => {
+    const created = await addNote(tpl, { pinned });
     setSelectedId(created.id);
-    setListMode('all');
+    setListMode(pinned ? 'pinned' : 'all');
     setFilter('all');
     setCreateMenuOpen(false);
   };
 
+  // 只有置顶变了才让列表滑动重排，搜索、筛选和换排序直接换
+  const pinnedOrder = ordinary.filter(isPinned).map(n => n.id).join();
   const noteRow = (n: NoteItem, idx: number, list: NoteItem[]) => {
-    const isSel = activeNote?.id === n.id;
     const group = groupOf(n);
-    const previous = list[idx - 1];
-    const showGroup = group !== null && (!previous || groupOf(previous) !== group);
-    const proj = n.projectId ? projectById.get(n.projectId) : undefined;
-    const stamp = sortBy === 'created' ? n.createdAt : n.updatedAt;
     return (
-      <div key={n.id} className="flex flex-col">
-        {showGroup && (
-          <div className="sg-label flex items-center gap-1.5 px-3 pb-1 pt-3 first:pt-1">
-            {sortBy === 'project' && (
-              <span className="h-1.5 w-1.5 rounded-[var(--radius-dot)]" style={{ background: proj?.color ?? 'var(--hairline-strong)' }} />
-            )}
-            <span className="truncate">{group}</span>
-          </div>
-        )}
-        <button
-          onClick={() => setSelectedId(n.id)}
-          aria-current={isSel || undefined}
-          className="relative rounded-[var(--radius-md)] px-3 py-2.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
-          style={{
-            background: isSel ? 'var(--bg-surface)' : undefined,
-            boxShadow: isSel ? 'var(--shadow-card)' : undefined,
-          }}
-        >
-          {isSel && (
-            <span
-              aria-hidden="true"
-              className="absolute left-0 w-[2px]"
-              style={selectedBar}
-            />
-          )}
-          <div className="flex items-center gap-1.5 truncate text-[13px] font-medium" style={{ color: 'var(--ink-primary)' }}>
-            <span className="shrink-0" style={{ color: 'var(--ink-muted)' }}>
-              {TEMPLATES.find((t) => t.key === n.template)?.icon}
-            </span>
-            {n.pinned && <Pin size={12} aria-label="已置顶" />}
-            {n.private && <EyeOff size={12} aria-label="对 AI 和 MCP 隐藏" />}
-            <span className="truncate">{n.title || '未命名笔记'}</span>
-          </div>
-          <div className="num mt-1 flex items-center justify-between gap-2 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
-            <span className="flex min-w-0 items-center gap-1">
-              {proj ? (
-                <>
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]" style={{ background: proj.color }} />
-                  <span className="truncate">{proj.title}</span>
-                </>
-              ) : (
-                <span>{NOTE_TEMPLATE_LABEL[n.template]}</span>
-              )}
-            </span>
-            <span className="shrink-0">
-              {isoDateOfTs(stamp).slice(5)} {formatTimeHHMM(stamp)}
-            </span>
-          </div>
-        </button>
-      </div>
+      <NoteRow key={n.id} note={n} project={n.projectId ? projectById.get(n.projectId) : undefined} isSel={activeNote?.id === n.id}
+        group={group} heading={idx && groupOf(list[idx - 1]) === group ? null : group} first={!idx} sortBy={sortBy} order={pinnedOrder} today={today} select={setSelectedId} />
     );
   };
 
@@ -292,24 +331,9 @@ export function NotesView() {
           onReset={() => setListWidth(NOTE_LIST_DEFAULT)}
           onStep={(d) => setListWidth(clampWidth(listWidth + d, NOTE_LIST))}
         />
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <Select
-            ariaLabel="按笔记模板筛选"
-            variant="ghost"
-            value={filter}
-            onChange={setFilter}
-            menuWidth={200}
-            options={[
-              { value: 'all', label: '全部笔记', hint: String(notes.length) },
-              ...TEMPLATES.map((t) => ({
-                value: t.key,
-                label: NOTE_TEMPLATE_LABEL[t.key],
-                hint: String(notes.filter((n) => n.template === t.key).length),
-              })),
-            ]}
-            display={filter === 'all' ? `全部笔记 (${notes.length})` : NOTE_TEMPLATE_LABEL[filter]}
-          />
-
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <Segmented label="笔记视图" value={listMode} onChange={setListMode}
+            options={[{ key: 'all', label: '全部' }, { key: 'pinned', label: '置顶备忘' }]} />
           <div className="relative">
             <motion.button
               whileTap={{ scale: 0.95 }}
@@ -350,9 +374,8 @@ export function NotesView() {
           </div>
         </div>
 
-        <Segmented label="笔记视图" value={listMode} onChange={setListMode}
-          options={[{ key: 'all', label: '全部' }, { key: 'pinned', label: '置顶备忘' }]} />
-        <div className="mb-2 flex items-center gap-1.5">
+        <div className="relative">
+          <Search size={13} aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" />
           <input
             value={query}
             onChange={(e) => {
@@ -361,28 +384,54 @@ export function NotesView() {
             }}
             placeholder="搜索标题或正文"
             aria-label="搜索笔记"
-            className="min-w-0 flex-1 rounded-[var(--radius-md)] px-2.5 py-1.5 text-xs outline-none"
+            className="w-full rounded-[var(--radius-md)] py-1.5 pl-[30px] pr-2.5 text-xs outline-none"
+          />
+        </div>
+        <div className="mb-1.5 mt-1 flex items-center justify-between gap-2 px-0.5">
+          <Select
+            ariaLabel="按笔记模板筛选"
+            variant="ghost"
+            value={filter}
+            onChange={setFilter}
+            menuWidth={200}
+            style={quietSelect}
+            options={[
+              { value: 'all', label: '全部类型', hint: String(inMode.length) },
+              ...TEMPLATES.map((t) => ({
+                value: t.key,
+                label: NOTE_TEMPLATE_LABEL[t.key],
+                hint: String(inMode.filter((n) => n.template === t.key).length),
+              })),
+            ]}
           />
           <Select
             ariaLabel="笔记排序"
-            variant="field"
+            variant="ghost"
             value={sortBy}
             onChange={changeSort}
             align="end"
             menuWidth={150}
-            className="shrink-0"
+            style={quietSelect}
             options={(Object.keys(NOTE_SORT_LABEL) as NoteSort[]).map((k) => ({ value: k, label: NOTE_SORT_LABEL[k] }))}
           />
         </div>
-        <div className="-mx-1 flex flex-1 flex-col overflow-y-auto">
-          {activeOutside && (
+        <motion.div layoutScroll className="-mx-1 flex flex-1 flex-col overflow-y-auto">
+          {activeOutside && (searching || filter !== 'all') && (
             <p className="px-2 pb-2 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
               正在编辑的笔记不在当前搜索结果里
             </p>
           )}
           {filtered.length === 0 && (
-            <EmptyState icon={query ? SearchX : NotebookPen} className="px-2">
-              {query ? '没有匹配的笔记' : listMode === 'pinned' ? '没有置顶备忘' : '还没有笔记，点「新建」选一个模板开始'}
+            <EmptyState icon={query ? SearchX : listMode === 'pinned' ? Pin : NotebookPen} className="px-2">
+              {query ? '没有匹配的笔记' : listMode === 'pinned' ? (
+                <>
+                  {filter === 'all' ? '常翻的笔记置顶后收在这里，鼠标移到笔记上点图钉即可' : '这个类型没有置顶的笔记'}
+                  <button type="button" className="sg-link mt-1.5 flex items-center gap-1" onClick={() => void handleCreate('quick', true)}>
+                    <Plus size={12} />
+                    新建随手记并置顶
+                  </button>
+                </>
+              ) : filter === 'all' ? '还没有笔记，点「新建」选一个模板开始' : '这个类型还没有笔记'}
             </EmptyState>
           )}
           {ordinary.map(noteRow)}
@@ -404,7 +453,7 @@ export function NotesView() {
               </motion.div>
             )}
           </AnimatePresence>
-        </div>
+        </motion.div>
       </aside>
 
       {/* Right Editor / Preview Canvas */}
@@ -426,38 +475,44 @@ export function NotesView() {
                 onChange={(title) => editActive({ title })}
               />
 
-              <div className="flex shrink-0 items-center gap-2">
-                {editorMode === 'split' && <button type="button" className="px-btn grid h-7 w-7 place-items-center rounded-[var(--radius-btn)] xl:hidden"
-                  aria-expanded={showSplitList} title={showSplitList ? '收起笔记列表' : '展开笔记列表'}
-                  aria-label={showSplitList ? '收起笔记列表' : '展开笔记列表'} onClick={() => setShowSplitList(v => !v)}>
-                  {showSplitList ? <PanelLeftClose size={14} /> : <PanelLeftOpen size={14} />}
-                </button>}
-                {!activeHandoff && <>
-                  <button type="button" aria-label="置顶笔记" aria-pressed={!!activeNote.pinned}
-                    title={activeNote.pinned ? '取消置顶' : '置顶笔记'} onClick={() => editActive({ pinned: !activeNote.pinned })}>
-                    <Pin size={15} fill={activeNote.pinned ? 'currentColor' : 'none'} />
+              <div className="flex grow items-center justify-between gap-3 @min-[600px]:grow-0">
+                <div className="flex items-center gap-1.5">
+                  {editorMode === 'split' && <button type="button" className="sg-icon-btn xl:hidden"
+                    aria-expanded={showSplitList} title={showSplitList ? '收起笔记列表' : '展开笔记列表'}
+                    aria-label={showSplitList ? '收起笔记列表' : '展开笔记列表'} onClick={() => setShowSplitList(v => !v)}>
+                    {showSplitList ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
+                  </button>}
+                  <Segmented label="笔记模式" options={modes} value={editorMode} onChange={mode => {
+                    setEditorMode(mode);
+                    setShowSplitList(false);
+                  }} />
+                </div>
+                <div className="flex items-center gap-0.5">
+                  {!activeHandoff && <>
+                    <button type="button" className="sg-icon-btn" aria-label="置顶笔记" aria-pressed={!!activeNote.pinned}
+                      title={activeNote.pinned ? '取消置顶' : '置顶笔记'} onClick={() => editActive({ pinned: !activeNote.pinned })}>
+                      <Pin size={15} />
+                    </button>
+                    <button type="button" className="sg-icon-btn" aria-label="对 AI 和 MCP 隐藏" aria-pressed={!!activeNote.private}
+                      title={activeNote.private ? '取消对 AI 和 MCP 隐藏' : '对 AI 和 MCP 隐藏'} onClick={() => editActive({ private: !activeNote.private })}>
+                      <EyeOff size={15} />
+                    </button>
+                  </>}
+                  <NoteHistory key={activeNote.id} note={activeNote} select={setSelectedId} />
+                  <button type="button" onClick={() => void deleteNote(activeNote.id)} title="删除笔记" aria-label="删除笔记"
+                    className="sg-icon-btn hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]">
+                    <Trash2 size={15} />
                   </button>
-                  <button type="button" aria-label="对 AI 和 MCP 隐藏" aria-pressed={!!activeNote.private}
-                    title="对 AI 和 MCP 隐藏" onClick={() => editActive({ private: !activeNote.private })}>
-                    <EyeOff size={15} className={activeNote.private ? 'text-[var(--accent-ink)]' : 'text-[var(--ink-muted)]'} />
-                  </button>
-                </>}
-                <NoteHistory key={activeNote.id} note={activeNote} select={setSelectedId} />
-                <Segmented label="笔记模式" options={modes} value={editorMode} onChange={mode => {
-                  setEditorMode(mode);
-                  setShowSplitList(false);
-                }} />
-
-                <button
-                  onClick={() => void deleteNote(activeNote.id)}
-                  className="rounded-[var(--radius-lg)] p-1.5 hover:bg-[var(--danger-soft)]"
-                  style={{ color: 'var(--danger)' }}
-                  aria-label="删除笔记"
-                >
-                  <Trash2 size={15} />
-                </button>
+                </div>
               </div>
             </div>
+
+            {activeNote.private && (
+              <p className="mb-2 flex gap-1.5 text-[12px] leading-relaxed" style={{ color: 'var(--ink-muted)' }}>
+                <EyeOff size={13} aria-hidden="true" className="mt-[3px] shrink-0" />
+                只对内置助理和外部 MCP 隐藏，数据仍在本机明文保存，不替代专业密码管理器
+              </p>
+            )}
 
             <NoteRefsBar key={activeNote.id} note={activeNote} returnId={pendingNoteReturn?.deliverableId} returnButton={serviceButton}
               onOpenDeliverable={deliverableId => activeNote.projectId && openDeliverable(activeNote.projectId, deliverableId, {

@@ -67,14 +67,18 @@ export function NoteRefsBar({ note, onOpenDeliverable, returnId, returnButton }:
   ];
   const projectPicker = (
     <>
-      <span className="sg-label mr-0.5">项目</span>
+      {project && <span className="sg-label mr-0.5">项目</span>}
       <Select
         ariaLabel="笔记所属项目"
-        variant="pill"
+        variant={project ? 'pill' : 'ghost'}
+        // 不归项目的笔记是完整的笔记，这里只留一个轻的入口
+        display={project ? undefined : '归入项目'}
+        title={project ? undefined : '归入后，可以关联它的阶段、任务或交付物'}
+        style={project ? undefined : { color: 'var(--ink-muted)', fontWeight: 400 }}
         value={note.projectId ?? ''}
         options={projectOptions}
         menuWidth={280}
-        className="h-6 max-w-[240px] px-2 text-[12px]"
+        className={`h-6! max-w-[240px] text-[12px] ${project ? '' : '-ml-1.5'}`}
         onChange={(id) => {
           // 关联只在同一项目内有意义：换项目时清掉旧项目的关联
           const hadRefs = note.refs.length > 0 || note.content.includes('](#sg/');
@@ -85,14 +89,7 @@ export function NoteRefsBar({ note, onOpenDeliverable, returnId, returnButton }:
     </>
   );
 
-  if (!project && !resolved.length) {
-    return (
-      <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
-        {projectPicker}
-        <span className="ml-1">选择所属项目后，可以把这篇笔记关联到它的阶段、任务或交付物。</span>
-      </div>
-    );
-  }
+  if (!project && !resolved.length) return <div className="mb-3 flex">{projectPicker}</div>;
 
   const has = (ref: NoteRef) => note.refs.some((r) => sameRef(r, ref));
   const toggle = (ref: NoteRef) =>
@@ -105,12 +102,7 @@ export function NoteRefsBar({ note, onOpenDeliverable, returnId, returnButton }:
     <div className="mb-3 flex max-h-36 flex-wrap items-center gap-1.5" style={{ overflowY: expanded && !open ? 'auto' : undefined }}>
       {projectPicker}
       <span aria-hidden="true" className="mx-1.5 h-3.5 w-px" style={{ background: 'var(--hairline-strong)' }} />
-      <span className="sg-label mr-1">关联</span>
-      {resolved.length === 0 && (
-        <span className="text-[12px]" style={{ color: 'var(--ink-muted)' }}>
-          还没关联——挂到阶段 / 任务 / 交付物上，复盘和阶段汇报会自动带上它
-        </span>
-      )}
+      {resolved.length > 0 && <span className="sg-label mr-1">关联</span>}
       {visible.map(({ ref, label }) => (
         <span key={`${ref.kind}:${ref.id}`} className="group inline-flex min-w-0 max-w-[min(200px,42%)] items-center">
           {ref.kind === 'milestone' ? (
@@ -148,11 +140,12 @@ export function NoteRefsBar({ note, onOpenDeliverable, returnId, returnButton }:
           ref={buttonRef}
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
+          title="复盘和阶段汇报会带上关联的笔记"
           className="flex h-6 items-center gap-1 rounded-[var(--radius-sm)] px-2 text-[12px] font-medium hover:bg-[var(--bg-hover)]"
           style={{ color: 'var(--accent-ink)' }}
         >
           <Plus size={12} />
-          关联
+          {resolved.length ? '关联' : '关联阶段、任务或交付物'}
         </button>
         {open && (
           <div

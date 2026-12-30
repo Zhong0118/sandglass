@@ -61,7 +61,7 @@ export function NoteHistory({ note, select }: { note: NoteItem; select: (id: str
   }
   const size = useMemo(() => open ? deliverySize(new Blob([JSON.stringify(note.versions ?? [])]).size) : '', [open, note.versions]);
   return <>
-    <button type="button" className="sg-menu-item" title="版本历史" aria-label="版本历史"
+    <button type="button" className="sg-icon-btn" title="版本历史" aria-label="版本历史"
       onClick={() => { finishNoteEdit(note); setName(''); pick(''); setOpen(true); }}><History size={15} /></button>
     {open && createPortal(<Dialog open containFocus size="xl" ariaLabel="笔记版本历史" onClose={() => setOpen(false)}>
       <header className="flex items-center gap-3 border-b border-[var(--hairline)] p-4">

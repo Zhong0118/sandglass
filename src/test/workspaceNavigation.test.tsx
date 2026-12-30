@@ -669,7 +669,7 @@ it('从筛选后的笔记通过第二个服务于按钮往返，恢复查找、�
   act(() => useSandglassStore.getState().openNote(projectNote.id));
   expect(await screen.findByDisplayValue(projectNote.title)).toBeInTheDocument();
   expect(screen.getByPlaceholderText('搜索标题或正文')).toHaveValue('');
-  expect(filter()).toHaveTextContent('全部笔记');
+  expect(filter()).toHaveTextContent('全部类型');
 });
 
 it('新建快捷键、命令面板与页头沿用工作台所选的项目和阶段', async () => {

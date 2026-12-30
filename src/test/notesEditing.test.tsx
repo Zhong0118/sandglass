@@ -193,6 +193,48 @@ it('普通笔记置顶优先，同组按时间排列，筛选和隐藏保留正�
   expect(titles()).toEqual(['实验日志', '最新备忘', '周会记录']);
 });
 
+it.each([
+  ['project', ['置顶', '甲项目', '未关联项目']],
+  ['type', ['置顶', '随手记', '会议纪要']],
+])('按 %s 排序时置顶单独成组，组标题不重复，展开的交接不再分组', (sort, titles) => {
+  const project = { ...snapshot.projects[0], title: '甲项目' };
+  const inProject = { ...noteA, projectId: project.id };
+  useSandglassStore.setState({ projects: [project], notes: [
+    { ...inProject, id: 'p1', pinned: true }, { ...noteB, id: 'p2', pinned: true, template: 'meeting' as const },
+    { ...inProject, id: 'n1' }, { ...noteB, id: 'n2', template: 'meeting' as const },
+    { ...inProject, id: 'h', title: '交接', purpose: 'handoff' as const },
+  ] });
+  localStorage.setItem('sandglass.notes.sort', sort);
+  const { container } = render(<NotesView />);
+  localStorage.removeItem('sandglass.notes.sort');
+  fireEvent.click(screen.getByRole('button', { name: '外部交接 1' }));
+  expect(Array.from(container.querySelectorAll('aside .sg-label'), el => el.textContent)).toEqual(titles);
+});
+
+it('列表行可直接置顶且不换正在编辑的笔记，置顶备忘为空时能新建一条并留在这里', async () => {
+  render(<NotesView />);
+  const pin = () => within(screen.getByText('实验日志').closest('button')!.parentElement!).getByRole('button', { name: '置顶' });
+  fireEvent.click(pin());
+  expect(note(noteB.id).pinned).toBe(true);
+  expect(pin()).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByLabelText('笔记标题')).toHaveValue('周会记录');
+  fireEvent.click(pin());
+  fireEvent.click(screen.getByRole('button', { name: '置顶备忘' }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '新建随手记并置顶' })); });
+  expect(useSandglassStore.getState().notes[0]).toMatchObject({ pinned: true, template: 'quick', projectId: null });
+  expect(screen.getByRole('button', { name: '置顶备忘' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByLabelText('笔记标题')).toHaveValue('未命名随手记');
+});
+
+it('隐藏后在正文上方说明范围，取消后收起', () => {
+  render(<NotesView />);
+  const toggle = () => fireEvent.click(screen.getByRole('button', { name: '对 AI 和 MCP 隐藏' }));
+  toggle();
+  expect(screen.getByText(/仍在本机明文保存，不替代专业密码管理器/)).toBeInTheDocument();
+  toggle();
+  expect(screen.queryByText(/仍在本机明文保存/)).toBeNull();
+});
+
 it('交接没有隐私开关，创建和直接写入也无法将交接隐藏，普通笔记保留关联', async () => {
   const { addNote, updateNote } = useSandglassStore.getState();
   const handoff = await addNote('quick', { purpose: 'handoff', private: true });

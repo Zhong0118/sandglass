@@ -10,6 +10,7 @@ import {
   ArrowUp,
   BarChart3,
   Calendar,
+  EyeOff,
   ListTodo,
   FileText,
   FolderKanban,
@@ -330,9 +331,10 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
         group: '笔记',
         label: n.title || '未命名笔记',
         note: body,
+        hint: n.private ? '对 AI 和 MCP 隐藏' : undefined,
         titleOnly: n.private,
         archived: !!n.projectId && projectById.get(n.projectId)?.status === 'done',
-        icon: <FileText size={15} />,
+        icon: n.private ? <EyeOff size={15} /> : <FileText size={15} />,
         run: () => {
           openNote(n.id);
           close();

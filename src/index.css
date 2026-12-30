@@ -210,6 +210,27 @@ button {
 .sg-menu-item[aria-selected='true'] {
   color: var(--accent-ink);
 }
+/* 只有图标的工具按钮：平时低调，开着的（aria-pressed）用主题强调色 */
+@layer components {
+  .sg-icon-btn {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-sm);
+    color: var(--ink-muted);
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  .sg-icon-btn:hover {
+    background: var(--bg-hover);
+    color: var(--ink-primary);
+  }
+  .sg-icon-btn[aria-pressed='true'] {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+  }
+}
 .sg-menu-group {
   padding: 4px 8px 4px;
   font-size: 12px;
