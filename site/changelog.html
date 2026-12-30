@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>更新日志 · 流沙 Sandglass</title>
-  <meta name="description" content="流沙 · Sandglass 每个版本的新增、改进与修复。最新版本 v4.0.0（2026-12-30）。">
+  <meta name="description" content="流沙 · Sandglass 每个版本的新增、改进与修复。最新版本 v4.1.0（2026-12-30）。">
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="stylesheet" href="style.css?v=3.0.0">
 </head>
@@ -27,6 +27,7 @@
     <aside class="g-toc cl-toc">
       <div class="eyebrow">版本</div>
       <ol>
+          <li><a href="#v4-1-0"><span>v4.1.0</span><time>2026-12-30</time></a></li>
           <li><a href="#v4-0-0"><span>v4.0.0</span><time>2026-12-30</time></a></li>
           <li><a href="#v3-25-0"><span>v3.25.0</span><time>2026-12-29</time></a></li>
           <li><a href="#v3-24-0"><span>v3.24.0</span><time>2026-12-29</time></a></li>
@@ -82,8 +83,26 @@
     <article class="g-body">
       <h1 class="g-title">更新日志</h1>
       <p class="sub">每个版本的新增、改进与修复。已安装的流沙可以在「设置 › 关于与更新」里检查更新；安装包在 <a href="https://github.com/Zhong0118/sandglass/releases/latest">GitHub Releases</a> 下载。</p>
+        <section class="g-sec cl-sec" id="v4-1-0">
+          <h2>v4.1.0 <span class="cl-latest">最新</span></h2>
+          <div class="cl-meta"><time>2026-12-30</time></div>
+          <h3>外部交接</h3>
+<ul>
+<li>外部助手写的交接笔记与自己的「上次停在」分开保存。在项目顶部点标题看原文，点「采纳为停手现场」才会替换原来的记录，采纳后可撤销。窄窗口下文字会自动换行。</li>
+<li>笔记列表里的「外部交接」默认折叠，展开可看往期记录。助手用 <code>write_note</code> 写交接时传 <code>purpose: &quot;handoff&quot;</code>，旧调用传入的非空 <code>resume_note</code> 也会另存为交接笔记。</li>
+<li>在「设置 → 本地 Agent」可展开查看、一键复制官方 <code>SKILL.md</code>。<code>add_task</code> 和 <code>update_task</code> 会核对 <code>deliverable_id</code>，只能关联同一项目的交付物。</li>
+<li>助手操作专注计时前会核对轮次版本，不能打断你自己开始的专注。计时中或暂停时，助手不能另开一轮或补记时长。</li>
+</ul>
+<h3>核验与交付</h3>
+<ul>
+<li>首页「需要注意」汇总待核验的任务。逾期又待验收的交付物只计一次，仍可点「去验收」。展开同一项目的提醒，可逐项去核验或验收。</li>
+<li>在任务板的「待核验」卡片上可直接写明原因退回。只有开启本地接口且历程里有外部操作记录时，才标出助手来源。</li>
+<li>旧版 MCP 调用 <code>add_deliverable</code> 或 <code>update_deliverable</code> 传入 <code>status: &quot;delivered&quot;</code> 时，返回 <code>pending: true</code>，交付物仍待本人确认。多条请求可在首页或项目里逐一打开「确认交付」核对或取消。确认前会核对版本，避免覆盖后来的修改。</li>
+<li>专注时收到交接、核验或定稿请求都不弹提示。关闭本地接口会清空尚未确认的定稿请求。</li>
+</ul>
+        </section>
         <section class="g-sec cl-sec" id="v4-0-0">
-          <h2><a href="https://github.com/Zhong0118/sandglass/releases/tag/v4.0.0">v4.0.0</a> <span class="cl-latest">最新</span></h2>
+          <h2><a href="https://github.com/Zhong0118/sandglass/releases/tag/v4.0.0">v4.0.0</a></h2>
           <div class="cl-meta"><time>2026-12-30</time></div>
           <h3>项目助理</h3>
 <ul>
