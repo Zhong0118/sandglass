@@ -213,7 +213,7 @@ export function ProjectHeader({ health, onOpenContext, resourceOrigin }: { healt
           />
           {project.status !== 'done' && <PinButton projectId={project.id} pinned={project.pinned} />}
           <DraftDate mark={`project:${project.id}`} name={project.title + ' 截止日'} />
-          <div className="min-w-0 flex-1"><ResumeRow key={project.id} project={project} origin={resourceOrigin} /></div>
+          <div className="min-w-0 flex-1 basis-[240px]"><ResumeRow key={project.id} project={project} origin={resourceOrigin} /></div>
           <ResourceMenu project={project} onBind={onOpenContext} origin={resourceOrigin} />
           <OverviewMenu key={project.id} health={health} />
         </div>

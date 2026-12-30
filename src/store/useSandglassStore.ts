@@ -366,7 +366,14 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
       try {
         const agentAccess = await desktopBridge.setAgentAccess(enabled, restore);
         const changed = get().settings.agentApiEnabled !== agentAccess.enabled;
-        set((s) => ({ agentAccess, settings: { ...s.settings, agentApiEnabled: agentAccess.enabled } }));
+        set((s) => ({
+          agentAccess,
+          settings: { ...s.settings, agentApiEnabled: agentAccess.enabled },
+          ...(!agentAccess.enabled && {
+            pendingDeliveries: [],
+            deliveryCheck: s.deliveryCheck?.preview?.request ? null : s.deliveryCheck,
+          }),
+        }));
         if (changed) await get().persist();
       } catch (err) {
         const current = get().agentAccess;

@@ -300,3 +300,16 @@ it('共享资料换址在主动核对时才询问，等待期间撤权不能写�
   await expect(saving).rejects.toThrow(/授权/);
   expect(get().projects).toEqual([site, other]);
 });
+
+it('关闭本地接口时清空未确认定稿队列并关闭其核对弹窗，保留普通手动验收弹窗', async () => {
+  const { pendingId } = await send();
+  get().openPendingDelivery(pendingId);
+  expect(get().pendingDeliveries).toHaveLength(1);
+  expect(get().deliveryCheck?.preview?.request.pendingId).toBe(pendingId);
+  await get().configureAgentAccess(false);
+  expect(get().pendingDeliveries).toHaveLength(0);
+  expect(get().deliveryCheck).toBeNull();
+  get().openDeliveryCheck(project.id, card.id);
+  await get().configureAgentAccess(false);
+  expect(get().deliveryCheck).toMatchObject({ projectId: project.id, deliverableId: card.id });
+});
