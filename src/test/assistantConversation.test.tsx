@@ -91,7 +91,7 @@ it('快问按实际选择提示回答方式，发问后收起提示', async () =
   mount();
   const local = /本机规则无需联网或密钥/;
   const model = /已选自有模型/;
-  expect(screen.getByText(local)).toHaveTextContent('深查笔记或排期可到设置接入自有模型');
+  expect(screen.getByText(local)).toHaveTextContent('深查笔记或排期可在右下切到自有模型');
   click('AI 模型');
   expect(screen.queryByText(local)).toBeNull();
   expect(screen.getByText(model)).toHaveTextContent('发送前可点眼睛核对范围，随时可切回本机规则');
@@ -105,7 +105,7 @@ it('快问按实际选择提示回答方式，发问后收起提示', async () =
 
 it('快问不写话题，转到长对话才保存，手动改项目后引用取新值', async () => {
   mount();
-  expect(screen.getByText(/本机规则无需联网或密钥/)).toBeVisible();
+  expect(screen.getByText(/本机规则无需联网或密钥/)).toHaveTextContent('深查笔记或排期可到设置接入自有模型');
   fill('我有哪些项目');
   fireEvent.keyDown(screen.getByLabelText('向项目助理提问'), { key: 'Enter', isComposing: true });
   expect(screen.queryByRole('button', { name: '接着聊并保存' })).toBeNull();

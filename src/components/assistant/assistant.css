@@ -49,6 +49,7 @@
 .as-text { white-space: pre-wrap; }
 .as-foot, .as-hint { font-size: calc(12.5px + var(--ui-step, 0px)); color: var(--ink-muted); }
 .as-hint { display: block; }
+.as-body > .as-hint { margin-bottom: 8px; }
 .as-markdown .sg-prose { font-size: inherit; line-height: 1.8; overflow-x: auto; }
 .as-markdown .sg-prose :is(h1, h2, h3, h4) { font-size: 1.07em; font-weight: 600; line-height: 1.6; margin-block: 1em .3em; color: var(--ink-primary); }
 .as-markdown .sg-prose strong { color: var(--ink-primary); }
