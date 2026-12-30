@@ -1,5 +1,5 @@
 // 快照的纯函数规范化：应用加载数据和 MCP 桥（Node，读数据库）共用，不依赖 Tauri
-import { validNoteVersions } from '../domain/noteHistory';
+import { normalizeNoteFlags, validNoteVersions } from '../domain/noteHistory';
 import { validEndDate } from '../domain/taskDates';
 import { normalizeActivity } from '../domain/activity';
 import type { AppSettings, FocusSession, Milestone, NoteItem, NoteRef, Project, SandglassSnapshot, Task } from '../domain/types';
@@ -159,7 +159,7 @@ function normalizeNote(n: Partial<NoteItem>): NoteItem {
   const refs = Array.isArray(n.refs)
     ? n.refs.filter((r): r is NoteRef => !!r && typeof r.id === 'string' && NOTE_REF_KINDS.has(r.kind))
     : [];
-  return { ...(n as NoteItem), refs, ...(n.versions !== undefined && { versions: validNoteVersions(n.versions) }) };
+  return normalizeNoteFlags({ ...(n as NoteItem), refs, ...(n.versions !== undefined && { versions: validNoteVersions(n.versions) }) });
 }
 
 /** 完成的临时待办（没归入项目）保留 14 天，之后读取时清掉，不再无限累积 */

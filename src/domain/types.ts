@@ -249,6 +249,8 @@ export interface NoteVersion {
 }
 
 export interface NoteItem {
+  pinned?: boolean;
+  private?: boolean;
   purpose?: 'handoff';
   versions?: NoteVersion[];
   id: string;

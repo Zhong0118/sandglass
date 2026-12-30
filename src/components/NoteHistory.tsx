@@ -55,7 +55,7 @@ export function NoteHistory({ note, select }: { note: NoteItem; select: (id: str
     setName('');
   }
   async function copy(v: NoteVersion) {
-    const next = await store().addNote('quick', { title: v.title + ' · 副本', content: unlinkNote(v.content), projectId: note.projectId });
+    const next = await store().addNote('quick', { title: v.title + ' · 副本', content: unlinkNote(v.content), projectId: note.projectId, private: note.private });
     setOpen(false);
     select(next.id);
   }

@@ -253,7 +253,7 @@ function updatedCriteria(d: Deliverable, input: CriterionInput[], date: string) 
   });
 }
 /** 校验和生成整个变更后一次写入。记录实际状态变化，修改材料或成果说明不会刷新验收日期。 */
-export function writeDeliverable(project: Project, notes: NoteItem[], id: string, input: DeliverableInput, now = Date.now(), materialIds?: string[]) {
+export function writeDeliverable(project: Project, notes: NoteItem[], id: string, input: DeliverableInput, now = Date.now(), materialIds?: string[], external = false) {
   const date = todayIso(new Date(now));
   const old = project.deliverables.find(d => d.id === id);
   const d: Deliverable = old ? { ...old } : { id, title: '', status: 'not_started', milestoneId: null, targetDate: null,
@@ -297,10 +297,11 @@ export function writeDeliverable(project: Project, notes: NoteItem[], id: string
   }
   if (input.evidenceNoteIds) {
     const selected = new Set(input.evidenceNoteIds);
-    if ([...selected].some(key => !notes.some(n => n.id === key && n.projectId === project.id)))
+    if ([...selected].some(key => !notes.some(n => (!external || !n.private) && n.id === key && n.projectId === project.id)))
       throw new Error('验收依据只能选择本项目的笔记');
     notes = notes.map(n => {
-      if (n.projectId !== project.id) return n;
+      // 外部替换整份证据列表时也不能改动本机隐藏的关联。
+      if (n.projectId !== project.id || (external && n.private)) return n;
       const ref = n.refs.find(r => r.kind === 'deliverable' && r.id === id);
       const evidence = selected.has(n.id);
       if (Boolean(ref?.evidence) === evidence) return n;

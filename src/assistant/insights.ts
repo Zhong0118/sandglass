@@ -216,6 +216,7 @@ export function reportFor(input: Data, scope: Scope, query: Query, endDay: numbe
     } else if (query.kind === 'notes') {
       // 本机全局新建统计只读取标题和时间，不把正文交给问答或模型。
       for (const note of unrestricted ? input.notes : data.notes) {
+        if (note.private) continue;
         add('note', note.id, note.title || '无标题笔记', note.createdAt);
       }
     }

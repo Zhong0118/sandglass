@@ -276,7 +276,7 @@ export function locate(data: SandglassSnapshot, source: AssistantSource) {
     case 'project': return p;
     case 'phase': return p?.milestones.find(m => m.id === id);
     case 'task': return data.tasks.find(t => t.id === id && (t.projectId ?? undefined) === projectId);
-    case 'note': return data.notes.find(n => n.id === id && (n.projectId ?? undefined) === projectId);
+    case 'note': return data.notes.find(n => !n.private && n.id === id && (n.projectId ?? undefined) === projectId);
     case 'deliverable': return p?.deliverables.find(d => d.id === id);
     case 'review': return data.dailyReviews.find(d => d.date === id);
     case 'session': return data.focusSessions.find(s => s.id === id);

@@ -181,7 +181,7 @@ function projectSummary(s: SandglassSnapshot, h: ReturnType<typeof projectFacts>
     resumeNote: p.resumeNote || null,
     resumeTaskId: p.resumeTaskId,
     resumeDeliverableId: p.resumeDeliverableId,
-    resumeNoteId: p.resumeNoteId,
+    resumeNoteId: s.notes.some(n => n.private && n.id === p.resumeNoteId) ? null : p.resumeNoteId,
     latestHandoff: latestHandoff(s, p.id),
   };
 }
@@ -203,7 +203,7 @@ export function getProject(s: SandglassSnapshot, projectId: string, now = new Da
   const open = page(facts.open, options);
   const done = page(tasks.filter((t) => t.done && t.completedAt && t.completedAt >= since)
     .sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0)), options);
-  const notes = page(s.notes.filter((n) => n.projectId === p.id).sort((a, b) => b.updatedAt - a.updatedAt), options);
+  const notes = page(s.notes.filter((n) => !n.private && n.projectId === p.id).sort((a, b) => b.updatedAt - a.updatedAt), options);
   const links = page(p.links, options);
   const localPaths = page(p.localPaths, options);
   return {
@@ -254,7 +254,7 @@ export function getTask(s: SandglassSnapshot, taskId: string, now = new Date()) 
     createdOn: isoDateOfTs(t.createdAt),
     completedOn: t.completedAt ? isoDateOfTs(t.completedAt) : undefined,
     relatedNotes: s.notes
-      .filter((n) => n.refs.some((r) => r.kind === 'task' && r.id === t.id))
+      .filter((n) => !n.private && n.refs.some((r) => r.kind === 'task' && r.id === t.id))
       .map((n) => ({ id: n.id, title: n.title || '无标题' })),
   };
 }
@@ -312,7 +312,7 @@ export function getToday(s: SandglassSnapshot, now = new Date(), extras: AgentRe
 }
 
 export function deliverableResult(s: Pick<SandglassSnapshot, 'notes' | 'tasks'>, project: Project, d: Deliverable) {
-  const relatedNotes = deliverableNotes(s.notes, project.id, d.id);
+  const relatedNotes = deliverableNotes(s.notes, project.id, d.id).filter(n => !n.private);
   return {
     id: d.id, title: d.title, status: d.status, phaseId: d.milestoneId, targetDate: d.targetDate,
     outcomeNote: d.outcomeNote || null,
@@ -379,6 +379,7 @@ export function searchNotes(s: SandglassSnapshot, opts: { query?: string; projec
   const pid = opts.projectId ? findProject(s, opts.projectId).id : undefined;
   const titles = new Map(s.projects.map((p) => [p.id, p.title]));
   return s.notes
+    .filter(n => !n.private)
     .filter(n => !purpose || purpose === 'all' || (n.purpose ?? 'normal') === purpose)
     .filter((n) => (!pid || n.projectId === pid) && (!q || n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q)))
     .sort((a, b) => b.updatedAt - a.updatedAt)
@@ -398,7 +399,7 @@ export function searchNotes(s: SandglassSnapshot, opts: { query?: string; projec
 }
 
 export function getNote(s: SandglassSnapshot, noteId: string) {
-  const n = s.notes.find((x) => x.id === noteId);
+  const n = s.notes.find((x) => !x.private && x.id === noteId);
   if (!n) throw new AgentInputError(`找不到笔记：${noteId}（先用 search_notes 查 id）`);
   return {
     id: n.id,
@@ -416,9 +417,10 @@ export function getNote(s: SandglassSnapshot, noteId: string) {
 
 export function getReport(s: SandglassSnapshot, a: Record<string, unknown>, now = new Date()) {
   const today = todayIso(now);
+  const notes = s.notes.filter(n => !n.private);
   if (a.kind === 'week') {
     const start = weekStartOf(date(a.week_start, 'week_start') ?? today, s.settings.weeklyReportEndDay);
-    const r = computeWeeklyReport(s, start, today);
+    const r = computeWeeklyReport({ ...s, notes }, start, today);
     return { kind: 'week', weekStart: r.weekStart, markdown: weeklyReportMarkdown(r, { mood: s.settings.weeklyReportMood }) };
   }
   if (a.kind === 'project') {
@@ -426,7 +428,13 @@ export function getReport(s: SandglassSnapshot, a: Record<string, unknown>, now 
     const phaseRef = str(a.phase_id, 'phase_id', { max: 200 });
     const ms = phaseRef ? findPhase(p, phaseRef) : null;
     if (a.include_links !== undefined && typeof a.include_links !== 'boolean') throw new AgentInputError('include_links 必须是布尔值');
-    return { kind: 'project', project: p.title, phase: ms ? phaseName(ms.title) : null, markdown: buildProjectPhaseReportMarkdown(p, s.tasks, s.focusSessions, ms?.id ?? null, s.notes, a.include_links === true) };
+    // 历史验收单另存了当时的笔记标题。只裁剪外发副本，保留本人汇报原样。
+    const hidden = new Set(s.notes.filter(n => n.private).map(n => n.id));
+    const deliverables = p.deliverables.map(d => ({
+      ...d, records: d.records?.map(r => ({ ...r, notes: r.notes.filter(n => !hidden.has(n.id)) })),
+    }));
+    const markdown = buildProjectPhaseReportMarkdown({ ...p, deliverables }, s.tasks, s.focusSessions, ms?.id ?? null, notes, a.include_links === true);
+    return { kind: 'project', project: p.title, phase: ms ? phaseName(ms.title) : null, markdown };
   }
   throw new AgentInputError('kind 只能是 week（周报）或 project（项目 / 阶段汇报）');
 }

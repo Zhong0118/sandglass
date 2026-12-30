@@ -31,12 +31,14 @@ function positionMenu(view: EditorView, start: number, menu: HTMLDivElement) {
   menu.style.left = Math.max(10, Math.min(x, window.innerWidth - menu.offsetWidth - 10)) + 'px';
 }
 
-export function NoteEditor({ note, project, edit, origin, mode }: {
+export function NoteEditor({ note, project, edit, origin, mode, autoFocus }: {
+  autoFocus?: boolean;
   note: NoteItem; project?: Project; edit: (patch: Partial<NoteItem>) => void;
   origin: NavigationOrigin; mode: 'edit' | 'source' | 'split' | 'preview';
 }) {
   const tasks = useSandglassStore((s) => s.tasks);
   const area = useRef<EditorView>(null);
+  useLayoutEffect(() => { if (autoFocus) area.current?.focus(); }, [autoFocus]);
   const inserting = useRef<NoteItem['refs'] | undefined>(undefined);
   const { open, convert, notice } = useNoteActions(note, project, tasks, origin, (offset, converted) => {
     const pos = note.content.slice(0, offset).replace(/\r\n/g, '\n').length;

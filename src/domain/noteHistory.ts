@@ -2,6 +2,11 @@ import { uid } from './taskPatch';
 import type { NoteItem, NoteVersion } from './types';
 import { unlinkNote } from './noteLinks';
 
+// 旧快照没有这两个字段。关闭时移除键，交接始终可供外部读取。
+export function normalizeNoteFlags({ pinned, private: hidden, ...note }: NoteItem): NoteItem {
+  return { ...note, ...(pinned === true && { pinned }), ...(hidden === true && note.purpose !== 'handoff' && { private: true }) };
+}
+
 const edits = new WeakMap<NoteItem, number>();
 export const finishNoteEdit = (note: NoteItem) => { edits.delete(note); };
 const same = (a: NoteVersion, b: NoteItem) => a.content === b.content && a.title === b.title && a.projectId === b.projectId;
@@ -17,7 +22,7 @@ export function versionsFor(note: NoteItem, now: number, name?: string): NoteVer
 
 // 当前正文始终随笔记保存。一次连续编辑只保存开头，下一次编辑再留住这次的结果。
 export function editNote(note: NoteItem, patch: Partial<NoteItem>, now: number, separate = false): NoteItem {
-  const next = { ...note, ...patch, updatedAt: now };
+  const next = normalizeNoteFlags({ ...note, ...patch, updatedAt: now });
   if (next.projectId !== note.projectId) { next.refs = []; next.content = unlinkNote(next.content); }
   if (patch.versions || (next.title === note.title && next.content === note.content)) return next;
   const start = edits.get(note);

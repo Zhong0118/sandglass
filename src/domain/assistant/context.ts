@@ -80,7 +80,7 @@ export function context(data: SandglassSnapshot, q: AssistantQuery): Context | A
   const unique = planTaskIndex(tasks);
   // 单独引用笔记时，仅授予笔记本身，不能借笔记跳到所属项目。
   const notesOnly = allowed?.size === 0 && !q.taskId && !q.phaseId;
-  const notes = q.noteIds?.length ? data.notes.filter(n => q.noteIds!.includes(n.id) && (notesOnly || !n.projectId || visible(n.projectId))) : [];
+  const notes = q.noteIds?.length ? data.notes.filter(n => !n.private && q.noteIds!.includes(n.id) && (notesOnly || !n.projectId || visible(n.projectId))) : [];
   const constraints = restrictions(q, authorized);
   const unavailable = () => ({ ...response('这项记录已不可用或不在当前授权范围内，请重新选择。'), constraints });
   const ambiguous = () => ({ ...response('请指明是哪个项目或阶段，或选择上次回答中的一项。'), constraints });

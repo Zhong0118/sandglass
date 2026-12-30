@@ -5,7 +5,7 @@ import { NoteHistory } from '../components/NoteHistory';
 import { NotePreview } from '../components/NotePreview';
 import { Segmented } from '../components/Segmented';
 import { NoteEditor } from '../components/NoteEditor';
-import { Plus, Trash2, ExternalLink, BookOpen, FlaskConical, FileText, Users, ChevronDown, NotebookPen, SearchX, PanelLeftOpen, PanelLeftClose } from 'lucide-react';
+import { Pin, EyeOff, Plus, Trash2, ExternalLink, BookOpen, FlaskConical, FileText, Users, ChevronDown, NotebookPen, SearchX, PanelLeftOpen, PanelLeftClose } from 'lucide-react';
 import {
   NOTE_TEMPLATE_LABEL,
   READING_STATUS_LABEL,
@@ -102,11 +102,12 @@ export function NotesView() {
   const [listWidth, setListWidth] = useLocalPref('sandglass.notes.listWidth', NOTE_LIST_DEFAULT, isNoteListWidth);
   const [listPreview, setListPreview] = useState<number | null>(null);
   const listW = listPreview ?? listWidth;
-  const { notes, projects, addNote, updateNote, deleteNote, pendingNoteId, pendingNoteReturn, consumePendingNote, openDeliverable } = useSandglassStore();
+  const { notes, projects, addNote, updateNote, deleteNote, pendingNoteId, pendingNoteEdit, pendingNoteReturn, consumePendingNote, openDeliverable } = useSandglassStore();
   const serviceButton = useRef<HTMLButtonElement>(null);
   // 选中的笔记、筛选、搜索词、编辑模式换页再回来还在（S3）
   const [filter, setFilter] = useSessionState<'all' | NoteTemplate>('notes.filter', 'all');
   const [selectedId, setSelectedId] = useSessionState<string | null>('notes.selected', () => pendingNoteReturn?.noteId ?? pendingNoteId ?? notes.find(n => n.purpose !== 'handoff')?.id ?? null);
+  const [listMode, setListMode] = useSessionState<'all' | 'pinned'>('notes.listMode', 'all');
   const [showHandoffs, setShowHandoffs] = useState(false);
   // 搜索时先摊开命中的交接，清空搜索回到原来的收起状态
   const [showHits, setShowHits] = useState(true);
@@ -133,19 +134,25 @@ export function NotesView() {
     const id = pendingNoteReturn?.noteId ?? pendingNoteId;
     if (!id) return;
     setSelectedId(id);
+    setListMode('all');
+    if (pendingNoteId && pendingNoteEdit) {
+      setEditorMode('edit');
+      if (selectedId !== id || editorMode !== 'edit') return;
+    }
     if (notes.some(n => n.id === id && n.purpose === 'handoff')) setShowHandoffs(true);
     setFilter(pendingNoteReturn?.filter ?? 'all');
     setQuery(pendingNoteReturn?.query ?? '');
     if (pendingNoteReturn && selectedId !== id) return;
     if (pendingNoteReturn?.sourceId) document.getElementById(pendingNoteReturn.sourceId)?.focus({ preventScroll: true });
-    else serviceButton.current?.focus();
+    else if (!pendingNoteEdit) serviceButton.current?.focus();
     consumePendingNote();
-  }, [consumePendingNote, notes, pendingNoteId, pendingNoteReturn, selectedId, setFilter, setQuery, setSelectedId]);
+  }, [consumePendingNote, editorMode, notes, pendingNoteEdit, pendingNoteId, pendingNoteReturn, selectedId, setEditorMode, setFilter, setListMode, setQuery, setSelectedId]);
 
   const projectById = useMemo(() => new Map(projects.map((p, i) => [p.id, { ...p, order: i }])), [projects]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = notes
+      .filter(n => listMode === 'all' || (n.pinned && n.purpose !== 'handoff'))
       .filter((n) => filter === 'all' || n.template === filter)
       .filter((n) => !q || n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q));
     const byTime = (a: NoteItem, b: NoteItem) =>
@@ -153,11 +160,12 @@ export function NotesView() {
     const projectRank = (n: NoteItem) => (n.projectId && projectById.has(n.projectId) ? projectById.get(n.projectId)!.order : Number.MAX_SAFE_INTEGER);
     const typeRank = (n: NoteItem) => TEMPLATES.findIndex((t) => t.key === n.template);
     return list.sort((a, b) => {
+      if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
       if (sortBy === 'project') return projectRank(a) - projectRank(b) || byTime(a, b);
       if (sortBy === 'type') return typeRank(a) - typeRank(b) || byTime(a, b);
       return byTime(a, b);
     });
-  }, [filter, notes, projectById, query, sortBy]);
+  }, [filter, listMode, notes, projectById, query, sortBy]);
   /** 按项目 / 类型排序时，在每组第一条前插入组标题 */
   const groupOf = (n: NoteItem): string | null => {
     if (sortBy === 'project') return n.projectId && projectById.has(n.projectId) ? projectById.get(n.projectId)!.title : '未关联项目';
@@ -195,6 +203,7 @@ export function NotesView() {
   const handleCreate = async (tpl: NoteTemplate) => {
     const created = await addNote(tpl);
     setSelectedId(created.id);
+    setListMode('all');
     setFilter('all');
     setCreateMenuOpen(false);
   };
@@ -236,6 +245,8 @@ export function NotesView() {
             <span className="shrink-0" style={{ color: 'var(--ink-muted)' }}>
               {TEMPLATES.find((t) => t.key === n.template)?.icon}
             </span>
+            {n.pinned && <Pin size={12} aria-label="已置顶" />}
+            {n.private && <EyeOff size={12} aria-label="对 AI 和 MCP 隐藏" />}
             <span className="truncate">{n.title || '未命名笔记'}</span>
           </div>
           <div className="num mt-1 flex items-center justify-between gap-2 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
@@ -339,6 +350,8 @@ export function NotesView() {
           </div>
         </div>
 
+        <Segmented label="笔记视图" value={listMode} onChange={setListMode}
+          options={[{ key: 'all', label: '全部' }, { key: 'pinned', label: '置顶备忘' }]} />
         <div className="mb-2 flex items-center gap-1.5">
           <input
             value={query}
@@ -369,7 +382,7 @@ export function NotesView() {
           )}
           {filtered.length === 0 && (
             <EmptyState icon={query ? SearchX : NotebookPen} className="px-2">
-              {query ? '没有匹配的笔记' : '还没有笔记，点「新建」选一个模板开始'}
+              {query ? '没有匹配的笔记' : listMode === 'pinned' ? '没有置顶备忘' : '还没有笔记，点「新建」选一个模板开始'}
             </EmptyState>
           )}
           {ordinary.map(noteRow)}
@@ -419,6 +432,16 @@ export function NotesView() {
                   aria-label={showSplitList ? '收起笔记列表' : '展开笔记列表'} onClick={() => setShowSplitList(v => !v)}>
                   {showSplitList ? <PanelLeftClose size={14} /> : <PanelLeftOpen size={14} />}
                 </button>}
+                {!activeHandoff && <>
+                  <button type="button" aria-label="置顶笔记" aria-pressed={!!activeNote.pinned}
+                    title={activeNote.pinned ? '取消置顶' : '置顶笔记'} onClick={() => editActive({ pinned: !activeNote.pinned })}>
+                    <Pin size={15} fill={activeNote.pinned ? 'currentColor' : 'none'} />
+                  </button>
+                  <button type="button" aria-label="对 AI 和 MCP 隐藏" aria-pressed={!!activeNote.private}
+                    title="对 AI 和 MCP 隐藏" onClick={() => editActive({ private: !activeNote.private })}>
+                    <EyeOff size={15} className={activeNote.private ? 'text-[var(--accent-ink)]' : 'text-[var(--ink-muted)]'} />
+                  </button>
+                </>}
                 <NoteHistory key={activeNote.id} note={activeNote} select={setSelectedId} />
                 <Segmented label="笔记模式" options={modes} value={editorMode} onChange={mode => {
                   setEditorMode(mode);
@@ -525,6 +548,7 @@ export function NotesView() {
             {/* 阅读时隐藏编辑区，返回时保留光标、滚动位置和撤销栈。 */}
             <div className={`grid min-h-0 flex-1 grid-rows-1 gap-4 overflow-hidden ${editorMode === 'split' ? 'grid-cols-2' : 'grid-cols-1'}`}>
               <NoteEditor key={activeNote.id} note={activeNote} edit={editActive} origin={origin} mode={editorMode}
+                autoFocus={pendingNoteEdit && pendingNoteId === activeNote.id && editorMode === 'edit'}
                 project={activeNote.projectId ? projectById.get(activeNote.projectId) : undefined} />
               {(editorMode === 'split' || editorMode === 'preview') && (
                 <NotePreview key={'preview-' + activeNote.id} note={activeNote} split={editorMode === 'split'} edit={editActive}

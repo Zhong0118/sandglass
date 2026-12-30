@@ -59,12 +59,12 @@ export function ProjectFilter({ filter, set }: { filter: HistoryFilter; set: (f:
   </>;
 }
 
-export function History({ topics, filter, set, select, update, remove, fresh }: {
-  topics: Topic[]; filter: HistoryFilter; set: (f: HistoryFilter) => void;
+export function History({ topics, hiddenNotes, filter, set, select, update, remove, fresh }: {
+  topics: Topic[]; hiddenNotes: Set<string>; filter: HistoryFilter; set: (f: HistoryFilter) => void;
   select: (t: Topic, index: number) => void; update: (t: Topic) => void; remove: (t: Topic) => void; fresh: () => void;
 }) {
   const projects = useSandglassStore(s => s.projects);
-  const matches = useMemo(() => findTopics(topics, projects, filter), [topics, projects, filter]);
+  const matches = useMemo(() => findTopics(topics, projects, filter, hiddenNotes), [topics, projects, filter, hiddenNotes]);
   const projectById = useMemo(() => new Map(projects.map(p => [p.id, p])), [projects]);
   const archived = topics.filter(t => t.archived).length;
   const archive = filter.tab === 'archive';

@@ -33,6 +33,8 @@ export default function Conversation({ launch, visible, quiet, paused }: {
 }) {
   const { prefs, hide } = useAssistant();
   const [model, choose] = useState(false);
+  const notes = useSandglassStore(s => s.notes);
+  const hiddenNotes = useMemo(() => new Set(notes.filter(n => n.private).map(n => n.id)), [notes]);
   const [topic, select] = useState<Topic>();
   const [topics, list] = useState<Topic[]>([]);
   const [planState, setPlanState] = useState<'idle' | 'thinking' | 'pending' | 'done'>('idle');
@@ -147,9 +149,12 @@ export default function Conversation({ launch, visible, quiet, paused }: {
       const current = resolveScope(next, scope);
       const prior = resolveScope(before, scope);
       const ids = new Set(current.projects.map(p => p.id));
-      const notes = new Set(current.notes);
-      if ((!prior.stale && current.stale) || prior.projects.some(p => !ids.has(p.id)) || prior.notes.some(n => !notes.has(n))) {
-        cite({ ...scope, linkedNotes: false });
+      const visibleNotes = new Set(current.notes);
+      if ((!prior.stale && current.stale) || prior.projects.some(p => !ids.has(p.id)) || prior.notes.some(n => !visibleNotes.has(n))) {
+        // 撤掉隐私引用时不能让仅引用笔记的对话退回全局概览。
+        const kept = scope.notes.filter(id => !next.notes.some(n => n.id === id && n.private));
+        cite(kept.length === scope.notes.length ? { ...scope, linkedNotes: false }
+          : { ...scope, notes: kept, overview: false, linkedNotes: false });
       }
     });
   }, [scope, cite]);
@@ -449,7 +454,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     filter={<ProjectFilter filter={filter} set={setFilter}/>} state={frameState} paused={paused || quiet || !shown} busy={busy || planned} onHistory={() => showHistory(!history)}
     onNew={topic || planning ? startNew : undefined} close={cancel}>
     {storage && <p role="status" className="as-failure">{storage}</p>}
-    {history && <History topics={topics} filter={filter} set={setFilter} select={openTopic} fresh={startNew}
+    {history && <History topics={topics} hiddenNotes={hiddenNotes} filter={filter} set={setFilter} select={openTopic} fresh={startNew}
       update={t => { if (topic?.id === t.id) select(t); void save(t); }} remove={t => void remove(t)} />}
     <div className="as-content" hidden={history} inert={history}>
       <div className="as-scroll as-body" ref={scroll} onScroll={e => {
@@ -469,6 +474,10 @@ export default function Conversation({ launch, visible, quiet, paused }: {
           </div>
         </>}
         {topic?.turns.map((turn, i) => {
+          // 历史回答可能复述笔记，隐藏整轮答复，不改写本人保存的对话。
+          if (turn.scope.notes.some(id => hiddenNotes.has(id))) return <article key={topic.id + ':' + i} className="as-turn">
+            <h3 className="as-question">{turn.question}</h3><p className="as-text">引用的笔记已隐藏</p>
+          </article>;
           const prior = topic.turns[i - 1];
           const canAdjust = !busy && !text && !planning && turn === last && sameScope(turn.scope, scope);
           const previousMinutes = prior?.sources[0]?.minutes;

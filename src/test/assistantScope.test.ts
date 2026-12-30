@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest';
-import { modelMaterials, modelPrompt, prepareTurn, sameScope } from '../assistant/answer';
+import { prepareRead } from '../assistant/readTools';
+import { answerLocally } from '../domain/assistant';
+import { resolveScope } from '../domain/assistant/scope';
+import { locate, modelMaterials, modelPrompt, prepareTurn, sameScope } from '../assistant/answer';
 import { insightQuery, reportFor } from '../assistant/insights';
 import { blankScope, type Scope } from '../assistant/state';
 import { agentFixture } from './agentFixture';
@@ -91,4 +94,31 @@ it('只选独立任务时不带其他项目的交付和专注，全局数据源�
     expect(report(project, question)).toMatchObject({ unavailable: true, rows: [] });
     expect(report(empty, question)).toMatchObject({ unavailable: true, rows: [] });
   }
+});
+
+it('隐藏笔记即使显式引用或关联到交付物，也不进入统计、检索、来源或模型上下文', () => {
+  const visible = { ...data.notes[0], createdAt: Date.now() };
+  const hidden = { ...visible, id: 'hidden', private: true, title: '隐私标题', content: '隐私正文' };
+  const snapshot = { ...data, notes: [hidden, visible] };
+  const explicit = { ...project, notes: [visible.id, hidden.id] };
+  const linked = { ...project, linkedNotes: true };
+  expect(resolveScope(snapshot, explicit)).toMatchObject({ notes: [visible], stale: true });
+  expect(resolveScope(snapshot, linked)).toMatchObject({ notes: [visible], stale: false });
+  expect(resolveScope(snapshot, { projects: [], notes: [hidden.id] })).toMatchObject({ notes: [], mode: 'none', stale: true });
+  expect(locate(snapshot, { id: hidden.id, kind: 'note', projectId, label: hidden.title })).toBeUndefined();
+  const query = '查找笔记「隐私」';
+  expect(answerLocally(snapshot, { question: query, noteIds: [hidden.id] }).sources).toEqual([]);
+  for (const scope of [blankScope(), explicit, linked]) {
+    expect(reportFor(snapshot, scope, insightQuery('最近7天新增哪些笔记')!, 0)).toMatchObject({
+      rows: [{ id: visible.id }], summary: { 新增笔记数: 1 },
+    });
+    expect(prepareTurn(snapshot, scope, query).sources).toEqual([]);
+  }
+  const read = (args: Record<string, string>) => prepareRead({ name: 'notes', arguments: args }, snapshot, linked, new Date())!.read();
+  expect(read({ noteId: hidden.id })).toEqual(read({ noteId: 'missing' }));
+  expect(read({ deliverableId: 'form' }).output).toMatchObject({ items: [{ id: visible.id }], meta: { total: 1 } });
+  const previous = { ...prepareTurn(data, explicit, '旧问题'), model: 'test', text: hidden.content };
+  const prompt = modelPrompt(snapshot, prepareTurn(snapshot, explicit, '继续'), previous, [previous]);
+  expect(prompt).toContain(visible.title);
+  expect(prompt).not.toMatch(/隐私标题|隐私正文|旧问题/);
 });

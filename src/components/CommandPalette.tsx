@@ -55,6 +55,7 @@ interface PaletteAction {
   hint?: string;
   /** 正文：笔记内容、阶段目标与结论、交付结果、复盘；命中时显示片段 */
   note?: { raw: string; lower: string };
+  titleOnly?: boolean;
   archived?: boolean;
   openDetails?: () => void;
   icon: React.ReactNode;
@@ -77,6 +78,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
     openProject,
     openDeliverable,
     openNote,
+    addNote,
     setHyperfocusOpen,
     setHomeMode,
     openTaskDialog,
@@ -129,7 +131,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
     }
   }, [cmdkOpen]);
 
-  const indexedNotes = useMemo(() => notes.map((note) => ({ note, lower: note.content.toLowerCase() })), [notes]);
+  const indexedNotes = useMemo(() => notes.map((note) => ({ note, body: note.private ? undefined : { raw: note.content, lower: note.content.toLowerCase() } })), [notes]);
   const actions = useMemo<PaletteAction[]>(() => {
     const go = (view: NavView) => () => {
       setView(view);
@@ -144,6 +146,17 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
         hint: keys.create,
         icon: <Plus size={15} />,
         run: newTask,
+      },
+      {
+        id: 'act-new-note',
+        group: '操作',
+        label: '新建随手记',
+        icon: <NotebookPen size={15} />,
+        run: async () => {
+          close();
+          const note = await addNote('quick', { projectId: null });
+          openNote(note.id, undefined, true);
+        },
       },
       ...(mode === 'off' ? [] : [{
         id: 'act-assistant', group: '操作', label: '问问' + names[animal], hint: '项目助理 · AI · Ctrl / ⌘ J',
@@ -311,12 +324,13 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
       });
     }
 
-    for (const { note: n, lower } of indexedNotes) {
+    for (const { note: n, body } of indexedNotes) {
       list.push({
         id: `n-${n.id}`,
         group: '笔记',
         label: n.title || '未命名笔记',
-        note: { raw: n.content, lower },
+        note: body,
+        titleOnly: n.private,
         archived: !!n.projectId && projectById.get(n.projectId)?.status === 'done',
         icon: <FileText size={15} />,
         run: () => {
@@ -356,6 +370,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
     onTaskDetails,
     openDeliverable,
     openNote,
+    addNote,
     openProject,
     openReview,
     openTaskDialog,
@@ -397,7 +412,7 @@ export function CommandPalette({ onTaskDetails }: { onTaskDetails?: (id: string)
       (a.note?.lower.includes(q) ?? false);
     // 标题命中排在正文命中之前
     const byTitle = actions.filter((a) => a.label.toLowerCase().includes(q));
-    const rest = actions.filter((a) => !a.label.toLowerCase().includes(q) && hit(a));
+    const rest = actions.filter((a) => !a.titleOnly && !a.label.toLowerCase().includes(q) && hit(a));
     // 搜不到也不白打字：最后一项总是「记为临时待办」
     const title = query.trim();
     const capture: PaletteAction = {

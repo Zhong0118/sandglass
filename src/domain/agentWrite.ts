@@ -247,7 +247,8 @@ export function parseUpdateProject(s: SandglassSnapshot, a: Args) {
     if (!given(a, key) || a[key] === null) continue;
     const id = str(a[key], key, { required: true, max: 200 })!;
     const valid = kind === 'deliverable' ? p.deliverables.some(d => d.id === id)
-      : (kind === 'task' ? s.tasks : s.notes).some(x => x.id === id && x.projectId === p.id);
+      : kind === 'task' ? s.tasks.some(t => t.id === id && t.projectId === p.id)
+      : s.notes.some(n => !n.private && n.id === id && n.projectId === p.id);
     if (!valid) throw new AgentInputError(`${key} 不在本项目中`);
     if (kind !== 'note') refs.push({ kind, id });
   }
@@ -348,7 +349,7 @@ function object(value: unknown, name: string): Args {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new AgentInputError(name + ' 的每一项都要是对象');
   return value as Args;
 }
-function acceptanceFields(a: Args): DeliverableInput {
+function acceptanceFields(s: SandglassSnapshot, p: Project, a: Args): DeliverableInput {
   const fields: DeliverableInput = {};
   if (given(a, 'materials')) fields.materials = items(a.materials, 'materials').map(item => {
     const m = object(item, 'materials');
@@ -368,6 +369,8 @@ function acceptanceFields(a: Args): DeliverableInput {
   });
   if (given(a, 'evidence_note_ids')) fields.evidenceNoteIds = items(a.evidence_note_ids, 'evidence_note_ids')
     .map(id => str(id, 'note_id', { required: true, max: 200 })!);
+  if (fields.evidenceNoteIds?.some(id => !s.notes.some(n => !n.private && n.projectId === p.id && n.id === id)))
+    throw new AgentInputError('验收依据只能选择本项目的笔记');
   if (given(a, 'confirm_incomplete')) fields.confirmIncomplete = bool(a.confirm_incomplete, 'confirm_incomplete');
   return fields;
 }
@@ -378,7 +381,7 @@ export function parseAddDeliverable(s: SandglassSnapshot, a: Args) {
   return {
     project: p,
     input: {
-      ...acceptanceFields(a),
+      ...acceptanceFields(s, p, a),
       title: str(a.title, 'title', { required: true, max: 200 })!,
       milestoneId: phaseRef ? findPhase(p, phaseRef).id : p.milestones.find((m) => !m.done)?.id ?? null,
       status: oneOf<DeliverableStatus>(a.status, 'status', DELIVERABLE_STATUSES),
@@ -401,7 +404,7 @@ export function parseUpdateDeliverable(s: SandglassSnapshot, a: Args) {
     d = matches[0];
   }
   if (!d) throw new AgentInputError(`项目「${p.title}」里没有交付物：${id}（用 get_project 查 id）`);
-  const patch: DeliverableInput = acceptanceFields(a);
+  const patch: DeliverableInput = acceptanceFields(s, p, a);
   if (given(a, 'title')) patch.title = str(a.title, 'title', { required: true, max: 200 })!;
   if (given(a, 'status')) patch.status = oneOf<DeliverableStatus>(a.status, 'status', DELIVERABLE_STATUSES);
   if (given(a, 'target_date')) patch.targetDate = cleared(a.target_date) ? null : date(a.target_date, 'target_date')!;
@@ -416,6 +419,7 @@ export function parseUpdateDeliverable(s: SandglassSnapshot, a: Args) {
 
 /** 写笔记：给 note_id 就在末尾追加（也可改标题）；不给就新建 */
 export function parseWriteNote(s: SandglassSnapshot, a: Args) {
+  if (given(a, 'private')) throw new AgentInputError('write_note 不接受 private 字段');
   const noteId = str(a.note_id, 'note_id', { max: 200 });
   const purpose = a.purpose;
   if (purpose !== undefined && (purpose !== 'handoff' || noteId))
@@ -424,7 +428,7 @@ export function parseWriteNote(s: SandglassSnapshot, a: Args) {
   const content = rawContent?.trim() ? rawContent : undefined;
   const title = str(a.title, 'title', { max: 200 });
   if (noteId) {
-    const n = s.notes.find((x) => x.id === noteId);
+    const n = s.notes.find((x) => !x.private && x.id === noteId);
     if (!n) throw new AgentInputError(`找不到笔记：${noteId}（先用 search_notes 查 id）`);
     const p = s.projects.find((x) => x.id === n.projectId);
     if (p && isArchived(p)) throw new AgentInputError(`笔记所在的项目「${p.title}」已归档，不能再改`);

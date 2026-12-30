@@ -1104,3 +1104,60 @@ it('50 轮后的联动草案仍跳过明确不动的官网，修订后可再联�
   expect(vi.mocked(runModel).mock.calls.at(-1)![1]).not.toContain('官网周五上线不能改');
   expect(await schedule()).toBe(true);
 }, 20000);
+
+it('沙雀 @ 候选只提供可见笔记', () => {
+  const { data, projectId } = agentFixture();
+  const hidden = { ...data.notes[0], id: 'hidden', title: '仅本人可见', private: true };
+  useSandglassStore.setState({ ...data, notes: [...data.notes, hidden] });
+  mount({ projects: [projectId], notes: [] });
+  fill('@');
+  expect(screen.getByLabelText('查找项目或笔记')).toBeInTheDocument();
+  expect(document.body).toHaveTextContent('评审意见');
+  expect(document.body).not.toHaveTextContent(hidden.title);
+});
+
+it.each([false, true])('隐藏正在使用的笔记，立即停止模型并撤回旧引用和上下文（关联检索 %s）', async linkedNotes => {
+  const { data, projectId } = agentFixture();
+  useSandglassStore.setState({ ...data, persist: async () => {} });
+  useAssistant.getState().update({ mode: 'model', config });
+  let finish!: (value: { text: string; tokens: number }) => void;
+  vi.mocked(runModel).mockResolvedValueOnce({ text: '上一轮结论', tokens: 3 })
+    .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  mount({ projects: [projectId], notes: linkedNotes ? [] : ['note'] });
+  click('AI 模型');
+  if (linkedNotes) click('按需检索关联笔记');
+  fill('总结');
+  click('发送');
+  await screen.findByText('上一轮结论');
+  fill('继续');
+  click('发送');
+  const [, prompt, , signal] = vi.mocked(runModel).mock.calls[1];
+  expect(prompt).toContain('上一轮结论');
+  expect(signal?.aborted).toBe(false);
+  await act(() => useSandglassStore.getState().updateNote('note', { private: true }));
+  expect(signal?.aborted).toBe(true);
+  await act(async () => finish({ text: '已过期回复', tokens: 4 }));
+  expect(document.body).not.toHaveTextContent('已过期回复');
+  click('查看发送内容');
+  expect(document.querySelector('.as-inspect')!.textContent).not.toMatch(/评审意见|第二条需补单位|上一轮结论/);
+  expect(inPanel('按需检索关联笔记')).toHaveAttribute('aria-pressed', 'false');
+});
+
+it('显式引用失效后，当前回答不再显示笔记标题和旧片段，也不会回退到全局概览', () => {
+  const { data } = agentFixture();
+  useSandglassStore.setState(data);
+  mount({ projects: [], notes: ['note'] });
+  fill('查找笔记「单位」');
+  click('提问');
+  expect(document.body).toHaveTextContent('第二条需补单位');
+  act(() => useSandglassStore.setState({ notes: [{ ...data.notes[0], private: true }] }));
+  expect(document.body.textContent).not.toMatch(/评审意见|第二条需补单位/);
+  const turn = prepareTurn(data, { projects: [], notes: ['note'] }, '查找笔记「单位」');
+  const topic = extendTopic(undefined, { ...turn, text: '第二条需补单位' });
+  const filter = { tab: 'recent' as const, project: '', query: '需补单位' };
+  expect(findTopics([topic], data.projects, filter)).toHaveLength(1);
+  expect(findTopics([topic], data.projects, filter, new Set(['note']))).toEqual([]);
+  fill('有哪些项目');
+  click('提问');
+  expect(document.body).toHaveTextContent('当前没有可用的引用');
+});

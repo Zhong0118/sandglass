@@ -78,7 +78,8 @@ it('从项目直达交接原文，自动展开并定位到指定笔记', () => {
   expect(noteBody().state.doc.toString()).toBe(handoff.content);
 });
 
-it('历史中恢复旧正文后编辑器同步，仍能另存恢复前的内容', async () => {
+it.each([false, true])('历史中恢复旧正文后编辑器同步，另存恢复前内容保留隐私设置（隐藏 %s）', async hidden => {
+  if (hidden) useSandglassStore.setState({ notes: [{ ...noteA, private: true }, noteB] });
   render(<NotesView />);
   fireEvent.click(screen.getByRole('button', { name: /周会记录/ }));
   writeNote('修改后的结论');
@@ -90,7 +91,9 @@ it('历史中恢复旧正文后编辑器同步，仍能另存恢复前的内容'
   fireEvent.click(screen.getByLabelText('版本历史'));
   fireEvent.click(screen.getAllByRole('button', { name: /周会记录/ }).find(b => b.getAttribute('aria-pressed') === 'false')!);
   await act(async () => { fireEvent.click(screen.getByText('另存为笔记')); });
-  expect(useSandglassStore.getState().notes.find(n => n.title === '周会记录 · 副本')?.content).toBe('修改后的结论');
+  const copy = useSandglassStore.getState().notes.find(n => n.title === '周会记录 · 副本');
+  expect(copy?.content).toBe('修改后的结论');
+  expect(copy?.private).toBe(hidden || undefined);
   expect(note('note-a').content).toBe(noteA.content);
 });
 
@@ -162,4 +165,45 @@ describe('U3 笔记列表可调宽度', () => {
     expect(again).toHaveAttribute('aria-valuenow', '276');
     localStorage.removeItem('sandglass.notes.listWidth');
   });
+});
+
+it('普通笔记置顶优先，同组按时间排列，筛选和隐藏保留正在编辑的笔记', () => {
+  const old = { ...noteB, pinned: true, private: true };
+  const latest = { ...old, id: 'latest', title: '最新备忘', updatedAt: 3 };
+  useSandglassStore.setState({ notes: [noteA, old, latest] });
+  render(<NotesView />);
+  const list = within(screen.getByRole('complementary'));
+  const titles = () => list.getAllByText(/^(最新备忘|周会记录|实验日志)$/).map(el => el.textContent);
+  expect(titles()).toEqual(['最新备忘', '实验日志', '周会记录']);
+  expect(screen.getByRole('complementary')).not.toHaveTextContent(old.content);
+  fireEvent.click(list.getByText('实验日志'));
+  const toggle = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  toggle('置顶备忘');
+  expect(titles()).toEqual(['最新备忘', '实验日志']);
+  toggle('对 AI 和 MCP 隐藏');
+  expect(note(old.id)).not.toHaveProperty('private');
+  toggle('置顶笔记');
+  expect(note(old.id)).not.toHaveProperty('pinned');
+  expect(titles()).toEqual(['最新备忘']);
+  expect(noteBody().state.doc.toString()).toBe(old.content);
+  toggle('全部');
+  toggle('置顶笔记');
+  toggle('对 AI 和 MCP 隐藏');
+  expect(note(old.id)).toMatchObject({ pinned: true, private: true });
+  expect(titles()).toEqual(['实验日志', '最新备忘', '周会记录']);
+});
+
+it('交接没有隐私开关，创建和直接写入也无法将交接隐藏，普通笔记保留关联', async () => {
+  const { addNote, updateNote } = useSandglassStore.getState();
+  const handoff = await addNote('quick', { purpose: 'handoff', private: true });
+  expect(handoff).not.toHaveProperty('private');
+  await updateNote(handoff.id, { private: true });
+  expect(note(handoff.id)).not.toHaveProperty('private');
+  const refs = [{ kind: 'task' as const, id: snapshot.tasks[0].id }];
+  const normal = await addNote('quick', { projectId: snapshot.projects[0].id, refs, pinned: true });
+  await updateNote(normal.id, { private: true });
+  expect(note(normal.id)).toMatchObject({ refs, pinned: true, private: true });
+  useSandglassStore.setState({ pendingNoteId: handoff.id });
+  render(<NotesView />);
+  expect(screen.queryByRole('button', { name: '对 AI 和 MCP 隐藏' })).toBeNull();
 });

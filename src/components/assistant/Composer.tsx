@@ -39,7 +39,7 @@ export function Composer({ stop, continuing, localReport, model, engine, choose,
   }
   const phase = projects.find(p => p.id === scope.projects[0])?.milestones.find(m => m.id === scope.phaseId);
   const selected = new Set(projects.filter(p => scope.projects.includes(p.id)).map(p => p.id));
-  const availableNotes = scope.projects.length ? notes.filter(n => n.projectId && selected.has(n.projectId)) : notes;
+  const availableNotes = notes.filter(n => !n.private && (!scope.projects.length || n.projectId && selected.has(n.projectId)));
   const canSearch = selected.size > 0 &&
     (!scope.phaseId || !!phase) && (!scope.taskId || !!task);
   const search = canSearch && !!scope.linkedNotes;
@@ -74,7 +74,7 @@ export function Composer({ stop, continuing, localReport, model, engine, choose,
     if (kind === 'notes') {
       cite({ ...scope, overview: false, notes: next, linkedNotes: false });
     } else {
-      const keep = scope.notes.filter(key => notes.some(n => n.id === key && n.projectId && next.includes(n.projectId)));
+      const keep = scope.notes.filter(key => availableNotes.some(n => n.id === key && n.projectId && next.includes(n.projectId)));
       const reset = remove && id === scope.projects[0];
       cite({ ...scope, overview: false, projects: next, notes: keep, linkedNotes: false,
         ...(reset ? { phaseId: undefined, taskId: task?.projectId === null ? task.id : undefined } : {}) });

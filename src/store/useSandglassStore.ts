@@ -6,8 +6,8 @@ import { buildStatusBarContext, computeTodayStats } from '../domain/telemetry';
 import { NAV_LABEL } from '../domain/nav';
 import { todayTodoCount } from '../domain/projectStatus';
 import { uid } from '../domain/taskPatch';
-import { editNote } from '../domain/noteHistory';
-import type { NavView, NoteItem, NoteTemplate } from '../domain/types';
+import { editNote, normalizeNoteFlags } from '../domain/noteHistory';
+import type { NavView, NoteTemplate } from '../domain/types';
 import { currentWindowLabel, desktopBridge, type WindowLabel } from '../platform/desktop';
 import { IDLE_TIMER, timerService } from '../platform/timerService';
 import { todayIso } from '../utils/date';
@@ -205,8 +205,8 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
         backStack: pushBack(s, 'projects', origin),
       })),
     consumeProjectTarget: () => set({ pendingProjectTarget: null }),
-    openNote: (noteId, origin) => set((s) => ({ pendingNoteId: noteId, pendingNoteReturn: null, view: 'notes', backStack: pushBack(s, 'notes', origin) })),
-    consumePendingNote: () => set({ pendingNoteId: null, pendingNoteReturn: null }),
+    openNote: (noteId, origin, edit) => set((s) => ({ pendingNoteId: noteId, pendingNoteEdit: edit, pendingNoteReturn: null, view: 'notes', backStack: pushBack(s, 'notes', origin) })),
+    consumePendingNote: () => set({ pendingNoteId: null, pendingNoteEdit: false, pendingNoteReturn: null }),
     setHomeMode: (mode) => {
       if (get().settings.homeMode === mode) return;
       set((s) => ({ settings: { ...s.settings, homeMode: mode }, homeModeSwitchedAt: Date.now() }));
@@ -293,8 +293,10 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
         },
       };
       const preset = templates[template];
-      const note: NoteItem = {
+      const note = normalizeNoteFlags({
         id: uid('note'),
+        pinned: init.pinned,
+        private: init.private,
         title: init.title ?? preset.title,
         content: init.content ?? preset.content,
         projectId,
@@ -307,7 +309,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
             : null,
         createdAt: now,
         updatedAt: now,
-      };
+      });
       (agent ? activitySetter(set, agent) : set)((s) => ({ notes: [note, ...s.notes] }));
       await get().persist();
       return note;

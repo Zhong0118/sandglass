@@ -25,7 +25,7 @@ export function createIntakeActions(set: SetStore, get: GetStore) {
       const key = JSON.stringify([project.id, existingId, input]);
       const id = existingId ?? uid('del');
       try {
-        const draft = writeDeliverable(project, s.notes, id, input);
+        const draft = writeDeliverable(project, s.notes.filter(n => !n.private), id, input);
         const completed = s.confirmedDeliveries.get(key);
         const saved = completed && project.deliverables.find(d => d.id === completed.id);
         if (saved && saved.status === 'delivered' && saved.records?.at(-1)?.id === completed.recordId)
@@ -51,7 +51,7 @@ export function createIntakeActions(set: SetStore, get: GetStore) {
       if (!request) return;
       try {
         const p = validate(request);
-        const preview = { request, ...writeDeliverable(p, get().notes, request.id, request.input) };
+        const preview = { request, ...writeDeliverable(p, get().notes.filter(n => !n.private), request.id, request.input) };
         set({ deliveryCheck: { projectId: p.id, deliverableId: request.id, preview } });
       } catch (err) {
         get().showToast(err instanceof Error ? err.message : String(err));

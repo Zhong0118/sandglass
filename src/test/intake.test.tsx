@@ -313,3 +313,19 @@ it('关闭本地接口时清空未确认定稿队列并关闭其核对弹窗，�
   await get().configureAgentAccess(false);
   expect(get().deliveryCheck).toMatchObject({ projectId: project.id, deliverableId: card.id });
 });
+
+it('外部请求替换验收依据时，确认前后都保留本机隐私关联，排队后失效的引用不可确认', async () => {
+  const ref = { kind: 'deliverable' as const, id: card.id, evidence: true };
+  const hidden = { ...seed.notes[0], id: 'hidden', projectId: project.id, private: true, refs: [ref] };
+  const visible = { ...hidden, private: undefined, id: 'visible' };
+  useSandglassStore.setState({ notes: [hidden, visible], settings: enable });
+  const stale = await send({ evidence_note_ids: [visible.id] });
+  await get().updateNote(visible.id, { private: true });
+  get().openPendingDelivery(stale.pendingId);
+  expect(get().deliveryCheck).toBeNull();
+  const next = await send({ evidence_note_ids: [] });
+  get().openPendingDelivery(next.pendingId);
+  expect(get().deliveryCheck?.preview?.notes.some(n => n.private)).toBe(false);
+  await approve(next.pendingId);
+  expect(get().notes.map(n => n.refs)).toEqual([[ref], [ref]]);
+});

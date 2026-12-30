@@ -53,7 +53,7 @@ export function topicProjects(topic: Topic) {
   return [...new Set(topic.turns.flatMap(t => t.scope.projects))];
 }
 export type HistoryFilter = { query: string; project: string; tab: 'recent' | 'archive' | 'pin' };
-export function findTopics(topics: Topic[], projects: Project[], filter: HistoryFilter) {
+export function findTopics(topics: Topic[], projects: Project[], filter: HistoryFilter, hiddenNotes?: Set<string>) {
   const term = filter.query.trim().toLocaleLowerCase();
   const titles = new Map(projects.map(p => [p.id, p.title]));
   return topics.filter(t => filter.tab === 'archive' ? t.archived : !t.archived && (filter.tab !== 'pin' || t.pinned))
@@ -65,7 +65,8 @@ export function findTopics(topics: Topic[], projects: Project[], filter: History
       let match = -1;
       let excerpt = '';
       if (term && !fields.some(t => t.toLocaleLowerCase().includes(term))) {
-        match = topic.turns.findIndex(t => [t.question, t.text, t.local].some(s => s?.toLocaleLowerCase().includes(term)));
+        match = topic.turns.findIndex(t => !t.scope.notes.some(id => hiddenNotes?.has(id)) &&
+          [t.question, t.text, t.local].some(s => s?.toLocaleLowerCase().includes(term)));
         if (match < 0) return [];
         const t = topic.turns[match];
         const body = [t.question, t.text, t.local].find(s => s?.toLocaleLowerCase().includes(term))!;

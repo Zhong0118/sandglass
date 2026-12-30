@@ -21,7 +21,6 @@ import type {
   Milestone,
   NavView,
   NoteItem,
-  NoteRef,
   NoteTemplate,
   PersonalTodoAction,
   Project,
@@ -126,6 +125,7 @@ export interface SandglassStore extends IntakeActions, TaskActions, ProjectActio
   lastRelease: { projectId: string; ids: string[] } | null;
   /** 从 ⌘K 打开某篇笔记 */
   pendingNoteId: string | null;
+  pendingNoteEdit?: boolean;
   pendingNoteReturn: NoteReturn | null;
   /** 跨页跳转记下的「从哪来」，页头显示「← 回到 …」；只在内存里，侧栏切页时清空 */
   backStack: BackEntry[];
@@ -188,7 +188,7 @@ export interface SandglassStore extends IntakeActions, TaskActions, ProjectActio
   openProjectContext: (projectId: string, origin?: NavigationOrigin, sourceId?: string) => void;
   openDeliverable: (projectId: string, deliverableId: string, origin?: NavigationOrigin, sourceId?: string) => void;
   consumeProjectTarget: () => void;
-  openNote: (noteId: string, origin?: NavigationOrigin) => void;
+  openNote: (noteId: string, origin?: NavigationOrigin, edit?: boolean) => void;
   consumePendingNote: () => void;
   setHomeMode: (mode: 'calm' | 'detail') => void;
   /** 最近一次切换首页形态的时间（不保存）：只有切换时才播放模块入场，进页面 / 启动时直接显示 */
@@ -211,7 +211,7 @@ export interface SandglassStore extends IntakeActions, TaskActions, ProjectActio
 
   // Notes
   adoptHandoffAsResume: (projectId: string, noteId: string) => Promise<void>;
-  addNote: (template: NoteTemplate, init?: { purpose?: NoteItem['purpose']; projectId?: string | null; refs?: NoteRef[]; title?: string; content?: string }, agent?: string) => Promise<NoteItem>;
+  addNote: (template: NoteTemplate, init?: Partial<Pick<NoteItem, 'purpose' | 'projectId' | 'refs' | 'title' | 'content' | 'pinned' | 'private'>>, agent?: string) => Promise<NoteItem>;
   updateNote: (id: string, patch: Partial<NoteItem>, agent?: string) => Promise<void>;
   deleteNote: (id: string) => Promise<boolean>;
 

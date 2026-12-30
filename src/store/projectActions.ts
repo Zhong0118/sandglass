@@ -95,7 +95,7 @@ export function createProjectActions(set: SetStore, get: GetStore, overwriteWith
     if (deliverableId !== null && !p.deliverables.some(d => d.id === deliverableId)) throw new Error('这项交付物已被移除');
     const id = deliverableId ?? pending?.id ?? uid('del');
     const notes = get().notes;
-    const draft = writeDeliverable(p, notes, id, patch, Date.now(), pending?.materials);
+    const draft = writeDeliverable(p, notes, id, patch, Date.now(), pending?.materials, !!agent);
     const moves = patch.materials ? sharedMaterialMoves(get().projects, p, draft.project) : [];
     const save = async () => {
       const confirmed = moves.length ? await confirmMoves(moves) : [];
@@ -103,7 +103,7 @@ export function createProjectActions(set: SetStore, get: GetStore, overwriteWith
       if (get().projects.find(project => project.id === projectId) !== p) {
         throw new Error('项目资料已变更，请重新保存');
       }
-      const result = moves.length || get().notes !== notes ? writeDeliverable(p, get().notes, id, patch, Date.now(), pending?.materials) : draft;
+      const result = moves.length || get().notes !== notes ? writeDeliverable(p, get().notes, id, patch, Date.now(), pending?.materials, !!agent) : draft;
       const previous = p.deliverables.find(d => d.id === id);
       if (previous && savingDeliveries.has(previous)) throw new Error('这项交付物正在保存，请稍后重试');
       const released = previous && previous.status !== 'delivered' && result.deliverable.status === 'delivered'

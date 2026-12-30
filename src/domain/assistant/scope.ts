@@ -53,6 +53,7 @@ export function resolveScope(data: Records, scope: Scope, within?: string[]) {
   const visible = new Map(projects.map(p => [p.id, p]));
   const owners = new Map(tasks.map(t => [t.id, t.projectId]));
   const notes = data.notes.filter(n => {
+    if (n.private) return false;
     const project = n.projectId && visible.get(n.projectId);
     if ((scope.projects.length || within) && !project) return false;
     if (scope.notes.includes(n.id)) return true;

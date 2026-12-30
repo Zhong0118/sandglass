@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { backupPayload, describeBackup } from '../platform/backupService';
 import { createSeedSnapshot } from '../data/seed';
-import { normalizeSnapshot } from '../data/repository';
+import { normalizeSnapshot, sandglassRepository } from '../data/repository';
 
 describe('自动备份', () => {
   it('试用版墨稿迁移到松林，保留其他设置', () => {
@@ -26,4 +26,25 @@ describe('自动备份', () => {
     expect(restored.notes.map((n) => n.refs)).toEqual(seed.notes.map((n) => n.refs));
     expect(restored.settings.motif).toBe(seed.settings.motif);
   });
+});
+
+it('旧快照保持缺省，置顶和隐私仅保留 true，交接不可隐藏，关联随备份和本机存储往返', async () => {
+  const seed = createSeedSnapshot();
+  const note = { ...seed.notes[0], refs: [{ kind: 'task', id: seed.tasks[0].id }] };
+  const data = normalizeSnapshot(JSON.parse(JSON.stringify({ ...seed, notes: [
+    note, { ...note, id: 'invalid', private: 'true', pinned: 1 }, { ...note, id: 'off', private: false, pinned: false },
+    { ...note, id: 'handoff', purpose: 'handoff', private: true }, { ...note, id: 'hidden', private: true, pinned: true },
+  ] })));
+  for (const n of data.notes.slice(0, 4)) {
+    expect(n).not.toHaveProperty('private');
+    expect(n).not.toHaveProperty('pinned');
+  }
+  expect(data.notes[4]).toMatchObject({ private: true, pinned: true, refs: note.refs });
+  const exported = JSON.parse(backupPayload({ ...seed, notes: [{ ...seed.notes[0], pinned: false, private: false }] }));
+  expect(exported.notes[0]).not.toHaveProperty('private');
+  expect(exported.notes[0]).not.toHaveProperty('pinned');
+  await sandglassRepository.save(data);
+  const loaded = await sandglassRepository.load();
+  expect(loaded.notes).toEqual(data.notes);
+  expect(normalizeSnapshot(JSON.parse(backupPayload(loaded))).notes).toEqual(data.notes);
 });

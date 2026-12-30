@@ -4,6 +4,7 @@ import { CommandPalette } from '../components/CommandPalette';
 import { TaskDialog } from '../components/TaskDialog';
 import { createSeedSnapshot } from '../data/seed';
 import { useSandglassStore } from '../store/useSandglassStore';
+import { NotesView } from '../views/NotesView';
 import { ProjectsView } from '../views/ProjectsView';
 import { TaskBoard } from '../views/projects/TaskBoard';
 
@@ -215,4 +216,36 @@ it('归档项目的任务板收起专注，搜索提示回车打开详情', asyn
   fireEvent.keyDown(input, { key: 'Enter' });
   expect(startFocus).not.toHaveBeenCalled();
   expect(await screen.findByDisplayValue('写论文')).toBeInTheDocument();
+});
+
+it('隐私笔记只按标题命中，正文、分组不参与搜索，结果行没有片段', () => {
+  useSandglassStore.setState({ notes: [{ ...note, private: true, content: '迭代记录的隐藏正文' }] });
+  render(<CommandPalette />);
+  for (const q of ['隐藏正文', '笔记']) {
+    search(q);
+    expect(screen.queryByRole('option', { name: /迭代记录/ })).toBeNull();
+  }
+  search('迭代');
+  const row = screen.getByRole('option', { name: /迭代记录/ });
+  expect(row).not.toHaveTextContent('隐藏正文');
+  expect(row.querySelector('mark')).toBeNull();
+  fireEvent.click(row);
+  expect(useSandglassStore.getState().pendingNoteId).toBe(note.id);
+});
+
+it('⌘K 新建随手记，从置顶和阅读视图切回全部并聚焦空白正文', async () => {
+  useSandglassStore.setState({ cmdkOpen: false, persist: async () => {} });
+  render(<><NotesView /><CommandPalette /></>);
+  fireEvent.click(screen.getByRole('button', { name: '置顶备忘' }));
+  fireEvent.click(screen.getByRole('button', { name: '阅读' }));
+  fireEvent.keyDown(window, { key: 'k', metaKey: true });
+  const input = search('新建随手记');
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await waitFor(() => expect(useSandglassStore.getState().view).toBe('notes'));
+  const state = useSandglassStore.getState();
+  expect(state.cmdkOpen).toBe(false);
+  expect(state.notes).toHaveLength(3);
+  expect(state.notes[0]).toMatchObject({ template: 'quick', content: '', projectId: null });
+  expect(screen.getByRole('button', { name: '全部' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('textbox', { name: '笔记正文' })).toHaveFocus();
 });

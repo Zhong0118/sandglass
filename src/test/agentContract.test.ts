@@ -11,6 +11,7 @@ import { reportFor } from '../assistant/insights';
 import { AGENT_READ_METHODS, AGENT_TOOLS, AGENT_WRITE_METHODS } from '../domain/agentTools';
 import { handleAgentRequest } from '../platform/agentService';
 import { useSandglassStore } from '../store/useSandglassStore';
+import { buildProjectPhaseReportMarkdown } from '../utils/artifactExport';
 import { agentFixture } from './agentFixture';
 import schemas from './mcpTools.json';
 
@@ -20,6 +21,11 @@ const personal = { resumeNote: '周五找导师', resumeTaskId: 'parent', resume
 Object.assign(data.projects[0], personal);
 const handoff = { ...data.notes[0], id: 'handoff', purpose: 'handoff' as const, title: '实验表', content: 'v2 缺样本量' };
 data.notes.push(handoff);
+const hidden = { ...data.notes[0], private: true, pinned: true, id: 'hidden-id', title: '隐藏评审', content: '隐藏正文',
+  updatedAt: Date.now(), refs: [{ kind: 'task' as const, id: 'child' }, { kind: 'deliverable' as const, id: 'form', evidence: true }] };
+data.notes.unshift(hidden);
+data.projects[0].deliverables[1].records![1].notes.push({ id: hidden.id, title: '隐藏旧标题' });
+data.projects[1].resumeNoteId = hidden.id;
 data.activity = [{ id: 'evt', object: 'note', action: 'create', objectId: handoff.id, projectId, phaseId: null,
   agent: 'Codex', title: handoff.title, at: handoff.createdAt, changes: [{ field: '标题', before: '', after: handoff.title }] }];
 const reads = {
@@ -76,10 +82,11 @@ const queries = [
   ...Object.entries(reads).map(([name, args]) => call(name, args)),
   call('get_project', { ...project, confirmed_from: yesterday, confirmed_to: yesterday, limit: 1 }),
   call('search_notes', { ...project, purpose: 'handoff' }), call('get_note', { note_id: handoff.id }),
-  call('search_notes', { ...project, purpose: 'normal' }),
+  call('search_notes', { ...project, purpose: 'normal' }), call('get_report', { kind: 'week' }),
 ];
 
 function checkFacts(results: { isError?: boolean; content: { type: string; text: string }[] }[], offline: boolean) {
+  expect(JSON.stringify(results)).not.toMatch(/hidden-id|隐藏评审|隐藏正文|隐藏旧标题/);
   const [projects, legacy, task, today, cards, focus, notes, note, report, dated, submissions, full, normal] = results.map(result => {
     const [{ type, text }] = result.content;
     expect(result.isError, text).toBeFalsy();
@@ -98,6 +105,12 @@ function checkFacts(results: { isError?: boolean; content: { type: string; text:
   expect(legacy.openTasks).toContainEqual(expect.objectContaining({ id: task.id, deliverableId: task.deliverableId }));
   expect(legacy).toMatchObject({ ...summary, id: projectId, groupName: '研究', scheduleLinks: [{ projectId: data.projects[1].id }] });
   const materials = modelMaterials(data, { projects: [projectId], notes: [] }).项目资料![0];
+  expect(legacy.paging.notes).toEqual({ total: 2, nextOffset: null });
+  expect(dated.paging.notes).toEqual({ total: 2, nextOffset: 1 });
+  expect(task.relatedNotes).toEqual([]);
+  expect(report.markdown).toContain('评审意见');
+  expect(buildProjectPhaseReportMarkdown(data.projects[0], data.tasks, data.focusSessions, null, data.notes))
+    .toMatch(/隐藏旧标题[\s\S]*隐藏评审/);
   expect(legacy.paging.openTasks).toEqual({ total: 2, nextOffset: null });
   expect(legacy.phases).toContainEqual(expect.objectContaining({ id: data.tasks[0].milestoneId, tasks: '0/2', current: true }));
   expect(materials).toMatchObject({ 进度: legacy.progress, 任务数: 2, 非周期任务: 2, 已完成任务: 0, 任务节选: expect.arrayContaining([
@@ -121,6 +134,25 @@ function checkFacts(results: { isError?: boolean; content: { type: string; text:
   });
   expect(focus).toMatchObject({ totalMinutes: 30, byProject: [{ projectId, minutes: 30 }],
     daily: [{ date: yesterday, minutes: 30 }, { minutes: 0 }] });
+}
+
+async function checkHidden(offline: boolean) {
+  const attempts = (id: string) => [
+    call('get_note', { note_id: id }),
+    call('write_note', { note_id: id, content: '追加' }),
+    call('write_note', { note_id: id, title: '改名' }),
+    call('update_project', { ...project, resume_note_id: id }),
+    call('add_deliverable', { ...project, title: '新交付', evidence_note_ids: [id] }),
+    call('update_deliverable', { ...project, deliverable_id: 'form', status: 'delivered', evidence_note_ids: [id] }),
+  ];
+  const missing = attempts('missing');
+  const results = await bridge([...attempts(hidden.id), ...missing, call('write_note', { title: '绕过', content: '正文', private: true })]);
+  for (const result of results) expect(result.isError).toBe(true);
+  const errors = results.map(r => r.content[0].text);
+  expect(errors[0]).toContain('找不到笔记：' + hidden.id);
+  expect(errors[1]).toContain(offline ? '写入需要' : '找不到笔记：' + hidden.id);
+  expect(errors.slice(0, missing.length).map(e => e.replace(hidden.id, 'missing'))).toEqual(errors.slice(missing.length, -1));
+  expect(errors.at(-1)).toContain(offline ? '写入需要' : 'private');
 }
 
 it('未开启 MCP 时沙雀仍按项目查交付，专注在午夜拆分', () => {
@@ -156,6 +188,9 @@ it('在线经过应用的读取入口，旧调用省略日期，确认请求不�
     const rows = await bridge([...queries, call('delete_task', { task_id: 'child' })]);
     const confirmation = rows.pop();
     checkFacts(rows, false);
+    await checkHidden(false);
+    expect(useSandglassStore.getState().notes).toEqual(data.notes);
+    expect(useSandglassStore.getState().pendingDeliveries).toHaveLength(0);
     expect(JSON.parse(confirmation.content[0].text)).toMatchObject({ id: 'child', pending: true });
     expect(useSandglassStore.getState().confirmDialog).toBeTruthy();
     expect(useSandglassStore.getState().tasks).toEqual(data.tasks);
@@ -184,6 +219,10 @@ it('在线经过应用的读取入口，旧调用省略日期，确认请求不�
       call('get_project', project), call('get_note', { note_id: id }), call('get_task', { task_id: task.id })]);
     expect(JSON.parse(taskRead.content[0].text)).toMatchObject({ board: 'review', deliverableId: 'form' });
     expect(JSON.parse(projectRead.content[0].text)).toMatchObject({ ...personal, latestHandoff: { id, agent: 'Claude Code' } });
+    const [cleared] = await bridge([call('update_deliverable', { ...project, deliverable_id: 'form', evidence_note_ids: [] })]);
+    expect(JSON.parse(cleared.content[0].text)).toMatchObject({ evidenceNoteIds: [] });
+    expect(cleared.content[0].text).not.toContain(hidden.id);
+    expect(useSandglassStore.getState().notes.find(n => n.id === hidden.id)).toEqual(hidden);
     expect(JSON.parse(noteRead.content[0].text)).toMatchObject({ purpose: 'handoff', content: 'v3 尚未复算' });
   } finally {
     useSandglassStore.getState().resolveConfirm(false);
@@ -222,5 +261,6 @@ it.runIf(sqlite || existsSync('/usr/bin/sqlite3'))('离线时 9 个读取工具�
   const before = readFileSync(dbPath);
   writeFileSync(join(dir, 'agent-access'), 'enabled');
   checkFacts(await bridge(queries), true);
+  await checkHidden(true);
   expect(readFileSync(dbPath)).toEqual(before);
 });

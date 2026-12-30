@@ -40,6 +40,6 @@ export function deliveryBaseline(project: Project, notes: NoteItem[], id: string
   for (const material of input.materials ?? []) if (material.id) ids.add(material.id);
   const related = new Set([...deliverableNotes(notes, project.id, id).map(n => n.id), ...(input.evidenceNoteIds ?? [])]);
   return JSON.stringify([card, projectMaterials(project).filter(m => ids.has(m.id)),
-    notes.filter(n => related.has(n.id)).map(n => [n.id, n.projectId, n.updatedAt, n.refs]),
+    notes.filter(n => !n.private && related.has(n.id)).map(n => [n.id, n.projectId, n.updatedAt, n.refs]),
     project.milestones.find(m => m.id === (input.milestoneId === undefined ? card?.milestoneId : input.milestoneId))?.id]);
 }

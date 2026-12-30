@@ -194,7 +194,7 @@ function readFacts(data: SandglassSnapshot, scope: Scope, call: ToolCall, now: D
         ref: deliverableId ? { kind: 'deliverable', id: deliverableId } : undefined }, { offset });
       if (rows.status !== 'ok') return { output: rows, sources };
       const items = rows.items.map(n => {
-        const owner = data.notes.find(note => note.id === n.id)?.projectId;
+        const owner = view.notes.find(note => note.id === n.id)?.projectId;
         sources.push({ ...source('note', n, owner, '第 ' + n.line + ' 行'), line: n.line });
         return { ...n, refs: n.refs.slice(0, 5) };
       });

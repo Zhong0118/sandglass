@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from '../data/repository';
+import { normalizeNoteFlags } from '../domain/noteHistory';
 import type { SandglassSnapshot } from '../domain/types';
 import { todayIso } from '../utils/date';
 
@@ -27,7 +28,7 @@ export const backupPayload = (s: SandglassSnapshot) =>
       focusSessions: s.focusSessions,
       dailyReviews: s.dailyReviews,
       dayGrades: s.dayGrades,
-      notes: s.notes,
+      notes: s.notes.map(normalizeNoteFlags),
       dueItems: s.dueItems,
       activity: s.activity,
       settings: s.settings,
