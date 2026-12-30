@@ -459,7 +459,7 @@ export const PROJECT_STATUS_LABEL: Record<ProjectStatus, string> = {
 export const TASK_BOARD_LABEL: Record<TaskBoardStatus, string> = {
   todo: '待开始',
   doing: '进行中',
-  review: '待验收',
+  review: '待核验',
   done: '已完成',
 };
 

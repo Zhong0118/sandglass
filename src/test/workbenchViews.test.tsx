@@ -38,7 +38,7 @@ it('无截止日默认收录，已完成可选，归档始终排除；状态和�
   for (const name of ['进行中', '高优先', '顺延 3+']) fireEvent.click(screen.getByRole('button', { name }));
   expect(screen.queryByText('没有截止')).toBeNull();
   expect(screen.getByText('紧急进行中')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: '待验收' }));
+  fireEvent.click(screen.getByRole('button', { name: '待核验' }));
   expect(screen.queryByText('紧急进行中')).toBeNull();
   expect(screen.getByRole('button', { name: '进行中' })).toHaveAttribute('aria-pressed', 'false');
   fireEvent.click(screen.getByRole('button', { name: '清空筛选' }));

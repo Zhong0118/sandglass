@@ -2,11 +2,12 @@ import { pathHint } from '../../platform/system';
 import { MaterialNameHint } from './MaterialNameHint';
 import { LocalMaterial } from './LocalMaterial';
 import { MaterialReuse } from './MaterialReuse';
-import { memo, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, Pencil, X } from 'lucide-react';
+import { Ellipsis, ExternalLink, GripVertical, Pencil, Trash2 } from 'lucide-react';
+import { AnchoredPopover } from '../../components/AnchoredPopover';
 import { externalUrl, LINK_HINT, materialName, projectMaterials, sameTargetMaterial } from '../../domain/deliverables';
 import { LinkKindPicker, ProjectLinkKind } from '../../components/ProjectLinkKind';
 import type { LocalResource, Project, ProjectLink } from '../../domain/types';
@@ -94,48 +95,65 @@ function EditRow({ project, item, onSave, onCancel }: { project: Project; item: 
   );
 }
 
+function LinkActions({ item, onRemove }: { item: ProjectLink; onRemove: () => void }) {
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  return <>
+    <button type="button" ref={anchor} aria-label={item.label + ' 的更多操作'} aria-expanded={open} onClick={() => setOpen(!open)}
+      className={iconBtn + ' text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)]'}><Ellipsis size={14} /></button>
+    <AnchoredPopover anchor={anchor} open={open} width={160} align="end" label="链接操作" onClose={() => setOpen(false)}>
+      <button type="button" className="sg-menu-item w-full hover:bg-[var(--bg-hover)]"
+        onClick={() => { setOpen(false); void desktopBridge.openExternal(item.url); }}><ExternalLink size={13} />在浏览器中打开</button>
+      <button type="button" className="sg-menu-item w-full hover:bg-[var(--danger-soft)]" style={{ color: 'var(--danger)' }}
+        onClick={() => { setOpen(false); onRemove(); }}><Trash2 size={13} />删除链接</button>
+    </AnchoredPopover>
+  </>;
+}
+
 function Row({ project, item, editing, onEdit, onSave, onCancel, onRemove }: {
   project: Project; item: Resource; editing: boolean;
   onEdit: () => void; onSave: (next: Resource) => void; onCancel: () => void; onRemove: () => void;
 }) {
   const sort = useSortable({ id: item.id, disabled: editing });
-  const link = isLink(item) ? item : null;
   const value = valueOf(item);
+  const tools = <>
+    <MaterialReuse projectId={project.id} kind={isLink(item) ? 'link' : item.kind} value={value}
+      origin={{ label: project.title, projectTarget: { kind: 'context', sourceId: item.id } }} />
+    <button type="button" onClick={onEdit} aria-label={`编辑：${item.label}`} title={isLink(item) ? '改名称、类型和网址' : '改名称和位置'}
+      className={iconBtn + ' hover:bg-[var(--bg-hover)]'} style={{ color: 'var(--ink-muted)' }}>
+      <Pencil size={13} />
+    </button>
+  </>;
   return (
-    <div ref={sort.setNodeRef} className="relative" style={{ transform: CSS.Translate.toString(sort.transform), transition: sort.transition, zIndex: sort.isDragging ? 1 : undefined }}>
+    <div ref={sort.setNodeRef} className="sg-row relative py-1.5" style={{ transform: CSS.Translate.toString(sort.transform), transition: sort.transition,
+      ...(sort.isDragging && { zIndex: 1, background: 'var(--bg-surface)' }) }}>
       {editing ? <EditRow project={project} item={item} onSave={onSave} onCancel={onCancel} /> : (
-        <div className="flex items-center gap-1 rounded-[var(--radius-md)] py-2 pl-1 pr-2 text-xs" style={{ background: 'var(--badge-bg)' }}>
+        <div className="flex items-start gap-1 text-xs">
           <button type="button" {...sort.attributes} {...sort.listeners} aria-label={`拖动调整「${item.label}」的位置`} title="拖动调整顺序"
-            className={iconBtn + ' cursor-grab hover:bg-[var(--bg-hover)] active:cursor-grabbing'} style={{ color: 'var(--ink-muted)' }}>
+            className={iconBtn + ' mt-1.5 cursor-grab hover:bg-[var(--bg-hover)] active:cursor-grabbing'} style={{ color: 'var(--ink-muted)' }}>
             <GripVertical size={13} />
           </button>
           {!isLink(item) ? <div className="min-w-0 flex-1">
-            <LocalMaterial projectId={project.id} item={item} settings />
-          </div> : <button
-            type="button"
-            onClick={() => void desktopBridge.openExternal(item.url)}
-            id={'project-material-' + item.id}
-            title={value}
-            className="min-w-0 flex-1 text-left hover:text-[var(--accent-ink)]"
-          >
-            <span className="flex min-w-0 items-center gap-2">
-              <ProjectLinkKind kind={item.kind} label />
-              <span className="truncate font-semibold">{item.label}</span>
-            </span>
-            <span className="font-mono-num block truncate text-[12px]" style={{ color: 'var(--ink-muted)' }}>
-              {link ? displayUrl(link.url) : value}
-            </span>
-          </button>}
-          <MaterialReuse projectId={project.id} kind={isLink(item) ? 'link' : item.kind} value={value}
-            origin={{ label: project.title, projectTarget: { kind: 'context', sourceId: item.id } }} />
-          <button type="button" onClick={onEdit} aria-label={`编辑：${item.label}`} title={link ? '改名称、类型和网址' : '改名称和位置'}
-            className={iconBtn + ' hover:bg-[var(--bg-hover)]'} style={{ color: 'var(--ink-muted)' }}>
-            <Pencil size={13} />
-          </button>
-          <button type="button" onClick={onRemove} aria-label={link ? '删除链接' : '解绑路径'}
-            className={iconBtn + ' hover:bg-[var(--danger-soft)]'} style={{ color: 'var(--danger)' }}>
-            <X size={13} />
-          </button>
+            <LocalMaterial projectId={project.id} item={item} settings onUnbind={onRemove}>{tools}</LocalMaterial>
+          </div> : <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-[var(--radius-sm)] hover:bg-[var(--bg-hover)]">
+            <button
+              type="button"
+              onClick={() => void desktopBridge.openExternal(item.url)}
+              id={'project-material-' + item.id}
+              title={value}
+              className="min-w-0 flex-1 text-left hover:text-[var(--accent-ink)]"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <ProjectLinkKind kind={item.kind} label />
+                <span className="truncate font-semibold">{item.label}</span>
+              </span>
+              <span className="font-mono-num block truncate text-[12px]" style={{ color: 'var(--ink-muted)' }}>
+                {displayUrl(item.url)}
+              </span>
+            </button>
+            {tools}
+            <LinkActions item={item} onRemove={onRemove} />
+          </div>}
         </div>
       )}
     </div>
@@ -168,7 +186,7 @@ export const ResourceList = memo(function ResourceList({ project, kind }: { proj
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd} accessibility={DND_A11Y}>
       <SortableContext items={visible.map((r) => r.id)} strategy={verticalListSortingStrategy}>
-        <div data-material-group="" className="mb-3 flex flex-col gap-1.5">
+        <div data-material-group="" className="mb-3 flex flex-col">
           {visible.map((r) => (
             <Row
               key={r.id}

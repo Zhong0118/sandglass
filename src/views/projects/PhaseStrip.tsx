@@ -132,9 +132,13 @@ export function PhaseStrip({ health, value, onChange, board }: {
     </div>}
     {(board || other || compact) && <div className="sg-phase-facts flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 pb-2 text-[12px] text-[var(--ink-muted)]">
       {phase && row && <span className="inline-flex min-w-0 max-w-full items-center gap-2">
-        <b className="max-w-52 truncate font-semibold text-[var(--ink-primary)]">
+        {/* 任务板上阶段名由节点或筛选下拉给出，两处都看不到时才在这里补上 */}
+        {!board ? <b className="max-w-52 truncate font-semibold text-[var(--ink-primary)]">
           {phase === current ? '当前' : '查看'} · {phaseName(phase.title)}
-        </b>
+        </b> : !selected && <span className="flex min-w-0 items-center gap-1">
+          <span className="shrink-0">当前阶段</span>
+          <b className="sg-phase-current max-w-52 truncate font-semibold text-[var(--ink-primary)]">{phaseName(phase.title)}</b>
+        </span>}
         {row.total > 0 && <span className="font-mono-num shrink-0">任务 {row.done}/{row.total}</span>}
         {row.deliveries > 0 && (board
           ? <PhaseDeliveries key={project.id + ':' + value} health={health} items={row.items} name={phaseName(phase.title)} phase={value} />

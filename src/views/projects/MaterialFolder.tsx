@@ -1,6 +1,6 @@
 import { fileManager } from '../../platform/system';
 import { memo, useLayoutEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, FolderTree, Ellipsis, ExternalLink, FileText, Folder, FolderOpen, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FolderTree, Ellipsis, ExternalLink, FileText, Folder, FolderOpen, RefreshCw, Unlink } from 'lucide-react';
 import { AnchoredPopover } from '../../components/AnchoredPopover';
 import { Segmented } from '../../components/Segmented';
 import { materialItem } from '../../components/materialPeekTrigger';
@@ -11,7 +11,7 @@ type Browser = ReturnType<typeof useMaterialBrowser>;
 const modified = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 const icon = 'flex size-6 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)]';
 
-export function MaterialActions({ name, relative, read, onLocate }: { onLocate?: () => void; name: string; relative: string; read: Browser['read'] }) {
+export function MaterialActions({ name, relative, read, onLocate, onUnbind }: { onLocate?: () => void; onUnbind?: () => void; name: string; relative: string; read: Browser['read'] }) {
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const choose = (action: 'open' | 'reveal') => {
@@ -25,6 +25,7 @@ export function MaterialActions({ name, relative, read, onLocate }: { onLocate?:
       {onLocate && <button type="button" className="sg-menu-item w-full hover:bg-[var(--bg-hover)]" onClick={() => { setOpen(false); onLocate(); }}><FolderTree size={13}/>在文件地图中定位</button>}
       <button type="button" className="sg-menu-item w-full hover:bg-[var(--bg-hover)]" onClick={() => choose('open')}><ExternalLink size={13}/>用默认应用打开</button>
       <button type="button" className="sg-menu-item w-full hover:bg-[var(--bg-hover)]" onClick={() => choose('reveal')}><FolderOpen size={13}/>在{fileManager}中显示</button>
+      {onUnbind && <button type="button" className="sg-menu-item w-full hover:bg-[var(--danger-soft)]" style={{ color: 'var(--danger)' }} onClick={() => { setOpen(false); onUnbind(); }}><Unlink size={13}/>解绑路径</button>}
     </AnchoredPopover>}
   </>;
 }

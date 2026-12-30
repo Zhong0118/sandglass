@@ -148,6 +148,26 @@ it('任务板按交付物展开任务，跨项目核对受阻原因后回到原�
   expect(button('查看等待的交付物：录屏')).toHaveFocus();
 });
 
+it('任务板不重复打印阶段名和交付物，筛选后只留数字', () => {
+  const plain = { ...task, waitingFor: null, waitingOn: null };
+  useSandglassStore.setState({ tasks: [plain, { ...plain, id: 'cut', title: '重剪片头' }, { ...plain, id: 'sub', title: '校字幕', deliverableId: 'd0' }] });
+  useSandglassStore.setState({ pendingProjectTarget: { kind: 'tab', tab: 'board', phase: 'all' } });
+  render(<ProjectsView />);
+  const board = () => within(screen.getByRole('region', { name: '进行中任务' }));
+  const column = board();
+  expect(column.getAllByText('主片')).toHaveLength(1);
+  expect(column.getAllByText('同上')).toHaveLength(1);
+  expect(column.getByTitle('交付物：字幕')).toBeVisible();
+  expect(column.getAllByText('阶段2')).toHaveLength(3);
+  fireEvent.click(button('阶段2 · 后期'));
+  const strip = screen.getByRole('navigation', { name: '阶段进度' });
+  expect(strip).not.toHaveTextContent('当前阶段');
+  expect(within(strip).getAllByText('后期')).toHaveLength(1);
+  expect(strip).toHaveTextContent('任务 0/3');
+  expect(board().getAllByText('主片')).toHaveLength(1);
+  expect(board().queryByText('阶段2')).toBeNull();
+});
+
 it('受阻原因与任务详情的返回焦点独立', () => {
   render(<ProjectsView />);
   act(() => useSandglassStore.getState().openDeliverable(project.id, 'd1', undefined, task.id));
@@ -163,7 +183,7 @@ it('单列任务板跨项目返回时重新选中原任务所在列', () => {
     { ...task, boardStatus: 'review' }] });
   useSandglassStore.setState({ pendingProjectTarget: { kind: 'tab', tab: 'board', phase: 'all' } });
   render(<ProjectsView />);
-  const tab = () => within(screen.getByRole('group', { name: '任务状态' })).getByRole('button', { name: '待验收' });
+  const tab = () => within(screen.getByRole('group', { name: '任务状态' })).getByRole('button', { name: '待核验' });
   fireEvent.click(tab());
   fireEvent.click(button('查看等待的交付物：录屏'));
   act(() => useSandglassStore.getState().goBack());
