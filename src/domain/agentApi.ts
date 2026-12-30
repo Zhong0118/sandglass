@@ -8,7 +8,7 @@
 import { PROJECT_STATUS_LABEL, type Deliverable, type NoteItem, type Project, type SandglassSnapshot, type Task, type TimerSnapshot } from './types';
 import { phaseTaskCounts, runningFocusMinutes } from './telemetry';
 import { focusFacts } from './focusFacts';
-import { page, projectFacts, taskFactsFor, type PageOptions, type TaskFact } from './workFacts';
+import { page, projectFacts, queryTasks, taskFactsFor, type PageOptions, type TaskFact } from './workFacts';
 import { isTodayTodo, liveTasks, personalTodos } from './projectStatus';
 import { phaseCode, phaseName, phaseOverdueDays } from './phase';
 import { latestHandoff } from './resume';
@@ -40,6 +40,17 @@ export function str(v: unknown, name: string, { required = false, max = 500, tri
   if (t.length > max) throw new AgentInputError(`${name} 太长（最多 ${max} 字）`);
   return t;
 }
+export function bool(v: unknown, name: string): boolean | undefined {
+  if (v === undefined) return undefined;
+  if (typeof v !== 'boolean') throw new AgentInputError(`${name} 要是 true 或 false`);
+  return v;
+}
+export function oneOf<T extends string>(v: unknown, name: string, allowed: readonly T[]): T | undefined {
+  if (v === undefined || v === null || v === '') return undefined;
+  if (!allowed.includes(String(v) as T)) throw new AgentInputError(`${name} 只能是 ${allowed.join(' / ')}`);
+  return String(v) as T;
+}
+
 export function date(v: unknown, name: string): string | undefined {
   const t = str(v, name, { max: 10 });
   if (t === undefined) return t;
@@ -233,6 +244,30 @@ export function getProject(s: SandglassSnapshot, projectId: string, now = new Da
       doneLast7Days: done.meta, notes: notes.meta, links: links.meta, localPaths: localPaths.meta,
     },
   };
+}
+
+function searchTasks(s: SandglassSnapshot, a: Record<string, unknown>, now: Date) {
+  const ref = str(a.project_id, 'project_id', { max: 200 });
+  const project = ref ? findProject(s, ref) : undefined;
+  const phase = str(a.phase_id, 'phase_id', { max: 200 });
+  const noPhase = bool(a.no_phase, 'no_phase');
+  if (phase && noPhase !== undefined) throw new AgentInputError('phase_id 与 no_phase 不能同时指定');
+  if (phase && !project) throw new AgentInputError('指定 phase_id 时也要给 project_id');
+  const board = oneOf(str(a.board_status, 'board_status'), 'board_status', ['todo', 'doing', 'review', 'done'] as const);
+  const field = oneOf(str(a.date_field, 'date_field'), 'date_field', ['scheduled', 'due', 'completed'] as const);
+  const from = date(a.date_from, 'date_from');
+  const to = date(a.date_to, 'date_to');
+  if ((from || to) && !field) throw new AgentInputError('指定日期时需要 date_field');
+  if (field && !from && !to) throw new AgentInputError('请指定 date_from 或 date_to');
+  if (from && to && from > to) throw new AgentInputError('date_to 不能早于 date_from');
+  const { items, meta } = queryTasks(s, {
+    query: str(a.query, 'query'), projectId: project?.id,
+    phaseId: phase && project ? findPhase(project, phase).id : noPhase ? null : undefined,
+    boards: board && [board], done: bool(a.done, 'done'), waiting: bool(a.waiting, 'waiting'),
+    includeArchived: bool(a.include_archived, 'include_archived'),
+    date: field && { field, from: from ?? '0000-01-01', to: to ?? '9999-12-31' },
+  }, todayIso(now), pageOptions(a));
+  return { items, paging: meta };
 }
 
 export function getTask(s: SandglassSnapshot, taskId: string, now = new Date()) {
@@ -452,6 +487,8 @@ export function runAgentRead(s: SandglassSnapshot, method: string, a: Record<str
         throw new AgentInputError('confirmed_to 不能早于 confirmed_from');
       return getProject(s, project, now, { ...pageOptions(a), confirmedFrom, confirmedTo });
     }
+    case 'search_tasks':
+      return searchTasks(s, a, now);
     case 'get_task':
       return getTask(s, str(a.task_id, 'task_id', { required: true, max: 200 })!, now);
     case 'get_today':

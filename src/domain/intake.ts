@@ -39,7 +39,13 @@ export function deliveryBaseline(project: Project, notes: NoteItem[], id: string
   const ids = new Set(card?.materialRefs.map(r => r.id));
   for (const material of input.materials ?? []) if (material.id) ids.add(material.id);
   const related = new Set([...deliverableNotes(notes, project.id, id).map(n => n.id), ...(input.evidenceNoteIds ?? [])]);
-  return JSON.stringify([card, projectMaterials(project).filter(m => ids.has(m.id)),
+  const phase = project.milestones.find(m => m.id === (input.milestoneId === undefined ? card?.milestoneId : input.milestoneId));
+  // 快照规范化会重排卡片字段并省略空 records。历史清单只取版本 ID，不复制其中的笔记标题。
+  return JSON.stringify([card && {
+    id: card.id, title: card.title, status: card.status, milestoneId: card.milestoneId, targetDate: card.targetDate,
+    outcomeNote: card.outcomeNote, updatedAt: card.updatedAt, materialRefs: card.materialRefs, criteria: card.criteria,
+    statusHistory: card.statusHistory, recordId: card.records?.at(-1)?.id ?? null,
+  }, projectMaterials(project).filter(m => ids.has(m.id)),
     notes.filter(n => !n.private && related.has(n.id)).map(n => [n.id, n.projectId, n.updatedAt, n.refs]),
-    project.milestones.find(m => m.id === (input.milestoneId === undefined ? card?.milestoneId : input.milestoneId))?.id]);
+    phase && [phase.id, phase.title, phase.startDate, phase.date, phase.done, phase.goal, phase.summary]]);
 }

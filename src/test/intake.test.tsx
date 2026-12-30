@@ -3,9 +3,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DeliveryCheckDialog } from '../components/DeliveryCheckDialog';
 import { PendingDeliveries } from '../components/Intake';
 import { createSeedSnapshot } from '../data/seed';
+import { backupPayload } from '../platform/backupService';
 import { desktopBridge } from '../platform/desktop';
 import { useSandglassStore } from '../store/useSandglassStore';
-import { sandglassRepository } from '../data/repository';
+import { snapshotForBackup } from '../store/persistence';
+import { normalizeSnapshot, sandglassRepository } from '../data/repository';
 import { AgentInputError } from '../domain/agentApi';
 import { computeAttention } from '../domain/attention';
 import { reviewSource } from '../domain/intake';
@@ -328,4 +330,156 @@ it('外部请求替换验收依据时，确认前后都保留本机隐私关联�
   expect(get().deliveryCheck?.preview?.notes.some(n => n.private)).toBe(false);
   await approve(next.pendingId);
   expect(get().notes.map(n => n.refs)).toEqual([[ref], [ref]]);
+});
+
+const queueKey = 'sandglass.pendingDeliveries.v1';
+const access = (generation: number) => ({ enabled: true, info: { generation, port: 1234, configPath: 'agent.json' }, error: null });
+
+async function restart(enabled = true) {
+  const snapshot = normalizeSnapshot(JSON.parse(JSON.stringify(await snapshotForBackup(get))));
+  await get().flushPersist();
+  useSandglassStore.setState(initial, true);
+  vi.spyOn(sandglassRepository, 'load').mockResolvedValueOnce(snapshot);
+  vi.spyOn(desktopBridge, 'setAgentAccess').mockResolvedValueOnce(enabled ? access(42) : { enabled, info: null, error: null });
+  await get().hydrate();
+  expect(get().phase).toBe('ready');
+  expect(get().pendingDeliveries).toEqual([]);
+  useSandglassStore.setState({ hyperfocusOpen: true });
+  await get().configureAgentAccess(get().settings.agentApiEnabled, true);
+  expect(get().hyperfocusOpen).toBe(true);
+  useSandglassStore.setState({ hyperfocusOpen: false });
+}
+
+it('重启后按本机授权静默恢复多项定稿，重新绑定授权，取消和确认同步清理', async () => {
+  const show = vi.spyOn(desktopBridge, 'showMainWindow');
+  useSandglassStore.setState({ settings: enable, agentAccess: access(1) });
+  const first = await send();
+  const second = get().enqueueDelivery(paper, null, { title: '封面', status: 'delivered' }, 'Claude');
+  const stored = localStorage.getItem(queueKey)!;
+  expect(JSON.parse(stored)).toHaveLength(2);
+  expect(stored).not.toMatch(/generation|agent.json|token|expiresAt/);
+  expect(backupPayload(await snapshotForBackup(get))).not.toMatch(/pendingDeliveries|agent.json|token|发布版本/);
+  await restart();
+  expect(get()).toMatchObject({ toast: null, deliveryCheck: null, confirmDialog: null, activity: [], pendingActivity: [],
+    pendingDeliveries: [{ pendingId: first.pendingId, generation: 42 }, { id: second.id, generation: 42 }] });
+  expect(show).not.toHaveBeenCalled();
+  expect(await send()).toEqual(first);
+  get().cancelPendingDelivery(second.pendingId!);
+  expect(JSON.parse(localStorage.getItem(queueKey)!)).toHaveLength(1);
+  get().openPendingDelivery(first.pendingId);
+  await approve(first.pendingId);
+  expect(current().records).toHaveLength(1);
+  expect(localStorage.getItem(queueKey)).toBeNull();
+  // 清单已落盘、队列尚未清理就退出，重启不能重新交付或重复新增。
+  localStorage.setItem(queueKey, stored);
+  await restart();
+  expect(get().pendingDeliveries.map(r => r.id)).toEqual([second.id]);
+  get().openPendingDelivery(second.pendingId!);
+  await approve(second.pendingId!);
+  localStorage.setItem(queueKey, stored);
+  await restart();
+  expect(get().pendingDeliveries).toHaveLength(0);
+  expect(localStorage.getItem(queueKey)).toBeNull();
+  expect(current().records).toHaveLength(1);
+  expect(get().projects[1].deliverables).toHaveLength(1);
+});
+
+it.each(['交付物', '材料', '笔记', '阶段'])('重启前手改%s，恢复后保留取消入口，拒绝覆盖', async kind => {
+  const link = { id: 'src', kind: 'other' as const, label: '官网', url: 'https://example.org' };
+  const phase = seed.projects[0].milestones[0];
+  const site = { ...project, links: [link], milestones: [phase], deliverables: [{ ...card, milestoneId: phase.id,
+    materialRefs: [{ id: link.id, evidence: true }] }] };
+  const note = { ...seed.notes[0], projectId: site.id, refs: [{ kind: 'deliverable' as const, id: card.id }] };
+  useSandglassStore.setState({ settings: enable, projects: [site], notes: [note] });
+  const { pendingId } = await send();
+  useSandglassStore.setState({ projects: [{ ...site,
+    ...(kind === '交付物' && { deliverables: [{ ...current(), title: '手改' }] }),
+    ...(kind === '材料' && { links: [{ ...link, url: 'https://example.org/new' }] }),
+    ...(kind === '阶段' && { milestones: [{ ...phase, title: '新阶段' }] }),
+  }], notes: kind === '笔记' ? [{ ...note, updatedAt: note.updatedAt + 1 }] : [note] });
+  await restart();
+  expect(get().toast).toBeNull();
+  get().openPendingDelivery(pendingId);
+  expect(get().deliveryCheck).toBeNull();
+  expect(get().toast).toContain('取消旧请求');
+  get().cancelPendingDelivery(pendingId);
+  expect(localStorage.getItem(queueKey)).toBeNull();
+});
+
+it.each(['关闭', '删除', '归档'])('重启前%s，移除失效请求，不因再次授权而恢复', async reason => {
+  useSandglassStore.setState({ settings: enable });
+  await send();
+  expect(localStorage.getItem(queueKey)).toBeTruthy();
+  if (reason === '删除') useSandglassStore.setState({ projects: [] });
+  if (reason === '归档') useSandglassStore.setState({ projects: [{ ...project, status: 'done' }] });
+  await restart(reason !== '关闭');
+  expect(get().pendingDeliveries).toEqual([]);
+  expect(localStorage.getItem(queueKey)).toBeNull();
+  await get().configureAgentAccess(true);
+  expect(get().pendingDeliveries).toEqual([]);
+});
+
+it('恢复只接受完整结构，实际确认时再次检查，撤权后清空本机记录', async () => {
+  useSandglassStore.setState({ settings: enable });
+  const { pendingId } = await send();
+  const [row] = JSON.parse(localStorage.getItem(queueKey)!);
+  localStorage.setItem(queueKey, JSON.stringify([null, {}, { ...row, pendingId: 'bad', input: {} },
+    { ...row, baseline: 'bad', pendingId: 'bad2' }, row, row, { ...row, pendingId: 'duplicate' }]));
+  await restart();
+  expect(get().pendingDeliveries).toHaveLength(1);
+  expect(JSON.parse(localStorage.getItem(queueKey)!)).toHaveLength(1);
+  get().openPendingDelivery(pendingId);
+  await get().updateDeliverable(project.id, card.id, { title: '新标题' });
+  await expect(approve(pendingId)).rejects.toThrow(/已变更/);
+  await get().configureAgentAccess(false);
+  expect(localStorage.getItem(queueKey)).toBeNull();
+  await get().configureAgentAccess(true);
+  expect(get().pendingDeliveries).toEqual([]);
+});
+
+it('恢复备份、删除项目、清空数据都同步清掉本机队列', async () => {
+  useSandglassStore.setState({ settings: enable, requestConfirm: async () => true });
+  await send();
+  expect(localStorage.getItem(queueKey)).toBeTruthy();
+  const backup = await snapshotForBackup(get);
+  expect(await get().importSnapshot(backup)).toMatchObject({ ok: true });
+  expect(localStorage.getItem(queueKey)).toBeNull();
+  await send();
+  expect(await get().deleteProject(project.id)).toBe(true);
+  expect(localStorage.getItem(queueKey)).toBeNull();
+  get().enqueueDelivery(paper, null, { title: '附录', status: 'delivered' }, 'Claude');
+  expect(await get().clearAllData()).toBe(true);
+  expect(localStorage.getItem(queueKey)).toBeNull();
+  expect(get().pendingDeliveries).toEqual([]);
+});
+
+it('菜单栏不读写队列，主窗口移除演示数据后清空队列', async () => {
+  useSandglassStore.setState({ ...seed, settings: enable, requestConfirm: async () => true });
+  get().enqueueDelivery(seed.projects[0], null, { title: '待核对', status: 'delivered' }, 'Claude');
+  const stored = localStorage.getItem(queueKey);
+  expect(stored).toBeTruthy();
+  const url = location.href;
+  try {
+    history.replaceState(null, '', '?window=popover');
+    get().cancelPendingDelivery(get().pendingDeliveries[0].pendingId);
+    await get().configureAgentAccess(true, true);
+    expect(get().pendingDeliveries).toEqual([]);
+    expect(localStorage.getItem(queueKey)).toBe(stored);
+  } finally { history.replaceState(null, '', url); }
+  await restart();
+  expect(get().pendingDeliveries).toHaveLength(1);
+  useSandglassStore.setState({ requestConfirm: async () => true });
+  expect(await get().removeDemoData()).toBe(true);
+  expect(localStorage.getItem(queueKey)).toBeNull();
+  expect(get().pendingDeliveries).toEqual([]);
+});
+
+it('本机存储损坏时安静清理，空间不足不向助手回执已入队', async () => {
+  localStorage.setItem(queueKey, '{');
+  await restart();
+  expect(get()).toMatchObject({ pendingDeliveries: [], toast: null, deliveryCheck: null });
+  expect(localStorage.getItem(queueKey)).toBeNull();
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('QuotaExceededError'); });
+  await expect(send()).rejects.toThrow(/无法保存待确认请求/);
+  expect(get().pendingDeliveries).toEqual([]);
 });

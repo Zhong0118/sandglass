@@ -80,7 +80,7 @@ describe('MCP 写入回执', () => {
 describe('工具清单', () => {
   it('每个工具都有实现：空参数时报参数错误，而不是「未知的操作」', async () => {
     useSandglassStore.setState({ ...createSeedSnapshot(now), phase: 'ready' } as never);
-    const acceptsEmpty = new Set(['list_projects', 'get_today', 'list_deliverables', 'focus_stats', 'search_notes']);
+    const acceptsEmpty = new Set(['list_projects', 'get_today', 'list_deliverables', 'focus_stats', 'search_notes', 'search_tasks']);
     for (const t of AGENT_TOOLS) {
       const result = handleAgentRequest(t.name, {});
       if (acceptsEmpty.has(t.name)) {
@@ -90,7 +90,7 @@ describe('工具清单', () => {
         await expect(result, t.name).rejects.not.toThrow(/未知/);
       }
     }
-    expect(AGENT_TOOLS).toHaveLength(27);
+    expect(AGENT_TOOLS).toHaveLength(28);
     expect(AGENT_INSTRUCTIONS).toContain('先读后写');
   });
 

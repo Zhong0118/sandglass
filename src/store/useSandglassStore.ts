@@ -12,7 +12,7 @@ import { currentWindowLabel, desktopBridge, type WindowLabel } from '../platform
 import { IDLE_TIMER, timerService } from '../platform/timerService';
 import { todayIso } from '../utils/date';
 import { createFocusActions } from './focusActions';
-import { createIntakeActions } from './intake';
+import { createIntakeActions, restorePendingDeliveries, savePendingDeliveries } from './intake';
 import { activitySetter } from './activity';
 import { createPersistence } from './persistence';
 import { createResumeActions, EMPTY_WORK_CONTEXT } from './projectHandoff';
@@ -371,8 +371,12 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
         set((s) => ({
           agentAccess,
           settings: { ...s.settings, agentApiEnabled: agentAccess.enabled },
-          ...(!agentAccess.enabled && {
-            pendingDeliveries: [],
+          ...(agentAccess.enabled && restore && !s.agentAccess && s.phase === 'ready' && {
+            pendingDeliveries: restorePendingDeliveries(s.projects, agentAccess.info?.generation),
+          }),
+          ...((!agentAccess.enabled || (s.agentAccess && s.agentAccess.info?.generation !== agentAccess.info?.generation)) && {
+            pendingDeliveries: savePendingDeliveries([]),
+            confirmedDeliveries: new Map(),
             deliveryCheck: s.deliveryCheck?.preview?.request ? null : s.deliveryCheck,
           }),
         }));

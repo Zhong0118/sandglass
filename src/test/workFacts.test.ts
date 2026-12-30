@@ -138,3 +138,16 @@ it('按阶段缩小后不从等待关系带出其他阶段的交付物，待核�
   expect(scoped.items).toMatchObject([{ id: child.id, waiting: true, deliverable: { id: 'form' } }]);
   expect(JSON.stringify(scoped)).not.toContain(card.title);
 });
+
+it('关键词不分大小写，阶段只筛任务，保留跨阶段交付物和可见的跨项目转出来源', () => {
+  const [project, other] = data.projects;
+  const linked = { ...project.deliverables[0], milestoneId: project.milestones.find(m => m.id !== phaseId)!.id };
+  const snapshot = { projects: [{ ...project, deliverables: [linked] }, other], tasks: [
+    { ...child, notes: 'Check PDF' }, { ...parent, title: 'Pdf', projectId: other.id, milestoneId: null },
+  ] };
+  expect(queryTasks(snapshot, { query: 'pDf' }, today).items.map(t => t.id)).toEqual([child.id, parent.id]);
+  expect(queryTasks(snapshot, { phaseId, query: 'CHECK' }, today).items).toMatchObject([{
+    id: child.id, deliverable: { id: linked.id }, fromStep: { taskId: parent.id, projectId: other.id },
+  }]);
+  expect(queryTasks(snapshot, { query: 'missing' }, today).meta.total).toBe(0);
+});

@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { modelMaterials, prepareTurn } from '../assistant/answer';
 import { reportFor } from '../assistant/insights';
+import { AgentInputError, runAgentRead } from '../domain/agentApi';
 import { AGENT_READ_METHODS, AGENT_TOOLS, AGENT_WRITE_METHODS } from '../domain/agentTools';
 import { handleAgentRequest } from '../platform/agentService';
 import { useSandglassStore } from '../store/useSandglassStore';
@@ -28,10 +29,16 @@ data.projects[0].deliverables[1].records![1].notes.push({ id: hidden.id, title: 
 data.projects[1].resumeNoteId = hidden.id;
 data.activity = [{ id: 'evt', object: 'note', action: 'create', objectId: handoff.id, projectId, phaseId: null,
   agent: 'Codex', title: handoff.title, at: handoff.createdAt, changes: [{ field: '标题', before: '', after: handoff.title }] }];
+const otherId = data.projects[1].id;
+const [child, parent] = data.tasks;
+const sibling = { ...parent, title: child.title, id: 'sibling', projectId: otherId, milestoneId: null,
+  deliverableId: 'other', notes: 'PDF review', boardStatus: 'review' as const, waitingFor: '合作者' };
+data.tasks.push(sibling);
 const reads = {
   list_projects: {}, get_project: project, get_task: { task_id: 'child' }, get_today: {},
   list_deliverables: {}, focus_stats: { days: 2 }, search_notes: { ...project, query: '评审' },
   get_note: { note_id: 'note' }, get_report: { kind: 'project', ...project },
+  search_tasks: { query: child.title, limit: 1 },
 };
 const writes = Object.keys(schemas).filter(name => !Object.hasOwn(reads, name));
 const initial = useSandglassStore.getState();
@@ -65,7 +72,7 @@ async function bridge(requests: Request[]) {
   return rows.map(row => row.result);
 }
 
-it('发布的 27 个工具保留名称、读写分类、必填参数、类型和嵌套枚举', async () => {
+it('原 27 个工具与新增的 search_tasks 保留名称、读写分类、必填参数、类型和嵌套枚举', async () => {
   const [hello, list] = await bridge([{ method: 'initialize', params: { protocolVersion: '2024-11-05' } }, { method: 'tools/list' }]);
   expect(hello).toMatchObject({ protocolVersion: '2024-11-05', serverInfo: { name: 'sandglass', version: __APP_VERSION__ } });
   expect(hello.instructions).toContain('先读后写');
@@ -78,22 +85,68 @@ it('发布的 27 个工具保留名称、读写分类、必填参数、类型和
   expect(JSON.parse(contract)).toEqual(schemas);
 });
 
+it('搜索可按同名项目的 ID、阶段和日期交叉筛选，拒绝歧义和非法参数', () => {
+  const phase = data.projects[0].milestones.find(m => m.id === child.milestoneId)!;
+  const search = (args: Record<string, unknown>) => runAgentRead(data, 'search_tasks', args);
+  expect(search({ ...project, phase_id: phase.title, query: child.title, date_field: 'scheduled',
+    date_from: child.scheduledEndDate, date_to: child.scheduledEndDate })).toMatchObject({
+    items: [{ id: child.id, projectId, phaseId: phase.id }], paging: { total: 1, nextOffset: null },
+  });
+  expect(search({ project_id: otherId, query: 'pdf', no_phase: true, done: false, waiting: true,
+    board_status: 'review', date_field: 'due', date_from: child.dueDate })).toMatchObject({
+    items: [{ id: sibling.id, projectId: otherId, phaseId: null, waitingFor: '合作者' }],
+  });
+  expect(search({ date_field: 'due', date_to: yesterday })).toMatchObject({ items: [] });
+  expect(() => search({ project_id: '论文' })).toThrow(/改用 id/);
+  for (const args of [{ phase_id: phase.id }, { ...project, phase_id: 'missing' }, { ...project, phase_id: phase.id, no_phase: true },
+    { date_field: 'due', date_from: '2026-02-30' }, { date_from: yesterday }, { date_field: 'scheduled' },
+    { date_field: 'due', date_from: child.dueDate, date_to: yesterday }, { date_field: 'start', date_to: yesterday },
+    { board_status: 'pending' }, { board_status: ['todo'] }, { waiting: 'true' }, { done: 1 }, { include_archived: 'false' }, { limit: 0 }])
+    expect(() => search(args)).toThrow(AgentInputError);
+});
+
+it('单项目搜索可追查跨项目来源，归档和临时待办不混入结果', () => {
+  const archived = { ...data.projects[1], status: 'done' as const };
+  const finished = { ...sibling, done: true, boardStatus: 'done' as const, completedAt: +new Date(yesterday + 'T12:00:00') };
+  const snapshot = { ...data, projects: [data.projects[0], archived], tasks: [
+    { ...child, fromStep: { ...child.fromStep!, taskId: sibling.id } }, finished,
+    { ...parent, personalTodoLane: 'today' as const, projectId: null },
+  ] };
+  expect(runAgentRead(snapshot, 'search_tasks', {})).toMatchObject({ items: [{ id: child.id, fromStep: undefined }] });
+  expect(runAgentRead(snapshot, 'search_tasks', { ...project, phase_id: child.milestoneId, include_archived: true }))
+    .toMatchObject({ items: [{ id: child.id, fromStep: { taskId: sibling.id, projectId: otherId } }] });
+  expect(runAgentRead(snapshot, 'search_tasks', { include_archived: true, date_field: 'completed',
+    date_from: yesterday, date_to: yesterday, done: true })).toMatchObject({ items: [{ id: sibling.id }] });
+});
+
 const queries = [
   ...Object.entries(reads).map(([name, args]) => call(name, args)),
+  call('search_tasks', { ...reads.search_tasks, offset: 1 }),
+  call('search_tasks', { no_phase: true, query: 'pdf', waiting: true, board_status: 'review', done: false }),
   call('get_project', { ...project, confirmed_from: yesterday, confirmed_to: yesterday, limit: 1 }),
   call('search_notes', { ...project, purpose: 'handoff' }), call('get_note', { note_id: handoff.id }),
   call('search_notes', { ...project, purpose: 'normal' }), call('get_report', { kind: 'week' }),
 ];
 
-function checkFacts(results: { isError?: boolean; content: { type: string; text: string }[] }[], offline: boolean) {
+async function checkFacts(results: { isError?: boolean; content: { type: string; text: string }[] }[], offline: boolean) {
   expect(JSON.stringify(results)).not.toMatch(/hidden-id|隐藏评审|隐藏正文|隐藏旧标题/);
-  const [projects, legacy, task, today, cards, focus, notes, note, report, dated, submissions, full, normal] = results.map(result => {
+  const [projects, legacy, task, today, cards, focus, notes, note, report, first, next, filtered, dated, submissions, full, normal] = results.map(result => {
     const [{ type, text }] = result.content;
     expect(result.isError, text).toBeFalsy();
     expect(type).toBe('text');
     expect(text.includes('最近一次保存的内容，只读')).toBe(offline);
     return JSON.parse(offline ? text.slice(0, text.lastIndexOf('\n')) : text);
   });
+  expect(first).toMatchObject({ items: [{ id: child.id, projectId, fromStep: { taskId: parent.id }, deliverable: { id: 'form' } }],
+    paging: { total: 2, nextOffset: 1 } });
+  expect(next).toMatchObject({ items: [{ id: sibling.id, projectId: otherId, phaseId: null, waiting: true }],
+    paging: { total: 2, nextOffset: null } });
+  expect(filtered.items).toEqual(next.items);
+  expect([...first.items, ...next.items]).toEqual(JSON.parse(JSON.stringify(
+    (runAgentRead(data, 'search_tasks', { query: child.title }) as { items: unknown[] }).items)));
+  const [read] = await bridge([call('get_task', { task_id: next.items[0].id })]);
+  expect(read.content[0].text).toContain(sibling.id);
+  expect(read.isError).toBeFalsy();
   expect(projects).toEqual(expect.arrayContaining(data.projects.map(p => expect.objectContaining({ id: p.id, title: '论文' }))));
   const summary = { ...personal, latestHandoff: { id: handoff.id, title: handoff.title, updatedAt: handoff.updatedAt,
     refs: handoff.refs, agent: 'Codex', at: handoff.createdAt } };
@@ -187,7 +240,7 @@ it('在线经过应用的读取入口，旧调用省略日期，确认请求不�
     writeFileSync(file, JSON.stringify({ token: 'test', port: addr.port, pid: process.pid }));
     const rows = await bridge([...queries, call('delete_task', { task_id: 'child' })]);
     const confirmation = rows.pop();
-    checkFacts(rows, false);
+    await checkFacts(rows, false);
     await checkHidden(false);
     expect(useSandglassStore.getState().notes).toEqual(data.notes);
     expect(useSandglassStore.getState().pendingDeliveries).toHaveLength(0);
@@ -245,7 +298,7 @@ it('离线时 18 个动作全部拒写，撤权后读写均拒绝', async () => 
 
 // 与桥一致，macOS 用系统 sqlite3，Windows 离线读取要求 Node 22.13+ 或 23.6+。
 const sqlite = process.platform === 'win32' ? process.getBuiltinModule('node:sqlite') : undefined;
-it.runIf(sqlite || existsSync('/usr/bin/sqlite3'))('离线时 9 个读取工具使用同一快照，标注只读且不修改数据库', async () => {
+it.runIf(sqlite || existsSync('/usr/bin/sqlite3'))('离线时 10 个读取工具使用同一快照，标注只读且不修改数据库', async () => {
   const dbPath = join(dir, 'sandglass.db');
   const create = 'CREATE TABLE sandglass_kv (key TEXT PRIMARY KEY, value TEXT);';
   const json = JSON.stringify(data);
@@ -260,7 +313,7 @@ it.runIf(sqlite || existsSync('/usr/bin/sqlite3'))('离线时 9 个读取工具�
   }
   const before = readFileSync(dbPath);
   writeFileSync(join(dir, 'agent-access'), 'enabled');
-  checkFacts(await bridge(queries), true);
+  await checkFacts(await bridge(queries), true);
   await checkHidden(true);
   expect(readFileSync(dbPath)).toEqual(before);
 });

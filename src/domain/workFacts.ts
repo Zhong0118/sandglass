@@ -36,7 +36,7 @@ export function projectFacts(data: Work & Pick<SandglassSnapshot, 'focusSessions
 export const isWaiting = (t: Task) => !!(t.waitingOn || t.waitingFor);
 
 // 仅在可见记录中解析关系。waitingFor 可能是旧标题，关联失效时不能用它猜测目标。
-export function taskFactsFor(data: Work, today: string) {
+export function taskFactsFor(data: Work, today: string, waitScope = data) {
   const projects = new Map(data.projects.map(p => [p.id, p]));
   const tasks = planTaskIndex(data.tasks);
   return (t: Task) => {
@@ -44,7 +44,7 @@ export function taskFactsFor(data: Work, today: string) {
     const phase = project?.milestones.find(m => m.id === t.milestoneId);
     const card = project?.deliverables.find(d => d.id === t.deliverableId);
     const parent = t.fromStep && tasks.get(t.fromStep.taskId);
-    const target = waitTarget(t.waitingOn, data.tasks, data.projects);
+    const target = waitTarget(t.waitingOn, waitScope.tasks, waitScope.projects);
     return {
       id: t.id, title: t.title, projectId: t.projectId, project: project?.title ?? null,
       projectStatus: project?.status, phaseId: phase?.id ?? null, phase: phase?.title,
@@ -64,7 +64,9 @@ export function taskFactsFor(data: Work, today: string) {
 export type TaskFact = ReturnType<ReturnType<typeof taskFactsFor>>;
 
 export type TaskFilter = {
-  projectIds?: string[];
+  query?: string;
+  projectIds?: string[]; // 限制可见范围，包括关联对象
+  projectId?: string; // 仅筛选结果行
   phaseId?: string | null; // null 表示没有阶段，省略则不限制
   taskId?: string;
   boards?: TaskBoardStatus[];
@@ -87,14 +89,21 @@ function matchesDate(t: Task, range: NonNullable<TaskFilter['date']>) {
 // 项目和阶段先取交集，再按任务自身的字段筛选。相同日期保留工作台原顺序。
 export function queryTasks(data: Work, filter: TaskFilter, today: string, options: PageOptions = {}) {
   const { projectIds, phaseId, taskId, boards, waiting, done, date } = filter;
+  const query = filter.query?.trim().toLowerCase();
   const projects = data.projects.filter(p => (filter.includeArchived || !isArchived(p)) &&
-    (!projectIds || projectIds.includes(p.id)) && (phaseId == null || p.milestones.some(m => m.id === phaseId)))
-    .map(p => phaseId === undefined ? p : { ...p, deliverables: p.deliverables.filter(d => d.milestoneId === phaseId) });
+    (!projectIds || projectIds.includes(p.id)));
   const ids = new Set(projects.map(p => p.id));
-  const tasks = data.tasks.filter(t => !t.personalTodoLane &&
-    (t.projectId ? ids.has(t.projectId) : !projectIds && phaseId == null) &&
-    (phaseId === undefined || t.milestoneId === phaseId));
-  const rows = tasks.filter(t => (taskId === undefined || t.id === taskId) && (!boards || boards.includes(t.boardStatus)) &&
+  const tasks = data.tasks.filter(t => !t.personalTodoLane && (t.projectId ? ids.has(t.projectId) : !projectIds));
+  // 转出来源和关联交付物可以跨阶段。等待对象沿用原有的阶段可见范围。
+  const phaseProjects = phaseId === undefined ? projects : projects
+    .filter(p => phaseId === null || p.milestones.some(m => m.id === phaseId))
+    .map(p => ({ ...p, deliverables: p.deliverables.filter(d => d.milestoneId === phaseId) }));
+  const phaseOwners = new Set(phaseProjects.map(p => p.id));
+  const phaseTasks = phaseId === undefined ? tasks : tasks.filter(t => t.milestoneId === phaseId &&
+    (t.projectId ? phaseOwners.has(t.projectId) : phaseId === null));
+  const rows = phaseTasks.filter(t => (filter.projectId === undefined || t.projectId === filter.projectId) &&
+    (!query || t.title.toLowerCase().includes(query) || t.notes?.toLowerCase().includes(query)) &&
+    (taskId === undefined || t.id === taskId) && (!boards || boards.includes(t.boardStatus)) &&
     (waiting === undefined || isWaiting(t) === waiting) && (done === undefined || t.done === done) &&
     (!date || matchesDate(t, date)));
   if (date?.field === 'completed') rows.sort((a, b) => b.completedAt! - a.completedAt!);
@@ -103,5 +112,5 @@ export function queryTasks(data: Work, filter: TaskFilter, today: string, option
     rows.sort((a, b) => a[key]!.localeCompare(b[key]!));
   }
   const { items, meta } = page(rows, options);
-  return { items: items.map(taskFactsFor({ projects, tasks }, today)), meta };
+  return { items: items.map(taskFactsFor({ projects, tasks }, today, { projects: phaseProjects, tasks: phaseTasks })), meta };
 }

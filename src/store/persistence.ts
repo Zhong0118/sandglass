@@ -1,4 +1,5 @@
 import { copyImpact, offerCopyCleanup } from './deliveryCopies';
+import { savePendingDeliveries } from './intake';
 import { EMPTY_WORK_CONTEXT } from './projectHandoff';
 import { reverseSchedule } from './schedule';
 import { relocatedProjects } from '../domain/localMaterials';
@@ -171,7 +172,10 @@ export function createPersistence(set: SetStore, get: GetStore) {
       }
       try { replace(); }
       catch (err) { return { backupError: err instanceof Error ? err.message : String(err) }; }
-      if (reason !== 'project') set(EMPTY_WORK_CONTEXT);
+      if (reason !== 'project') {
+        savePendingDeliveries([]);
+        set(EMPTY_WORK_CONTEXT);
+      }
       return { saveError: await saveNow() };
     });
   }
@@ -566,6 +570,7 @@ export function createPersistence(set: SetStore, get: GetStore) {
     },
 
     completeOnboarding: async ({ startFresh }) => {
+      if (startFresh) savePendingDeliveries([]);
       set((s) => ({
         settings: {
           ...s.settings,

@@ -16,6 +16,24 @@
     },
     "required": ["project_id"]
   },
+  "search_tasks": {
+    "type": "object",
+    "properties": {
+      "query": {"type":"string"},
+      "project_id": {"type":"string"},
+      "phase_id": {"type":"string"},
+      "no_phase": {"type":"boolean"},
+      "board_status": {"type":"string","enum":["todo","doing","review","done"]},
+      "done": {"type":"boolean"},
+      "waiting": {"type":"boolean"},
+      "date_field": {"type":"string","enum":["scheduled","due","completed"]},
+      "date_from": {"type":"string"},
+      "date_to": {"type":"string"},
+      "include_archived": {"type":"boolean"},
+      "limit": {"type":"number"},
+      "offset": {"type":"number"}
+    }
+  },
   "get_task": {
     "type": "object",
     "properties": {

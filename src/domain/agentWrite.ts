@@ -7,7 +7,7 @@ import { waitCandidates } from './waiting';
 import { isArchived, MAX_PINNED } from './projectStatus';
 import { sortPhases } from './phase';
 import { deadlineAfterSlip, planPhaseSlip } from './reschedule';
-import { AgentInputError, date, findPhase, findProject, findTask, int, str } from './agentApi';
+import { AgentInputError, bool, date, findPhase, findProject, findTask, int, oneOf, str } from './agentApi';
 import { todayIso } from '../utils/date';
 import { EMOTIONS } from './dailyReview';
 import { externalUrl, LINK_HINT, type DeliverableInput } from './deliverables';
@@ -17,16 +17,6 @@ type Args = Record<string, unknown>;
 /** 参数里给了这个字段（包括空串 / null，表示清空） */
 const given = (a: Args, k: string) => k in a && a[k] !== undefined;
 const cleared = (v: unknown) => v === null || v === '';
-function bool(v: unknown, name: string): boolean | undefined {
-  if (v === undefined) return undefined;
-  if (typeof v !== 'boolean') throw new AgentInputError(`${name} 要是 true 或 false`);
-  return v;
-}
-function oneOf<T extends string>(v: unknown, name: string, allowed: readonly T[]): T | undefined {
-  if (v === undefined || v === null || v === '') return undefined;
-  if (!allowed.includes(String(v) as T)) throw new AgentInputError(`${name} 只能是 ${allowed.join(' / ')}`);
-  return String(v) as T;
-}
 
 /** 写操作用：项目必须存在且没有归档 */
 function writableProject(s: SandglassSnapshot, v: unknown, name = 'project_id'): Project {

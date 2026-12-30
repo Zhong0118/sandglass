@@ -16,6 +16,7 @@ import { uid } from '../domain/taskPatch';
 import type { Deliverable, DeliverableStatus, LocalResource, Project, ProjectLink } from '../domain/types';
 import { shiftIso, todayIso } from '../utils/date';
 import { backupService } from '../platform/backupService';
+import { savePendingDeliveries } from './intake';
 import type { Persistence } from './persistence';
 import type { ConfirmOptions, ProjectActions, GetStore, SetStore } from './types';
 
@@ -360,6 +361,10 @@ export function createProjectActions(set: SetStore, get: GetStore, overwriteWith
       }
       const now = Date.now();
       set((s) => ({
+        ...(status === 'done' && {
+          pendingDeliveries: savePendingDeliveries(s.pendingDeliveries.filter(r => r.projectId !== id)),
+          deliveryCheck: s.deliveryCheck?.preview?.request.projectId === id ? null : s.deliveryCheck,
+        }),
         tasks: status === 'done' ? s.tasks.map(t => t.waitingOn?.projectId === id ? { ...t, waitingOn: null, updatedAt: now } : t) : s.tasks,
         projects: s.projects.map((p) =>
           p.id === id
@@ -471,7 +476,7 @@ export function createProjectActions(set: SetStore, get: GetStore, overwriteWith
           const statusBar = s.settings.statusBar;
           return {
             projects: unlinkSchedule(remaining, { projectId: id }),
-            pendingDeliveries: s.pendingDeliveries.filter(r => r.projectId !== id),
+            pendingDeliveries: savePendingDeliveries(s.pendingDeliveries.filter(r => r.projectId !== id)),
             tasks: s.tasks.filter(t => !deleteTasks || t.projectId !== id).map(t => {
               let next = t.waitingOn?.projectId === id ? { ...t, waitingOn: null } : t;
               if (t.fromStep && removed.has(t.fromStep.taskId)) next = { ...next, fromStep: undefined };

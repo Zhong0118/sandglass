@@ -9,7 +9,7 @@ Codex、Claude Code、Antigravity 和 OpenCode 各用自己的会话。接续只
 
 ## 开工领现场
 
-1. 从 MCP 初始化信息和 `tools/list` 核对可用工具与字段。用 `list_projects`、`get_project`、`get_task` 核对项目、阶段目标、任务、交付物和验收条件。遇到同名对象先核对稳定 ID，按需翻页。
+1. 从 MCP 初始化信息和 `tools/list` 核对可用工具与字段。用 `list_projects`、`get_project`、`get_task` 核对项目、阶段目标、任务、交付物和验收条件。跨项目找任务时，用 `search_tasks` 按标题或备注搜索，按 `paging.nextOffset` 翻页。遇到同名项目和任务时核对 `projectId` 和 `id`，把任务 `id` 作为 `task_id` 交给 `get_task`。
 2. 分别看本人 `resumeNote` 和三个锚点，以及 `latestHandoff`。按需用 `search_notes` 指定项目和 `purpose: "handoff"`，用 `get_note` 查授权原文。核对 refs、稿件位置和未验证项，只访问获准的本地路径。引用失效就说明缺项，不猜替代对象。
 3. 用户交办后才用 `claim_task` 接取。接取不独占任务。自主交接不调用 `focus`，省略 `start_focus` 或传 false。严禁用 `log_unplanned` 补记机器耗时。只有本人明确委托才另行开启计时或补记本人实际投入，已有计时或暂停时保留原轮次。
 
@@ -39,7 +39,7 @@ Codex、Claude Code、Antigravity 和 OpenCode 各用自己的会话。接续只
 
 ## 交付前自检
 
-用 `list_deliverables` 和 `get_project` 逐项核对条件、稿件版本、已有证据和缺口。获准提交时交付物只用 `status: "review"`（待验收），不传 delivered 或 confirm_incomplete，不代勾条件、选定稿或确认交付。旧接口仍可能直接写入已交付。由本人在流沙确认，任务核验与交付验收分别回读。
+用 `list_deliverables` 和 `get_project` 逐项核对条件、稿件版本、已有证据和缺口。获准提交时交付物只用 `status: "review"`（待验收），不传 delivered 或 confirm_incomplete，不代勾条件、选定稿或确认交付。旧调用返回 `pending: true` 时仍待本人确认。接口保持开启时，重启后仍可核对，无须重发。由本人在流沙确认，任务核验与交付验收分别回读。
 
 ## 缺字段、未授权或离线
 
