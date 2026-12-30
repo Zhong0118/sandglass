@@ -1,6 +1,6 @@
 import { MarkdownField } from './MarkdownField';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { AlertTriangle, NotebookPen } from 'lucide-react';
+import { AlertTriangle, Check, NotebookPen } from 'lucide-react';
 import { Dialog } from './Dialog';
 import { Segmented } from './Segmented';
 import { DeliveryHistory } from './DeliveryHistory';
@@ -82,6 +82,8 @@ function TransitionNote({ project, card, reject, title, close }: {
     </form>
   </Dialog>;
 }
+
+const term = 'text-[var(--ink-muted)]';
 
 function toggled(prev: Set<string>, id: string) {
   const next = new Set(prev);
@@ -199,18 +201,28 @@ function CheckBody({ project, card, notes, operation, close, initial, request }:
       <div className="min-w-0">
         <div className="flex items-center gap-1.5 text-[12px] text-[var(--ink-muted)]">
           <span className="h-2 w-2 shrink-0 rounded-[var(--radius-dot)]" style={{ background: project.color }} />
-          <span className="truncate">{project.title}{stage && ' / ' + stage.title}</span>
+          <span className="truncate">{project.title}{stage ? ' / ' + stage.title : request && ' / 未分阶段'}</span>
         </div>
         <h2 className="mt-1 break-words text-sm font-semibold">{again ? '再次交付' : '确认交付'}「{card.title}」</h2>
       </div>
       <DeliveryClose disabled={busy} close={close} />
     </div>
-    <fieldset disabled={busy || stale} className="@container min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto px-5 pb-4 text-xs">
-      {request && <div className="space-y-1 break-words">
-        <p>{request.agent} 提请{request.create ? '新增并交付' : '交付'}，确认后才生效</p>
-        <p>目标日期 · {card.targetDate || '未设置'} · 阶段 · {stage?.title || '未分阶段'}</p>
-        <p>交付结果 · {card.outcomeNote || '未填写'}</p>
-        {card.criteria.filter(c => c.checkedOn).map(c => <p key={c.id}>已勾选 · {c.title}</p>)}
+    {/* fieldset 自己滚动时，内容会盖到下方操作栏上，由外层滚动 */}
+    <div className="min-h-0 flex-1 overflow-y-auto">
+    <fieldset disabled={busy || stale} className="@container min-w-0 space-y-4 px-5 pb-4 text-xs">
+      {request && <div className="border-b border-[var(--hairline)] pb-4">
+        <p className="text-[var(--ink-muted)]">{request.agent} 提请{request.create ? '新增并交付' : '交付'}，确认后才生效</p>
+        <dl className="mt-2.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 break-words leading-5">
+          <dt className={term}>交付结果</dt>
+          <dd className={card.outcomeNote ? 'whitespace-pre-wrap text-[13px] text-[var(--ink-primary)]' : term}>{card.outcomeNote || '未填写'}</dd>
+          <dt className={term}>目标日期</dt>
+          <dd className={card.targetDate ? 'text-[var(--ink-secondary)]' : term}>{card.targetDate || '未设置'}</dd>
+          {card.criteria.length > unchecked.length && <>
+            <dt className={term}>已勾选</dt>
+            <dd className="space-y-0.5 text-[var(--ink-secondary)]">{card.criteria.filter(c => c.checkedOn).map(c =>
+              <p key={c.id} className="flex items-start gap-1.5"><Check size={13} aria-hidden className="mt-[3px] shrink-0 text-[var(--success)]" /><span className="min-w-0 break-words">{c.title}</span></p>)}</dd>
+          </>}
+        </dl>
       </div>}
       {!!unchecked.length && <div>
         {open.length ? <p className="flex items-center gap-1.5 text-[var(--warning)]"><AlertTriangle size={13} />
@@ -254,6 +266,7 @@ function CheckBody({ project, card, notes, operation, close, initial, request }:
         ? '副本留在本机，普通备份和导出只含清单。可在设置单独备份，删除时另行确认清理。'
         : '默认只记引用。原件更改或移走后，未留副本的文件无法还原。'}</p>}
     </fieldset>
+    </div>
     {stale && <div role="alert" className="px-5 pb-2 text-xs text-[var(--danger)]">交付状态、验收条件或材料已变更，请关闭后重新核对</div>}
     {!stale && failure && <div role="alert" className="px-5 pb-2 text-xs text-[var(--danger)]">{failure}
       {!!files.length && desktop && <button type="button" className="sg-link ml-2" disabled={waiting} onClick={() => void confirm(true)}>全部只记引用并交付</button>}

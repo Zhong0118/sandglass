@@ -1,8 +1,8 @@
 import { markOf, useMarks } from '../../assistant/marks';
 import { DraftDate, DraftSteps } from '../../components/DraftMark';
 import { revealRecord } from '../revealRecord';
-import { useLayoutEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal, flushSync } from 'react-dom';
 import { DndContext, DragOverlay, PointerSensor, useDndContext, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { Flag, GripVertical, PackageCheck, Play, Plus, Star } from 'lucide-react';
 import { Select } from '../../components/Select';
@@ -18,6 +18,7 @@ import { useToday } from '../../hooks/useToday';
 import { useSessionScroll } from '../../hooks/useSessionState';
 import { ReviewSource } from '../../components/Intake';
 import { useSandglassStore } from '../../store/useSandglassStore';
+import { isImeKey } from '../../utils/ime';
 
 const BOARD_COLS: TaskBoardStatus[] = ['todo', 'doing', 'review', 'done'];
 const RECENT_DONE_DAYS = 7;
@@ -39,24 +40,40 @@ function BoardDragPreview() {
 function ReviewActions({ task }: { task: Task }) {
   const [returning, setReturning] = useState(false);
   const [reason, setReason] = useState('');
+  const back = useRef<HTMLButtonElement>(null);
   const store = useSandglassStore.getState;
-  return <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-    {task.projectId && <ReviewSource projectId={task.projectId} object="task" id={task.id} />}
-    {returning ? <form className="flex w-full flex-wrap gap-2" onSubmit={e => {
+  function cancel() {
+    flushSync(() => { setReturning(false); setReason(''); });
+    back.current?.focus({ preventScroll: true });
+  }
+  if (returning) return <form className="mt-1.5 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs"
+    onKeyDown={e => {
+      if (isImeKey(e.nativeEvent)) { if (e.key === 'Enter') e.preventDefault(); return; }
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      cancel();
+    }}
+    onSubmit={e => {
       e.preventDefault();
       const latest = store().tasks.find(t => t.id === task.id);
       if (!latest || latest.done || latest.boardStatus !== 'review') return;
       void store().updateTask(task.id, { boardStatus: 'doing',
         ...(reason.trim() && { notes: [latest.notes, '退回原因：' + reason.trim()].filter(Boolean).join('\n') }) });
     }}>
-      <input autoFocus aria-label="退回原因" placeholder="退回原因（选填）" className="w-full rounded bg-[var(--bg-elevated)] p-1"
-        value={reason} onChange={e => setReason(e.target.value)} />
-      <button type="submit" className="sg-link">确认退回</button>
-      <button type="button" onClick={() => setReturning(false)}>取消</button>
-    </form> : <>
-      <button type="button" className="sg-link" onClick={() => void store().toggleTaskDone(task.id)}>核验通过</button>
-      <button type="button" className="sg-link" onClick={() => setReturning(true)}>退回进行中</button>
-    </>}
+    <input autoFocus aria-label="退回原因" placeholder="退回原因（选填）" title="回车退回，Esc 取消"
+      className="h-7 min-w-0 flex-1 basis-[9.5rem] rounded-[var(--radius-sm)] px-2" value={reason} onChange={e => setReason(e.target.value)} />
+    <span className="flex h-6 shrink-0 items-center gap-3">
+      <button type="button" className="text-[var(--ink-muted)] hover:text-[var(--ink-primary)]" onClick={cancel}>取消</button>
+      <button type="submit" className="sg-link font-medium">确认退回</button>
+    </span>
+  </form>;
+  return <div className="mt-1 flex flex-wrap items-center justify-end gap-x-3 text-xs">
+    {task.projectId && <ReviewSource projectId={task.projectId} object="task" id={task.id} className="mr-auto" />}
+    <span className="flex h-6 shrink-0 items-center gap-3">
+      <button type="button" ref={back} title="退回进行中，可写原因" className="text-[var(--ink-muted)] hover:text-[var(--ink-primary)]" onClick={() => setReturning(true)}>退回</button>
+      <button type="button" className="sg-link font-medium" onClick={() => void store().toggleTaskDone(task.id)}>核验通过</button>
+    </span>
   </div>;
 }
 

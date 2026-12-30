@@ -246,8 +246,9 @@ export function ProjectHeader({ health, onOpenContext, resourceOrigin }: { healt
             </button>
           </div>
         )}
-        <PendingDeliveries projectId={project.id} />
+        {/* 交接接着「上次停在」读，待确认的定稿另成一组，离工具栏最近 */}
         <HandoffRow project={project} origin={resourceOrigin} />
+        <PendingDeliveries projectId={project.id} />
       </section>
 
       <Dialog open={!!blockDraft} onClose={() => setBlockDraft(null)} size="sm" ariaLabel="阻塞原因">

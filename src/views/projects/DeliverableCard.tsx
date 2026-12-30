@@ -131,12 +131,13 @@ export function DeliverableCard({ project, item: d, tasks, work, waiting, target
           onClick={e => check(e.currentTarget, true)}>查看定稿{d.records && d.records.length > 1 ? ' · ' + d.records.length : ''}</button>}
         <button type="button" aria-label={'交付历程：' + d.title} className="sg-link text-xs"
           onClick={e => { e.currentTarget.focus({ preventScroll: true }); store().showTimeline({ projectId: project.id, cardId: d.id }); }}>历程</button>
-        {canReview && <ReviewSource projectId={project.id} object="delivery" id={d.id} />}
         <Select ref={status} ariaLabel={'交付物验收状态：' + d.title} variant="chip" value={d.status} options={DELIVERABLE_OPTIONS}
           onChange={value => void store().chooseDeliverableStatus(project.id, d.id, value, picked)} />
         {canReview && !showFiles && <button type="button"
           aria-label={'验收交付物：' + d.title} className="sg-link text-xs"
           onClick={e => check(e.currentTarget)}>验收</button>}
+        {/* 来源另起一行跟在名称下，不占状态和操作的位置 */}
+        {canReview && <ReviewSource projectId={project.id} object="delivery" id={d.id} className={'order-last basis-full pb-1' + (panoramaOrigin ? '' : ' pl-5')} />}
       </div>
 
       <DraftTasks tasks={own} />

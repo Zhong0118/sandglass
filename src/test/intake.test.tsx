@@ -115,7 +115,13 @@ it('仅本次状态推进显示来源，退回保留原说明，手动再提交�
     expect(reviewSource([row, { ...row, at: row.at + 1, agent }], paper.id, 'task', t.id)).toBeUndefined();
   const board = render(<TaskBoard project={paper} projectTasks={get().tasks} milestoneFilter="all" />);
   expect(screen.getByText(/Codex ·/)).toBeVisible();
-  fireEvent.click(screen.getByText('退回进行中'));
+  fireEvent.click(screen.getByText('退回'));
+  fireEvent.change(screen.getByLabelText('退回原因'), { target: { value: '写错了' } });
+  fireEvent.keyDown(screen.getByLabelText('退回原因'), { key: 'Escape' });
+  expect(screen.queryByLabelText('退回原因')).toBeNull();
+  expect(screen.getByText('退回')).toHaveFocus();
+  fireEvent.click(screen.getByText('退回'));
+  expect(screen.getByLabelText('退回原因')).toHaveValue('');
   fireEvent.change(screen.getByLabelText('退回原因'), { target: { value: '补样本' } });
   await act(async () => fireEvent.click(screen.getByText('确认退回')));
   expect(get().tasks[0]).toMatchObject({ notes: '原说明\n退回原因：补样本', boardStatus: 'doing' });
@@ -153,8 +159,8 @@ it.each([true, false])('计时运行 %s 或全屏专注时交接和定稿不干�
   expect(screen.getAllByText('去核验')).toHaveLength(2);
   expect(screen.getByText('去验收')).toBeVisible();
   fireEvent.click(screen.getByText('去确认交付'));
-  await waitFor(() => expect(screen.getByText(/交付结果 · 发布版本/)).toBeVisible());
-  expect(screen.getByText('已勾选 · 校对通过')).toBeVisible();
+  await waitFor(() => expect(screen.getByText('发布版本')).toBeVisible());
+  expect(screen.getByText('校对通过')).toBeVisible();
   fireEvent.click(screen.getByText('发布检查'));
   fireEvent.click(screen.getByRole('button', { name: '确认交付' }));
   await waitFor(() => expect(get().pendingDeliveries).toHaveLength(0));
@@ -165,6 +171,19 @@ it.each([true, false])('计时运行 %s 或全屏专注时交接和定稿不干�
   expect(get().tasks.every(t => !t.done)).toBe(true);
   expect(await send()).toMatchObject({ pending: false, status: 'delivered' });
   expect(current().records).toHaveLength(1);
+});
+
+it('项目头没有待确认时不渲染，超过三条先收起，展开后可以再收', () => {
+  const view = render(<PendingDeliveries projectId={project.id} />);
+  expect(view.container).toBeEmptyDOMElement();
+  act(() => { for (const title of ['甲', '乙', '丙', '丁']) get().enqueueDelivery(project, null, { title, status: 'delivered' }, 'Codex'); });
+  expect(screen.getAllByText('去确认交付')).toHaveLength(2);
+  fireEvent.click(screen.getByText('另有 2 条待确认'));
+  expect(screen.getAllByText('去确认交付')).toHaveLength(4);
+  fireEvent.click(screen.getByText('收起'));
+  fireEvent.click(screen.getAllByText('取消')[0]);
+  expect(screen.getAllByText('去确认交付')).toHaveLength(3);
+  expect(screen.queryByText(/另有/)).toBeNull();
 });
 
 it('未受理的请求立即报参数错误，不写入、不登记', async () => {

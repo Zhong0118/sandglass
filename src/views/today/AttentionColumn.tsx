@@ -64,16 +64,21 @@ function AttentionRow({ item, tasks, first, today }: { item: AttentionItem; task
   const openProject = useSandglassStore(s => s.openProject);
   const style = { borderTop: first ? undefined : borderTop };
   if (!reason) return <div style={style}><PauseDetail project={project} today={today} withTitle /></div>;
-  return <div className="space-y-2 px-4 py-3" style={style}>
+  return <div className="px-4 py-3" style={style}>
     <div className="flex items-baseline gap-2">
-      <button type="button" onClick={() => openProject(project.id)} className="truncate text-left text-[13px] font-semibold hover:text-[var(--accent-ink)]">
+      <button type="button" onClick={() => openProject(project.id)} className="min-w-0 truncate text-left text-[13px] font-semibold hover:text-[var(--accent-ink)]" title={project.title}>
         {project.title}
       </button>
-      {!!others.length && <button type="button" className="sg-link shrink-0 text-xs" aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)} title={others.map(r => r.head).join('\n')}>{expanded ? '收起' : `另有 ${others.length} 处`}</button>}
+      {!!others.length && <button type="button" className="sg-link inline-flex shrink-0 items-center gap-0.5 text-xs" aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)} title={expanded ? undefined : others.map(r => r.head).join('\n')}>
+        {expanded ? '收起' : `另有 ${others.length} 处`}<ChevronDown size={12} aria-hidden className={expanded ? 'rotate-180' : ''} />
+      </button>}
     </div>
-    {(expanded ? [reason, ...others] : [reason]).map(r =>
-      <ReasonRow key={r.kind + (r.taskId ?? r.deliverableId ?? r.milestoneId ?? '')} reason={r} project={project} tasks={tasks} />)}
+    {/* 色条贯穿这个项目的全部原因，不逐条断开 */}
+    <div className="mt-2 space-y-0.5 border-l-[3px] pl-2.5 text-[12.5px] text-[var(--ink-secondary)]" style={{ borderColor: project.color }}>
+      {(expanded ? [reason, ...others] : [reason]).map(r =>
+        <ReasonRow key={r.kind + (r.taskId ?? r.deliverableId ?? r.milestoneId ?? '')} reason={r} project={project} tasks={tasks} />)}
+    </div>
     {project.attentionPause && <PauseDetail project={project} today={today} />}
   </div>;
 }
@@ -110,17 +115,19 @@ function ReasonRow({ reason, project, tasks }: { reason: AttentionReason; projec
     onClick = () => void startFocus(resumeTask.id, 'pomodoro', undefined, timer.revision);
   }
 
-  return <div className="border-l-[3px] pl-2.5" style={{ borderColor: project.color }}>
-    {reason.kind !== 'pending' && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-[var(--ink-secondary)]">
-      <div className="min-w-0 flex-1 basis-[11.5rem] break-words">
-        <span className="font-semibold" style={{ color: reason.tone === 'accent' ? 'var(--accent-ink)' : `var(--${reason.tone})` }}>{reason.head}</span>{reason.tail}
+  // 出了问题的用语义色，等本人看一眼的用正文色，强调色只留给右侧操作。
+  const quiet = reason.tone === 'accent';
+  return <div>
+    {reason.kind !== 'pending' && <div className="flex flex-wrap items-start justify-end gap-x-3">
+      <div className="min-w-0 flex-1 basis-[11.5rem] break-words py-1 leading-5">
+        <span className={quiet ? 'font-medium' : 'font-semibold'} style={{ color: quiet ? 'var(--ink-primary)' : `var(--${reason.tone})` }}>{reason.head}</span>{reason.tail}
         {reason.taskId && <ReviewSource projectId={project.id} object="task" id={reason.taskId} />}
-        {review && reason.deliverableId && <ReviewSource projectId={project.id} object="delivery" id={reason.deliverableId} />}
+        {review && reason.deliverableId && !reason.requests && <ReviewSource projectId={project.id} object="delivery" id={reason.deliverableId} />}
       </div>
       <RowAction urgent={reason.tone === 'danger'} onClick={onClick} title={resumeTask ? `接着做：${resumeTask.title}` : undefined}>{label}</RowAction>
       {reason.kind === 'stale' && <AttentionPlanButton project={project} pause />}
     </div>}
-    {reason.requests?.map(request => <PendingRow key={request.pendingId} request={request} />)}
+    {reason.requests?.map(request => <PendingRow key={request.pendingId} request={request} merged={reason.kind !== 'pending'} />)}
   </div>;
 }
 
