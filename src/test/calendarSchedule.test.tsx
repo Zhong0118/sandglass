@@ -123,10 +123,11 @@ describe('日历 · 周', () => {
     act(() => st().toastAction?.run());
     expect(get('排版').scheduledEndDate).toBe('2026-12-14');
   });
-  it('时间块、未定时、只有截止日的任务各在各的位置；页头写本周排了几项', () => {
+  it('时间块、未定时、只有截止日的任务各在各的位置；日期只写在工具栏，页头写排了几项', () => {
     renderCalendar();
     fireEvent.click(screen.getByRole('button', { name: '周' }));
-    expect(status).toHaveTextContent('12-07 → 12-13 · 本周排了 3 项');
+    expect(screen.getByText('12 月 7 日 – 13 日 · 本周')).toBeVisible();
+    expect(status).toHaveTextContent(/^排了 3 项 · 期限 \d+ 个$/);
     expect(block('补跑消融')).toHaveAccessibleName('补跑消融，12-09 周三 09:30–11:00');
     expect(block('回导师邮件')).toHaveAccessibleName('回导师邮件，12-08 周二 未定时');
     expect(block('组会周报')).toHaveAccessibleName('组会周报，12-11 周五，仅截止');
@@ -323,7 +324,7 @@ describe('日历 · 月', () => {
   it('↓ 一周、保留时段；格子里带着的下月初直接放，再往后翻到下个月', () => {
     renderCalendar();
     fireEvent.click(screen.getByRole('button', { name: '月' }));
-    expect(status).toHaveTextContent('2026 年 12 月 · 排了 4 项');
+    expect(status).toHaveTextContent(/^排了 4 项 · 期限 \d+ 个$/);
     fireEvent.keyDown(block('月底写总结'), { key: ' ' });
     press('ArrowDown');
     expect(screen.getByText('2026 年 12 月')).toBeInTheDocument();

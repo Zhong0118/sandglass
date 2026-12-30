@@ -202,16 +202,17 @@ export function AllTasksView() {
         goToPage(1);
       }} options={states.map((key) => ({ key, label: STATE_LABEL[key] }))} />
       <ReleasedTasksButton scope={rows}/>
-      <i className="h-4 w-px bg-[var(--hairline-strong)]" />
-      {(Object.keys(risks) as (keyof typeof risks)[]).map((key) => {
-        const tone = key === 'deferred' ? 'warning' : 'danger';
-        const disabled = key === 'overdue' && status === 'done';
-        return <button type="button" key={key} aria-pressed={risk[key]} disabled={disabled} onClick={() => { setRisk({ ...risk, [key]: !risk[key] }); goToPage(1); }}
-          className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border px-2 py-1 text-xs transition-colors hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed motion-reduce:transition-none disabled:opacity-40"
-          style={{ borderColor: risk[key] ? `var(--${tone})` : 'var(--hairline)', color: risk[key] ? `var(--${tone})` : 'var(--ink-muted)', background: risk[key] ? `var(--${tone}-soft)` : undefined }}>
-          {key === 'overdue' && <CircleAlert size={11} />}{risks[key]}
-        </button>;
-      })}
+      <div role="group" aria-label="风险筛选" className="flex shrink-0 items-center gap-2">
+        {(Object.keys(risks) as (keyof typeof risks)[]).map((key) => {
+          const tone = key === 'deferred' ? 'warning' : 'danger';
+          const disabled = key === 'overdue' && status === 'done';
+          return <button type="button" key={key} aria-pressed={risk[key]} disabled={disabled} onClick={() => { setRisk({ ...risk, [key]: !risk[key] }); goToPage(1); }}
+            className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border px-2 py-1 text-xs transition-colors hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed motion-reduce:transition-none disabled:opacity-40"
+            style={{ borderColor: risk[key] ? `var(--${tone})` : 'var(--hairline)', color: risk[key] ? `var(--${tone})` : 'var(--ink-muted)', background: risk[key] ? `var(--${tone}-soft)` : undefined }}>
+            {key === 'overdue' && <CircleAlert size={11} />}{risks[key]}
+          </button>;
+        })}
+      </div>
       <Select ariaLabel="任务排序" value={sort} options={orderOptions} onChange={changeSort} variant="ghost" className="ml-auto" menuWidth={160} />
     </div>
     <div ref={viewport} role="region" aria-label="跨项目任务表" className="sg-l1 min-h-0 min-w-0 scroll-pt-10 overflow-auto overscroll-contain">

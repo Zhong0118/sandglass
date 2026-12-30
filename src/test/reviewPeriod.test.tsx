@@ -78,9 +78,10 @@ describe('复盘的数据', () => {
 
   it('过去某天的沙层卡：一句结论和前 7 天比，交付变化写那天的状态', () => {
     const card = dailyLayer(past, data.projects, 3, { sessions: data.focusSessions, grade: recordA, today: false });
-    expect(card.summary).toBe('推进了 1 个项目、完成 1 项；专注比前 7 天平均多 54 分钟');
+    expect(card.summary).toBe('专注比前 7 天平均多 54 分钟');
+    expect(card.focus).toBe(`${past.focusMinutes} 分钟`);
     const dec1 = computeTodayStats(data.tasks, data.projects, data.focusSessions, 3, new Date(2026, 11, 1, 23, 59));
-    expect(dailyLayer(dec1, data.projects, 3, { sessions: data.focusSessions, grade: null, today: false }).metrics[3].detail).toBe('「主表」· 待验收');
+    expect(dailyLayer(dec1, data.projects, 3, { sessions: data.focusSessions, grade: null, today: false }).metrics[2].detail).toBe('「主表」· 待验收');
     const md = buildMarkdownDailyReport(past, data.projects, data.dailyReviews[0], 'sandglass', { grade: recordA });
     expect(md).toContain('- **推进评级**：A · 70 分');
     expect(md).toContain('- **完成任务**：1 项');
@@ -96,7 +97,7 @@ describe('复盘的数据', () => {
     const day7 = computeTodayStats([], s.projects, [], 1, new Date(2026, 11, 7, 23, 59));
     const card = dailyLayer(day7, s.projects, 1, { sessions: [], grade: recordA, today: false });
     expect(card.goalMinutes).toBe(180); // 那天日结的目标是 3 小时，现在改成了 1 小时
-    expect(card.metrics.slice(2)).toEqual([
+    expect(card.metrics.slice(1)).toEqual([
       { label: '推进的项目', value: '1 个', detail: '' },
       { label: '交付变化', value: '2 项', detail: '「主表」· 推进中，还有 1 项' },
     ]);
@@ -149,7 +150,9 @@ describe('复盘页的日 / 周 / 月', () => {
     expect(saved('2026-12-07')).toMatchObject({ winNote: '补写昨天', mood: 2 });
     const card = screen.getByRole('complementary', { name: '当日沙层' });
     expect(card).toHaveTextContent('推进评级 · 70 分');
-    expect(card).toHaveTextContent('推进了 1 个项目、完成 1 项');
+    expect(within(card).getByText('怎么算的').closest('details')).not.toHaveAttribute('open');
+    expect(within(card).getByText('完成', { selector: 'dt' }).parentElement).toHaveTextContent('1 项');
+    expect(within(card).getAllByText('60 分钟')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: '前一天' }));
     expect(screen.getByRole('complementary', { name: '当日沙层' })).toHaveTextContent('这天没有评级记录');
   });

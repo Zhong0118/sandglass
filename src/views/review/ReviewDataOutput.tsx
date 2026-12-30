@@ -48,8 +48,8 @@ export function ReviewDataOutput({ stats, goalHours }: { stats: DataStats; goalH
   const worst = stats.weekdays.reduce<number | null>((w, v, i) => (v !== null && (w === null || v < stats.weekdays[w]!) ? i : w), null);
 
   return (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-      <DataCard title="完成情况" sub={`${range.label}完成 ${stats.completed} 项`} note={stats.notes.completion}
+    <div className="grid grid-cols-1 gap-x-10 gap-y-8 md:grid-cols-2">
+      <DataCard title="完成情况" sub={`${range.label} · 一格一项`} note={stats.notes.completion}
         how={`${range.label}完成的任务按完成先后排，一格一项：截止日当天或之前完成算按时，之后算过了截止。临时待办不算。`}>
         <div className="flex flex-wrap gap-[3px]" role="img" aria-label={`按时 ${stats.completionCounts.onTime} 项，过了截止 ${stats.completionCounts.late} 项，没有截止日 ${stats.completionCounts.noDue} 项`}>
           {stats.completion.map((c, i) => (

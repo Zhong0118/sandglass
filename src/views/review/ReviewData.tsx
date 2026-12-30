@@ -1,5 +1,4 @@
-import { useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { computeDataStats, type DataSpan } from '../../domain/dataStats';
 import { computeHeatmap90, isManualSession, splitSessionByHour } from '../../domain/telemetry';
 import { useSandglassStore } from '../../store/useSandglassStore';
@@ -24,7 +23,7 @@ type HeatCell = { date: string; focusMinutes: number; manualMinutes: number; com
 /** 「投入」「产出」两段的小标题 */
 function DataSection({ title, sub }: { title: string; sub: string }) {
   return (
-    <div className="flex items-baseline gap-2 pt-1">
+    <div className="flex items-baseline gap-2 border-b border-[var(--hairline-strong)] pb-2 pt-2">
       <h2 className="sg-section-title">{title}</h2>
       <span className="text-xs text-[var(--ink-muted)]">{sub}</span>
     </div>
@@ -84,12 +83,15 @@ export function ReviewData() {
   const maxReason = Math.max(1, ...stats.reasons.map((r) => r.count));
 
   return (
-    <div className="flex flex-col gap-4">
+    // 图直接画在画布上，最浅一档换成半透明底色才看得见
+    <div className="flex flex-col gap-8" style={{ '--heat-0': 'var(--badge-bg)' } as CSSProperties}>
       <PageStatus>截至 {Number(today.slice(5, 7))} 月 {Number(today.slice(8))} 日</PageStatus>
-      <div className="flex">
+      <div className="-mb-3 flex">
         <Segmented label="数据范围" value={span} options={SPANS} onChange={setSpan} />
       </div>
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <section aria-label="汇总" className="sg-l1 @container overflow-hidden">
+        {/* 一条指标带：格线是底色从 1px 间隙里露出来的 */}
+        <div className="grid grid-cols-2 gap-px bg-[var(--hairline)] @min-[700px]:grid-cols-4">
         {[
           {
             label: `${range.label}专注`,
@@ -115,26 +117,21 @@ export function ReviewData() {
             sub: `主要原因：${stats.reasons[0]?.reason ?? '暂无明显干扰'}`,
             how: '专注时点「记一次分心」记下的次数；主要原因是写得最多的那个。',
           },
-        ].map((kpi, idx) => (
-          <motion.div
-            key={idx}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: idx * 0.03, duration: 0.16 }}
-            className="sg-l1 min-w-0 px-4 py-3"
-          >
+        ].map((kpi) => (
+          <div key={kpi.label} className="min-w-0 bg-[var(--bg-surface)] px-4 py-3">
             <div className="flex items-center gap-1">
               <span className="sg-label">{kpi.label}</span>
               <HowButton label={kpi.label} how={kpi.how} />
             </div>
             <div className="font-mono-num mt-0.5 text-[24px] tracking-tight text-[var(--ink-primary)]">{kpi.val}</div>
-            <div className="font-mono-num mt-0.5 text-[12px] text-[var(--ink-muted)]">{kpi.sub}</div>
-          </motion.div>
+            <div className="num mt-0.5 text-[12px] text-[var(--ink-muted)]">{kpi.sub}</div>
+          </div>
         ))}
-      </div>
+        </div>
+      </section>
 
       <DataSection title="投入" sub="时间花在了哪、什么时候最好用" />
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-[260px_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-x-10 gap-y-8 md:grid-cols-[230px_minmax(0,1fr)]">
         <DataCard title="24 小时专注分布" sub={range.label} note={stats.notes.polar}
           how="每轮专注按实际跨过的时段分摊分钟，只看实测记录，补记不算。黄金窗是连续两小时里专注最多的时段。">
           <div ref={polarTip.ref} className="relative flex justify-center" onMouseLeave={polarTip.hide}>
@@ -180,7 +177,7 @@ export function ReviewData() {
               cx="93"
               cy="93"
               r="24"
-              fill="var(--bg-surface)"
+              fill="var(--bg-window)"
               stroke={polarTip.tip?.data.hour === -1 ? 'var(--accent)' : 'none'}
               onMouseMove={(e) => polarTip.show(e, { hour: -1 })}
               style={{ cursor: 'default' }}
@@ -327,8 +324,8 @@ export function ReviewData() {
         </DataCard>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <DataCard title="项目投入占比" sub={`${range.label} · ${formatHoursShort(stats.focusMinutes)}`} note={stats.notes.projects}
+      <div className="grid grid-cols-1 gap-x-10 gap-y-8 md:grid-cols-2">
+        <DataCard title="项目投入占比" sub={`时长 · 和${range.prev}比`} note={stats.notes.projects}
           how={`按专注记录的项目汇总时长，含补记；没有项目的算「自由专注」。后面的数和${range.prev}比。`}>
           {stats.projects.length > 0 && (
             <>
@@ -353,7 +350,7 @@ export function ReviewData() {
             </>
           )}
         </DataCard>
-        <DataCard title="分心原因" sub={`${range.label} ${stats.distractions} 次 · 专注时「记一次分心」记下的`} note={stats.notes.distraction}
+        <DataCard title="分心原因" sub={range.label} note={stats.notes.distraction}
           how="专注时「记一次分心」写下的原因，按次数排。">
           <div className="grid gap-2 text-xs">
             {stats.reasons.slice(0, 6).map((r) => (
@@ -369,7 +366,7 @@ export function ReviewData() {
         </DataCard>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-10 gap-y-8 md:grid-cols-2">
         <DataCard title="近 13 周专注热力图" sub={`91 天 · 连续记录 ${stats.streakDays} 天`} note={stats.notes.heat}
           how="近 13 周每天的专注分钟加完成任务（每项算 20 分钟）定颜色深浅，不跟着上面的范围变。连续记录是有专注或完成任务的日子，从今天往前连着数，今天还没有也不算断。">
           <div ref={heatTip.ref} className="relative grid max-w-[26rem] grid-cols-[18px_minmax(0,1fr)] gap-1.5" onMouseLeave={heatTip.hide}>
@@ -438,7 +435,7 @@ export function ReviewData() {
           </div>
         </DataCard>
 
-        <DataCard title="专注深度分布" sub={`${range.label} · 均值 ${deep.averageSessionMinutes}m · 最长 ${deep.longestSessionMinutes}m`} note={stats.notes.deep}
+        <DataCard title="专注深度分布" sub={`${range.label} · 均值 ${deep.averageSessionMinutes}m`} note={stats.notes.deep}
           how="实测的每一轮按时长分三档：30 分钟以上、15–29 分钟、15 分钟以内。补记不算。">
           <div className="flex flex-col gap-3 text-xs">
             {[
