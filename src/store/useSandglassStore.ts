@@ -258,6 +258,20 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
       await get().persist();
     },
 
+    adoptHandoffAsResume: async (projectId, noteId) => {
+      const { projects, notes, tasks, updateProject } = get();
+      const project = projects.find(p => p.id === projectId && p.status !== 'done');
+      const note = notes.find(n => n.projectId === projectId && n.id === noteId && n.purpose === 'handoff');
+      if (!project || !note) return;
+      const summary = note.content.trim().split(/\r?\n/, 1)[0].trim() || note.title.trim();
+      await updateProject(projectId, {
+        resumeNote: Array.from(summary).slice(0, 500).join(''),
+        resumeNoteId: note.id,
+        resumeTaskId: note.refs.find(r => r.kind === 'task' && tasks.some(t => t.projectId === projectId && t.id === r.id))?.id ?? null,
+        resumeDeliverableId: note.refs.find(r => r.kind === 'deliverable' && project.deliverables.some(d => d.id === r.id))?.id ?? null,
+      });
+    },
+
     addNote: async (template, init = {}, agent) => {
       const projectId = init.projectId ?? null;
       const now = Date.now();
@@ -283,6 +297,7 @@ export const useSandglassStore = create<SandglassStore>((set, get) => {
         content: init.content ?? preset.content,
         projectId,
         template,
+        ...(init.purpose && { purpose: init.purpose }),
         refs: init.refs ?? [],
         literature:
           template === 'literature'

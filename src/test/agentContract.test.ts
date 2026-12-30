@@ -16,6 +16,12 @@ import schemas from './mcpTools.json';
 
 const { data, projectId, yesterday } = agentFixture();
 const project = { project_id: projectId };
+const personal = { resumeNote: '周五找导师', resumeTaskId: 'parent', resumeNoteId: 'note', resumeDeliverableId: 'pdf' };
+Object.assign(data.projects[0], personal);
+const handoff = { ...data.notes[0], id: 'handoff', purpose: 'handoff' as const, title: '实验表', content: 'v2 缺样本量' };
+data.notes.push(handoff);
+data.activity = [{ id: 'evt', object: 'note', action: 'create', objectId: handoff.id, projectId, phaseId: null,
+  agent: 'Codex', title: handoff.title, at: handoff.createdAt, changes: [{ field: '标题', before: '', after: handoff.title }] }];
 const reads = {
   list_projects: {}, get_project: project, get_task: { task_id: 'child' }, get_today: {},
   list_deliverables: {}, focus_stats: { days: 2 }, search_notes: { ...project, query: '评审' },
@@ -69,10 +75,12 @@ it('发布的 27 个工具保留名称、读写分类、必填参数、类型和
 const queries = [
   ...Object.entries(reads).map(([name, args]) => call(name, args)),
   call('get_project', { ...project, confirmed_from: yesterday, confirmed_to: yesterday, limit: 1 }),
+  call('search_notes', { ...project, purpose: 'handoff' }), call('get_note', { note_id: handoff.id }),
+  call('search_notes', { ...project, purpose: 'normal' }),
 ];
 
 function checkFacts(results: { isError?: boolean; content: { type: string; text: string }[] }[], offline: boolean) {
-  const [projects, legacy, task, today, cards, focus, notes, note, report, dated] = results.map(result => {
+  const [projects, legacy, task, today, cards, focus, notes, note, report, dated, submissions, full, normal] = results.map(result => {
     const [{ type, text }] = result.content;
     expect(result.isError, text).toBeFalsy();
     expect(type).toBe('text');
@@ -80,7 +88,15 @@ function checkFacts(results: { isError?: boolean; content: { type: string; text:
     return JSON.parse(offline ? text.slice(0, text.lastIndexOf('\n')) : text);
   });
   expect(projects).toEqual(expect.arrayContaining(data.projects.map(p => expect.objectContaining({ id: p.id, title: '论文' }))));
-  expect(legacy).toMatchObject({ id: projectId, groupName: '研究', scheduleLinks: [{ projectId: data.projects[1].id }] });
+  const summary = { ...personal, latestHandoff: { id: handoff.id, title: handoff.title, updatedAt: handoff.updatedAt,
+    refs: handoff.refs, agent: 'Codex', at: handoff.createdAt } };
+  expect(projects).toContainEqual(expect.objectContaining({ id: projectId, ...summary }));
+  expect(submissions).toMatchObject([{ id: handoff.id, purpose: 'handoff' }]);
+  expect(full).toMatchObject({ id: handoff.id, purpose: 'handoff', content: handoff.content });
+  expect(normal).toMatchObject([{ id: 'note' }]);
+  expect(task.deliverableId).toBe('form');
+  expect(legacy.openTasks).toContainEqual(expect.objectContaining({ id: task.id, deliverableId: task.deliverableId }));
+  expect(legacy).toMatchObject({ ...summary, id: projectId, groupName: '研究', scheduleLinks: [{ projectId: data.projects[1].id }] });
   const materials = modelMaterials(data, { projects: [projectId], notes: [] }).项目资料![0];
   expect(legacy.paging.openTasks).toEqual({ total: 2, nextOffset: null });
   expect(legacy.phases).toContainEqual(expect.objectContaining({ id: data.tasks[0].milestoneId, tasks: '0/2', current: true }));
@@ -123,8 +139,8 @@ it('在线经过应用的读取入口，旧调用省略日期，确认请求不�
       if (req.url !== '/rpc' || req.headers.authorization !== 'Bearer test') throw new Error('登记不匹配');
       let body = '';
       for await (const chunk of req) body += chunk;
-      const { method, args } = JSON.parse(body);
-      const result = await handleAgentRequest(method, args);
+      const { method, args, client } = JSON.parse(body);
+      const result = await handleAgentRequest(method, args, { client, generation: 1, expiresAt: Date.now() + 10000 });
       res.end(JSON.stringify({ ok: true, data: result }));
     } catch (err) {
       res.end(JSON.stringify({ ok: false, error: String(err) }));
@@ -143,6 +159,20 @@ it('在线经过应用的读取入口，旧调用省略日期，确认请求不�
     expect(JSON.parse(confirmation.content[0].text)).toMatchObject({ id: 'child', pending: true });
     expect(useSandglassStore.getState().confirmDialog).toBeTruthy();
     expect(useSandglassStore.getState().tasks).toEqual(data.tasks);
+    const claude = { method: 'initialize', params: { clientInfo: { name: 'Claude Code' } } };
+    const [, linked] = await bridge([claude, call('add_task', { ...project, title: '复算', deliverable_id: 'pdf' })]);
+    const task = JSON.parse(linked.content[0].text);
+    expect(task).toMatchObject({ projectId, deliverableId: 'pdf' });
+    const [, submitted] = await bridge([claude, call('update_task', { task_id: task.id, deliverable_id: 'form', board_status: 'review' })]);
+    expect(JSON.parse(submitted.content[0].text)).toMatchObject({ board: 'review', phaseId: task.phaseId, deliverableId: 'form' });
+    const [, written] = await bridge([claude,
+      call('write_note', { ...project, title: '新稿', content: 'v3 尚未复算', purpose: 'handoff', refs: [{ kind: 'task', id: task.id }] })]);
+    const { id } = JSON.parse(written.content[0].text);
+    const [, projectRead, noteRead, taskRead] = await bridge([{ method: 'initialize', params: { clientInfo: { name: 'Codex' } } },
+      call('get_project', project), call('get_note', { note_id: id }), call('get_task', { task_id: task.id })]);
+    expect(JSON.parse(taskRead.content[0].text)).toMatchObject({ board: 'review', deliverableId: 'form' });
+    expect(JSON.parse(projectRead.content[0].text)).toMatchObject({ ...personal, latestHandoff: { id, agent: 'Claude Code' } });
+    expect(JSON.parse(noteRead.content[0].text)).toMatchObject({ purpose: 'handoff', content: 'v3 尚未复算' });
   } finally {
     useSandglassStore.getState().resolveConfirm(false);
     server.close();

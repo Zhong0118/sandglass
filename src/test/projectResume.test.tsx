@@ -26,6 +26,23 @@ afterEach(() => {
 });
 
 describe('项目头的停手现场', () => {
+  it('只显示最近交接，可打开原文并主动采纳，不要求接口仍在线', async () => {
+    const handoff = { ...seed.notes[0], projectId: project.id, purpose: 'handoff' as const, title: '第二轮结果',
+      content: '\n 对照组待补测 \n结论', refs: [{ kind: 'task' as const, id: task.id }], createdAt: 10 };
+    const openNote = vi.fn();
+    useSandglassStore.setState({ openNote, notes: [{ ...handoff, createdAt: 9, title: '更早结果', id: 'earlier' }, handoff],
+      activity: [{ id: 'evt', at: 10, agent: 'Codex', object: 'note', objectId: handoff.id, projectId: project.id,
+        phaseId: null, action: 'create', changes: [], title: handoff.title }] });
+    render(<ProjectsView />);
+    expect(screen.getByText('外部交接 · Codex')).toBeVisible();
+    expect(screen.queryByText('更早结果')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: handoff.title }));
+    expect(openNote).toHaveBeenCalledWith(handoff.id, expect.any(Object));
+    expect(saved().resumeNote).toBe(project.resumeNote);
+    await act(async () => fireEvent.click(screen.getByText('采纳为停手现场')));
+    expect(saved()).toMatchObject({ resumeNote: '对照组待补测', resumeNoteId: handoff.id, resumeTaskId: task.id, resumeDeliverableId: null });
+  });
+
   it('接回项目可查看上次专注后助手改过的截止日期，补记工时不影响提醒', () => {
     const now = Date.now();
     const session = { ...seed.focusSessions[0], projectId: project.id, taskId: task.id, endedAt: now - 5000 };

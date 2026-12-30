@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, FileText, Package, Pencil, RotateCcw, SquareCheck } from 'lucide-react';
 import { focusRoundProjectId } from '../../domain/focusRound';
-import { captureResumeLinks, EMPTY_RESUME_LINKS, resumeTaskOf } from '../../domain/resume';
+import { captureResumeLinks, EMPTY_RESUME_LINKS, latestHandoff, resumeTaskOf } from '../../domain/resume';
 import { waitTarget } from '../../domain/waiting';
 import type { Project } from '../../domain/types';
 import { useSandglassStore } from '../../store/useSandglassStore';
@@ -15,6 +15,9 @@ export function ResumeRow({ project, origin }: { project: Project; origin?: Navi
   const task = useSandglassStore(s => resumeTaskOf(project, s.tasks, true));
   const note = useSandglassStore(s => s.notes.find(n => n.id === project.resumeNoteId && n.projectId === project.id));
   const delivery = project.deliverables.find(d => d.id === project.resumeDeliverableId);
+  const notes = useSandglassStore(s => s.notes);
+  const activity = useSandglassStore(s => s.activity);
+  const handoff = useMemo(() => latestHandoff({ notes, activity }, project.id), [notes, activity, project.id]);
   const sessions = useSandglassStore(s => s.focusSessions);
   const since = useMemo(() => sessions.reduce((last, item) => !item.source && item.projectId === project.id ? Math.max(last, item.endedAt) : last, 0),
     [sessions, project.id]);
@@ -98,15 +101,27 @@ export function ResumeRow({ project, origin }: { project: Project; origin?: Navi
     );
   }
 
+  const latest = handoff && (
+    <div className={`${row} items-center text-[var(--ink-muted)]`}>
+      <FileText size={13} className="shrink-0" />
+      <span className="shrink-0">外部交接{handoff.agent && ` · ${handoff.agent}`}</span>
+      <button type="button" id={sourceId('handoff')} className="truncate hover:text-[var(--accent-ink)]"
+        onClick={() => store().openNote(handoff.id, source('handoff'))}>{handoff.title || '打开原笔记'}</button>
+      <button type="button" className="ml-auto shrink-0 text-[var(--accent-ink)] hover:underline"
+        onClick={() => void store().adoptHandoffAsResume(project.id, handoff.id)}>采纳为停手现场</button>
+    </div>
+  );
+
   if (!project.resumeNote) {
-    return (
+    return (<>
       <button type="button" onClick={beginEdit}
         className={`${row} w-full items-center border border-transparent bg-transparent text-left text-[var(--ink-muted)] hover:bg-[var(--bg-hover)]`}
       >
         <RotateCcw size={13} className="shrink-0" />
         <span className="truncate">写一句停在哪，下次回来一眼看到</span>
       </button>
-    );
+      {latest}
+    </>);
   }
 
   const action = task?.waitingFor ? '查看等待项' : released ? '已解除等待，接着做' : '接着做';
@@ -125,7 +140,7 @@ export function ResumeRow({ project, origin }: { project: Project; origin?: Navi
     state.jumpTo('today');
   }
 
-  return (
+  return (<>
     <div className={`${row} flex-col gap-y-0 border border-transparent`}>
       <div className="flex min-h-6 min-w-0 items-center gap-2">
         <RotateCcw size={13} className="shrink-0 text-[var(--ink-muted)]" />
@@ -172,7 +187,8 @@ export function ResumeRow({ project, origin }: { project: Project; origin?: Navi
         </div>
       )}
     </div>
-  );
+    {latest}
+  </>);
 }
 
 const linkStyle = 'flex h-7 min-w-0 max-w-full items-center gap-1 hover:text-[var(--accent-ink)] [&>svg]:shrink-0';

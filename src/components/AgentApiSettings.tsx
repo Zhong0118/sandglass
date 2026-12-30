@@ -1,3 +1,4 @@
+import handoffSkill from '../../skills/sandglass-handoff/SKILL.md?raw';
 import { isWindows } from '../platform/system';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, ChevronRight, CircleAlert, Copy, LoaderCircle, Plug, RefreshCw } from 'lucide-react';
@@ -292,6 +293,12 @@ function AgentPanel({ enabled, onClose }: { enabled: boolean; onClose: () => voi
           {enabled && !info && <button type="button" className={quiet} disabled={busy} onClick={() => void configure(true, true)}>重试启动</button>}
         </div>
       )}
+
+      <details className="text-[var(--ink-secondary)]">
+        <summary className="cursor-pointer py-1">官方交接 Skill（SKILL.md）</summary>
+        <CopyButton text={handoffSkill} label="复制 SKILL.md" className={quiet} />
+        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words p-2 leading-relaxed">{handoffSkill}</pre>
+      </details>
 
       {desktop ? (
         <div className="flex flex-col gap-2 rounded-[var(--radius-md)] p-3" style={{ border: '1px solid var(--hairline)' }}>

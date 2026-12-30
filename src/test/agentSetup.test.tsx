@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import skill from '../../skills/sandglass-handoff/SKILL.md?raw';
 import { AgentApiDetails } from '../components/AgentApiSettings';
 import { checkAgentEnv, setupAgentClients, selfTestAgent, type AgentClientInfo, type AgentEnv } from '../platform/agentService';
 import { useSandglassStore } from '../store/useSandglassStore';
@@ -54,6 +55,17 @@ afterEach(() => {
 });
 
 describe('本地 Agent 接入', () => {
+  it('展开官方交接约定并复制仓内原文', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+    openSettings([]);
+    fireEvent.click(await screen.findByText(/官方交接 Skill/));
+    expect(screen.getByText(/name: sandglass-handoff/).textContent).toBe(skill);
+    fireEvent.click(screen.getByRole('button', { name: '复制 SKILL.md' }));
+    expect(writeText).toHaveBeenCalledWith(skill);
+    expect(await screen.findByText('已复制')).toBeVisible();
+  });
+
   it('桥文件相同但指向另一工作台时提示核对，不提供断开或重复登记', async () => {
     openSettings([client('cursor', 'Cursor', { registered: true, registrations: [{
       name: 'sandglass', configPath: '/tmp/cursor.json', project: null, section: 'mcpServers',

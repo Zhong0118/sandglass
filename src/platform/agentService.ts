@@ -36,7 +36,7 @@ import { useSandglassStore } from '../store/useSandglassStore';
 import { isTauriRuntime } from '../data/repository';
 import { activity, agentLabel } from '../domain/activity';
 import { desktopBridge } from './desktop';
-import { timerIsActive } from './timerService';
+import { timerIsActive, timerService } from './timerService';
 
 function snapshot(): SandglassSnapshot {
   const s = useSandglassStore.getState();
@@ -47,6 +47,7 @@ function snapshot(): SandglassSnapshot {
     dailyReviews: s.dailyReviews,
     dayGrades: s.dayGrades,
     notes: s.notes,
+    activity: s.activity,
     // 到期事项的金额不给本地 Agent
     dueItems: [],
     settings: s.settings,
@@ -132,14 +133,14 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
     case 'add_task': {
       const task = await write.addTask(parseAddTask(snap, args));
       say(`新建了任务「${task.title}」`);
-      return { id: task.id, title: task.title, projectId: task.projectId, phaseId: task.milestoneId };
+      return { id: task.id, title: task.title, projectId: task.projectId, phaseId: task.milestoneId, deliverableId: task.deliverableId };
     }
     case 'update_task': {
       const { task, patch } = parseUpdateTask(snap, args);
       await write.updateTask(task.id, patch);
       say(`调整了任务「${task.title}」`);
       const t = store().tasks.find((x) => x.id === task.id)!;
-      return { id: t.id, title: t.title, dueDate: t.dueDate, scheduledDate: t.scheduledDate, priority: t.priority, board: t.boardStatus, phaseId: t.milestoneId, deferCount: t.deferCount, waitingFor: t.waitingFor, followUpDate: t.followUpDate };
+      return { id: t.id, title: t.title, dueDate: t.dueDate, scheduledDate: t.scheduledDate, priority: t.priority, board: t.boardStatus, phaseId: t.milestoneId, deliverableId: t.deliverableId, deferCount: t.deferCount, waitingFor: t.waitingFor, followUpDate: t.followUpDate };
     }
     case 'complete_task': {
       const t = parseCompleteTask(snap, args);
@@ -154,10 +155,14 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
       const timer = store().timer;
       const busy = timerIsActive(timer);
       if (startFocus && !busy) {
-        await store().startFocus(task.id, undefined, undefined, timer.revision);
+        try {
+          await store().startFocus(task.id, undefined, undefined, timer.revision, true);
+        } catch {
+          return { id: task.id, title: task.title, boardStatus: 'doing', focusStarted: false, warning: '任务已接取，计时器或任务状态变化，未启动专注' };
+        }
       }
       const current = store().timer;
-      const focusStarted = startFocus && !busy && current.running && current.taskId === task.id;
+      const focusStarted = startFocus && !busy && !!current.agentStarted && current.running && current.taskId === task.id;
       if (focusStarted) await recordAgentTimer(snap, agent, timer, current, task.id);
       const warning = startFocus && !focusStarted
         ? busy ? '已保留原有计时，没有启动新一轮专注' : '未能启动专注，请检查计时器和任务状态'
@@ -194,6 +199,12 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
     }
     case 'log_unplanned': {
       const { title, projectId, minutes } = parseLogUnplanned(snap, args);
+      if (minutes) {
+        // 菜单栏的启动通知可能尚未到达主窗口，同时核对共享计时器和本地镜像。
+        const current = await timerService().get();
+        if (timerIsActive(current) || timerIsActive(store().timer))
+          throw new AgentInputError('正在计时或已暂停，请结束本轮后再补记时长');
+      }
       await write.logQuickWin(title, projectId, minutes);
       return { title, projectId, minutes };
     }
@@ -216,10 +227,15 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
       };
     }
     case 'update_project': {
-      const { project, patch, status, reason, pinned } = parseUpdateProject(snap, args);
+      const { project, patch, status, reason, pinned, proposal } = parseUpdateProject(snap, args);
       if (pinned !== undefined) patch.pinned = pinned;
       let pending: string | undefined;
+      if (status === 'done' && store().confirmDialog) throw new AgentInputError('流沙已有操作待确认，请先处理该弹窗');
+      const handoff = proposal?.content ? await store().addNote('quick', {
+        purpose: 'handoff', projectId: project.id, title: '外部交接', content: proposal.content, refs: proposal.refs,
+      }, agent) : undefined;
       if (status === 'done') {
+        if (handoff) await store().flushPersist(true);
         askUser(() => write.setProjectStatus(project.id, 'done', undefined, patch));
         pending = '已在流沙里弹出确认框，用户确认后才会归档并保存本次项目改动。';
       } else if (status) {
@@ -227,9 +243,14 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
       } else if (Object.keys(patch).length) {
         await write.updateProject(project.id, patch);
       }
-      if (!pending) say(`更新了项目「${project.title}」`);
+      if (!pending && (status || Object.keys(patch).length)) say(`更新了项目「${project.title}」`);
       const p = store().projects.find((x) => x.id === project.id)!;
-      return { id: p.id, title: p.title, status: p.status, blockedReason: p.blockedReason || undefined, blockedFollowUpDate: p.blockedFollowUpDate, pinned: p.pinned, deadline: p.deadline, resumeNote: p.resumeNote || undefined, pending };
+      return { id: p.id, title: p.title, status: p.status, blockedReason: p.blockedReason || undefined, blockedFollowUpDate: p.blockedFollowUpDate, pinned: p.pinned, deadline: p.deadline, resumeNote: p.resumeNote || undefined, pending,
+        ...(proposal && {
+          resumeApplied: false, handoffNoteId: handoff?.id,
+          message: (handoff ? '已另存交接笔记，待用户在流沙内采纳。' : '未应用清空或锚点请求。')
+            + '未覆盖本人停手现场及锚点。建议直接用 write_note(purpose="handoff")。',
+        }) };
     }
 
     /* ---------- 阶段 ---------- */
@@ -285,9 +306,9 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
         say(`往笔记「${w.title ?? w.note.title}」里写了内容`);
         return { id: w.note.id, title: w.title ?? w.note.title, appended: !!w.content };
       }
-      const note = await store().addNote(w.template, { projectId: w.projectId, refs: w.refs, title: w.title, content: w.content }, agent);
+      const note = await store().addNote(w.template, { purpose: w.purpose, projectId: w.projectId, refs: w.refs, title: w.title, content: w.content }, agent);
       say(`新建了笔记「${w.title}」`);
-      return { id: note.id, title: w.title, projectId: w.projectId };
+      return { id: note.id, title: w.title, projectId: w.projectId, purpose: w.purpose };
     }
 
     /* ---------- 专注 ---------- */
@@ -295,12 +316,13 @@ async function runAgentWrite(snap: SandglassSnapshot, method: string, args: Reco
       const f = parseFocus(snap, args);
       const timer = store().timer;
       if (f.action === 'start') {
-        await store().startFocus(f.taskId, f.minutes ? 'pomodoro' : undefined, f.minutes);
-      } else if (f.action === 'pause' || f.action === 'resume') {
-        await store().setFocusRunning(f.action === 'resume');
+        if (timerIsActive(timer)) throw new AgentInputError('正在计时或已暂停，不能替换当前轮次');
+        await store().startFocus(f.taskId, f.minutes ? 'pomodoro' : undefined, f.minutes, timer.revision, true);
       } else {
         if (!timerIsActive(timer)) throw new AgentInputError('现在没有在计时');
-        await store().finishFocusSession(f.markDone, write.toggleTaskDone);
+        if (!timer.agentStarted) throw new AgentInputError('不能控制本人启动的专注');
+        if (f.action === 'finish') await store().finishFocusSession(f.markDone, write.toggleTaskDone, timer.revision);
+        else await store().setFocusRunning(f.action === 'resume', timer.revision);
       }
       const t = store().timer;
       await recordAgentTimer(snap, agent, timer, t, f.action === 'start' ? t.taskId : timer.taskId);

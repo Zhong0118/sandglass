@@ -60,12 +60,12 @@ export function finishedDisplaySeconds(round: CompletedFocus, timer: TimerSnapsh
 
 interface TimerBackend {
   get(): Promise<TimerSnapshot>;
-  start(taskId: string | null, mode: FocusMode, targetSeconds: number, taskAtStart?: FocusTaskAtStart, idleRevision?: number): Promise<StartResult>;
+  start(taskId: string | null, mode: FocusMode, targetSeconds: number, taskAtStart?: FocusTaskAtStart, idleRevision?: number, agentStarted?: boolean): Promise<StartResult>;
   toggle(): Promise<TimerSnapshot>;
-  setRunning(running: boolean): Promise<TimerSnapshot>;
+  setRunning(running: boolean, agentRevision?: number): Promise<TimerSnapshot>;
   /** undefined 只改模式与时长，传 ID 手选下轮目标，null 解除目标。 */
   configure(taskId: string | null | undefined, mode: FocusMode, targetSeconds: number): Promise<TimerSnapshot>;
-  finish(): Promise<CompletedFocus | null>;
+  finish(agentRevision?: number): Promise<CompletedFocus | null>;
   reset(): Promise<TimerSnapshot>;
   logDistraction(reason: string): Promise<TimerSnapshot>;
   takeCompletion(): Promise<CompletedFocus | null>;
@@ -78,12 +78,12 @@ interface TimerBackend {
 
 const tauriBackend: TimerBackend = {
   get: () => invoke<TimerSnapshot>('timer_get'),
-  start: (taskId, mode, targetSeconds, taskAtStart, idleRevision) => invoke<StartResult>('timer_start', { taskId, mode, targetSeconds, taskAtStart, idleRevision }),
+  start: (taskId, mode, targetSeconds, taskAtStart, idleRevision, agentStarted) => invoke<StartResult>('timer_start', { taskId, mode, targetSeconds, taskAtStart, idleRevision, agentStarted }),
   toggle: () => invoke<TimerSnapshot>('timer_toggle'),
-  setRunning: (running) => invoke<TimerSnapshot>('timer_toggle', { running }),
+  setRunning: (running, agentRevision) => invoke<TimerSnapshot>('timer_toggle', { running, agentRevision }),
   configure: (taskId, mode, targetSeconds) =>
     invoke<TimerSnapshot>('timer_configure', { taskId: taskId ?? null, setTarget: taskId !== undefined, mode, targetSeconds }),
-  finish: () => invoke<CompletedFocus | null>('timer_finish'),
+  finish: (agentRevision) => invoke<CompletedFocus | null>('timer_finish', { agentRevision }),
   reset: () => invoke<TimerSnapshot>('timer_reset'),
   logDistraction: (reason) => invoke<TimerSnapshot>('timer_log_distraction', { reason }),
   takeCompletion: () => invoke<CompletedFocus | null>('timer_take_completion'),
@@ -111,6 +111,11 @@ function createMemoryBackend(): TimerBackend {
     changeListeners.forEach((cb) => cb(state));
     return state;
   };
+
+  function checkAgentRound(revision?: number) {
+    if (revision !== undefined && (!state.agentStarted || state.revision !== revision || !timerIsActive(state)))
+      throw new Error('计时器已变化，请检查当前专注');
+  }
 
   const updateRunning = (running?: boolean): TimerSnapshot => {
     const now = Date.now();
@@ -145,8 +150,9 @@ function createMemoryBackend(): TimerBackend {
 
   const idleRound = (): Pick<
     TimerSnapshot,
-    'running' | 'accumulatedMs' | 'resumedAt' | 'startedAt' | 'distractions' | 'distractionReasons' | 'targetSelected' | 'finishedFree' | 'taskAtStart'
+    'running' | 'accumulatedMs' | 'resumedAt' | 'startedAt' | 'distractions' | 'distractionReasons' | 'targetSelected' | 'finishedFree' | 'taskAtStart' | 'agentStarted'
   > => ({
+    agentStarted: undefined,
     taskAtStart: undefined,
     targetSelected: false,
     finishedFree: false,
@@ -172,7 +178,7 @@ function createMemoryBackend(): TimerBackend {
 
   return {
     get: async () => state,
-    async start(taskId, mode, targetSeconds, taskAtStart, idleRevision) {
+    async start(taskId, mode, targetSeconds, taskAtStart, idleRevision, agentStarted) {
       if (idleRevision !== undefined && (state.revision !== idleRevision || timerIsActive(state))) {
         throw new Error('计时器已变化，请检查当前专注');
       }
@@ -182,6 +188,7 @@ function createMemoryBackend(): TimerBackend {
         ...state,
         ...idleRound(),
         taskId,
+        agentStarted,
         taskAtStart: taskId ? taskAtStart : undefined,
         mode,
         targetSeconds: Math.max(60, targetSeconds),
@@ -192,13 +199,17 @@ function createMemoryBackend(): TimerBackend {
       return { state: next, previous };
     },
     toggle: async () => updateRunning(),
-    setRunning: async (running) => updateRunning(running),
+    async setRunning(running, agentRevision) {
+      checkAgentRound(agentRevision);
+      return updateRunning(running);
+    },
     async configure(taskId, mode, targetSeconds) {
       if (timerIsActive(state)) throw new Error('当前一轮专注进行中，请先结束再修改');
       const target = taskId === undefined ? {} : { taskId, targetSelected: taskId !== null, finishedFree: false };
       return commit({ ...state, ...target, mode, targetSeconds: Math.max(60, targetSeconds) });
     },
-    async finish() {
+    async finish(agentRevision) {
+      checkAgentRound(agentRevision);
       const done = closeRound(Date.now(), false);
       if (done) commit({ ...state, ...idleRound(), finishedFree: done.taskId === null });
       return done;

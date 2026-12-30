@@ -47,6 +47,8 @@ pub struct TimerSnapshot {
     pub target_selected: bool,
     #[serde(default)]
     pub finished_free: bool,
+    #[serde(default)]
+    pub agent_started: bool,
     pub running: bool,
     pub mode: FocusMode,
     pub task_id: Option<String>,
@@ -70,6 +72,7 @@ impl Default for TimerSnapshot {
         Self {
             target_selected: false,
             finished_free: false,
+            agent_started: false,
             running: false,
             mode: FocusMode::Pomodoro,
             task_id: None,
@@ -109,7 +112,15 @@ impl TimerSnapshot {
         self.running && self.mode == FocusMode::Pomodoro && self.elapsed_ms(now) >= self.target_seconds * 1000
     }
 
+    fn check_agent_round(&self, revision: Option<u64>, now: u64) -> Result<(), String> {
+        if revision.is_some_and(|r| !self.agent_started || self.revision != r || !self.is_active(now)) {
+            return Err("计时器已变化，请检查当前专注".into());
+        }
+        Ok(())
+    }
+
     fn reset_round(&mut self) {
+        self.agent_started = false;
         self.clear_idle();
         self.task_at_start = None;
         self.target_selected = false;
@@ -232,9 +243,10 @@ impl TimerStore {
         Ok(state.clone())
     }
 
-    fn update_running(&self, running: Option<bool>) -> Result<(TimerSnapshot, bool), String> {
+    fn update_running(&self, running: Option<bool>, agent_revision: Option<u64>) -> Result<(TimerSnapshot, bool), String> {
         let mut state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let now = now_ms();
+        state.check_agent_round(agent_revision, now)?;
         if running.is_some() && !state.is_active(now) {
             return Err("现在没有在计时".into());
         }
@@ -416,10 +428,12 @@ fn finish_round(
     store: &TimerStore,
     auto: bool,
     idle_revision: Option<u64>,
+    agent_revision: Option<u64>,
     start_next: impl FnOnce(&mut TimerSnapshot, u64),
 ) -> Result<StartResult, String> {
     let mut state = store.state.lock().unwrap_or_else(|p| p.into_inner());
     let now = now_ms();
+    state.check_agent_round(agent_revision, now)?;
     // 首页建议只可启动用户确认时的空闲轮次。复核和切换共用锁，避免抢占其他窗口的操作。
     if idle_revision.is_some_and(|rev| !state.idle_at_revision(rev, now)) {
         return Err("计时器已变化，请检查当前专注".into());
@@ -455,8 +469,12 @@ pub fn timer_start(
     mode: FocusMode,
     target_seconds: u64,
     idle_revision: Option<u64>,
+    agent_started: Option<bool>,
 ) -> Result<StartResult, String> {
-    finish_round(&app, &store, false, idle_revision, |s, now| begin_round(s, now, task_id, task_at_start, mode, target_seconds))
+    finish_round(&app, &store, false, idle_revision, None, |s, now| {
+        begin_round(s, now, task_id, task_at_start, mode, target_seconds);
+        s.agent_started = agent_started.unwrap_or(false);
+    })
 }
 
 #[tauri::command]
@@ -464,8 +482,9 @@ pub fn timer_toggle(
     app: AppHandle,
     store: State<'_, TimerStore>,
     running: Option<bool>,
+    agent_revision: Option<u64>,
 ) -> Result<TimerSnapshot, String> {
-    let (state, changed) = store.update_running(running)?;
+    let (state, changed) = store.update_running(running, agent_revision)?;
     if changed {
         publish_timer(&app, &state);
     }
@@ -489,8 +508,8 @@ pub fn timer_configure(
 }
 
 #[tauri::command]
-pub fn timer_finish(app: AppHandle, store: State<'_, TimerStore>) -> Result<Option<CompletedFocus>, String> {
-    Ok(finish_round(&app, &store, false, None, |_, _| {})?.previous)
+pub fn timer_finish(app: AppHandle, store: State<'_, TimerStore>, agent_revision: Option<u64>) -> Result<Option<CompletedFocus>, String> {
+    Ok(finish_round(&app, &store, false, None, agent_revision, |_, _| {})?.previous)
 }
 
 #[tauri::command]
@@ -555,7 +574,7 @@ pub fn spawn_ticker(app: AppHandle) {
                             .show();
                     }
                 }
-                if let Ok(StartResult { previous: Some(completed), .. }) = finish_round(&app, &store, true, None, |_, _| {}) {
+                if let Ok(StartResult { previous: Some(completed), .. }) = finish_round(&app, &store, true, None, None, |_, _| {}) {
                     if let Ok(mut pending) = store.pending.lock() {
                         *pending = Some(completed.clone());
                     }
@@ -761,11 +780,11 @@ mod tests {
     #[test]
     fn simultaneous_pause_requests_keep_the_timer_paused() {
         let store = TimerStore::default();
-        store.update_running(None).unwrap();
+        store.update_running(None, None).unwrap();
         let barrier = std::sync::Barrier::new(2);
         let pause = || {
             barrier.wait();
-            store.update_running(Some(false)).unwrap()
+            store.update_running(Some(false), None).unwrap()
         };
         let ((first, first_changed), (second, second_changed)) = std::thread::scope(|scope| {
             let a = scope.spawn(&pause);
@@ -780,10 +799,25 @@ mod tests {
     }
 
     #[test]
+    fn agent_control_requires_the_same_delegated_round() {
+        let store = TimerStore::default();
+        let (personal, _) = store.update_running(None, None).unwrap();
+        assert!(store.update_running(Some(false), Some(personal.revision)).is_err());
+        assert_eq!(snapshot(&store), personal);
+        store.state.lock().unwrap().agent_started = true;
+        let (paused, _) = store.update_running(Some(false), Some(personal.revision)).unwrap();
+        assert!(store.update_running(Some(true), Some(personal.revision)).is_err());
+        assert_eq!(snapshot(&store), paused);
+        let mut next = paused.clone();
+        next.reset_round();
+        assert!(!next.agent_started);
+    }
+
+    #[test]
     fn explicit_running_state_requires_an_active_round() {
         let store = TimerStore::default();
-        assert!(store.update_running(Some(false)).is_err());
-        assert!(store.update_running(Some(true)).is_err());
+        assert!(store.update_running(Some(false), None).is_err());
+        assert!(store.update_running(Some(true), None).is_err());
         assert_eq!(snapshot(&store), TimerSnapshot::default());
     }
 
@@ -795,7 +829,7 @@ mod tests {
         assert!(selected.target_selected);
         assert_eq!(snapshot(&store).task_id.as_deref(), Some("paper"));
 
-        store.update_running(None).unwrap();
+        store.update_running(None, None).unwrap();
         assert!(!snapshot(&store).target_selected);
         assert!(store.configure(Some(Some("dev".into())), FocusMode::Stopwatch, 1800).is_err());
         let mut timer = snapshot(&store);

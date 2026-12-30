@@ -102,7 +102,8 @@ export function NotesView() {
   const serviceButton = useRef<HTMLButtonElement>(null);
   // 选中的笔记、筛选、搜索词、编辑模式换页再回来还在（S3）
   const [filter, setFilter] = useSessionState<'all' | NoteTemplate>('notes.filter', 'all');
-  const [selectedId, setSelectedId] = useSessionState<string | null>('notes.selected', () => pendingNoteReturn?.noteId ?? pendingNoteId ?? notes[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useSessionState<string | null>('notes.selected', () => pendingNoteReturn?.noteId ?? pendingNoteId ?? notes.find(n => n.purpose !== 'handoff')?.id ?? null);
+  const [showHandoffs, setShowHandoffs] = useState(false);
   const [showSplitList, setShowSplitList] = useState(false);
   const [editorMode, setEditorMode] = useSessionState<typeof modes[number]['key']>('notes.editorMode', 'edit');
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
@@ -125,13 +126,14 @@ export function NotesView() {
     const id = pendingNoteReturn?.noteId ?? pendingNoteId;
     if (!id) return;
     setSelectedId(id);
+    if (notes.some(n => n.id === id && n.purpose === 'handoff')) setShowHandoffs(true);
     setFilter(pendingNoteReturn?.filter ?? 'all');
     setQuery(pendingNoteReturn?.query ?? '');
     if (pendingNoteReturn && selectedId !== id) return;
     if (pendingNoteReturn?.sourceId) document.getElementById(pendingNoteReturn.sourceId)?.focus({ preventScroll: true });
     else serviceButton.current?.focus();
     consumePendingNote();
-  }, [consumePendingNote, pendingNoteId, pendingNoteReturn, selectedId, setFilter, setQuery, setSelectedId]);
+  }, [consumePendingNote, notes, pendingNoteId, pendingNoteReturn, selectedId, setFilter, setQuery, setSelectedId]);
 
   const projectById = useMemo(() => new Map(projects.map((p, i) => [p.id, { ...p, order: i }])), [projects]);
   const filtered = useMemo(() => {
@@ -156,8 +158,19 @@ export function NotesView() {
     return null;
   };
 
+  const ordinary = filtered.filter(n => n.purpose !== 'handoff');
+  const handoffs = filtered.filter(n => n.purpose === 'handoff');
+  const visible = handoffs.length ? [...ordinary, null, ...(showHandoffs ? handoffs : [])] : ordinary;
+  const toggleHandoffs = (
+    <button key="handoffs" type="button" aria-expanded={showHandoffs} onClick={() => setShowHandoffs(!showHandoffs)}
+      className="flex w-full items-center gap-1 rounded-[var(--radius-md)] px-3 py-2 text-xs text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]">
+      <ChevronDown size={13} className={showHandoffs ? '' : '-rotate-90'} />
+      外部交接（{handoffs.length}）
+    </button>
+  );
+
   // 正在编辑的笔记只认用户选中的那篇，不随搜索和筛选变化；没有选中时才取结果第一篇
-  const activeNote = notes.find((n) => n.id === selectedId) ?? filtered[0] ?? null;
+  const activeNote = notes.find((n) => n.id === selectedId) ?? ordinary[0] ?? (showHandoffs ? handoffs[0] : null) ?? null;
   const compactSplit = editorMode === 'split' && activeNote && !showSplitList;
   const origin = { label: activeNote?.title || '笔记', noteReturn: { noteId: activeNote?.id ?? '', filter, query } };
   const activeOutside = !!activeNote && !filtered.some((n) => n.id === activeNote.id);
@@ -286,10 +299,12 @@ export function NotesView() {
               {query ? '没有匹配的笔记' : '还没有笔记，点「新建」选一个模板开始'}
             </EmptyState>
           )}
-          {filtered.map((n, idx) => {
+          {visible.map((n, idx) => {
+            if (!n) return toggleHandoffs;
             const isSel = activeNote?.id === n.id;
             const group = groupOf(n);
-            const showGroup = group !== null && (idx === 0 || groupOf(filtered[idx - 1]) !== group);
+            const previous = visible[idx - 1];
+            const showGroup = group !== null && (!previous || groupOf(previous) !== group);
             const proj = n.projectId ? projectById.get(n.projectId) : undefined;
             const stamp = sortBy === 'created' ? n.createdAt : n.updatedAt;
             return (

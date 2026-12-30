@@ -1,5 +1,17 @@
 import type { FocusSession, NoteItem, Project, SandglassSnapshot, Task } from './types';
 
+/** 每份交接以新建时为准，用户编辑旧稿不会改变交接顺序或来源。 */
+export function latestHandoff(data: Pick<SandglassSnapshot, 'notes' | 'activity'>, projectId: string) {
+  let note: NoteItem | undefined;
+  for (const n of data.notes) {
+    if (n.projectId === projectId && n.purpose === 'handoff' && (!note || n.createdAt > note.createdAt)) note = n;
+  }
+  if (!note) return null;
+  const { id, title, updatedAt, refs } = note;
+  const source = data.activity?.find(e => e.object === 'note' && e.objectId === id && e.projectId === projectId && e.action === 'create');
+  return { id, title, updatedAt, refs, agent: source?.agent ?? null, at: source?.at ?? note.createdAt };
+}
+
 export function pickResumeTaskId(
   projectId: string, tasks: Task[], focusSessions: FocusSession[], runningTaskId: string | null,
 ): string | null {
@@ -8,7 +20,7 @@ export function pickResumeTaskId(
 
   let latest: FocusSession | null = null;
   for (const session of focusSessions) {
-    if (session.projectId !== projectId || session.taskId === null || !available.has(session.taskId)) continue;
+    if (session.source || session.projectId !== projectId || session.taskId === null || !available.has(session.taskId)) continue;
     if (!latest || session.endedAt > latest.endedAt) latest = session;
   }
   return latest?.taskId ?? null;
@@ -35,7 +47,7 @@ export function captureResumeLinks(
   const task = current ?? data.tasks.find(t => t.id === taskId);
   let note: NoteItem | null = null;
   for (const item of data.notes) {
-    if (item.projectId === project.id && (!note || item.updatedAt > note.updatedAt)) note = item;
+    if (item.purpose !== 'handoff' && item.projectId === project.id && (!note || item.updatedAt > note.updatedAt)) note = item;
   }
   const delivery = project.deliverables.find(d => d.id === task?.deliverableId)
     ?? note?.refs.find(ref => ref.kind === 'deliverable' && project.deliverables.some(d => d.id === ref.id));

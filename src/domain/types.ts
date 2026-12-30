@@ -249,6 +249,7 @@ export interface NoteVersion {
 }
 
 export interface NoteItem {
+  purpose?: 'handoff';
   versions?: NoteVersion[];
   id: string;
   title: string;
@@ -400,6 +401,7 @@ export type FocusTaskAtStart = Pick<Task, 'projectId' | 'title'>;
  * 已用时长 = accumulatedMs + (running ? now - resumedAt : 0)，按墙钟推算，不依赖前端定时器。
  */
 export interface TimerSnapshot {
+  agentStarted?: boolean; // 仅当前轮次，重置后清除
   /** 空闲时手动选的下一轮目标，开始或结束一轮后清除。 */
   targetSelected: boolean;
   /** 刚结束自由专注，空闲时沿用自由目标，直到另选、开始或重置。 */

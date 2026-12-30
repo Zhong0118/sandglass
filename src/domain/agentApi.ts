@@ -11,6 +11,7 @@ import { focusFacts } from './focusFacts';
 import { page, projectFacts, taskFactsFor, type PageOptions, type TaskFact } from './workFacts';
 import { isTodayTodo, liveTasks, personalTodos } from './projectStatus';
 import { phaseCode, phaseName, phaseOverdueDays } from './phase';
+import { latestHandoff } from './resume';
 import { matchNote, noteLinks } from './noteFacts';
 import { deliverableMaterials, deliverableNotes, isNoteEvidence } from './deliverables';
 import { currentDeliverables, deliveryConfirmations } from './delivery';
@@ -97,6 +98,7 @@ function taskBrief(t: Task, p: Project | undefined, fact: TaskFact) {
     pinnedProject: p?.pinned || undefined,
     phase: phaseLabel(p, fact.phaseId),
     phaseId: fact.phaseId,
+    deliverableId: t.deliverableId,
     board: fact.board,
     done: fact.done,
     priority: t.priority,
@@ -147,10 +149,10 @@ function phaseInfo(p: Project, tasks: Task[], today: string, phases: Project['mi
 
 export function listProjects(s: SandglassSnapshot, opts: { includeArchived?: boolean } = {}, now = new Date()) {
   const today = todayIso(now);
-  return projectFacts(s, now, opts.includeArchived).map(h => projectSummary(h, today));
+  return projectFacts(s, now, opts.includeArchived).map(h => projectSummary(s, h, today));
 }
 
-function projectSummary(h: ReturnType<typeof projectFacts>[number], today: string) {
+function projectSummary(s: SandglassSnapshot, h: ReturnType<typeof projectFacts>[number], today: string) {
   const { project: p, current, currentIndex: idx, overduePhases: late } = h;
   return {
     id: p.id,
@@ -177,6 +179,10 @@ function projectSummary(h: ReturnType<typeof projectFacts>[number], today: strin
     stagnantDays: h.stagnant ? h.daysSinceActivity : undefined,
     focusHours: Math.round((h.totalFocusMinutes / 60) * 10) / 10,
     resumeNote: p.resumeNote || null,
+    resumeTaskId: p.resumeTaskId,
+    resumeDeliverableId: p.resumeDeliverableId,
+    resumeNoteId: p.resumeNoteId,
+    latestHandoff: latestHandoff(s, p.id),
   };
 }
 
@@ -185,7 +191,7 @@ export function getProject(s: SandglassSnapshot, projectId: string, now = new Da
   const today = todayIso(now);
   const p = findProject(s, projectId);
   const facts = projectFacts({ ...s, projects: [p] }, now, true)[0];
-  const summary = projectSummary(facts, today);
+  const summary = projectSummary(s, facts, today);
   const describe = taskFactsFor(s, today);
   const tasks = facts.tasks;
   const since = now.getTime() - 7 * 86_400_000;
@@ -217,8 +223,8 @@ export function getProject(s: SandglassSnapshot, projectId: string, now = new Da
       })),
     }),
     openTasks: open.items.map(t => taskBrief(t, p, describe(t))),
-    doneLast7Days: done.items.map((t) => ({ id: t.id, title: t.title, completedOn: isoDateOfTs(t.completedAt!) })),
-    notes: notes.items.map((n) => ({ id: n.id, title: n.title || '无标题', updatedOn: isoDateOfTs(n.updatedAt) })),
+    doneLast7Days: done.items.map((t) => ({ id: t.id, title: t.title, deliverableId: t.deliverableId, completedOn: isoDateOfTs(t.completedAt!) })),
+    notes: notes.items.map((n) => ({ id: n.id, title: n.title || '无标题', purpose: n.purpose, updatedOn: isoDateOfTs(n.updatedAt) })),
     links: links.items.map((l) => ({ label: l.label, url: l.url })),
     localPaths: localPaths.items.map((l) => ({ label: l.label, path: l.path })),
     paging: {
@@ -365,11 +371,15 @@ function noteRefs(s: SandglassSnapshot, n: NoteItem) {
   return noteLinks(n, p, s.tasks);
 }
 
-export function searchNotes(s: SandglassSnapshot, opts: { query?: string; projectId?: string; limit?: number }) {
+export function searchNotes(s: SandglassSnapshot, opts: { query?: string; projectId?: string; limit?: number; purpose?: unknown }) {
+  const { purpose } = opts;
+  if (purpose !== undefined && purpose !== 'all' && purpose !== 'normal' && purpose !== 'handoff')
+    throw new AgentInputError('purpose 只能是 all / normal / handoff');
   const q = opts.query?.toLowerCase();
   const pid = opts.projectId ? findProject(s, opts.projectId).id : undefined;
   const titles = new Map(s.projects.map((p) => [p.id, p.title]));
   return s.notes
+    .filter(n => !purpose || purpose === 'all' || (n.purpose ?? 'normal') === purpose)
     .filter((n) => (!pid || n.projectId === pid) && (!q || n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q)))
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, opts.limit ?? 20)
@@ -380,6 +390,7 @@ export function searchNotes(s: SandglassSnapshot, opts: { query?: string; projec
         title: n.title || '无标题',
         project: titles.get(n.projectId ?? '') ?? null,
         template: n.template,
+        purpose: n.purpose,
         updatedOn: isoDateOfTs(n.updatedAt),
         snippet,
       };
@@ -395,6 +406,7 @@ export function getNote(s: SandglassSnapshot, noteId: string) {
     project: s.projects.find((p) => p.id === n.projectId)?.title ?? null,
     projectId: n.projectId,
     template: n.template,
+    purpose: n.purpose,
     refs: noteRefs(s, n),
     createdOn: isoDateOfTs(n.createdAt),
     updatedOn: isoDateOfTs(n.updatedAt),
@@ -441,7 +453,7 @@ export function runAgentRead(s: SandglassSnapshot, method: string, a: Record<str
     case 'focus_stats':
       return focusStats(s, { days: int(a.days, 'days', 1, 90) }, now);
     case 'search_notes':
-      return searchNotes(s, { query: str(a.query, 'query', { max: 200 }), projectId: str(a.project_id, 'project_id', { max: 200 }), limit: int(a.limit, 'limit', 1, 100) });
+      return searchNotes(s, { purpose: a.purpose, query: str(a.query, 'query', { max: 200 }), projectId: str(a.project_id, 'project_id', { max: 200 }), limit: int(a.limit, 'limit', 1, 100) });
     case 'get_note':
       return getNote(s, str(a.note_id, 'note_id', { required: true, max: 200 })!);
     case 'get_report':

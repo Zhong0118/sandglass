@@ -206,7 +206,8 @@ export interface SandglassStore extends TaskActions, ProjectActions, FocusAction
   upsertDailyReview: (date: string, patch: Partial<Omit<DailyReview, 'date' | 'updatedAt'>>, agent?: string) => Promise<void>;
 
   // Notes
-  addNote: (template: NoteTemplate, init?: { projectId?: string | null; refs?: NoteRef[]; title?: string; content?: string }, agent?: string) => Promise<NoteItem>;
+  adoptHandoffAsResume: (projectId: string, noteId: string) => Promise<void>;
+  addNote: (template: NoteTemplate, init?: { purpose?: NoteItem['purpose']; projectId?: string | null; refs?: NoteRef[]; title?: string; content?: string }, agent?: string) => Promise<NoteItem>;
   updateNote: (id: string, patch: Partial<NoteItem>, agent?: string) => Promise<void>;
   deleteNote: (id: string) => Promise<boolean>;
 
@@ -348,9 +349,9 @@ export interface ProjectActions {
 export interface FocusActions {
   initTimer: () => Promise<() => void>;
   /** 开始新一轮；若上一轮已开始，会先保存它（绝不静默丢弃） */
-  startFocus: (taskId: string | null, mode?: FocusMode, customMinutes?: number, idleRevision?: number) => Promise<void>;
+  startFocus: (taskId: string | null, mode?: FocusMode, customMinutes?: number, idleRevision?: number, agentStarted?: boolean) => Promise<void>;
   toggleFocusRunning: () => Promise<void>;
-  setFocusRunning: (running: boolean) => Promise<void>;
+  setFocusRunning: (running: boolean, agentRevision?: number) => Promise<void>;
   /** 仅在空闲时切换模式，不会自动开始计时 */
   setTimerMode: (mode: FocusMode) => Promise<void>;
   setPomodoroMinutes: (minutes: number) => Promise<void>;
@@ -358,7 +359,7 @@ export interface FocusActions {
   setFocusTarget: (taskId: string) => Promise<void>;
   logDistraction: (reason: string) => Promise<void>;
   reviewIdle: (startedAt: number, seconds: number, finished: boolean, choice: import('../platform/idleReminder').IdleChoice) => Promise<void>;
-  finishFocusSession: (markTaskDone?: boolean, toggle?: TaskActions['toggleTaskDone']) => Promise<void>;
+  finishFocusSession: (markTaskDone?: boolean, toggle?: TaskActions['toggleTaskDone'], agentRevision?: number) => Promise<void>;
   completeFocusedTask: (taskId: string) => Promise<void>;
   resetFocusTimer: () => Promise<void>;
 }

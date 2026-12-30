@@ -14,6 +14,7 @@ export interface AgentTool {
 }
 
 const s = (description: string) => ({ type: 'string', description });
+const nullableId = (description: string) => ({ type: ['string', 'null'], description });
 const n = (description: string) => ({ type: 'number', description });
 const b = (description: string) => ({ type: 'boolean', description });
 const e = (values: string[], description: string) => ({ type: 'string', enum: values, description });
@@ -40,13 +41,13 @@ export const AGENT_TOOLS: AgentTool[] = [
     name: 'list_projects',
     write: false,
     description:
-      '列出项目分组、状态与阻塞原因、是否为重点项目、按阶段算的进度、当前阶段、超期的阶段、未完成 / 逾期任务数、截止日与剩余天数、停滞天数、累计专注、停手现场。默认不含已归档（已完成）的项目。',
+      '列出项目分组、状态与阻塞原因、是否为重点项目、按阶段算的进度、当前阶段、超期的阶段、未完成 / 逾期任务数、截止日与剩余天数、停滞天数、累计专注、本人停手现场与锚点、最近交接 latestHandoff。默认不含已归档（已完成）的项目。',
     inputSchema: obj({ include_archived: b('是否包含已完成（已归档）的项目') }),
   },
   {
     name: 'get_project',
     write: false,
-    description: '项目概况、各阶段、交付物、未完成任务、最近 7 天完成的任务、笔记、链接与本地路径。项目和阶段的 scheduleLinks 是显式关联顺延目标，分组和日期相邻不表示关联。列表按 limit / offset 分页，paging 含每个列表的总数和下一页偏移。',
+    description: '项目概况、本人停手现场与锚点、最近交接 latestHandoff、各阶段、交付物、未完成任务、最近 7 天完成的任务、笔记、链接与本地路径。项目和阶段的 scheduleLinks 是显式关联顺延目标，分组和日期相邻不表示关联。列表按 limit / offset 分页，paging 含每个列表的总数和下一页偏移。',
     inputSchema: obj({
       project_id: s('项目 id，或完整的项目名称'),
       confirmed_from: s('确认交付起日（本地 YYYY-MM-DD，含）。给任一日期时另返回 confirmations，按确认时间倒序独立分页，仅计有确认时间的版本。'),
@@ -83,7 +84,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     name: 'search_notes',
     write: false,
     description: '按关键词（标题和正文）或项目找笔记，返回 id、标题、所属项目、更新日期和片段。不给关键词就按最近编辑排。',
-    inputSchema: obj({ query: s('关键词'), project_id: s('只看这个项目（id 或名称）'), limit: n('最多返回几条，默认 20') }),
+    inputSchema: obj({ query: s('关键词'), purpose: e(['all', 'normal', 'handoff'], '全部（默认）/ 普通笔记 / 外部交接'), project_id: s('只看这个项目（id 或名称）'), limit: n('最多返回几条，默认 20') }),
   },
   {
     name: 'get_note',
@@ -112,6 +113,7 @@ export const AGENT_TOOLS: AgentTool[] = [
         title: s('任务标题'),
         project_id: s('项目 id 或完整名称，可省略'),
         phase_id: s('阶段 id 或阶段名称，可省略'),
+        deliverable_id: s('本项目交付物 id，需要 project_id，可跨阶段'),
         notes: s('备注'),
         due_date: s('截止日期 YYYY-MM-DD'),
         scheduled_date: s('排在哪天做 YYYY-MM-DD'),
@@ -137,6 +139,7 @@ export const AGENT_TOOLS: AgentTool[] = [
         estimated_minutes: n('预估分钟数'),
         board_status: e(['todo', 'doing', 'review'], '看板列：待开始 / 进行中 / 待核验（完成用 complete_task）'),
         phase_id: s('移到同一项目的哪个阶段（id 或名称）'),
+        deliverable_id: nullableId('本项目交付物 id，省略保留，null 或空串解除，不改变任务阶段'),
         waiting_on: { description: '等待的任务或交付物；传 null 时会同时清空在等什么和跟进日，只想保留文字时单独传 waiting_for', anyOf: [
           obj({ kind: e(['task', 'deliverable'], '对象类型'), id: s('对象 id'), project_id: s('对象所属项目，同 ID 时必填') }, ['kind', 'id']), { type: 'null' },
         ] },
@@ -155,7 +158,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'claim_task',
     write: true,
-    description: `接取任务：把任务调整为进行中；可在计时器空闲时同时开始一轮专注，已有计时会保留${RUNNING}。`,
+    description: `接取任务：把任务调整为进行中；仅本人明确委托才在空闲时开始一轮专注，自主交接省略 start_focus${RUNNING}。`,
     inputSchema: obj({ task_id: s('任务 id'), start_focus: b('是否同时开始一轮专注') }, ['task_id']),
   },
   {
@@ -190,7 +193,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'log_unplanned',
     write: true,
-    description: `补记一条计划外产出：直接记为今天已完成；给了 minutes 才计入专注时长，并标为补记${RUNNING}。`,
+    description: `补记一条计划外产出：直接记为今天已完成；仅空闲时受托补记本人实际投入才给 minutes，严禁记录机器耗时${RUNNING}。`,
     inputSchema: obj({ title: s('做了什么'), project_id: s('项目 id 或完整名称，可省略'), minutes: n('花了多少分钟；省略时只记成果') }, ['title']),
   },
   {
@@ -227,7 +230,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     name: 'update_project',
     write: true,
     description:
-      `改项目：名称、说明、服务对象、截止日、停手现场、状态、重点项目标记。切到 blocked 要写 blocked_reason，已阻塞时可单独改原因。切到 done 时，本次项目改动与归档都要等用户在流沙里确认。重点项目最多 3 个${RUNNING}。`,
+      `改项目：名称、说明、服务对象、截止日、交接提议、状态、重点项目标记。切到 blocked 要写 blocked_reason，已阻塞时可单独改原因。切到 done 时，本次项目改动与归档都要等用户在流沙里确认。重点项目最多 3 个${RUNNING}。`,
     inputSchema: obj(
       {
         project_id: s('项目 id 或完整名称'),
@@ -235,7 +238,10 @@ export const AGENT_TOOLS: AgentTool[] = [
         description: s('说明'),
         stakeholder: s('服务对象'),
         deadline: s('截止日 YYYY-MM-DD；空字符串 = 去掉'),
-        resume_note: s('停手现场'),
+        resume_note: s('非空内容另存为交接笔记，不替换或清空本人现场'),
+        resume_task_id: nullableId('提议关联的本项目任务 id'),
+        resume_deliverable_id: nullableId('提议关联的本项目交付物 id'),
+        resume_note_id: nullableId('本项目笔记 id，仅校验，不替换本人锚点'),
         status: e(['planned', 'active', 'blocked', 'done'], '规划中 / 推进中 / 阻塞等待 / 已完成'),
         blocked_reason: s('阻塞原因（切到 blocked 时必填）'),
         blocked_follow_up_date: s('阻塞项目哪天再问 YYYY-MM-DD；空字符串清空'),
@@ -282,7 +288,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'add_deliverable',
     write: true,
-    description: `给项目加交付物（要交出去的成果），默认挂在当前阶段${RUNNING}。`,
+    description: `给项目加交付物（要交出去的成果），默认挂在当前阶段。交接仅提交 review 待验收${RUNNING}。`,
     inputSchema: obj(
       {
         project_id: s('项目 id 或名称'),
@@ -299,7 +305,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'update_deliverable',
     write: true,
-    description: `修改交付物的状态、日期、结果说明、名称、所属阶段，以及材料、验收条件和证据${RUNNING}。`,
+    description: `修改交付物的状态、日期、结果说明、名称、所属阶段，以及材料、验收条件和证据。交接仅提交 review 待验收${RUNNING}。`,
     inputSchema: obj(
       {
         project_id: s('项目 id 或名称'),
@@ -323,6 +329,7 @@ export const AGENT_TOOLS: AgentTool[] = [
       `写笔记（Markdown）。给 note_id 就把 content 追加到末尾（也可以只改 title），不会覆盖原文；不给就新建，可以挂到项目并关联阶段 / 任务 / 交付物${RUNNING}。`,
     inputSchema: obj({
       note_id: s('要追加的笔记 id；不给 = 新建'),
+      purpose: e(['handoff'], '外部交接，仅限新建项目笔记，需要 project_id，建议附 refs'),
       title: s('标题；新建时不给就用正文第一行'),
       content: s('Markdown 正文'),
       project_id: s('所属项目（新建时）'),
@@ -336,7 +343,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     name: 'focus',
     write: true,
     description:
-      `控制专注计时：start 开始一轮（可指定任务与分钟数；正在计时的那一轮会先保存）、pause 暂停、resume 继续、finish 结束并记录（mark_task_done=true 同时勾掉任务）${RUNNING}。`,
+      `仅限本人明确委托。start 只在空闲时开始，可指定任务与分钟数。只有委托启动的轮次可 pause 暂停、resume 继续、finish 结束并记录（mark_task_done=true 同时勾掉任务）${RUNNING}。`,
     inputSchema: obj(
       { action: e(['start', 'pause', 'resume', 'finish'], '动作'), task_id: s('start 时：专注哪个任务'), minutes: n('start 时：番茄时长（分钟），默认用设置里的'), mark_task_done: b('finish 时：是否同时完成任务') },
       ['action'],
@@ -357,8 +364,9 @@ export const AGENT_INSTRUCTIONS = [
   '4. 排计划：每天主线最多 3 件，按剩余时间留余量；阻塞项目的任务先别排；重点项目优先；不急的任务去掉截止日而不是一再顺延；顺延 3 次以上的先拆小。',
   '5. 阶段超期：要么延期（update_phase 给 end_date），要么收尾（update_phase done=true，剩下的任务移到下一阶段），由用户决定。',
   '6. 写汇报：先 get_report 取 Markdown，只用里面的事实，不编数字、不替用户承诺材料里没有的计划。',
-  '7. 停手现场（update_project 的 resume_note）：一两句话，先说停在哪、结论是什么，再说下次回来的第一个具体动作。',
+  '7. 交接不覆盖本人停手现场或手写复盘，不代收尾阶段、归档或完成主任务。完工默认 update_task(board_status: "review") 待核验，用 write_note 新建项目笔记，带 purpose: "handoff" 和 refs，写明结果、位置、缺口与下一步。交付物仅提 status: "review" 待验收，不传 delivered 或 confirm_incomplete。',
   '8. 删除任务、归档项目或修改跨项目共享的资料位置时，可能返回 pending；等用户在流沙处理确认框，不要重复提交。',
   '9. 接取任务用 claim_task。完成前用 get_task 核对子步骤，按实际进度用 update_subtask 更新。已完成的任务也可以修正子步骤，确实要恢复主任务时才用 reopen_task。',
+  '10. 自主交接不调用 focus，不传 start_focus: true，严禁用 log_unplanned 记录机器耗时。只有本人明确委托才开计时或补记实际投入。缺字段、未授权或离线时说明限制，pending 不算完成。',
   '写操作需要流沙正在运行并打开了「本地 Agent 接口」；流沙没开时只能读最近一次保存的数据。',
 ].join('\n');

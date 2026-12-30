@@ -24,7 +24,7 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
     if (timer.revision < s.timer.revision) return;
     const changed = timer.taskId !== s.timer.taskId;
     const started = timer.startedAt !== null && timer.startedAt !== s.timer.startedAt;
-    const prompt = watchStart && started && timerIsActive(timer) ? promptOnRoundStart(s, focusRoundProjectId(timer, s.tasks)) : undefined;
+    const prompt = watchStart && started && !timer.agentStarted && timerIsActive(timer) ? promptOnRoundStart(s, focusRoundProjectId(timer, s.tasks)) : undefined;
     const configured = timer.mode !== s.timer.mode || timer.targetSeconds !== s.timer.targetSeconds;
     set({
       ...(prompt !== undefined && { resumePrompt: prompt }),
@@ -65,17 +65,19 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
       }
     },
 
-    startFocus: async (taskId, mode, customMinutes, idleRevision) => {
+    startFocus: async (taskId, mode, customMinutes, idleRevision, agentStarted) => {
       const { settings, timer, tasks, projects } = get();
       const task = tasks.find(t => t.id === taskId);
       if (taskId !== null && (!task || !canStartTaskFocus(task, projects.find(p => p.id === task.projectId)))) {
+        if (agentStarted) throw new Error('这项任务已无法开始新的专注');
         get().showToast('这项任务已无法开始新的专注');
         return;
       }
       const taskAtStart = task && { projectId: task.projectId, title: task.title };
       const minutes = customMinutes ?? settings.pomodoroMinutes;
       // 上一轮先要记进待确认文件；记不进去时计时不变，提示后可以再试
-      const res = await timerService().start(taskId, mode ?? timer.mode, minutes * 60, taskAtStart, idleRevision).catch((err: unknown) => {
+      const res = await timerService().start(taskId, mode ?? timer.mode, minutes * 60, taskAtStart, idleRevision, agentStarted).catch((err: unknown) => {
+        if (agentStarted) throw err;
         get().showToast(`开始专注失败：${err instanceof Error ? err.message : String(err)}`);
         return null;
       });
@@ -101,8 +103,8 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
       }
     },
 
-    setFocusRunning: async (running) => {
-      const next = await timerService().setRunning(running);
+    setFocusRunning: async (running, agentRevision) => {
+      const next = await timerService().setRunning(running, agentRevision);
       applyTimer(next);
       get().syncTrayAndBadge();
     },
@@ -180,11 +182,12 @@ export function createFocusActions(set: SetStore, get: GetStore, recordFocus: Pe
       get().showToast(choice === 'distract' ? '已记一次分心，时长保留' : minutes ? `本轮已计入 ${minutes} 分钟` : '本轮不足 1 分钟，未计入统计');
     },
 
-    finishFocusSession: async (markTaskDone = false, toggle) => {
+    finishFocusSession: async (markTaskDone = false, toggle, agentRevision) => {
       let done: CompletedFocus | null;
       try {
-        done = await timerService().finish();
+        done = await timerService().finish(agentRevision);
       } catch (err) {
+        if (agentRevision !== undefined) throw err;
         get().showToast(`结束这一轮失败：${err instanceof Error ? err.message : String(err)}，计时还在继续，可以再试一次`);
         return;
       }

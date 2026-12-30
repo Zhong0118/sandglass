@@ -7,7 +7,6 @@ import { waitCandidates } from './waiting';
 import { isArchived, MAX_PINNED } from './projectStatus';
 import { sortPhases } from './phase';
 import { deadlineAfterSlip, planPhaseSlip } from './reschedule';
-import { captureResumeLinks, EMPTY_RESUME_LINKS } from './resume';
 import { AgentInputError, date, findPhase, findProject, findTask, int, str } from './agentApi';
 import { todayIso } from '../utils/date';
 import { EMOTIONS } from './dailyReview';
@@ -48,6 +47,13 @@ function editableTask(s: SandglassSnapshot, a: Args): Task {
 
 /* ---------------- 任务 ---------------- */
 
+function taskDelivery(p: Project | null | undefined, value: unknown) {
+  if (!p) throw new AgentInputError('指定 deliverable_id 需要任务所属的 project_id');
+  const id = str(value, 'deliverable_id', { required: true, max: 200 });
+  if (!p.deliverables.some(d => d.id === id)) throw new AgentInputError('deliverable_id 不在本项目中');
+  return id!;
+}
+
 export function parseAddTask(s: SandglassSnapshot, a: Args) {
   const p = optionalProject(s, a.project_id);
   const phaseRef = str(a.phase_id, 'phase_id', { max: 200 });
@@ -58,6 +64,7 @@ export function parseAddTask(s: SandglassSnapshot, a: Args) {
     notes: str(a.notes, 'notes', { max: 4000 }),
     projectId: p?.id ?? null,
     milestoneId,
+    deliverableId: given(a, 'deliverable_id') ? taskDelivery(p, a.deliverable_id) : null,
     dueDate: date(a.due_date, 'due_date') ?? null,
     scheduledDate: date(a.scheduled_date, 'scheduled_date') ?? null,
     priority: oneOf(a.priority, 'priority', ['low', 'medium', 'high'] as const),
@@ -100,6 +107,8 @@ export function parseUpdateTask(s: SandglassSnapshot, a: Args) {
   const t = editableTask(s, a);
   if (t.done) throw new AgentInputError(`任务「${t.title}」已经完成了，请先用 reopen_task 重新开启后再修改`);
   const patch: Partial<Task> = {};
+  if (given(a, 'deliverable_id')) patch.deliverableId = cleared(a.deliverable_id)
+    ? null : taskDelivery(s.projects.find(p => p.id === t.projectId), a.deliverable_id);
   if (given(a, 'title')) patch.title = str(a.title, 'title', { required: true, max: 200 })!;
   if (given(a, 'notes')) patch.notes = cleared(a.notes) ? '' : str(a.notes, 'notes', { max: 4000 })!;
   if (given(a, 'waiting_for')) patch.waitingFor = str(a.waiting_for, 'waiting_for', { max: 300 }) || null;
@@ -147,7 +156,7 @@ export function parseUpdateTask(s: SandglassSnapshot, a: Args) {
   }
   for (const k of Object.keys(patch) as (keyof Task)[]) if (patch[k] === undefined) delete patch[k];
   if (Object.keys(patch).length === 0)
-    throw new AgentInputError('至少改一项：title / notes / due_date / scheduled_date / priority / estimated_minutes / board_status / phase_id / waiting_on / waiting_for / follow_up_date');
+    throw new AgentInputError('至少改一项：title / notes / due_date / scheduled_date / priority / estimated_minutes / board_status / phase_id / deliverable_id / waiting_on / waiting_for / follow_up_date');
   return { task: t, patch };
 }
 
@@ -231,10 +240,18 @@ export function parseUpdateProject(s: SandglassSnapshot, a: Args) {
   if (given(a, 'title')) patch.title = str(a.title, 'title', { required: true, max: 120 })!;
   if (given(a, 'description')) patch.description = cleared(a.description) ? '' : str(a.description, 'description', { max: 2000 })!;
   if (given(a, 'stakeholder')) patch.stakeholder = cleared(a.stakeholder) ? '' : str(a.stakeholder, 'stakeholder', { max: 120 })!;
-  if (given(a, 'resume_note')) {
-    patch.resumeNote = str(a.resume_note, 'resume_note', { max: 500 }) ?? '';
-    Object.assign(patch, patch.resumeNote ? captureResumeLinks(p, s, null) : EMPTY_RESUME_LINKS);
+  const proposed = ['resume_note', 'resume_task_id', 'resume_deliverable_id', 'resume_note_id'].some(k => given(a, k));
+  const refs: NoteRef[] = [];
+  for (const kind of ['task', 'deliverable', 'note'] as const) {
+    const key = `resume_${kind}_id`;
+    if (!given(a, key) || a[key] === null) continue;
+    const id = str(a[key], key, { required: true, max: 200 })!;
+    const valid = kind === 'deliverable' ? p.deliverables.some(d => d.id === id)
+      : (kind === 'task' ? s.tasks : s.notes).some(x => x.id === id && x.projectId === p.id);
+    if (!valid) throw new AgentInputError(`${key} 不在本项目中`);
+    if (kind !== 'note') refs.push({ kind, id });
   }
+  const proposal = proposed ? { content: str(a.resume_note, 'resume_note', { max: 500 }), refs } : undefined;
   if (given(a, 'deadline')) {
     patch.deadline = cleared(a.deadline) ? null : date(a.deadline, 'deadline')!;
     if (patch.deadline && patch.deadline < p.startDate) throw new AgentInputError(`deadline 不能早于项目开始日 ${p.startDate}`);
@@ -244,7 +261,7 @@ export function parseUpdateProject(s: SandglassSnapshot, a: Args) {
     patch.blockedFollowUpDate = date(a.blocked_follow_up_date, 'blocked_follow_up_date') ?? null;
   }
   const pinned = bool(a.pinned, 'pinned');
-  if (isArchived(p) && (Object.keys(patch).length || pinned) && (!status || status === 'done'))
+  if (isArchived(p) && (Object.keys(patch).length || pinned || proposal?.content) && (!status || status === 'done'))
     throw new AgentInputError(`项目「${p.title}」已归档；要改它先把 status 改回 active`);
   if (pinned && status === 'done') throw new AgentInputError('已完成的项目不能设为重点项目');
   if (pinned && !p.pinned && s.projects.filter((x) => x.pinned).length >= MAX_PINNED)
@@ -253,9 +270,9 @@ export function parseUpdateProject(s: SandglassSnapshot, a: Args) {
   const reason = hasReason ? str(a.blocked_reason, 'blocked_reason', { max: 300 }) : p.status === 'blocked' ? p.blockedReason : undefined;
   if (status === 'blocked' && !reason)
     throw new AgentInputError('切到阻塞（blocked）要写一句原因：blocked_reason');
-  if (!Object.keys(patch).length && status === undefined && pinned === undefined)
+  if (!proposal && !Object.keys(patch).length && status === undefined && pinned === undefined)
     throw new AgentInputError('至少改一项：title / description / stakeholder / deadline / resume_note / status / pinned');
-  return { project: p, patch, status: status === p.status && !reason ? undefined : status, reason: reason ?? p.blockedReason, pinned: pinned === p.pinned ? undefined : pinned };
+  return { project: p, patch, proposal, status: status === p.status && !reason ? undefined : status, reason: reason ?? p.blockedReason, pinned: pinned === p.pinned ? undefined : pinned };
 }
 
 /* ---------------- 阶段 ---------------- */
@@ -400,6 +417,9 @@ export function parseUpdateDeliverable(s: SandglassSnapshot, a: Args) {
 /** 写笔记：给 note_id 就在末尾追加（也可改标题）；不给就新建 */
 export function parseWriteNote(s: SandglassSnapshot, a: Args) {
   const noteId = str(a.note_id, 'note_id', { max: 200 });
+  const purpose = a.purpose;
+  if (purpose !== undefined && (purpose !== 'handoff' || noteId))
+    throw new AgentInputError('purpose 只能在新建项目笔记时指定为 handoff');
   const rawContent = str(a.content, 'content', { max: 20000, trim: false });
   const content = rawContent?.trim() ? rawContent : undefined;
   const title = str(a.title, 'title', { max: 200 });
@@ -413,6 +433,7 @@ export function parseWriteNote(s: SandglassSnapshot, a: Args) {
   }
   if (!content) throw new AgentInputError('新建笔记要给 content');
   const p = optionalProject(s, a.project_id);
+  if (purpose && !p) throw new AgentInputError('交接笔记需要 project_id');
   const refs: NoteRef[] = [];
   if (a.refs !== undefined) {
     if (!p) throw new AgentInputError('要关联阶段 / 任务 / 交付物，先给 project_id');
@@ -429,13 +450,14 @@ export function parseWriteNote(s: SandglassSnapshot, a: Args) {
     }
   }
   return {
-    kind: 'create' as const,
-    title: title ?? content.trimStart().split('\n')[0].replace(/^#+\s*/, '').slice(0, 60),
+    kind: 'create',
+    purpose,
+    title: title ?? (purpose ? '外部交接' : content.trimStart().split('\n')[0].replace(/^#+\s*/, '').slice(0, 60)),
     content,
     projectId: p?.id ?? null,
     template: oneOf<NoteTemplate>(a.template, 'template', ['quick', 'meeting', 'experiment', 'literature'] as const) ?? 'quick',
     refs,
-  };
+  } as const;
 }
 
 /* ---------------- 专注 ---------------- */

@@ -154,10 +154,10 @@ describe('写：任务', () => {
       expect(await claim()).toMatchObject({ focusStarted: false, warning: expect.any(String) });
       expect(start).toHaveBeenCalledTimes(1);
       start.mockImplementationOnce(async () => {
-        useSandglassStore.setState({ timer: { ...st().timer, running: true, taskId: t.id, revision: timer.revision + 1 } });
+        useSandglassStore.setState({ timer: { ...st().timer, agentStarted: true, running: true, taskId: t.id, revision: timer.revision + 1 } });
       });
       expect(await claim()).toMatchObject({ focusStarted: true });
-      expect(start).toHaveBeenLastCalledWith(t.id, undefined, undefined, timer.revision);
+      expect(start).toHaveBeenLastCalledWith(t.id, undefined, undefined, timer.revision, true);
       expect(st().activity[0]).toMatchObject({ object: 'focus', objectId: t.id });
     } finally {
       useSandglassStore.setState({ startFocus, timer });
@@ -315,7 +315,7 @@ describe('写：项目、阶段、交付物', () => {
     expect(st().tasks.find((t) => t.id === task.id)?.milestoneId).toBe(a.id);
   });
 
-  it('create_project 套模板；update_project 改停手现场、阻塞要原因、标完成要确认', async () => {
+  it('create_project 套模板；update_project 提议交接、阻塞要原因、标完成要确认', async () => {
     const tpl = st().settings.projectTemplates[0];
     const res = await call('create_project', { title: '新课题', template: tpl.name, start_date: '2026-12-01', deadline: '2027-03-01' });
     expect((res.phases as unknown[]).length).toBe(tpl.phases.length);
@@ -323,7 +323,8 @@ describe('写：项目、阶段、交付物', () => {
 
     const id = res.id as string;
     await call('update_project', { project_id: id, resume_note: ' 停在 3.2 节，下次先补图 ' });
-    expect(st().projects.find((p) => p.id === id)!.resumeNote).toBe('停在 3.2 节，下次先补图');
+    expect(st().projects.find((p) => p.id === id)!.resumeNote).toBe('');
+    expect(st().notes[0]).toMatchObject({ projectId: id, purpose: 'handoff', content: '停在 3.2 节，下次先补图', refs: [] });
     await expect(call('update_project', { project_id: id, status: 'blocked' })).rejects.toThrow('blocked_reason');
     await call('update_project', { project_id: id, status: 'blocked', blocked_reason: '等数据' });
     expect(st().projects.find((p) => p.id === id)).toMatchObject({ status: 'blocked', blockedReason: '等数据' });
@@ -336,7 +337,7 @@ describe('写：项目、阶段、交付物', () => {
     expect(st().projects.find((p) => p.id === id)!.status).toBe('active');
   });
 
-  it('update_project 写停手现场关联最近一轮的可用任务，清空同时解除关联', async () => {
+  it('update_project 不猜测最近任务，不因清空或仅传锚点改变本人现场', async () => {
     const project = st().projects[0];
     const task = { ...st().tasks[0], projectId: project.id, done: false };
     const older = { ...task, id: 'older-resume-task' };
@@ -345,10 +346,15 @@ describe('写：项目、阶段、交付物', () => {
       tasks: [older, task], timer: { ...st().timer, taskId: older.id },
       focusSessions: [{ ...session, taskId: older.id, endedAt: 1 }, { ...session, taskId: task.id, endedAt: 2 }],
     });
-    await call('update_project', { project_id: project.id, resume_note: '明天从这里继续' });
-    expect(st().projects[0]).toMatchObject({ resumeNote: '明天从这里继续', resumeTaskId: task.id });
-    await call('update_project', { project_id: project.id, resume_note: '' });
-    expect(st().projects[0]).toMatchObject({ resumeNote: '', resumeTaskId: null });
+    const res = await call('update_project', { project_id: project.id, resume_note: '明天从这里继续' });
+    expect(res).toMatchObject({ resumeApplied: false, handoffNoteId: st().notes[0].id, message: expect.stringContaining('采纳') });
+    expect(st().notes[0].refs).toEqual([]);
+    const notes = st().notes;
+    for (const fields of [{ resume_note: '' }, { resume_note: null }, { resume_task_id: task.id }, { resume_note_id: null }]) {
+      expect(await call('update_project', { project_id: project.id, ...fields })).toMatchObject({ resumeApplied: false });
+      expect(st().projects[0]).toEqual(project);
+      expect(st().notes).toBe(notes);
+    }
   });
 
   it('update_phase：延期默认顺延后续阶段；收尾把任务移到下一阶段', async () => {
