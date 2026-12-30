@@ -150,18 +150,21 @@ export function ReviewDay({ date, isToday }: { date: string; isToday: boolean })
             </div>
             <div className="mb-4 mt-3">
               {grade ? (
-                <>
-                  <div className="mb-3 flex items-center gap-2 text-xs text-[var(--ink-on-dark-accent)]">
+                grade.grade ? <details className="group">
+                  <summary className="flex cursor-pointer list-none items-center gap-2 text-xs text-[var(--ink-on-dark-accent)] [&::-webkit-details-marker]:hidden">
                     <GradeBadge g={grade} onDark size="lg" />
-                    <span>推进评级{grade.grade && ` · ${grade.score} 分`}</span>
-                  </div>
-                  {grade.grade ? <GradeTerms g={grade} onDark />
-                    : <p className="text-[12px] leading-relaxed text-[var(--ink-on-dark-muted)]">{isToday ? REST_NOTE : '这天没有安排，也没有专注和推进，不评级'}</p>}
+                    <span>推进评级 · {grade.score} 分</span>
+                    <span className="ml-auto inline-flex items-center gap-0.5 text-[var(--ink-on-dark-muted)]">怎么算的<ChevronRight size={13} aria-hidden="true" className="transition-transform group-open:rotate-90 motion-reduce:transition-none" /></span>
+                  </summary>
+                  <div className="mt-3"><GradeTerms g={grade} onDark /></div>
+                </details> : <>
+                  <div className="mb-3 flex items-center gap-2 text-xs text-[var(--ink-on-dark-accent)]"><GradeBadge g={grade} onDark size="lg" />推进评级</div>
+                  <p className="text-[12px] leading-relaxed text-[var(--ink-on-dark-muted)]">{isToday ? REST_NOTE : '这天没有安排，也没有专注和推进，不评级'}</p>
                 </>
               ) : <p className="text-[12px] text-[var(--ink-on-dark-muted)]">这天没有评级记录</p>}
             </div>
             <p className="sg-display mb-4 break-words text-[15px] leading-relaxed">{card.summary}</p>
-            <div data-mark={markOf(mark, `focus:${date}`)} data-dark data-room className="flex items-baseline justify-between text-xs text-[var(--ink-on-dark-muted)]"><span>{isToday ? '今日投入' : '当天投入'}</span><span className="num">目标 {card.goalMinutes} 分钟</span></div>
+            <div data-mark={markOf(mark, `focus:${date}`)} data-dark data-room className="flex flex-wrap items-baseline gap-x-2 text-xs text-[var(--ink-on-dark-muted)]"><span>专注</span><span className="font-mono-num text-base font-semibold text-[var(--ink-on-dark)]">{card.focus}</span><span className="num ml-auto">{card.goal}</span></div>
             <div className="my-2 flex h-3 overflow-hidden rounded-[var(--radius-sm)] bg-[color-mix(in_srgb,var(--ink-on-dark)_12%,transparent)]" aria-hidden="true">
               {card.strata.map((s) => <span key={s.projectId ?? 'general'} style={{ width: `${s.width * 100}%`, background: s.color }} />)}
             </div>
@@ -169,7 +172,7 @@ export function ReviewDay({ date, isToday }: { date: string; isToday: boolean })
               {card.strata.map((s) => (
                 <div key={s.projectId ?? 'general'} className="flex items-baseline gap-1.5">
                   <i className="h-2 w-2 shrink-0 self-center rounded-[var(--radius-dot)]" style={{ background: s.color }} />
-                  <span className="min-w-0 break-words">{s.label}</span><span className="num ml-auto shrink-0">{s.minutes} 分钟</span>
+                  <span className="min-w-0 break-words">{s.label}</span>{card.strata.length > 1 && <span className="num ml-auto shrink-0">{s.minutes} 分钟</span>}
                 </div>
               ))}
             </div>
@@ -180,7 +183,7 @@ export function ReviewDay({ date, isToday }: { date: string; isToday: boolean })
                 {label === '完成' && stats.completedToday.length > 0 && (
                   <dd className="col-span-2 mt-1 text-xs text-[var(--ink-on-dark-muted)]">
                     <details className="group">
-                      <summary className="flex cursor-pointer list-none items-center gap-1 py-1 [&::-webkit-details-marker]:hidden"><ChevronRight size={13} className="shrink-0 transition-transform group-open:rotate-90" />查看完成的 {stats.completedToday.length} 项</summary>
+                      <summary className="flex cursor-pointer list-none items-center gap-1 py-1 [&::-webkit-details-marker]:hidden"><ChevronRight size={13} className="shrink-0 transition-transform group-open:rotate-90" />看完成了哪些</summary>
                       <ul className="mt-1 space-y-1">
                         {stats.completedToday.map((task) => {
                           const project = projects.find((p) => p.id === task.projectId);

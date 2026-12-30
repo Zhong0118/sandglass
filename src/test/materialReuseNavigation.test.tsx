@@ -68,3 +68,16 @@ it('共享路径冲突指出项目并保留草稿，重试只改这里', async (
   expect(screen.queryByLabelText('路径')).toBeNull();
   expect(useSandglassStore.getState().projects.map(p => p.localPaths[0].label)).toEqual(['新名', '旧名']);
 });
+
+it.each([
+  ['links', { id: 'ref', kind: 'doc' as const, label: '实验记录', url: 'https://example.org/report' }, '删除链接'],
+  ['localPaths', { id: 'dir', kind: 'folder' as const, label: '实验目录', path: '/work' }, '解绑路径'],
+] as const)('移除 %s 收在更多操作里', async (kind, item, action) => {
+  const p = { ...createSeedSnapshot().projects[0], links: [], localPaths: [], deliverables: [], [kind]: [item] };
+  useSandglassStore.setState({ projects: [p], persist: async () => {} });
+  render(<ResourceList project={p} kind={kind} />);
+  expect(screen.queryByRole('button', { name: action })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: item.label + ' 的更多操作' }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: action })); });
+  expect(useSandglassStore.getState().projects[0][kind]).toEqual([]);
+});

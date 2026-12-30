@@ -118,7 +118,8 @@ it.each(['全屏结束反馈', '任务列表'])('写论文两次自然到点后�
   cleanup();
   render(<TelemetryView />);
   const card = within(screen.getByRole('complementary', { name: '今日沙层' }));
-  expect(card.getByText('论文').parentElement).toHaveTextContent('50 分钟');
+  // 只有一个项目时，时长只在合计里写一次
+  expect(card.getByText('论文')).toBeVisible();
   expect(card.getByText('专注').parentElement).toHaveTextContent('50 分钟');
 });
 

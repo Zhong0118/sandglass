@@ -4,7 +4,7 @@ import { revealRecord } from '../revealRecord';
 import { useLayoutEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DndContext, DragOverlay, PointerSensor, useDndContext, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
-import { Flag, GripVertical, Play, Plus, Star } from 'lucide-react';
+import { Flag, GripVertical, PackageCheck, Play, Plus, Star } from 'lucide-react';
 import { Select } from '../../components/Select';
 import { Segmented } from '../../components/Segmented';
 import { StatusMark } from '../../components/StatusMark';
@@ -37,9 +37,10 @@ function BoardDragPreview() {
 
 function TaskBoardCard({
   task,
-  milestoneLabel,
+  phase,
   milestoneFilter,
   deliverableLabel,
+  sameDeliverable,
   color,
   canMove,
   onEdit,
@@ -48,9 +49,11 @@ function TaskBoardCard({
 }: {
   today: string;
   task: Task;
-  milestoneLabel: string | null;
+  phase?: { code: string; label: string };
   milestoneFilter: string;
   deliverableLabel: string | null;
+  /** 和同列上一张卡是同一个交付物 */
+  sameDeliverable: boolean;
   color: string;
   canMove: boolean;
   onEdit: () => void;
@@ -65,7 +68,8 @@ function TaskBoardCard({
   const doneSubs = task.subtasks.filter((s) => s.done).length;
   const mark = useMarks(s => markOf(s.mark, `task:${task.id}`));
 
-  const badges = milestoneLabel || (!task.done && (task.isFocus || task.priority === 'high'));
+  const focus = !task.done && task.isFocus;
+  const high = !task.done && task.priority === 'high';
   const handle = (
     <button
       {...listeners}
@@ -89,52 +93,44 @@ function TaskBoardCard({
       }}
       className="sg-record-row group min-w-0 rounded-[var(--radius-md)] p-2 transition-shadow hover:shadow-[var(--shadow-card)] motion-reduce:transition-none @min-[930px]:p-3"
     >
-      {badges && <div className="mb-1 flex items-center gap-1.5">
-        {milestoneLabel && <span title={milestoneLabel} className="flex min-w-0 items-center gap-1 text-[12px] text-[var(--ink-muted)]">
-          <Flag size={11} className="shrink-0" style={{ color }} />
-          <span className="truncate">{milestoneLabel}</span>
-        </span>}
-        {!task.done && task.isFocus && <Star size={12} aria-label="今日主推" className="shrink-0 text-[var(--accent-ink)]" />}
-        {!task.done && task.priority === 'high' && <span className="shrink-0"><PriorityMark /></span>}
-        <span className="ml-auto flex shrink-0">{handle}</span>
-      </div>}
-
-      <div className="mb-1 flex items-start justify-between gap-2 @min-[930px]:mb-2">
+      <div className={'flex items-start justify-between gap-2' + (mark ? ' pr-3' : '')}>
         <button
           type="button"
           id={'record-' + task.id}
           onClick={onEdit}
-          aria-description={milestoneLabel ?? undefined}
+          aria-description={phase?.label}
           className={`min-w-0 break-words text-left text-[13.5px] font-semibold leading-snug hover:text-[var(--accent-ink)] ${
             task.done ? 'line-through opacity-65' : ''
           }`}
         >
           {task.title}
         </button>
-        {!badges && handle}
+        {handle}
       </div>
 
-      {wait && <div className="mb-2">
+      {wait && <div className="mt-1.5">
         {upstream?.kind === 'deliverable' && projects.some(p => p.id === upstream.projectId && p.deliverables.some(d => d.id === upstream.id))
           ? <button type="button" id={'board-wait-' + task.id} aria-label={'查看等待的交付物：' + task.waitingFor} className="flex max-w-full hover:underline"
             onClick={() => useSandglassStore.getState().openDeliverable(upstream.projectId, upstream.id,
               { label: task.title, projectTarget: { kind: 'tab', tab: 'board', phase: milestoneFilter, sourceId: 'board-wait-' + task.id } })}>{wait}</button>
           : wait}
       </div>}
-      {deliverableLabel && (
-        <div className="mb-1 flex min-w-0 @min-[930px]:mb-2">
-          <DeliverableChip label={deliverableLabel} />
-        </div>
-      )}
-      <DraftSteps taskId={task.id} />
+      {(focus || high || phase || deliverableLabel) && <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[var(--ink-muted)]">
+        {focus && <Star size={12} aria-label="今日主推" className="shrink-0 fill-current text-[var(--accent-ink)]" />}
+        {high && <span className="flex shrink-0"><PriorityMark /></span>}
+        {phase && <span title={phase.label} className="flex shrink-0 items-center gap-1">
+          <Flag size={11} style={{ color }} />{phase.code}
+        </span>}
+        {deliverableLabel && (sameDeliverable
+          ? <span title={'交付物：' + deliverableLabel} className="flex shrink-0 items-center gap-1"><PackageCheck size={11} />同上</span>
+          : <DeliverableChip label={deliverableLabel} />)}
+      </div>}
+      <div className="mt-2 empty:hidden"><DraftSteps taskId={task.id} /></div>
 
-      <div
-        className="font-mono-num flex flex-wrap items-center justify-between gap-1 pt-1 text-[12px] @min-[930px]:pt-2"
-        style={{ borderTop: '1px solid var(--hairline)', color: 'var(--ink-muted)' }}
-      >
-        <div className="flex items-center gap-2">
+      <div className="font-mono-num mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[12px] text-[var(--ink-muted)] @min-[930px]:mt-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           {task.subtasks.length > 0 && (
-            <span>
+            <span className="whitespace-nowrap">
               子步 {doneSubs}/{task.subtasks.length}
             </span>
           )}
@@ -180,7 +176,7 @@ function TaskBoardColumn({
   active: boolean;
   milestoneFilter: string;
   tasks: Task[];
-  milestoneMap: Map<string, string>;
+  milestoneMap: Map<string, { code: string; label: string }>;
   deliverableMap: Map<string, string>;
   project: Project;
   onEdit: (id: string) => void;
@@ -212,7 +208,7 @@ function TaskBoardColumn({
       }}
     >
       <div className="flex h-6 shrink-0 items-center justify-between border-b border-[var(--hairline-strong)] px-1 pb-1">
-        <span className="sg-label flex items-center gap-1.5" style={{ color: TASK_TONE[status].fg }} title={status === 'review' ? '待验收的是任务。核对后可移到已完成，关联交付物在「阶段与交付」里单独验收' : undefined}>
+        <span className="sg-label flex items-center gap-1.5" style={{ color: TASK_TONE[status].fg }} title={status === 'review' ? '核对任务是否做完，确认后移到已完成。交付物能否接受，在「阶段与交付」里验收' : undefined}>
           <StatusMark status={status} />
           {TASK_BOARD_LABEL[status]}
           <span className="font-mono-num">{tasks.length}</span>
@@ -234,14 +230,15 @@ function TaskBoardColumn({
 
       <div ref={scroll} role="region" aria-label={TASK_BOARD_LABEL[status] + '任务'} tabIndex={0}
         className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain rounded-[var(--radius-md)] p-0.5 focus-visible:ring-2 focus-visible:ring-[var(--accent)]">
-        {shown.map((t) => (
+        {shown.map((t, i) => (
           <TaskBoardCard
             key={t.id}
             task={t}
             today={today}
             milestoneFilter={milestoneFilter}
-            milestoneLabel={t.milestoneId ? milestoneMap.get(t.milestoneId) ?? null : null}
+            phase={t.milestoneId ? milestoneMap.get(t.milestoneId) : undefined}
             deliverableLabel={t.deliverableId ? deliverableMap.get(t.deliverableId) ?? null : null}
+            sameDeliverable={!!t.deliverableId && shown[i - 1]?.deliverableId === t.deliverableId}
             color={project.color}
             canMove={project.status !== 'done'}
             onEdit={() => onEdit(t.id)}
@@ -314,11 +311,11 @@ export function TaskBoard({
     bottom && !top ? '@min-[432px]:@max-[930px]:grid-rows-[130px_1fr]' : '';
 
   const milestoneMap = useMemo(() => {
-    const map = new Map<string, string>();
+    const map = new Map<string, { code: string; label: string }>();
     // 筛了阶段时卡片上不再重复写阶段名
     if (milestoneFilter !== 'all') return map;
     project.milestones.forEach((m, idx) => {
-      map.set(m.id, `${phaseCode(idx)} · ${phaseName(m.title)}`);
+      map.set(m.id, { code: phaseCode(idx), label: `${phaseCode(idx)} · ${phaseName(m.title)}` });
     });
     return map;
   }, [milestoneFilter, project]);

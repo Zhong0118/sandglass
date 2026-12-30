@@ -16,9 +16,8 @@
 .as-window button:disabled { cursor: default; }
 .as-sitter { position: absolute; left: 20px; bottom: calc(100% - 5px); line-height: 0; pointer-events: none; }
 .as-head { flex: none; display: flex; align-items: center; gap: 2px; min-width: 0; height: 46px; padding: 0 10px 0 14px; touch-action: none; user-select: none; }
-.as-title { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 70%; padding: 4px 8px; border-radius: var(--radius-sm); font-size: calc(13px + var(--ui-step, 0px)); color: var(--ink-muted); }
-.as-title:hover:enabled { background: var(--bg-hover); color: var(--ink-primary); }
-.as-title:disabled svg { visibility: hidden; }
+.as-title { min-width: 0; padding: 4px 8px; font-size: calc(13px + var(--ui-step, 0px)); color: var(--ink-muted); }
+.as-back + .as-title { color: var(--ink-primary); font-weight: 600; }
 .as-icon, .as-action, .as-primary { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none; border-radius: var(--radius-sm); white-space: nowrap; font-size: calc(13px + var(--ui-step, 0px)); }
 .as-icon { width: 30px; height: 30px; color: var(--ink-muted); }
 .as-icon:hover:enabled { background: var(--bg-hover); color: var(--ink-primary); }
@@ -50,6 +49,7 @@
 .as-text { white-space: pre-wrap; }
 .as-foot, .as-hint { font-size: calc(12.5px + var(--ui-step, 0px)); color: var(--ink-muted); }
 .as-hint { display: block; }
+.as-body > .as-hint { margin-bottom: 8px; }
 .as-markdown .sg-prose { font-size: inherit; line-height: 1.8; overflow-x: auto; }
 .as-markdown .sg-prose :is(h1, h2, h3, h4) { font-size: 1.07em; font-weight: 600; line-height: 1.6; margin-block: 1em .3em; color: var(--ink-primary); }
 .as-markdown .sg-prose strong { color: var(--ink-primary); }
@@ -76,6 +76,10 @@ ol[aria-label="正在查证"] > .as-evidence { padding-left: 8px; }
 .as-found small { font-size: inherit; color: var(--ink-muted); }
 .as-source:disabled :is(em, b) { color: var(--ink-muted); }
 .as-walk { margin: 6px 0 0 -8px; }
+/* 依据收成一行时，入口和它同一行靠右 */
+.as-refs { position: relative; margin-top: 12px; }
+.as-refs > .as-basis { margin-top: 0; }
+.as-refs > .as-walk { position: absolute; top: -3px; right: -8px; margin: 0; }
 .as-basis { margin-top: 12px; }
 .as-basis summary, .as-inspect summary { display: inline-flex; align-items: center; gap: 5px; list-style: none; cursor: pointer; font-size: calc(12.5px + var(--ui-step, 0px)); color: var(--ink-muted); }
 .as-basis summary:hover { color: var(--accent-ink); }
@@ -86,6 +90,7 @@ ol[aria-label="正在查证"] > .as-evidence { padding-left: 8px; }
 .as-byline time { font-family: var(--font-mono); }
 .as-copy { margin-left: auto; }
 .as-response-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 14px; }
+.as-report > .as-response-actions > .as-action:first-child { margin-left: -8px; }
 .as-thinking { display: flex; align-items: center; gap: 4px; min-height: 32px; font-size: calc(13px + var(--ui-step, 0px)); color: var(--ink-muted); }
 .as-thinking i { width: 4px; height: 4px; border-radius: var(--radius-dot); background: var(--accent); }
 .as-thinking i:nth-child(3) { margin-right: 5px; }

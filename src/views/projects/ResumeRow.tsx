@@ -143,7 +143,8 @@ export function ResumeRow({ project, origin }: { project: Project; origin?: Navi
             className="ml-auto flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-sm)] px-2 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-soft)]"
             onClick={resume}
           >
-            {action}<span className="hidden max-w-[16rem] truncate lg:inline">：{label}</span>
+            {/* 任务名下一行已经写了，这里只补等待原因，把宽度留给「上次停在」 */}
+            {action}{task.waitingFor && <span className="hidden max-w-[16rem] truncate lg:inline">：{label}</span>}
             <ArrowRight size={12} />
           </button>
         )}

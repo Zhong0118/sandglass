@@ -78,7 +78,7 @@ export interface GradeTerm {
 
 const fmt = (n: number) => String(Math.round(n * 10) / 10);
 
-/** 拆解弹层、沙层卡、导出卡和日报共用的三行说明 */
+/** 拆解弹层、沙层卡和日报共用的三行说明 */
 export function gradeTerms(g: DayGrade): GradeTerm[] {
   const counted = g.planned > 0;
   const share = (w: number) => Math.round((counted ? w : w / (WEIGHTS.effort + WEIGHTS.progress)) * 100);

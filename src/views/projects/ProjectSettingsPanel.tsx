@@ -94,7 +94,7 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
   };
 
   return (
-    <div className="grid grid-cols-1 gap-10 pt-2 xl:grid-cols-2">
+    <div className="grid max-w-[680px] grid-cols-1 gap-10 pt-2 xl:max-w-[1200px] xl:grid-cols-2">
       {/* Project Identity & Resume Context */}
       <div
         className="sg-l2"
@@ -187,22 +187,6 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
             <MarkdownField key={project.id} label="项目说明" value={project.description}
               onChange={description => void updateProject(project.id, { description })} />
           </div>
-
-          <div
-            className="mt-4 flex items-center justify-between gap-3 rounded-[var(--radius-md)] px-3 py-2.5"
-            style={{ border: '1px solid var(--danger-soft)' }}
-          >
-            <span style={{ color: 'var(--ink-muted)' }}>删除前可选择是否保留任务和笔记</span>
-            <button
-              type="button"
-              onClick={() => void deleteProject(project.id)}
-              className="flex shrink-0 items-center gap-1.5 rounded-[var(--radius-sm)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--danger-soft)]"
-              style={{ color: 'var(--danger)' }}
-            >
-              <Trash2 size={13} />
-              删除项目
-            </button>
-          </div>
         </div>
       </div>
 
@@ -287,16 +271,13 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
           </form>
         </div>
 
-        {project.deliverables.some(d => d.materialRefs.length > 0) && <section className="sg-l2 pb-5">
+        {project.deliverables.some(d => d.materialRefs.length > 0) && <section className="sg-l2 sg-plain-materials border-b border-[var(--hairline)] pb-5">
           <h3 className="sg-section-title mb-2">交付材料</h3>
           <DeliverableResources project={project} origin={origin}/>
         </section>}
 
         {/* External Links */}
-        <div
-          className="sg-l2 pb-5"
-          style={{ borderBottom: '1px solid var(--hairline)' }}
-        >
+        <div className="sg-l2">
           <h3 className="sg-section-title mb-3 flex items-center gap-1.5">
             <Link2 size={15} style={{ color: 'var(--ink-muted)' }} />
             关联外部链接
@@ -346,6 +327,19 @@ export function ProjectSettingsPanel({ project, focusSource }: { project: Projec
             <MaterialNameHint draft={{ name: linkLabel.trim() || linkUrl, kind: 'link', value: linkUrl }} others={materials} onChoose={setLinkLabel} />
           </form>
         </div>
+      </div>
+
+      <div className="col-span-full flex items-center justify-between gap-3 border-t border-[var(--hairline-strong)] py-4 text-xs">
+        <span style={{ color: 'var(--ink-muted)' }}>删除前可选择是否保留任务和笔记</span>
+        <button
+          type="button"
+          onClick={() => void deleteProject(project.id)}
+          className="flex shrink-0 items-center gap-1.5 rounded-[var(--radius-sm)] px-2.5 py-1 font-medium hover:bg-[var(--danger-soft)]"
+          style={{ color: 'var(--danger)' }}
+        >
+          <Trash2 size={13} />
+          删除项目
+        </button>
       </div>
     </div>
   );

@@ -83,6 +83,9 @@
   height: 18px;
 }
 .sg-phase-strip[data-compact='true'] .sg-phase-step[aria-current] .sg-phase-disc svg { width: 16px; height: 16px; }
+@container (width >= 760px) {
+  .sg-phase-strip[data-compact='false'] .sg-phase-current { display: none; }
+}
 @container (width < 760px) {
   .sg-phase-strip[data-board='true'] .sg-phase-track { display: none; }
   .sg-phase-facts { padding-block: 8px; }

@@ -30,7 +30,7 @@ export function AssistantSettings() {
       {editing && <ModelSettings config={prefs.config} save={config => update({ config })} />}
     </>}
     {prefs.mode !== 'off' && <>
-      <Row label="工作台入口" hint="⌘ / Ctrl + J 随时唤起。专注时悬浮形象自动回到顶部">
+      <Row label="工作台入口" hint="⌘ / Ctrl + J 随时唤起。右键形象可在顶部和悬浮之间切换，专注时自动回到顶部">
         <Segmented label="工作台入口" value={prefs.entry} onChange={entry => change({ entry })}
           options={[{ key: 'header', label: '顶部' }, { key: 'float', label: '悬浮' }, { key: 'hidden', label: '隐藏' }]} />
       </Row>

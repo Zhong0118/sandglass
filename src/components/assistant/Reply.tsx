@@ -105,6 +105,9 @@ export const Reply = memo(function Reply({ restore, analysis, turn, prior, follo
     {list.length > limit && <li><button className="as-action" onClick={() => more(n => n + 10)}>再看 {Math.min(10, list.length - limit)} 条</button></li>}
   </ol>;
   const actions = turn.sources.some(s => s.focus);
+  // 限时推荐只有一张专注卡片，不需要逐处看。
+  const start = useSandglassStore(data => walk && !timed ? list.findIndex(e => e.source && !e.cleared && exists(data, e.source)) : -1);
+  const tour = start >= 0 && <button className="as-action as-walk" title="折成底部一行，在原页面标出这些记录" onClick={() => walk!(turn, start)}>在工作台{list.length > 1 && '逐处'}看</button>;
   // 查证过的依据直接列出。随问题附上的资料只是参考，收在一行里。
   const basis = checked ? rows : (list.length > (timed ? 1 : 0) || turn.local && turn.scope.projects.length > 0) && <details className="as-basis">
     <summary>{timed ? '其他可做的 ' + (list.length - 1) + ' 项' : list.length ? '参考了 ' + list.length + ' 条记录' : '本机参考'}<ChevronDown size={13}/></summary>
@@ -127,8 +130,7 @@ export const Reply = memo(function Reply({ restore, analysis, turn, prior, follo
       {timed ? <Suggestion turn={turn} prior={prior} source={first} shorten={shorten} restore={restore} split={split}/> :
         !turn.model && (turn.list ? <><p className="as-lead">{turn.list.heading}</p>{rows}<p className="as-foot">{turn.list.footer}</p></> :
           <><div className="as-text">{turn.text}</div>{actions && rows}</>)}
-      {(turn.model || timed || !turn.list && !actions) && basis}
-      {checked && walk && list.some(e => e.source && !e.cleared) && <button className="as-action as-walk" onClick={() => walk(turn, 0)}>到工作台上逐处看</button>}
+      {!checked && (turn.model || timed || !turn.list && !actions) ? basis && <div className="as-refs">{basis}{tour}</div> : <>{checked && basis}{tour}</>}
       {!timed && <div className="as-byline">
         <span className="truncate">{turn.model || '本机规则'}</span>
         <time title={new Date(turn.time).toLocaleString('zh-CN')}>{new Date(turn.time).toTimeString().slice(0, 5)}</time>

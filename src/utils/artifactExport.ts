@@ -255,10 +255,7 @@ export function renderDailyArtifactPng(
   const m = MOTIFS[motif];
   const width = 880;
   const g = card.grade;
-  // 有评级时在评级下面写三项怎么算
-  const terms = g?.grade ? gradeTerms(g) : [];
-  const shift = terms.length ? terms.length * 36 + 14 : 0;
-  const height = 830 + shift + card.strata.length * 42;
+  const height = 446 + card.strata.length * 42 + card.metrics.length * 96;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -354,23 +351,12 @@ export function renderDailyArtifactPng(
     label(g ? '休息' : '—', g ? pad + 10 : pad + 24, 152, `600 24px ${sans}`, badgeText);
     label(g ? '推进评级' : '推进评级 · 这天没有评级记录', pad + 88, 151, `24px ${sans}`, inkAccent);
   }
-  terms.forEach((t, i) => {
-    const ty = 212 + i * 36;
-    label(`${t.label}${t.weight === null ? '' : ` ${t.weight}%`}`, pad, ty, `22px ${sans}`, inkMuted);
-    // 卡片只写当天的数字（补记要写，折算规则不写）；太长就截断加省略号，不压扁字
-    ctx.font = `22px ${sans}`;
-    let text = t.text + (t.key === 'effort' && t.detail ? ` · ${t.detail}` : '');
-    if (ctx.measureText(text).width > inner - 110) {
-      while (text && ctx.measureText(text + '…').width > inner - 110) text = text.slice(0, -1);
-      text += '…';
-    }
-    label(text, pad + 110, ty, `22px ${sans}`, ink);
-  });
-  const top = 221 + shift;
+  const top = 221;
   label(card.summary, pad, top, `500 28px ${displayFont}`, ink);
-  label(card.today ? '今日投入' : '当天投入', pad, top + 69, `22px ${sans}`, inkMuted);
+  label('专注', pad, top + 69, `24px ${sans}`, inkMuted);
+  label(card.focus, pad + 62, top + 69, `600 34px ${sans}`, ink);
   ctx.textAlign = 'right';
-  label(`目标 ${card.goalMinutes} 分钟`, width - pad, top + 69, `22px ${sans}`, inkMuted);
+  label(card.goal, width - pad, top + 69, `22px ${sans}`, inkMuted);
   ctx.textAlign = 'left';
   ctx.fillStyle = withAlpha(ink, 0.12);
   ctx.fillRect(pad, top + 89, inner, 22);
@@ -383,7 +369,7 @@ export function renderDailyArtifactPng(
     ctx.fillRect(pad, y - 14, 14, 14);
     label(seg.label, pad + 26, y, `22px ${sans}`, inkMuted, inner - 180);
     ctx.textAlign = 'right';
-    label(`${seg.minutes} 分钟`, width - pad, y, `22px ${sans}`, inkMuted);
+    if (card.strata.length > 1) label(`${seg.minutes} 分钟`, width - pad, y, `22px ${sans}`, inkMuted);
     ctx.textAlign = 'left';
     y += 42;
   }

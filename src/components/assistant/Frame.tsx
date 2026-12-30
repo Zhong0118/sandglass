@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import { ChevronDown, PanelBottomClose, SquarePen } from 'lucide-react';
+import { ArrowLeft, History, PanelBottomClose, PanelTopClose, PictureInPicture2, SquarePen } from 'lucide-react';
 import { names, useAssistant } from '../../assistant/state';
+import { switchEntry } from './switchEntry';
 import { Pet } from './Strip';
 
 type Rect = { left: number; top: number; width: number; height: number };
@@ -18,7 +19,8 @@ export function Frame({ keep, title, hidden, quick, single, history, filter, sta
   state: 'idle' | 'quiet' | 'listening' | 'thinking' | 'pending' | 'done';
   paused: boolean; busy: boolean; onHistory: () => void; onNew?: () => void; close: () => void; children: ReactNode;
 }) {
-  const animal = useAssistant(s => s.prefs.animal);
+  const { animal, entry } = useAssistant(s => s.prefs);
+  const dock = entry === 'float' ? '停靠顶栏' : '悬浮显示';
   const [full, fill] = useState(false);
   const [rect, setRect] = useState<Rect>();
   const paper = useRef<HTMLElement>(null);
@@ -52,13 +54,15 @@ export function Frame({ keep, title, hidden, quick, single, history, filter, sta
     <div className="as-head" {...handlers} onPointerDown={e => begin(e)} style={{ cursor: quick || full ? 'auto' : 'move' }}
       title={quick ? undefined : full ? '双击还原' : '拖动移位，双击铺满'}
       onDoubleClick={e => { if (!quick && !(e.target as Element).closest('button')) fill(!full); }}>
-      <button className="as-title" onClick={onHistory} disabled={busy} aria-expanded={history} aria-label={history ? '返回对话' : '切换话题'}>
-        <span className="truncate">{history ? '话题' : title}</span><ChevronDown size={13} />
-      </button>
+      {history && <button className="as-action as-back" onClick={onHistory}><ArrowLeft size={14}/>返回对话</button>}
+      <span className="as-title truncate" title={history ? undefined : title}>{history ? '历史话题' : title}</span>
       <span className="flex-1" />
       {history ? filter : <>
         {keep && <button className="as-action" onClick={keep} aria-label="接着聊并保存" title="留下这段，展开成完整对话">接着聊</button>}
         {onNew && <button className="as-icon" onClick={onNew} disabled={busy} aria-label="新话题" title="新话题"><SquarePen size={15} /></button>}
+        <button className="as-icon" onClick={onHistory} disabled={busy} aria-label="历史话题" title="历史话题"><History size={15} /></button>
+        <button className="as-icon" onClick={switchEntry} aria-label={dock} title={entry === 'float' ? '停靠顶栏，收起后回到顶部' : '悬浮显示，收起后停在页面上'}>
+          {entry === 'float' ? <PanelTopClose size={15} /> : <PictureInPicture2 size={15} />}</button>
       </>}
       <button className="as-icon" aria-label="收起助理" title="收起，内容留着" onClick={close}><PanelBottomClose size={16} /></button>
     </div>

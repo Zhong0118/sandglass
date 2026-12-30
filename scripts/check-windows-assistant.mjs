@@ -76,7 +76,7 @@ export async function checkAfterRestart(interaction) {
   try {
     await run(interaction, `
       await click('问问沙雀');
-      await click('切换话题');
+      await click('历史话题');
       await click('有哪些待验收的交付物？');
       await until(() => paper().includes('Method 章节初稿'), 'saved conversation');
       await click('新话题');

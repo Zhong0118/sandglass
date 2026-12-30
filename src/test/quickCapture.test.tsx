@@ -71,7 +71,7 @@ it('接下来显示看板状态和子步骤进度，展开后可独立勾选', a
     ] };
   useSandglassStore.setState({ projects: [project], tasks: [task] });
   render(<PopoverApp />);
-  await waitFor(() => expect(screen.getByText('待验收')).toBeVisible());
+  await waitFor(() => expect(screen.getByText('待核验')).toBeVisible());
   fireEvent.click(screen.getByRole('button', { name: /子步骤 1\/2/ }));
   const check = screen.getByRole('checkbox', { name: '复核' });
   await act(async () => { fireEvent.click(check); });

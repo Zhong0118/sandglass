@@ -4,7 +4,7 @@ import { DELIVERABLE_STATUS_LABEL, type DayGrade, type FocusSession, type Projec
 import { isoDateOfTs, shiftIso } from '../utils/date';
 
 /**
- * 界面和导出卡共用同一份项目分钟、目标刻度和四项统计。
+ * 界面和导出卡共用同一份专注时长、目标刻度和三项统计，每个数只写在一处。
  * stats 是那一天的统计（过去的日子按那天的记录算）；grade 今天是实时评级，过去取日结，没有日结为 null。
  */
 export function dailyLayer(
@@ -35,15 +35,13 @@ export function dailyLayer(
     .filter((s) => { const d = isoDateOfTs(s.endedAt); return d >= before && d < date; })
     .reduce((sum, s) => sum + s.durationMinutes, 0) / 7);
   const diff = stats.focusMinutes - average;
-  const compare = !stats.focusMinutes ? ''
-    : !average ? `专注 ${stats.focusMinutes} 分钟`
+  // 结论只说和平时比怎么样，当天的数字留给下面各行
+  const summary = !stats.focusMinutes ? `${day.today ? '今天' : '这天'}没有${projectCount || stats.doneCount ? '专注记录' : '记录投入或成果'}`
+    : !average ? '前 7 天没有专注记录'
     : Math.abs(diff) < 10 ? '专注和前 7 天平均差不多'
     : `专注比前 7 天平均${diff > 0 ? '多' : '少'} ${Math.abs(diff)} 分钟`;
-  const did = [projectCount && `推进了 ${projectCount} 个项目`, stats.doneCount && `完成 ${stats.doneCount} 项`].filter(Boolean).join('、');
-  const summary = [did, compare].filter(Boolean).join('；') || `${day.today ? '今天' : '这天'}没有记录投入或成果`;
 
   const metrics = [
-    { label: '专注', value: `${stats.focusMinutes} 分钟`, detail: stats.manualMinutes ? `含补记 ${stats.manualMinutes} 分钟` : '' },
     { label: '完成', value: `${stats.doneCount} 项`, detail: '' },
     { label: '推进的项目', value: `${projectCount} 个`, detail: '' },
     // 过去的日子只记到日期，分不出先后，不说「最近」
@@ -51,5 +49,7 @@ export function dailyLayer(
       : day.today ? `最近更新「${changed[0].title}」· ${DELIVERABLE_STATUS_LABEL[changed[0].status]}`
       : `「${changed[0].title}」· ${DELIVERABLE_STATUS_LABEL[changed[0].status]}${changed.length > 1 ? `，还有 ${changed.length - 1} 项` : ''}` },
   ];
-  return { date, today: day.today, grade: day.grade, goalMinutes, strata, summary, metrics };
+  const focus = `${stats.focusMinutes} 分钟`;
+  const goal = `${stats.manualMinutes ? `含补记 ${stats.manualMinutes} 分钟 · ` : ''}目标 ${goalMinutes} 分钟`;
+  return { date, today: day.today, grade: day.grade, goalMinutes, focus, goal, strata, summary, metrics };
 }

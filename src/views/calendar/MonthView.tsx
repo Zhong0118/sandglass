@@ -70,7 +70,7 @@ export function MonthView({ tabs, panel, anchor, setAnchor, selectedDay, onPickD
 
   return (
     <DndContext {...drag.dnd}>
-      <PageStatus><span className="hidden min-[1120px]:inline">{`${month.getFullYear()} 年 ${month.getMonth() + 1} 月 · `}</span>排了 {inMonthCount} 项 · 期限 {deadlines} 个</PageStatus>
+      <PageStatus>排了 {inMonthCount} 项 · 期限 {deadlines} 个</PageStatus>
       <ScheduleToolbar
         unit="month" summary={drag.summary}
         label={`${month.getFullYear()} 年 ${month.getMonth() + 1} 月`}

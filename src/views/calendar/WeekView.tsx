@@ -170,7 +170,7 @@ export function WeekView({ tabs, panel, anchor, setAnchor, selectedDay, onPickDa
 
   return (
     <DndContext {...drag.dnd}>
-      <PageStatus>{`${dates[0].slice(5)} → ${dates[6].slice(5)} · ${dates.includes(today) ? '本周' : ''}排了 ${total} 项 · 期限 ${deadlines} 个`}</PageStatus>
+      <PageStatus>排了 {total} 项 · 期限 {deadlines} 个</PageStatus>
       <ScheduleToolbar
         unit="week" summary={drag.summary}
         label={weekLabel(dates, today)}

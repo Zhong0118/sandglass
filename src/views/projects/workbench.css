@@ -87,7 +87,7 @@
   .sg-material-time span::after { content: none; }
 }
 .sg-map-node .sg-material-row[data-grid=false] .sg-material-thumb { max-height: 66px; }
-.sg-map-node .sg-material-row { background: transparent; }
+:is(.sg-map-node, .sg-plain-materials) .sg-material-row { background: transparent; }
 .sg-map-node .sg-material-row .sg-material-pick { margin-left: 0; }
 .sg-material-row button[data-source] > span:nth-child(2) > span:first-child { font-size: 13px; font-weight: 600; }
 @container desk (max-width: 785px) {

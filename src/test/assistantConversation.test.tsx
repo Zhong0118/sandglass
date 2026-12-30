@@ -86,12 +86,31 @@ it('工作台保持安静，专注时收起悬浮形象，停用后不响应快�
   expect(modelStatus).not.toHaveBeenCalled();
 });
 
+it('快问按实际选择提示回答方式，发问后收起提示', async () => {
+  useAssistant.getState().update({ mode: 'model', config });
+  mount();
+  const local = /本机规则无需联网或密钥/;
+  const model = /已选自有模型/;
+  expect(screen.getByText(local)).toHaveTextContent('深查笔记或排期可在右下切到自有模型');
+  click('AI 模型');
+  expect(screen.queryByText(local)).toBeNull();
+  expect(screen.getByText(model)).toHaveTextContent('发送前可点眼睛核对范围，随时可切回本机规则');
+  vi.mocked(runModel).mockResolvedValueOnce({ text: '项目建议', tokens: 8 });
+  fill('这个项目怎么排？');
+  click('发送');
+  expect(screen.queryByText(model)).toBeNull();
+  await screen.findByText('项目建议');
+  expect(screen.queryByText(model)).toBeNull();
+});
+
 it('快问不写话题，转到长对话才保存，手动改项目后引用取新值', async () => {
   mount();
+  expect(screen.getByText(/本机规则无需联网或密钥/)).toHaveTextContent('深查笔记或排期可到设置接入自有模型');
   fill('我有哪些项目');
   fireEvent.keyDown(screen.getByLabelText('向项目助理提问'), { key: 'Enter', isComposing: true });
   expect(screen.queryByRole('button', { name: '接着聊并保存' })).toBeNull();
   click('提问');
+  expect(screen.queryByText(/本机规则无需联网或密钥/)).toBeNull();
   expect(saveTopic).not.toHaveBeenCalled();
   await act(async () => { click('接着聊并保存'); });
   expect(saveTopic).toHaveBeenCalledTimes(1);
@@ -386,6 +405,49 @@ it('悬浮时只保留一个小入口，最小化后返回原位', async () => {
   expect(screen.queryByLabelText('继续与沙雀对话')).toBeNull();
 });
 
+it('右键在顶栏和悬浮间来回切换，纸面标题栏也能切，专注中先留在顶部', async () => {
+  render(<><AssistantHost /><AssistantEntry /></>);
+  fireEvent.contextMenu(screen.getByRole('button', { name: '问问沙雀' }));
+  expect(screen.queryByRole('button', { name: '问问沙雀' })).toBeNull();
+  fireEvent.contextMenu(screen.getByRole('button', { name: '沙雀快问' }));
+  expect(screen.queryByRole('button', { name: '沙雀快问' })).toBeNull();
+  click('问问沙雀');
+  await screen.findByLabelText('向项目助理提问');
+  click('悬浮显示');
+  expect(screen.getByRole('button', { name: '停靠顶栏' })).toBeVisible();
+  act(() => useAssistant.getState().hide());
+  expect(screen.getByRole('button', { name: '沙雀快问' })).toBeInTheDocument();
+  act(() => useSandglassStore.setState({ timer: { ...store.timer, running: true } }));
+  expect(screen.queryByRole('button', { name: '沙雀快问' })).toBeNull();
+  expect(screen.getByRole('button', { name: '问问沙雀' })).toBeInTheDocument();
+});
+
+it('标题只是文字，历史有单独入口，点返回对话或按 Esc 回来', () => {
+  mount();
+  expect(screen.getByText('快问').closest('button')).toBeNull();
+  click('历史话题');
+  expect(screen.getByLabelText('搜索对话')).toBeVisible();
+  click('返回对话');
+  expect(screen.getByLabelText('向项目助理提问')).toBeVisible();
+  click('历史话题');
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.getByLabelText('向项目助理提问')).toBeVisible();
+});
+
+it('本机回答也能折成细台逐处看，限时推荐不带这个入口', () => {
+  mount(blankScope());
+  fill('我有哪些项目');
+  click('提问');
+  click('在工作台逐处看');
+  expect(useMarks.getState().mark).toMatchObject({ key: 'project:' + project.id, number: 1 });
+  press('下一处');
+  expect(useMarks.getState().mark).toMatchObject({ number: 2 });
+  press('回到回答');
+  click('新话题');
+  click('我有 30 分钟');
+  expect(screen.queryByRole('button', { name: /^在工作台/ })).toBeNull();
+});
+
 it('可以从发送范围中排除上轮回复，不影响当前项目引用', async () => {
   vi.mocked(runModel).mockResolvedValueOnce({ text: '项目专属回复', tokens: 10 });
   sendFirst();
@@ -538,7 +600,7 @@ it('最小化再打开仍可核对刚才手改过的规划草案', () => {
   expect(screen.getByDisplayValue('手改的交付范围')).toBeVisible();
   click('不用了');
   expect(screen.getByLabelText('向项目助理提问')).toHaveValue('/计划 春季试映');
-  expect(screen.getByRole('button', { name: '切换话题' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: '历史话题' })).toBeEnabled();
 });
 
 it('任务行内编辑同步到纸面，Esc 返回后取消会恢复提问，不改原任务', () => {
@@ -851,7 +913,7 @@ it('模型查待验收后按原交付物追问评审，先显示步骤，回跳�
   expect(JSON.stringify(saved)).not.toMatch(/第二条需补单位|评审意见|toolCalls|snippet/);
   expect(saved.turns[1]).toMatchObject({ citations: [], steps: [{ sources: [{ number: 1, cleared: true, id: '' }] }] });
   vi.mocked(listTopics).mockResolvedValueOnce([saved]);
-  click('切换话题');
+  click('历史话题');
   fireEvent.click(await screen.findByRole('button', { name: /^这周哪些交付需要我验收？/ }));
   expect(inPanel('按需检索关联笔记')).toHaveAttribute('aria-pressed', 'false');
   expect(screen.getByRole('button', { name: /^1\s*笔记片段已清除$/ })).toBeDisabled();
@@ -1001,7 +1063,7 @@ it('重开同一话题不默认带入模型历史，眼睛里选择沿用上文�
   await act(async () => { click('接着聊并保存'); });
   const saved = vi.mocked(saveTopic).mock.calls.at(-1)![0];
   vi.mocked(listTopics).mockResolvedValueOnce([saved]);
-  click('切换话题');
+  click('历史话题');
   fireEvent.click(await screen.findByRole('button', { name: /^官网周五上线不能改/ }));
   fill('接着规划');
   click('查看发送内容');
