@@ -86,12 +86,31 @@ it('工作台保持安静，专注时收起悬浮形象，停用后不响应快�
   expect(modelStatus).not.toHaveBeenCalled();
 });
 
+it('快问按实际选择提示回答方式，发问后收起提示', async () => {
+  useAssistant.getState().update({ mode: 'model', config });
+  mount();
+  const local = /本机规则无需联网或密钥/;
+  const model = /已选自有模型/;
+  expect(screen.getByText(local)).toHaveTextContent('深查笔记或排期可到设置接入自有模型');
+  click('AI 模型');
+  expect(screen.queryByText(local)).toBeNull();
+  expect(screen.getByText(model)).toHaveTextContent('发送前可点眼睛核对范围，随时可切回本机规则');
+  vi.mocked(runModel).mockResolvedValueOnce({ text: '项目建议', tokens: 8 });
+  fill('这个项目怎么排？');
+  click('发送');
+  expect(screen.queryByText(model)).toBeNull();
+  await screen.findByText('项目建议');
+  expect(screen.queryByText(model)).toBeNull();
+});
+
 it('快问不写话题，转到长对话才保存，手动改项目后引用取新值', async () => {
   mount();
+  expect(screen.getByText(/本机规则无需联网或密钥/)).toBeVisible();
   fill('我有哪些项目');
   fireEvent.keyDown(screen.getByLabelText('向项目助理提问'), { key: 'Enter', isComposing: true });
   expect(screen.queryByRole('button', { name: '接着聊并保存' })).toBeNull();
   click('提问');
+  expect(screen.queryByText(/本机规则无需联网或密钥/)).toBeNull();
   expect(saveTopic).not.toHaveBeenCalled();
   await act(async () => { click('接着聊并保存'); });
   expect(saveTopic).toHaveBeenCalledTimes(1);

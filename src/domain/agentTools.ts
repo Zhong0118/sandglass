@@ -135,7 +135,7 @@ export const AGENT_TOOLS: AgentTool[] = [
         scheduled_date: s('排在哪天做 YYYY-MM-DD；空字符串 = 取消排期'),
         priority: e(['low', 'medium', 'high'], '优先级'),
         estimated_minutes: n('预估分钟数'),
-        board_status: e(['todo', 'doing', 'review'], '看板列：待开始 / 进行中 / 待验收任务（完成用 complete_task）'),
+        board_status: e(['todo', 'doing', 'review'], '看板列：待开始 / 进行中 / 待核验（完成用 complete_task）'),
         phase_id: s('移到同一项目的哪个阶段（id 或名称）'),
         waiting_on: { description: '等待的任务或交付物；传 null 时会同时清空在等什么和跟进日，只想保留文字时单独传 waiting_for', anyOf: [
           obj({ kind: e(['task', 'deliverable'], '对象类型'), id: s('对象 id'), project_id: s('对象所属项目，同 ID 时必填') }, ['kind', 'id']), { type: 'null' },
@@ -161,7 +161,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: 'reopen_task',
     write: true,
-    description: `重新开启一个已完成的任务，默认回到进行中；可指定待开始 / 进行中 / 待验收${RUNNING}。`,
+    description: `重新开启一个已完成的任务，默认回到进行中；可指定待开始 / 进行中 / 待核验${RUNNING}。`,
     inputSchema: obj({
       task_id: s('任务 id'),
       board_status: e(['todo', 'doing', 'review'], '重新开启后的状态，默认 doing'),

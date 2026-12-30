@@ -460,9 +460,14 @@ export default function Conversation({ launch, visible, quiet, paused }: {
         anchor.current = -1;
         stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
       }}>
-        {!topic && !busy && !planning && <div className="as-examples">
-          {examples.map(q => <button key={q} onClick={() => ask(model, q)} disabled={!!text.trim()}>{q}</button>)}
-        </div>}
+        {!topic && !busy && !planning && <>
+          <p className="as-hint">{model && prefs.mode === 'model'
+            ? '已选自有模型，发送前可点眼睛核对范围，随时可切回本机规则'
+            : '本机规则无需联网或密钥，深查笔记或排期可到设置接入自有模型'}</p>
+          <div className="as-examples">
+            {examples.map(q => <button key={q} onClick={() => ask(model, q)} disabled={!!text.trim()}>{q}</button>)}
+          </div>
+        </>}
         {topic?.turns.map((turn, i) => {
           const prior = topic.turns[i - 1];
           const canAdjust = !busy && !text && !planning && turn === last && sameScope(turn.scope, scope);
