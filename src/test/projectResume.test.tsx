@@ -43,6 +43,40 @@ describe('项目头的停手现场', () => {
     expect(saved()).toMatchObject({ resumeNote: '对照组待补测', resumeNoteId: handoff.id, resumeTaskId: task.id, resumeDeliverableId: null });
   });
 
+  it('采纳后收起交接行、仍可打开原文，改几个字不会再次提示采纳，撤销恢复原来的现场', async () => {
+    const own = { ...project, resumeTaskId: task.id };
+    const handoff = { ...seed.notes[0], projectId: project.id, purpose: 'handoff' as const, title: '第二轮结果', content: '对照组待补测', refs: [] };
+    const openNote = vi.fn();
+    useSandglassStore.setState({ openNote, projects: [own], notes: [handoff], activity: [] });
+    render(<ProjectsView />);
+    const adopt = () => act(async () => fireEvent.click(screen.getByRole('button', { name: '采纳为停手现场' })));
+    await adopt();
+    expect(screen.queryByRole('button', { name: '采纳为停手现场' })).toBeNull();
+    expect(screen.getByText('采纳自外部交接')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '笔记：第二轮结果' }));
+    expect(openNote).toHaveBeenCalledWith(handoff.id, expect.any(Object));
+
+    await act(async () => useSandglassStore.getState().toastAction!.run());
+    expect(saved()).toMatchObject({ resumeNote: own.resumeNote, resumeTaskId: task.id, resumeNoteId: null });
+
+    await adopt();
+    const undo = useSandglassStore.getState().toastAction!;
+    fireEvent.click(screen.getByRole('button', { name: '编辑停手现场' }));
+    fireEvent.change(editor(), { target: { value: '对照组周五补测' } });
+    await act(async () => fireEvent.keyDown(editor(), { key: 'Enter' }));
+    expect(saved()).toMatchObject({ resumeNote: '对照组周五补测', resumeNoteId: handoff.id });
+    expect(screen.queryByRole('button', { name: '采纳为停手现场' })).toBeNull();
+    await act(async () => undo.run());
+    expect(saved().resumeNote).toBe('对照组周五补测');
+  });
+
+  it('没有外部交接时项目头不多出任何内容', () => {
+    useSandglassStore.setState({ notes: [{ ...seed.notes[0], projectId: project.id }] });
+    render(<ProjectsView />);
+    expect(screen.queryByText(/外部交接/)).toBeNull();
+    expect(screen.queryByText(/采纳/)).toBeNull();
+  });
+
   it('接回项目可查看上次专注后助手改过的截止日期，补记工时不影响提醒', () => {
     const now = Date.now();
     const session = { ...seed.focusSessions[0], projectId: project.id, taskId: task.id, endedAt: now - 5000 };

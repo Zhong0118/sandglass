@@ -1,3 +1,5 @@
+import './markdownField.css';
+import { MarkdownText } from './MarkdownText';
 import handoffSkill from '../../skills/sandglass-handoff/SKILL.md?raw';
 import { isWindows } from '../platform/system';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -33,13 +35,14 @@ function CopyButton({ text, label, className }: { text: string; label: string; c
   }
 
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-2">
+    <div className="relative shrink-0">
+      {/* 原文字留着占位，结果叠在按钮上，前后宽度不变 */}
       <button type="button" onClick={() => void copy()} className={className}>
-        {feedback === 'copied' ? <Check size={12} aria-hidden /> : <Copy size={12} aria-hidden />}
-        {label}
+        <span className={`flex items-center gap-1.5 whitespace-nowrap ${feedback ? 'opacity-0' : ''}`}><Copy size={12} aria-hidden />{label}</span>
       </button>
-      <span role="status" style={{ color: feedback === 'failed' ? 'var(--danger)' : 'var(--success)' }}>
-        {feedback === 'copied' ? '已复制' : feedback === 'failed' ? '复制失败' : ''}
+      <span role="status" className="pointer-events-none absolute inset-0 flex items-center justify-center gap-1 whitespace-nowrap font-medium"
+        style={{ color: feedback === 'failed' ? 'var(--danger)' : 'var(--ink-primary)' }}>
+        {feedback === 'copied' ? <><Check size={12} className="text-[var(--success)]" aria-hidden />已复制</> : feedback === 'failed' ? '复制失败' : ''}
       </span>
     </div>
   );
@@ -199,6 +202,39 @@ function ClientRow({ c, env, enabled, disabled, onChange }: {
   );
 }
 
+// 文件头是给助手匹配用的，阅读时只留正文，复制仍给原文
+const skillBody = handoffSkill.replace(/^---\r?\n[\s\S]*?\r?\n---\s*/, '');
+
+/** 官方交接 Skill：收起时一行，可以直接复制；展开按正文排版 */
+function HandoffSkill() {
+  const [open, setOpen] = useState(false);
+  const reduceMotion = useReducedMotion();
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-sm)] py-1 text-left hover:bg-[var(--bg-hover)]">
+          <ChevronRight size={12} className="shrink-0 text-[var(--ink-muted)] motion-safe:transition-transform" style={{ transform: open ? 'rotate(90deg)' : undefined }} />
+          <span className="shrink-0 font-medium text-[var(--ink-secondary)]">官方交接 Skill</span>
+          <span className="min-w-0 truncate text-[var(--ink-muted)]">教助手按约定领任务、交结果、报卡点</span>
+        </button>
+        <CopyButton text={handoffSkill} label="复制 SKILL.md" className={`${quiet} text-[var(--ink-secondary)]`} />
+      </div>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div className="overflow-hidden" initial={reduceMotion ? false : { opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }} transition={{ duration: reduceMotion ? 0 : 0.16 }}>
+            <div role="region" aria-label="官方交接 Skill 正文" tabIndex={0}
+              className="mt-1.5 max-h-80 overflow-y-auto rounded-[var(--radius-md)] bg-[var(--badge-bg)] px-5 py-4 text-[13px] text-[var(--ink-secondary)] [&_:is(h1,h2)]:text-[var(--ink-primary)] [&_h2]:mt-5 [&_li]:leading-[1.72] [&_pre]:border-0 [&_pre]:whitespace-pre-wrap">
+              <div className="max-w-[42em]"><MarkdownText text={skillBody} file /></div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 /** 设置页「本地 Agent（MCP）」打开后的说明：连接状态、本机检测、各助手的接入方式、测试连接 */
 export function AgentApiDetails() {
   const enabled = useSandglassStore((s) => s.settings.agentApiEnabled);
@@ -294,12 +330,6 @@ function AgentPanel({ enabled, onClose }: { enabled: boolean; onClose: () => voi
         </div>
       )}
 
-      <details className="text-[var(--ink-secondary)]">
-        <summary className="cursor-pointer py-1">官方交接 Skill（SKILL.md）</summary>
-        <CopyButton text={handoffSkill} label="复制 SKILL.md" className={quiet} />
-        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words p-2 leading-relaxed">{handoffSkill}</pre>
-      </details>
-
       {desktop ? (
         <div className="flex flex-col gap-2 rounded-[var(--radius-md)] p-3" style={{ border: '1px solid var(--hairline)' }}>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -375,6 +405,8 @@ function AgentPanel({ enabled, onClose }: { enabled: boolean; onClose: () => voi
           )}
         </div>
       ) : null}
+
+      <HandoffSkill />
 
       {enabled && <p style={{ color: 'var(--ink-muted)' }}>
         接入后直接跟助手说就行：「看看我今天该先做什么」「论文那个拖了好几次的任务帮我拆一下」「阶段 2 超期了，帮我往后顺一周」「把这周的周报写成发给导师的一段话」。

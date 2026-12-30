@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { NoteHistory } from '../components/NoteHistory';
 import { NotePreview } from '../components/NotePreview';
@@ -53,6 +54,9 @@ const NOTE_LIST: SidebarSize = { rail: 220, min: 220, max: 420 };
 const NOTE_LIST_DEFAULT = 276;
 const isNoteListWidth = isWidthIn(NOTE_LIST);
 
+/** 选中标记：只取直线段，上下各让出一个圆角，不跟着弧度弯 */
+const selectedBar = { top: 'max(var(--radius-md), 6px)', bottom: 'max(var(--radius-md), 6px)', background: 'var(--accent)' };
+
 /** 笔记标题：长标题自动换行（最多 3 行后滚动），不再被右侧控件挤成截断 */
 function NoteTitle({ value, onChange }: { value: string; onChange: (title: string) => void }) {
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -104,6 +108,9 @@ export function NotesView() {
   const [filter, setFilter] = useSessionState<'all' | NoteTemplate>('notes.filter', 'all');
   const [selectedId, setSelectedId] = useSessionState<string | null>('notes.selected', () => pendingNoteReturn?.noteId ?? pendingNoteId ?? notes.find(n => n.purpose !== 'handoff')?.id ?? null);
   const [showHandoffs, setShowHandoffs] = useState(false);
+  // 搜索时先摊开命中的交接，清空搜索回到原来的收起状态
+  const [showHits, setShowHits] = useState(true);
+  const handoffGroup = useRef<HTMLDivElement>(null);
   const [showSplitList, setShowSplitList] = useState(false);
   const [editorMode, setEditorMode] = useSessionState<typeof modes[number]['key']>('notes.editorMode', 'edit');
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
@@ -160,20 +167,24 @@ export function NotesView() {
 
   const ordinary = filtered.filter(n => n.purpose !== 'handoff');
   const handoffs = filtered.filter(n => n.purpose === 'handoff');
-  const visible = handoffs.length ? [...ordinary, null, ...(showHandoffs ? handoffs : [])] : ordinary;
-  const toggleHandoffs = (
-    <button key="handoffs" type="button" aria-expanded={showHandoffs} onClick={() => setShowHandoffs(!showHandoffs)}
-      className="flex w-full items-center gap-1 rounded-[var(--radius-md)] px-3 py-2 text-xs text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]">
-      <ChevronDown size={13} className={showHandoffs ? '' : '-rotate-90'} />
-      外部交接（{handoffs.length}）
-    </button>
-  );
+  const searching = !!query.trim();
+  const handoffsOpen = searching ? showHits : showHandoffs;
 
   // 正在编辑的笔记只认用户选中的那篇，不随搜索和筛选变化；没有选中时才取结果第一篇
-  const activeNote = notes.find((n) => n.id === selectedId) ?? ordinary[0] ?? (showHandoffs ? handoffs[0] : null) ?? null;
+  const activeNote = notes.find((n) => n.id === selectedId) ?? ordinary[0] ?? (handoffsOpen ? handoffs[0] : null) ?? null;
   const compactSplit = editorMode === 'split' && activeNote && !showSplitList;
   const origin = { label: activeNote?.title || '笔记', noteReturn: { noteId: activeNote?.id ?? '', filter, query } };
   const activeOutside = !!activeNote && !filtered.some((n) => n.id === activeNote.id);
+  const activeHandoff = activeNote?.purpose === 'handoff';
+  const toggleHandoffs = () => {
+    flushSync(() => (searching ? setShowHits : setShowHandoffs)(!handoffsOpen));
+    // 分组在列表最末，展开后把前几条带进视野
+    if (!handoffsOpen && !activeHandoff) handoffGroup.current?.children[Math.min(2, handoffs.length - 1)]?.scrollIntoView?.({ block: 'nearest' });
+  };
+  // 从项目头点开某份交接，或重新展开分组时，正打开的那份可能排在很多笔记后面
+  useLayoutEffect(() => {
+    if (activeHandoff) handoffGroup.current?.querySelector('[aria-current]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [activeHandoff, selectedId, handoffsOpen]);
   /** 开始编辑就选中这篇：回退显示的第一篇改着改着不再匹配搜索，也不会换成别的 */
   const editActive = (patch: Partial<NoteItem>) => {
     if (!activeNote) return;
@@ -186,6 +197,65 @@ export function NotesView() {
     setSelectedId(created.id);
     setFilter('all');
     setCreateMenuOpen(false);
+  };
+
+  const noteRow = (n: NoteItem, idx: number, list: NoteItem[]) => {
+    const isSel = activeNote?.id === n.id;
+    const group = groupOf(n);
+    const previous = list[idx - 1];
+    const showGroup = group !== null && (!previous || groupOf(previous) !== group);
+    const proj = n.projectId ? projectById.get(n.projectId) : undefined;
+    const stamp = sortBy === 'created' ? n.createdAt : n.updatedAt;
+    return (
+      <div key={n.id} className="flex flex-col">
+        {showGroup && (
+          <div className="sg-label flex items-center gap-1.5 px-3 pb-1 pt-3 first:pt-1">
+            {sortBy === 'project' && (
+              <span className="h-1.5 w-1.5 rounded-[var(--radius-dot)]" style={{ background: proj?.color ?? 'var(--hairline-strong)' }} />
+            )}
+            <span className="truncate">{group}</span>
+          </div>
+        )}
+        <button
+          onClick={() => setSelectedId(n.id)}
+          aria-current={isSel || undefined}
+          className="relative rounded-[var(--radius-md)] px-3 py-2.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
+          style={{
+            background: isSel ? 'var(--bg-surface)' : undefined,
+            boxShadow: isSel ? 'var(--shadow-card)' : undefined,
+          }}
+        >
+          {isSel && (
+            <span
+              aria-hidden="true"
+              className="absolute left-0 w-[2px]"
+              style={selectedBar}
+            />
+          )}
+          <div className="flex items-center gap-1.5 truncate text-[13px] font-medium" style={{ color: 'var(--ink-primary)' }}>
+            <span className="shrink-0" style={{ color: 'var(--ink-muted)' }}>
+              {TEMPLATES.find((t) => t.key === n.template)?.icon}
+            </span>
+            <span className="truncate">{n.title || '未命名笔记'}</span>
+          </div>
+          <div className="num mt-1 flex items-center justify-between gap-2 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
+            <span className="flex min-w-0 items-center gap-1">
+              {proj ? (
+                <>
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]" style={{ background: proj.color }} />
+                  <span className="truncate">{proj.title}</span>
+                </>
+              ) : (
+                <span>{NOTE_TEMPLATE_LABEL[n.template]}</span>
+              )}
+            </span>
+            <span className="shrink-0">
+              {isoDateOfTs(stamp).slice(5)} {formatTimeHHMM(stamp)}
+            </span>
+          </div>
+        </button>
+      </div>
+    );
   };
 
   return (
@@ -272,7 +342,10 @@ export function NotesView() {
         <div className="mb-2 flex items-center gap-1.5">
           <input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              if (!e.target.value.trim()) setShowHits(true);
+            }}
             placeholder="搜索标题或正文"
             aria-label="搜索笔记"
             className="min-w-0 flex-1 rounded-[var(--radius-md)] px-2.5 py-1.5 text-xs outline-none"
@@ -299,65 +372,25 @@ export function NotesView() {
               {query ? '没有匹配的笔记' : '还没有笔记，点「新建」选一个模板开始'}
             </EmptyState>
           )}
-          {visible.map((n, idx) => {
-            if (!n) return toggleHandoffs;
-            const isSel = activeNote?.id === n.id;
-            const group = groupOf(n);
-            const previous = visible[idx - 1];
-            const showGroup = group !== null && (!previous || groupOf(previous) !== group);
-            const proj = n.projectId ? projectById.get(n.projectId) : undefined;
-            const stamp = sortBy === 'created' ? n.createdAt : n.updatedAt;
-            return (
-              <div key={n.id} className="flex flex-col">
-                {showGroup && (
-                  <div className="sg-label flex items-center gap-1.5 px-3 pb-1 pt-3 first:pt-1">
-                    {sortBy === 'project' && (
-                      <span className="h-1.5 w-1.5 rounded-[var(--radius-dot)]" style={{ background: proj?.color ?? 'var(--hairline-strong)' }} />
-                    )}
-                    <span className="truncate">{group}</span>
-                  </div>
-                )}
-                <button
-                  onClick={() => setSelectedId(n.id)}
-                  className="relative rounded-[var(--radius-md)] px-3 py-2.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
-                  style={{
-                    background: isSel ? 'var(--bg-surface)' : undefined,
-                    boxShadow: isSel ? 'var(--shadow-card)' : undefined,
-                  }}
-                >
-                  {/* 选中标记：只取直线段，上下各让出一个圆角，不跟着弧度弯 */}
-                  {isSel && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute left-0 w-[2px]"
-                      style={{ top: 'max(var(--radius-md), 6px)', bottom: 'max(var(--radius-md), 6px)', background: 'var(--accent)' }}
-                    />
-                  )}
-                  <div className="flex items-center gap-1.5 truncate text-[13px] font-medium" style={{ color: 'var(--ink-primary)' }}>
-                    <span className="shrink-0" style={{ color: 'var(--ink-muted)' }}>
-                      {TEMPLATES.find((t) => t.key === n.template)?.icon}
-                    </span>
-                    <span className="truncate">{n.title || '未命名笔记'}</span>
-                  </div>
-                  <div className="num mt-1 flex items-center justify-between gap-2 text-[12px]" style={{ color: 'var(--ink-muted)' }}>
-                    <span className="flex min-w-0 items-center gap-1">
-                      {proj ? (
-                        <>
-                          <span className="h-1.5 w-1.5 shrink-0 rounded-[var(--radius-dot)]" style={{ background: proj.color }} />
-                          <span className="truncate">{proj.title}</span>
-                        </>
-                      ) : (
-                        <span>{NOTE_TEMPLATE_LABEL[n.template]}</span>
-                      )}
-                    </span>
-                    <span className="shrink-0">
-                      {isoDateOfTs(stamp).slice(5)} {formatTimeHHMM(stamp)}
-                    </span>
-                  </div>
-                </button>
-              </div>
-            );
-          })}
+          {ordinary.map(noteRow)}
+          {handoffs.length > 0 && (
+            <button type="button" aria-expanded={handoffsOpen} onClick={toggleHandoffs}
+              className="relative mt-2 flex w-full shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-md)] px-3 py-2 text-xs text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-hover)]">
+              {/* 正打开的交接收在组里时，选中标记落在组头上 */}
+              {activeHandoff && !handoffsOpen && <span aria-hidden="true" className="absolute left-0 w-[2px]" style={selectedBar} />}
+              <ChevronDown size={13} className={`shrink-0 motion-safe:transition-transform motion-safe:duration-150 ${handoffsOpen ? '' : '-rotate-90'}`} />
+              <span className={activeHandoff && !handoffsOpen ? 'text-[var(--ink-primary)]' : undefined}>外部交接</span>
+              <span className="num">{handoffs.length}</span>
+            </button>
+          )}
+          <AnimatePresence initial={false}>
+            {handoffs.length > 0 && handoffsOpen && (
+              <motion.div ref={handoffGroup} className="flex flex-col" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+                exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={{ duration: 0.16 }}>
+                {handoffs.map(noteRow)}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </aside>
 

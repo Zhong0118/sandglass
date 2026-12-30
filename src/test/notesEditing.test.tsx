@@ -38,7 +38,7 @@ it('十份外部交接默认折叠，普通笔记顺序与编辑对象不变，�
   useSandglassStore.setState({ notes: [...handoffs, noteA, noteB] });
   render(<NotesView />);
   const list = within(screen.getByRole('complementary'));
-  const group = list.getByRole('button', { name: '外部交接（10）' });
+  const group = list.getByRole('button', { name: '外部交接 10' });
   expect(group).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryAllByText(/实验回执/)).toHaveLength(0);
   expect(list.getAllByText(/^(周会记录|实验日志)$/).map(el => el.textContent)).toEqual(['周会记录', '实验日志']);
@@ -54,11 +54,27 @@ it('十份外部交接默认折叠，普通笔记顺序与编辑对象不变，�
   expect(note(noteA.id)).toEqual(noteA);
 });
 
+it('搜索命中交接时直接摊开，仍可手动收起，清空搜索回到原来的收起状态', () => {
+  const handoff = { ...base, id: 'handoff', title: '校对报告', purpose: 'handoff' as const, content: '待补页码' };
+  useSandglassStore.setState({ notes: [noteA, noteB, handoff] });
+  render(<NotesView />);
+  const search = (value: string) => fireEvent.change(screen.getByRole('textbox', { name: '搜索笔记' }), { target: { value } });
+  const group = () => screen.getByRole('button', { name: '外部交接 1' });
+  search('页码');
+  expect(screen.getByRole('button', { name: /校对报告/ })).toBeInTheDocument();
+  fireEvent.click(group());
+  expect(group()).toHaveAttribute('aria-expanded', 'false');
+  search('');
+  expect(group()).toHaveAttribute('aria-expanded', 'false');
+  search('页码');
+  expect(group()).toHaveAttribute('aria-expanded', 'true');
+});
+
 it('从项目直达交接原文，自动展开并定位到指定笔记', () => {
   const handoff = { ...base, id: 'handoff', title: '校对报告', purpose: 'handoff' as const, content: '待补页码' };
   useSandglassStore.setState({ notes: [noteA, handoff], pendingNoteId: handoff.id });
   render(<NotesView />);
-  expect(screen.getByRole('button', { name: '外部交接（1）' })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: '外部交接 1' })).toHaveAttribute('aria-expanded', 'true');
   expect(noteBody().state.doc.toString()).toBe(handoff.content);
 });
 

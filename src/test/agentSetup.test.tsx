@@ -59,8 +59,9 @@ describe('本地 Agent 接入', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
     openSettings([]);
-    fireEvent.click(await screen.findByText(/官方交接 Skill/));
-    expect(screen.getByText(/name: sandglass-handoff/).textContent).toBe(skill);
+    fireEvent.click(await screen.findByRole('button', { name: /官方交接 Skill/ }));
+    expect(screen.getByRole('heading', { name: '开工领现场' })).toBeInTheDocument();
+    expect(screen.queryByText(/name: sandglass-handoff/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '复制 SKILL.md' }));
     expect(writeText).toHaveBeenCalledWith(skill);
     expect(await screen.findByText('已复制')).toBeVisible();

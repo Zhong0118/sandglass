@@ -15,9 +15,6 @@ export function ResumeRow({ project, origin }: { project: Project; origin?: Navi
   const task = useSandglassStore(s => resumeTaskOf(project, s.tasks, true));
   const note = useSandglassStore(s => s.notes.find(n => n.id === project.resumeNoteId && n.projectId === project.id));
   const delivery = project.deliverables.find(d => d.id === project.resumeDeliverableId);
-  const notes = useSandglassStore(s => s.notes);
-  const activity = useSandglassStore(s => s.activity);
-  const handoff = useMemo(() => latestHandoff({ notes, activity }, project.id), [notes, activity, project.id]);
   const sessions = useSandglassStore(s => s.focusSessions);
   const since = useMemo(() => sessions.reduce((last, item) => !item.source && item.projectId === project.id ? Math.max(last, item.endedAt) : last, 0),
     [sessions, project.id]);
@@ -25,11 +22,8 @@ export function ResumeRow({ project, origin }: { project: Project; origin?: Navi
     e.object === 'task' && e.objectId === task.id && e.changes.some(isDateChange)));
   const released = useSandglassStore(s => !!task && !task.waitingFor && !task.done && s.lastRelease?.ids.includes(task.id));
   const store = useSandglassStore.getState;
-  const sourceId = (kind: string) => 'resume-' + project.id + '-' + kind;
-  const source = (kind: string): NavigationOrigin => ({
-    label: origin?.label ?? project.title,
-    projectTarget: { ...(origin?.projectTarget?.kind === 'tab' ? origin.projectTarget : { kind: 'tab', tab: 'board', phase: 'all' }), sourceId: sourceId(kind) },
-  });
+  const sourceId = (kind: string) => resumeSourceId(project.id, kind);
+  const source = (kind: string) => resumeSource(project, kind, origin);
   const [draft, setDraft] = useState<string | null>(null);
   const original = useRef<string | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -67,6 +61,8 @@ export function ResumeRow({ project, origin }: { project: Project; origin?: Navi
     // 关联计时器上正在做或选中的任务；它不在这个项目时，取这个项目最近专注过的任务。
     const current = { taskId: s.timer.taskId, projectId: focusRoundProjectId(s.timer, s.tasks) };
     const links = resumeNote ? captureResumeLinks(project, s, current) : EMPTY_RESUME_LINKS;
+    // 采纳后改几个字，来源仍是那份交接，不把它退回成没处理过的样子。
+    if (resumeNote && note?.purpose === 'handoff') links.resumeNoteId = note.id;
     void s.updateProject(project.id, { resumeNote, ...links });
   }
 
@@ -101,27 +97,15 @@ export function ResumeRow({ project, origin }: { project: Project; origin?: Navi
     );
   }
 
-  const latest = handoff && (
-    <div className={`${row} items-center text-[var(--ink-muted)]`}>
-      <FileText size={13} className="shrink-0" />
-      <span className="shrink-0">外部交接{handoff.agent && ` · ${handoff.agent}`}</span>
-      <button type="button" id={sourceId('handoff')} className="truncate hover:text-[var(--accent-ink)]"
-        onClick={() => store().openNote(handoff.id, source('handoff'))}>{handoff.title || '打开原笔记'}</button>
-      <button type="button" className="ml-auto shrink-0 text-[var(--accent-ink)] hover:underline"
-        onClick={() => void store().adoptHandoffAsResume(project.id, handoff.id)}>采纳为停手现场</button>
-    </div>
-  );
-
   if (!project.resumeNote) {
-    return (<>
+    return (
       <button type="button" onClick={beginEdit}
         className={`${row} w-full items-center border border-transparent bg-transparent text-left text-[var(--ink-muted)] hover:bg-[var(--bg-hover)]`}
       >
         <RotateCcw size={13} className="shrink-0" />
         <span className="truncate">写一句停在哪，下次回来一眼看到</span>
       </button>
-      {latest}
-    </>);
+    );
   }
 
   const action = task?.waitingFor ? '查看等待项' : released ? '已解除等待，接着做' : '接着做';
@@ -140,7 +124,7 @@ export function ResumeRow({ project, origin }: { project: Project; origin?: Navi
     state.jumpTo('today');
   }
 
-  return (<>
+  return (
     <div className={`${row} flex-col gap-y-0 border border-transparent`}>
       <div className="flex min-h-6 min-w-0 items-center gap-2">
         <RotateCcw size={13} className="shrink-0 text-[var(--ink-muted)]" />
@@ -178,7 +162,8 @@ export function ResumeRow({ project, origin }: { project: Project; origin?: Navi
           </button>}
           {note && <button tabIndex={0} id={sourceId('note')} type="button" aria-label={`笔记：${note.title}`} className={linkStyle}
             onClick={() => store().openNote(note.id, source('note'))}>
-            <FileText size={12} /><span className="truncate">{note.title}</span>
+            <FileText size={12} />{note.purpose === 'handoff' && <span className="shrink-0 text-[var(--ink-muted)]">采纳自外部交接</span>}
+            <span className="truncate">{note.title}</span>
           </button>}
           {delivery && <button tabIndex={0} id={sourceId('delivery')} type="button" aria-label={`交付物：${delivery.title}`} className={linkStyle}
             onClick={() => store().openDeliverable(project.id, delivery.id, source('delivery'))}>
@@ -187,8 +172,48 @@ export function ResumeRow({ project, origin }: { project: Project; origin?: Navi
         </div>
       )}
     </div>
-    {latest}
-  </>);
+  );
 }
 
+/** 最近一份外部交接，另起一行，不挤本人的「上次停在」。采纳后由上面的笔记链接接手，这一行收起 */
+export function HandoffRow({ project, origin }: { project: Project; origin?: NavigationOrigin }) {
+  const notes = useSandglassStore(s => s.notes);
+  const activity = useSandglassStore(s => s.activity);
+  const handoff = useMemo(() => latestHandoff({ notes, activity }, project.id), [notes, activity, project.id]);
+  if (!handoff || project.status === 'done' || project.resumeNoteId === handoff.id) return null;
+  const { id, title, agent } = handoff;
+  const store = useSandglassStore.getState;
+
+  async function adopt() {
+    const { resumeNote, resumeTaskId, resumeNoteId, resumeDeliverableId } = project;
+    await store().adoptHandoffAsResume(project.id, id);
+    const current = () => store().projects.find(p => p.id === project.id);
+    const adopted = current();
+    if (adopted?.resumeNoteId !== id) return;
+    store().showToast('已采纳为停手现场', { label: '撤销', run: () => {
+      const now = current();
+      if (now?.resumeNote !== adopted.resumeNote || now.resumeNoteId !== id) return store().showToast('停手现场已有新改动，未撤销');
+      void store().updateProject(project.id, { resumeNote, resumeTaskId, resumeNoteId, resumeDeliverableId });
+      store().showToast('已恢复原来的停手现场');
+    } });
+    document.getElementById(resumeSourceId(project.id, 'note'))?.focus({ preventScroll: true });
+  }
+
+  return (
+    <div className="flex min-w-0 items-center gap-2 px-2 text-xs text-[var(--ink-muted)]">
+      <FileText size={12} className="shrink-0" />
+      <span className="max-w-[40%] shrink-0 truncate">外部交接{agent && ` · ${agent}`}</span>
+      <button type="button" tabIndex={0} id={resumeSourceId(project.id, 'handoff')} title={title} className="min-w-0 truncate text-[var(--ink-secondary)] hover:text-[var(--accent-ink)]"
+        onClick={() => store().openNote(id, resumeSource(project, 'handoff', origin))}>{title || '打开原笔记'}</button>
+      <button type="button" tabIndex={0} className="flex h-6 shrink-0 items-center rounded-[var(--radius-sm)] px-1.5 text-[var(--accent-ink)] hover:bg-[var(--accent-soft)] motion-safe:transition motion-safe:active:scale-95"
+        onClick={() => void adopt()}>采纳为停手现场</button>
+    </div>
+  );
+}
+
+const resumeSourceId = (projectId: string, kind: string) => 'resume-' + projectId + '-' + kind;
+const resumeSource = (project: Project, kind: string, origin?: NavigationOrigin): NavigationOrigin => ({
+  label: origin?.label ?? project.title,
+  projectTarget: { ...(origin?.projectTarget?.kind === 'tab' ? origin.projectTarget : { kind: 'tab', tab: 'board', phase: 'all' }), sourceId: resumeSourceId(project.id, kind) },
+});
 const linkStyle = 'flex h-7 min-w-0 max-w-full items-center gap-1 hover:text-[var(--accent-ink)] [&>svg]:shrink-0';
