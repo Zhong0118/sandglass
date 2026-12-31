@@ -18,7 +18,11 @@ const scope = { projects: [projectId], notes: [] };
 const config = { endpoint: 'http://localhost/v1', protocol: 'chat' as const, model: 'mock' };
 const project = data.projects[0];
 const path = '/Users/private/意见.pdf';
-project.localPaths = [{ id: 'f', path, label: path, kind: 'path' }, { id: 'folder', label: '目录', path: '/dir', kind: 'folder' }];
+project.localPaths = [
+  { id: 'f', path, label: path, kind: 'path' },
+  { id: 'legacyDir', label: 'leads', path: '~/Workspace/apps/api/src/leads', kind: 'path' },
+  { id: 'folder', label: '目录', path: '/dir', kind: 'folder' },
+];
 project.deliverables[0].materialRefs = [{ id: 'f', evidence: true }];
 const [file] = materialChoices(project);
 const read = (signal = new AbortController().signal) => readMaterial(file, signal);

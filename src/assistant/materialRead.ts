@@ -10,8 +10,12 @@ export type AttachedMaterial = MaterialChoice & {
   text: string; chars: number; truncated: boolean; summary: string;
 };
 
+// 旧版 kind='path' 未区分文件与目录，无扩展名路径视为目录不列入单份文件选择。
+const isSelectableFile = (r: Project['localPaths'][number]) => r.kind === 'file' ||
+  (r.kind === 'path' && !/[\\/]$/.test(r.path) && /[^.]\.[a-z0-9]{1,10}$/i.test(r.path.split(/[\\/]/).pop() ?? ''));
+
 export function materialChoices(project: Project): MaterialChoice[] {
-  return project.localPaths.filter(r => r.kind !== 'folder').map(({ id, path, label }) => ({
+  return project.localPaths.filter(isSelectableFile).map(({ id, path, label }) => ({
     projectId: project.id, id, path,
     label: label.split(/[\\/]/).pop()?.trim() || path.split(/[\\/]/).pop() || '本地文件',
     deliverables: project.deliverables.filter(d => d.materialRefs.some(r => r.id === id)).map(d => d.title),
@@ -22,7 +26,7 @@ export function materialChoices(project: Project): MaterialChoice[] {
 export function materialKey(data: SandglassSnapshot, scope: Scope, file: MaterialChoice) {
   if (!scope.projects.includes(file.projectId)) return;
   const project = resolveScope(data, scope).projects.find(p => p.id === file.projectId);
-  if (project?.localPaths.some(r => r.id === file.id && r.path === file.path && r.kind !== 'folder')) {
+  if (project?.localPaths.some(r => r.id === file.id && r.path === file.path && isSelectableFile(r))) {
     return JSON.stringify([file.projectId, file.id, file.path]);
   }
 }
