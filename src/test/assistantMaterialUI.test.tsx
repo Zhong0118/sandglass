@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useAssistant } from '../assistant/state';
-import { saveTopic } from '../assistant/topics';
+import { historyTopic, listTopics, saveTopic } from '../assistant/topics';
 import Conversation from '../components/assistant/Conversation';
 import { runModel } from '../platform/assistantModel';
 import { inspectMaterial, type Preview } from '../platform/materials';
@@ -83,6 +83,52 @@ it('本机禁用，引用项目和检索笔记都不读文件，只显示范围�
   await act(async () => { click('发送'); });
   expect(inspect).not.toHaveBeenCalled();
   expect(run.mock.calls[0][1]).not.toContain('授权本地资料正文');
+});
+
+it('本机规则下方向键跳过本地资料，切到模型后可用键盘选中', async () => {
+  mount(false);
+  refs();
+  const search = screen.getByLabelText('查找项目或笔记');
+  const active = () => document.getElementById(search.getAttribute('aria-activedescendant') ?? '');
+  const press = (key: string) => fireEvent.keyDown(search, { key });
+  expect(active()).toHaveTextContent('论文研究');
+  press('ArrowUp');
+  expect(active()).toHaveTextContent('评审意见');
+  press('ArrowDown');
+  expect(active()).toHaveTextContent('论文研究');
+  fireEvent.change(search, { target: { value: '审稿' } });
+  expect(button(/审稿.txt/)).toBeDisabled();
+  expect(active()).toBeNull();
+  press('ArrowDown');
+  press('Enter');
+  expect(active()).toBeNull();
+  expect(screen.queryByText(/读取中/)).toBeNull();
+  press('Escape');
+  engine('AI 模型');
+  refs();
+  const list = document.getElementById('as-references')!;
+  expect(screen.getByText('本地资料 · 单份 · 仅本轮').nextElementSibling).toBe(button(/审稿.txt/));
+  expect(list).toContainElement(screen.getByText('本地资料 · 单份 · 仅本轮'));
+  fireEvent.change(screen.getByLabelText('查找项目或笔记'), { target: { value: '审稿' } });
+  await act(async () => { fireEvent.keyDown(screen.getByLabelText('查找项目或笔记'), { key: 'Enter' }); });
+  expect(inspect).toHaveBeenCalledOnce();
+});
+
+it('历史重开未保存的回答只留参考标记，不给复制', async () => {
+  mount();
+  await pick();
+  fill('概括主要观点');
+  await act(async () => { click('发送'); });
+  expect(button('复制回复')).toBeInTheDocument();
+  await act(async () => { click('接着聊并保存'); });
+  vi.mocked(listTopics).mockResolvedValueOnce([historyTopic(vi.mocked(saveTopic).mock.calls[0][0])]);
+  click('新话题');
+  await act(async () => { click('历史话题'); });
+  fireEvent.click(document.querySelector('.as-topic')!);
+  expect(screen.getByText('为保护本地资料，本轮回答未保存。')).toBeVisible();
+  expect(screen.getByText(/本轮曾参考本地资料《审稿.txt》/)).toBeVisible();
+  expect(screen.queryByText('回答完成')).toBeNull();
+  expect(screen.queryByRole('button', { name: '复制回复' })).toBeNull();
 });
 
 it('全局选文件后归属项目，预览逐字匹配首次发送，回答后清除，保存和追问不带复述', async () => {

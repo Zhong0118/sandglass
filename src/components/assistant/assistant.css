@@ -84,6 +84,12 @@ ol[aria-label="正在查证"] > .as-evidence { padding-left: 8px; }
 .as-basis summary, .as-inspect summary { display: inline-flex; align-items: center; gap: 5px; list-style: none; cursor: pointer; font-size: calc(12.5px + var(--ui-step, 0px)); color: var(--ink-muted); }
 .as-basis summary:hover { color: var(--accent-ink); }
 .as-basis[open] summary svg { rotate: 180deg; }
+/* 用过的本地资料是一条脚注，跟在依据后面 */
+.as-material { display: flex; align-items: flex-start; gap: 6px; margin-top: 12px; font-size: calc(12.5px + var(--ui-step, 0px)); line-height: 1.6; color: var(--ink-muted); }
+.as-material span { text-wrap: pretty; }
+.as-material svg { margin-top: 4px; }
+.as-refs + .as-material { margin-top: 4px; }
+.as-unsaved { color: var(--ink-muted); }
 .as-byline { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--ink-muted); opacity: 0; }
 .as-turn:is(:hover, :focus-within) .as-byline { opacity: 1; }
 @media (hover: none) { .as-byline { opacity: 1; } }
@@ -132,7 +138,7 @@ button.as-stat:hover { color: var(--accent-ink); }
 /* 输入区 */
 .as-composer { flex: none; padding: 13px 14px 10px 22px; border-top: 1px solid var(--hairline-strong); }
 .as-composer textarea { display: block; width: 100%; min-height: 23px; max-height: 120px; padding: 0; resize: none; outline: none; background: none; box-shadow: none; line-height: 1.6; font-size: calc(14px + var(--ui-step, 0px)); field-sizing: content; }
-.as-composer textarea::placeholder, .as-find::placeholder { color: var(--ink-muted); opacity: 1; }
+.as-composer textarea::placeholder, .as-search input::placeholder, .as-find::placeholder { color: var(--ink-muted); opacity: 1; }
 .as-toolbar { display: flex; align-items: center; gap: 4px; margin: 7px 0 0 -8px; min-width: 0; }
 .as-range, .as-engine { display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 28px; padding: 2px 7px; border-radius: var(--radius-sm); font-size: calc(12.5px + var(--ui-step, 0px)); color: var(--ink-muted); }
 :is(.as-range, .as-engine):not(.is-static):hover { background: var(--bg-hover); color: var(--ink-primary); }
@@ -145,14 +151,26 @@ button.as-stat:hover { color: var(--accent-ink); }
 .as-search input { outline: none; padding: 4px; color: var(--ink-primary); }
 .as-references { max-height: 192px; overflow-y: auto; overscroll-behavior: contain; }
 .as-references .sg-menu-item { height: 32px; }
+.as-references .sg-menu-item:disabled { color: var(--ink-muted); cursor: default; }
+.as-references .sg-menu-item:disabled svg { opacity: .55; }
+.as-references-label { margin-inline: 3px; padding: 8px 5px 4px; font-size: 12px; color: var(--ink-muted); }
+.as-references-label:not(:first-child) { margin-top: 6px; border-top: 1px solid var(--hairline); }
 @media (max-height: 660px) { .as-references { max-height: 128px; } }
-.as-inspect { max-height: calc(100vh - 110px); padding: 4px 6px; overflow-y: auto; overscroll-behavior: contain; font-size: 13px; }
+/* 浮层自身的边框和内边距占 22px */
+.as-inspect { max-height: calc(var(--popover-room, 100vh - 88px) - 22px); padding: 4px 6px; overflow-y: auto; overscroll-behavior: contain; font-size: 13px; }
 .as-inspect > strong { display: block; margin-bottom: 2px; }
 .as-inspect-row { display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 5px 0; border-top: 1px solid var(--hairline); }
 .as-inspect > strong + .as-inspect-row { border-top: 0; }
 .as-inspect-row > i { flex: none; width: 7px; height: 7px; border-radius: var(--radius-dot); }
 .as-inspect-row small { font-size: 12px; line-height: 1.5; color: var(--ink-muted); }
 .as-inspect-row span small { display: block; }
+/* 文件名、读取摘要、去留各一行，图标和移除按钮对齐文件名首行 */
+.as-inspect-file { align-items: flex-start; padding-block: 7px 9px; }
+.as-inspect-file > svg { flex: none; margin-top: 3px; color: var(--ink-muted); }
+.as-inspect-file b { display: block; margin-bottom: 2px; font-weight: 500; line-height: 20px; }
+.as-inspect-file small { margin-right: -39px; }
+.as-inspect-file > .as-icon { position: relative; margin-block: -5px; }
+.as-inspect-file ~ .as-inspect-row > i { margin-inline: 3px 4px; }
 .as-inspect details { padding-top: 8px; border-top: 1px solid var(--hairline); }
 /* 约定正文优先，范围靠右；多于三条时收起其余 */
 .as-inspect-memory { padding-bottom: 8px; border-top: 1px solid var(--hairline); }

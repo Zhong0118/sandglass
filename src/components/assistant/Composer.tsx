@@ -1,8 +1,8 @@
 import { materialChoices, type AttachedMaterial, type MaterialChoice } from '../../assistant/materialRead';
 import { resolveScope } from '../../domain/assistant/scope';
 import { memoryProjectLabel, type AssistantMemory } from '../../domain/assistant/memory';
-import { useRef, useState, type RefObject } from 'react';
-import { Clock, Square, ArrowUp, Plus, Check, ChevronDown, Laptop, FileText, FolderClosed, GitCompareArrows, CalendarRange, ListTree, NotebookPen, Layers3, Search, Eye, X } from 'lucide-react';
+import { Fragment, useRef, useState, type RefObject } from 'react';
+import { Clock, Square, ArrowUp, Plus, Check, ChevronDown, Laptop, FileText, FolderClosed, GitCompareArrows, CalendarRange, ListTree, NotebookPen, Layers3, Search, Eye, X, Paperclip } from 'lucide-react';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { blankScope, useAssistant, names, type Scope } from '../../assistant/state';
 import { planKinds, type PlanKind } from '../../assistant/plan';
@@ -10,7 +10,7 @@ import { isImeKey } from '../../utils/ime';
 import { ModelPicker } from './ModelSettings';
 import { AnchoredPopover } from '../AnchoredPopover';
 
-type Reference = { id: string; title?: string; hint?: string } & (
+type Reference = { id: string; title?: string; hint?: string; side?: string } & (
   { kind: 'projects' | 'notes' } | { kind: 'material'; file: MaterialChoice }
 );
 const planIcons = { project: CalendarRange, steps: ListTree, schedule: GitCompareArrows, review: NotebookPen, slots: Clock };
@@ -55,7 +55,9 @@ export function Composer({ attachment, pickMaterial, memories, stop, continuing,
   const files = menu === 'refs' ? resolveScope(useSandglassStore.getState(), scope).projects.flatMap(p =>
     materialChoices(p).map(file => ({
       kind: 'material' as const, id: JSON.stringify([p.id, file.id]), title: file.label, file,
-      hint: ['本地', memoryProjectLabel(projects, p.id), ...file.deliverables].join(' · '),
+      hint: [memoryProjectLabel(projects, p.id), ...file.deliverables].join(' · '),
+      // 只引用一个项目时项目名每行都一样，只写交付物。
+      side: scope.projects.length === 1 ? file.deliverables.join(' · ') : undefined,
     }))) : [];
   const list: Reference[] = menu === 'refs' ? [
     ...projects.filter(p => (!scope.phaseId && (!scope.taskId || task?.projectId === null)) || scope.projects.includes(p.id)).map(p => ({ kind: 'projects' as const, title: p.title, id: p.id, hint: p.groupName || '项目' })),
@@ -64,6 +66,10 @@ export function Composer({ attachment, pickMaterial, memories, stop, continuing,
   ].filter(o => o.title.toLowerCase().includes(needle) || o.kind === 'material' && o.hint.toLowerCase().includes(needle)) : [];
   const checked = (o: Reference) => o.kind === 'material'
     ? attachment?.file.projectId === o.file.projectId && attachment.file.id === o.file.id : scope[o.kind].includes(o.id);
+  // 本地资料排在最后，本机规则下只列出不可选。
+  const firstFile = list.findIndex(o => o.kind === 'material');
+  const selectable = useModel || firstFile < 0 ? list.length : firstFile;
+  const current = cursor < selectable ? cursor : -1;
   const loading = !!attachment && !attachment.material;
   function open(at: number) {
     caret.current = at;
@@ -146,34 +152,34 @@ export function Composer({ attachment, pickMaterial, memories, stop, continuing,
         })}
         <button className="sg-menu-item mt-1 w-full border-t border-[var(--hairline)]" onClick={() => open(input.current?.selectionStart ?? value.length)}><FolderClosed size={14}/>引用项目或笔记</button>
       </AnchoredPopover>
-      <AnchoredPopover anchor={anchor} open={menu === 'refs'} onClose={close} width={316} label="引用资料">
+      <AnchoredPopover anchor={anchor} open={menu === 'refs'} onClose={close} width={344} label="引用资料">
         <label className="as-search">
           <Search size={14} />
           <input className="sg-bare min-w-0 flex-1" autoFocus placeholder="查找项目或笔记" aria-label="查找项目或笔记"
-            aria-controls="as-references" aria-activedescendant={list[cursor] && 'as-option-' + cursor}
+            aria-controls="as-references" aria-activedescendant={current < 0 ? undefined : 'as-option-' + current}
             value={query} onChange={e => { setQuery(e.target.value); highlight(0); }}
             onKeyDown={e => {
               if (isImeKey(e.nativeEvent)) return;
               if (e.key === 'Escape') { e.preventDefault(); resume(); }
-              if (e.key === 'Enter' && list[cursor]) { e.preventDefault(); select(list[cursor]); }
-              if (list.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+              if (e.key === 'Enter' && current >= 0) { e.preventDefault(); select(list[current]); }
+              if (selectable && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
                 e.preventDefault();
-                const i = (cursor + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length;
+                const i = (cursor + (e.key === 'ArrowDown' ? 1 : -1) + selectable) % selectable;
                 highlight(i);
                 document.getElementById('as-option-' + i)?.scrollIntoView?.({ block: 'nearest' });
               }
             }} />
         </label>
-        {!!files.length && <p className="as-hint px-2 py-1">{useModel ? '本地资料 · 单份 · 仅本轮' : '切到自有模型后可读本地资料'}</p>}
         <div className="as-references" id="as-references">
-          {list.map((o, i) =>
-            <button key={o.kind + o.id} title={o.kind === 'material' ? o.hint + ' · 单份 · 仅本轮' : undefined} id={'as-option-' + i} className="sg-menu-item w-full" data-active={cursor === i || undefined}
+          {list.map((o, i) => <Fragment key={o.kind + o.id}>
+            {i === firstFile && <p className="as-references-label">{useModel ? '本地资料 · 单份 · 仅本轮' : '切到自有模型后可读本地资料'}</p>}
+            <button title={o.kind === 'material' ? o.hint + ' · 单份 · 仅本轮' : undefined} id={'as-option-' + i} className="sg-menu-item w-full" data-active={current === i || undefined}
               onMouseMove={() => highlight(i)} disabled={o.kind === 'material' && !useModel} aria-pressed={checked(o)} onClick={() => select(o)}>
-              {o.kind === 'projects' ? <FolderClosed size={14} /> : <FileText size={14} />}
+              {o.kind === 'projects' ? <FolderClosed size={14} /> : o.kind === 'notes' ? <FileText size={14} /> : <Paperclip size={14} />}
               <span className="min-w-0 flex-1 truncate text-left" title={o.title}>{o.title}</span>
-              <span className="max-w-36 truncate text-xs text-[var(--ink-muted)]" title={o.hint}>{o.hint}</span>
+              <span className="max-w-[42%] truncate text-xs text-[var(--ink-muted)]" title={o.hint}>{o.side ?? o.hint}</span>
               {checked(o) && <Check size={14} />}
-            </button>)}
+            </button></Fragment>)}
           {!list.length && <p className="sg-empty">没有匹配的资料</p>}
         </div>
         {!needle && !scope.projects.length && !scope.taskId && projects.length > 1 &&
@@ -187,8 +193,9 @@ export function Composer({ attachment, pickMaterial, memories, stop, continuing,
         <AnchoredPopover anchor={range} open={menu === 'range'} width={344} label={useModel ? '发送范围' : '引用范围'} onClose={() => toggle(undefined)}>
           {menu === 'range' && <div className="as-inspect">
             <strong>{useModel && !localReport ? '这次会发送' : '在本机查这些'}</strong>
-            {attachment && <div className="as-inspect-row">
-              <span className="min-w-0 flex-1 break-all">{attachment.file.label}
+            {attachment && <div className="as-inspect-row as-inspect-file">
+              <Paperclip size={14}/>
+              <span className="min-w-0 flex-1 break-words"><b>{attachment.file.label}</b>
                 <small>{attachment.material ? attachment.material.format.toUpperCase() + ' · ' + attachment.material.summary : '正在本机读取…'}</small>
                 <small>{localReport ? '本次仅在本机统计，不发送文件' : '仅本轮发送，用完即清不落盘'}</small>
               </span>
@@ -221,7 +228,7 @@ export function Composer({ attachment, pickMaterial, memories, stop, continuing,
             {removePrevious && useModel && <div className="as-inspect-row"><span className="flex-1">上轮问答<small>节选，方便接着追问</small></span>
               <button className="as-action" onClick={removePrevious}>移除上轮问答</button></div>}
             {useModel && !loading && !localReport && <details><summary>看原文，发往 {engine}<ChevronDown size={12}/></summary>
-              <p className="break-all">{prefs.config.endpoint}</p>
+              <p className="break-words">{prefs.config.endpoint}</p>
               {refs.length || scope.overview ? <p>模型最多按当前范围补查 4 次，这里是首次发送的正文</p> : null}
               <pre>{inspect()}</pre></details>}
           </div>}

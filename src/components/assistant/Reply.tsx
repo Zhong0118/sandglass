@@ -1,6 +1,6 @@
 import { Insight, type Analysis } from './Insight';
 import { memo, useMemo, useState } from 'react';
-import { ArrowUpRight, ChevronDown, Clock3, Copy, FileText, Flag, FolderClosed, NotebookPen, Package, Play, Search, SquareCheckBig, Undo2 } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, Clock3, Copy, FileText, Flag, FolderClosed, NotebookPen, Package, Paperclip, Play, Search, SquareCheckBig, Undo2 } from 'lucide-react';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { timerIsActive } from '../../platform/timerService';
 import { locate, prepareTurn } from '../../assistant/answer';
@@ -113,7 +113,9 @@ export const Reply = memo(function Reply({ restore, analysis, turn, prior, follo
     <summary>{timed ? '其他可做的 ' + (list.length - 1) + ' 项' : list.length ? '参考了 ' + list.length + ' 条记录' : '本机参考'}<ChevronDown size={13}/></summary>
     {turn.local && !list.length ? <p className="as-text">{turn.local}</p> : rows}
   </details>;
-  const text = turn.model && <div className="as-markdown"><MarkdownText file text={turn.text} cite={cite}/></div>;
+  // 历史只留问题与参考标记，查证步骤随回答一起清掉，没有可复制的内容。
+  const unsaved = !!turn.attachedMaterial && !turn.steps;
+  const text = unsaved ? <p className="as-text as-unsaved">{turn.text}</p> : turn.model && <div className="as-markdown"><MarkdownText file text={turn.text} cite={cite}/></div>;
   return <article className="as-turn">
     <h3 className="as-question">{turn.question}</h3>
     {turn.report ? <>
@@ -131,12 +133,12 @@ export const Reply = memo(function Reply({ restore, analysis, turn, prior, follo
         !turn.model && (turn.list ? <><p className="as-lead">{turn.list.heading}</p>{rows}<p className="as-foot">{turn.list.footer}</p></> :
           <><div className="as-text">{turn.text}</div>{actions && rows}</>)}
       {!checked && (turn.model || timed || !turn.list && !actions) ? basis && <div className="as-refs">{basis}{tour}</div> : <>{checked && basis}{tour}</>}
-      {!timed && <div className="as-byline">
-        <span className="truncate">{turn.model || '本机规则'}</span>
-        <time title={new Date(turn.time).toLocaleString('zh-CN')}>{new Date(turn.time).toTimeString().slice(0, 5)}</time>
-        <CopyReply turn={turn}/>
-      </div>}
     </>}
-    {turn.attachedMaterial && <p className="as-hint break-all">本轮曾参考本地资料《{turn.attachedMaterial.label}》（用完已清除，未保存正文）</p>}
+    {turn.attachedMaterial && <p className="as-material"><Paperclip size={13}/><span className="min-w-0 break-words">本轮曾参考本地资料《{turn.attachedMaterial.label}》（用完已清除，未保存正文）</span></p>}
+    {!turn.report && !timed && <div className="as-byline">
+      <span className="truncate">{turn.model || '本机规则'}</span>
+      <time title={new Date(turn.time).toLocaleString('zh-CN')}>{new Date(turn.time).toTimeString().slice(0, 5)}</time>
+      {!unsaved && <CopyReply turn={turn}/>}
+    </div>}
   </article>;
 });

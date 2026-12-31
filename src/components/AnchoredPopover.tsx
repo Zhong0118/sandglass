@@ -17,7 +17,7 @@ export function AnchoredPopover({ anchor, open, onClose, width = 260, label, ali
   children: ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; '--popover-room'?: string } | null>(null);
   const [host, setHost] = useState<HTMLElement | null>(null);
   const closeRef = useRef(onClose);
   useLayoutEffect(() => {
@@ -32,7 +32,10 @@ export function AnchoredPopover({ anchor, open, onClose, width = 260, label, ali
     const below = window.innerHeight - r.bottom;
     const left = Math.min(Math.max(8, align === 'end' ? r.right - width : r.left), window.innerWidth - width - 8);
     setHost(anchor.current.closest('dialog') ?? document.body);
-    setPos(below < 340 && r.top > below ? { left, bottom: window.innerHeight - r.top + 6 } : { left, top: r.bottom + 6 });
+    const up = below < 340 && r.top > below;
+    // 离屏幕边留 8px。内容较长的浮层按 --popover-room 自行限高
+    const room = { '--popover-room': (up ? r.top : below) - 14 + 'px' };
+    setPos(up ? { left, bottom: window.innerHeight - r.top + 6, ...room } : { left, top: r.bottom + 6, ...room });
     const outside = (e: Event) => {
       const t = e.target as Node;
       if (!panel.current?.contains(t) && !anchor.current?.contains(t)) {
