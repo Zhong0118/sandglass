@@ -98,6 +98,12 @@ export function Composer({ memories, stop, continuing, localReport, model, engin
   const summary = main ? main.title + (refs.length > 1 ? ' 等 ' + refs.length + ' 项' : '') + (search ? '，可查关联笔记' : '')
     : scope.overview === false || useModel && !scope.overview ? useModel ? '只发送问题' : '没有引用资料'
       : useModel ? '全部项目概览' : '全部项目';
+  const rule = (m: AssistantMemory) => {
+    const { scope: owner } = m;
+    const label = owner.kind === 'global' ? '全局' : memoryProjectLabel(projects, owner.projectId);
+    return <li key={m.id} title={m.text + '\n' + label}><span>{m.text}</span>
+      {owner.kind === 'project' && <i style={{ background: projects.find(p => p.id === owner.projectId)?.color }}/>}<small>{label}</small></li>;
+  };
   return <div className="as-composer">
     <textarea className="sg-bare" rows={1} aria-label="向项目助理提问" value={stop ? '' : value} readOnly={!!stop} maxLength={4000} ref={input}
       placeholder={stop ? '正在查，可以随时停下' : continuing ? '接着问' : '问' + names[prefs.animal] + '一件事，@ 引用资料'}
@@ -171,13 +177,14 @@ export function Composer({ memories, stop, continuing, localReport, model, engin
               '可按需检索关联笔记。只限所选项目，查到时向模型发送限长片段和行号，不发送全文、路径或原图' : '可按需检索所选项目的关联笔记' : '笔记范围 · 仅显式引用'}</small></span>
               <button className="as-switch" aria-label="按需检索关联笔记" aria-pressed={search} disabled={!!stop && !search}
                 onClick={() => cite({ ...scope, linkedNotes: !search })}/></div>}
-            {(memories.length > 0 || scope.skipMemories) && <div className="as-inspect-row">
-              <span className="min-w-0 flex-1">工作约定 · {scope.skipMemories ? 0 : memories.length} 条
-                {scope.skipMemories ? <small>本次不附带工作约定</small> : memories.map(m =>
-                  <small key={m.id} className="truncate" title={m.text}>{m.scope.kind === 'global' ? '全局' : memoryProjectLabel(projects, m.scope.projectId)} · {m.text}</small>)}
-              </span>
-              <button className="as-switch" role="switch" aria-label="本次附带工作约定" aria-checked={!scope.skipMemories}
-                onClick={() => cite({ ...scope, skipMemories: !scope.skipMemories })}/>
+            {(memories.length > 0 || scope.skipMemories) && <div className="as-inspect-memory">
+              <div className="as-inspect-row"><span className="flex-1">工作约定{scope.skipMemories ? <small>本次不附带，发送后自动恢复</small> : ' · ' + memories.length + ' 条'}</span>
+                <button className="as-switch" role="switch" aria-label="本次附带工作约定" aria-checked={!scope.skipMemories}
+                  onClick={() => cite({ ...scope, skipMemories: !scope.skipMemories })}/></div>
+              {!scope.skipMemories && <>
+                <ul>{memories.slice(0, 3).map(rule)}</ul>
+                {memories.length > 3 && <details><summary>其余 {memories.length - 3} 条<ChevronDown size={12}/></summary><ul>{memories.slice(3).map(rule)}</ul></details>}
+              </>}
             </div>}
             {resumePrevious && useModel && <div className="as-inspect-row"><span className="flex-1">同一服务与范围<small>默认不发送旧问答</small></span>
               <button className="as-action" onClick={resumePrevious}>沿用上文</button></div>}

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useAssistant } from '../assistant/state';
 import { readMemories, useMemoryStore } from '../assistant/memoryStore';
@@ -192,4 +192,38 @@ it('规划同时引用项目和有效笔记时保留项目约定，撤回笔记�
   rerender(panel(false));
   act(() => { useSandglassStore.setState({ notes: [] }); });
   expect(document.querySelector('pre')).not.toHaveTextContent(memory.text);
+});
+
+it('就地编辑只替换对应条目，筛选为空时有提示，停用助理后不能新增但仍可管理', async () => {
+  store().addMemory({ ...memory, scope: { kind: 'global' }, text: '先写结论' });
+  store().addMemory(memory);
+  render(<AssistantSettings/>);
+  const region = within(screen.getByRole('region', { name: '工作约定与偏好' }));
+  fireEvent.click(region.getAllByRole('button', { name: '编辑' })[1]);
+  expect(region.getByLabelText('约定正文')).toHaveValue('先写结论');
+  expect(region.getByText(memory.text).compareDocumentPosition(region.getByLabelText('约定正文'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  // 操作别的条目不打断正在写的内容。
+  fill('约定正文', '先写结论，再写依据');
+  fireEvent.click(region.getByRole('switch', { name: '启用约定 · ' + memory.text }));
+  expect(region.getByLabelText('约定正文')).toHaveValue('先写结论，再写依据');
+  click('取消');
+  expect(region.getAllByRole('button', { name: '编辑' })[1]).toHaveFocus();
+  fireEvent.click(region.getByRole('combobox', { name: '筛选工作约定' }));
+  fireEvent.click((await screen.findAllByRole('option')).at(-1)!);
+  expect(region.getByText('这个范围还没有工作约定')).toBeInTheDocument();
+  act(() => { useAssistant.getState().update({ mode: 'off' }); });
+  expect(region.queryByRole('button', { name: '新增约定' })).toBeNull();
+  expect(region.getByRole('button', { name: '清空全部约定' })).toBeInTheDocument();
+});
+
+it('眼睛浮层先列三条约定，其余收起，临时关闭时说明会恢复', () => {
+  for (const text of ['一', '二', '三', '四', '五']) store().addMemory({ ...memory, text: '约定' + text });
+  connect();
+  click('查看发送内容');
+  const rest = screen.getByText(/其余 2 条/).closest('details')!;
+  expect(rest).not.toHaveAttribute('open');
+  expect(within(rest).getAllByRole('listitem', { hidden: true })).toHaveLength(2);
+  fireEvent.click(screen.getByRole('switch', { name: '本次附带工作约定' }));
+  expect(screen.getByText('本次不附带，发送后自动恢复')).toBeInTheDocument();
+  expect(screen.queryByText('约定一')).toBeNull();
 });
