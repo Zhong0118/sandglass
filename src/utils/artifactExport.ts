@@ -49,6 +49,15 @@ export function deliveryMarkdown(record: DeliveryRecord) {
   return ['## 交付清单', '', ...deliveryLines(record, false, true).map(line => '- ' + line)].join('\n');
 }
 
+export function projectForAiReport(project: Project, notes: NoteItem[]): Project {
+  // 历史验收单另存了当时的笔记标题。只裁剪外发副本，保留本人汇报原样。
+  const hidden = new Set(notes.filter(n => n.private).map(n => n.id));
+  const deliverables = project.deliverables.map(d => ({
+    ...d, records: d.records?.map(r => ({ ...r, notes: r.notes.filter(n => !hidden.has(n.id)) })),
+  }));
+  return { ...project, deliverables };
+}
+
 export function buildProjectPhaseReportMarkdown(
   project: Project,
   tasks: Task[],

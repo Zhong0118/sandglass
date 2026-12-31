@@ -12,6 +12,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { getMcpPrompt, MCP_PROMPTS, MCP_RESOURCES } from '../src/domain/agentMcp';
 import { runAgentRead } from '../src/domain/agentApi';
 import { AGENT_INSTRUCTIONS, AGENT_TOOLS, AGENT_WRITE_METHODS } from '../src/domain/agentTools';
 import { normalizeSnapshot } from '../src/data/normalize';
@@ -135,19 +136,40 @@ async function onMessage(msg: { id?: number | string; method?: string; params?: 
   const { id, method, params = {} } = msg;
   if (id === undefined) return; // 通知，不用回
   const reply = (result: unknown) => send({ jsonrpc: '2.0', id, result });
+  const error = (code: number, message: string) => send({ jsonrpc: '2.0', id, error: { code, message } });
   switch (method) {
     case 'initialize': {
       const info = params.clientInfo as { name?: unknown } | undefined;
       client = typeof info?.name === 'string' ? info.name.slice(0, 80) : undefined;
       return reply({
         protocolVersion: typeof params.protocolVersion === 'string' ? params.protocolVersion : '2025-06-18',
-        capabilities: { tools: {} },
+        capabilities: { tools: {}, resources: {}, prompts: {} },
         serverInfo: { name: 'sandglass', title: '流沙 · Sandglass', version: __APP_VERSION__ },
         instructions: AGENT_INSTRUCTIONS,
       });
     }
     case 'ping':
       return reply({});
+    case 'resources/list':
+      return reply({ resources: MCP_RESOURCES.map(({ resource }) => resource) });
+    case 'resources/read': {
+      const entry = MCP_RESOURCES.find(({ resource }) => resource.uri === params?.uri);
+      if (!entry) return error(-32602, '请指定已登记的资源 URI');
+      const { resource: { uri, mimeType }, tool, args } = entry;
+      try {
+        const { data, note } = await runTool(tool, args);
+        const text = JSON.stringify(note ? { ...data as object, _offlineSnapshot: true, _note: note } : data);
+        return reply({ contents: [{ uri, mimeType, text }] });
+      } catch (err) {
+        return error(-32000, err instanceof Error ? err.message : String(err));
+      }
+    }
+    case 'prompts/list':
+      return reply({ prompts: MCP_PROMPTS });
+    case 'prompts/get': {
+      const prompt = getMcpPrompt(params?.name, params?.arguments);
+      return prompt ? reply(prompt) : error(-32602, '请指定已登记的提示词，参数须为不超过 200 字的字符串');
+    }
     case 'tools/list':
       return reply({ tools: TOOLS });
     case 'tools/call': {
@@ -162,7 +184,7 @@ async function onMessage(msg: { id?: number | string; method?: string; params?: 
       }
     }
     default:
-      return send({ jsonrpc: '2.0', id, error: { code: -32601, message: `Method not found: ${method}` } });
+      return error(-32601, `Method not found: ${method}`);
   }
 }
 

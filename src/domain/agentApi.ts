@@ -17,7 +17,7 @@ import { deliverableMaterials, deliverableNotes, isNoteEvidence } from './delive
 import { currentDeliverables, deliveryConfirmations } from './delivery';
 import { isoDateOfTs, shiftIso, todayIso } from '../utils/date';
 import { computeWeeklyReport, weekStartOf, weeklyReportMarkdown } from '../utils/weeklyReport';
-import { buildProjectPhaseReportMarkdown } from '../utils/artifactExport';
+import { buildProjectPhaseReportMarkdown, projectForAiReport } from '../utils/artifactExport';
 
 export class AgentInputError extends Error {}
 
@@ -463,12 +463,7 @@ export function getReport(s: SandglassSnapshot, a: Record<string, unknown>, now 
     const phaseRef = str(a.phase_id, 'phase_id', { max: 200 });
     const ms = phaseRef ? findPhase(p, phaseRef) : null;
     if (a.include_links !== undefined && typeof a.include_links !== 'boolean') throw new AgentInputError('include_links 必须是布尔值');
-    // 历史验收单另存了当时的笔记标题。只裁剪外发副本，保留本人汇报原样。
-    const hidden = new Set(s.notes.filter(n => n.private).map(n => n.id));
-    const deliverables = p.deliverables.map(d => ({
-      ...d, records: d.records?.map(r => ({ ...r, notes: r.notes.filter(n => !hidden.has(n.id)) })),
-    }));
-    const markdown = buildProjectPhaseReportMarkdown({ ...p, deliverables }, s.tasks, s.focusSessions, ms?.id ?? null, notes, a.include_links === true);
+    const markdown = buildProjectPhaseReportMarkdown(projectForAiReport(p, s.notes), s.tasks, s.focusSessions, ms?.id ?? null, notes, a.include_links === true);
     return { kind: 'project', project: p.title, phase: ms ? phaseName(ms.title) : null, markdown };
   }
   throw new AgentInputError('kind 只能是 week（周报）或 project（项目 / 阶段汇报）');

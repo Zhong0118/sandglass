@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
-import { CalendarDays, Check, X } from 'lucide-react';
+import { CalendarDays, Check, ClipboardCopy, X } from 'lucide-react';
 import { DatePickButton } from './DateField';
 import { TriageTaskRow } from './TriageTaskRow';
 import { Dialog } from './Dialog';
 import { isOverdue, liveTasks } from '../domain/projectStatus';
 import type { Task } from '../domain/types';
 import { useSandglassStore } from '../store/useSandglassStore';
+import { copyAiPrompt } from '../platform/copyAiPrompt';
+import { buildOverdueTriageAiPrompt } from '../utils/aiCopyPrompts';
 import { daysFromToday, getWeekDates, shiftIso, todayIso } from '../utils/date';
 
 const PAGE_SIZE = 50;
@@ -78,6 +80,12 @@ export function OverdueTriageDialog() {
               每一项决定一下：今天做、改到哪天、去掉截止日，或者其实已经做完了。
             </p>
           </div>
+          {triage && allIds.length > 0 && (
+            <button type="button" className={`${quick} ml-auto flex shrink-0 items-center gap-1.5 text-[var(--ink-secondary)]`}
+              onClick={() => void copyAiPrompt('逾期整理', `overdue-${today}-ai.md`, buildOverdueTriageAiPrompt(triage.groups, today))}>
+              <ClipboardCopy size={13} aria-hidden="true" />复制给 AI
+            </button>
+          )}
           <button type="button" onClick={close} aria-label="关闭弹窗">
             <X size={16} />
           </button>

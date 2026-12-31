@@ -1,13 +1,15 @@
 import { useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Copy, Download } from 'lucide-react';
+import { ClipboardCopy, Copy, Download } from 'lucide-react';
 import { GradeBadge } from '../../components/Grade';
 import { MoodIcon } from '../../components/Mood';
 import { PageAction } from '../../components/PageHeaderSlots';
 import { layerTitle, MOTIFS } from '../../domain/motifs';
 import { reviewRange } from '../../domain/reviewRange';
 import { useTodayStats } from '../../hooks/useTodayStats';
+import { copyAiPrompt } from '../../platform/copyAiPrompt';
+import { buildWeeklyReportAiPrompt } from '../../utils/aiCopyPrompts';
 import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { formatHoursShort, shiftIso, weekdayShort } from '../../utils/date';
@@ -15,6 +17,8 @@ import { computeWeeklyReport, weeklyReportMarkdown } from '../../utils/weeklyRep
 import { RangeLayerCard, StrataBar } from './RangeLayerCard';
 import { WeekAttention } from './WeekAttention';
 import { ReviewExportMenu } from './ReviewExportMenu';
+
+const copyButton = 'flex h-7 items-center gap-1.5 rounded-[var(--radius-btn)] border border-[var(--hairline-strong)] px-2.5 text-xs text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]';
 
 /** 复盘 · 周：一天一格（点一格进「日」），下面是排好版的周报，右边本周沙层 */
 export function ReviewWeek({ start, today }: { start: string; today: string }) {
@@ -43,6 +47,11 @@ export function ReviewWeek({ start, today }: { start: string; today: string }) {
   const markdown = weeklyReportMarkdown(report, { mood: settings.weeklyReportMood });
   const fileName = `sandglass-weekly-${start}.md`;
 
+  function copyForAi() {
+    const visible = computeWeeklyReport({ projects, tasks, focusSessions, notes: notes.filter(n => !n.private), dailyReviews, dayGrades }, start, today);
+    const facts = weeklyReportMarkdown(visible, { mood: settings.weeklyReportMood });
+    void copyAiPrompt('周报', `sandglass-weekly-${start}-ai.md`, buildWeeklyReportAiPrompt(facts, visible.weekNumber, `${start} – ${end}`));
+  }
   async function copy() {
     try {
       await navigator.clipboard.writeText(markdown);
@@ -61,6 +70,7 @@ export function ReviewWeek({ start, today }: { start: string; today: string }) {
     <>
       <PageAction><ReviewExportMenu items={[
         { icon: Copy, label: '复制周报（Markdown）', run: () => void copy() },
+        { icon: ClipboardCopy, label: '复制给 AI（提示词）', run: copyForAi },
         { icon: Download, label: '保存周报（.md）', run: () => void save() },
       ]} /></PageAction>
       <div className="@container">
@@ -96,8 +106,11 @@ export function ReviewWeek({ start, today }: { start: string; today: string }) {
                   <input type="checkbox" className="h-3.5 w-3.5 accent-[var(--accent)]" checked={settings.weeklyReportMood} onChange={(e) => void updateSettings({ weeklyReportMood: e.target.checked })} />
                   带上心情
                 </label>
-                <button type="button" onClick={() => void copy()} className="flex h-7 items-center gap-1.5 rounded-[var(--radius-btn)] border border-[var(--hairline-strong)] px-2.5 text-xs text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]">
+                <button type="button" onClick={() => void copy()} className={copyButton}>
                   <Copy size={12} aria-hidden="true" />复制
+                </button>
+                <button type="button" onClick={copyForAi} className={copyButton}>
+                  <ClipboardCopy size={12} aria-hidden="true" />复制给 AI
                 </button>
               </div>
               <div className="sg-prose min-w-0 text-[13px]">

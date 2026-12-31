@@ -398,12 +398,15 @@ it('概览的日周月手记都能换一句，换句不重读数据，空白月�
   mac();
   await setDevice({ enabled: true, keys: true, clicks: true, scroll: true, travel: true });
   useDevice.setState({ range: { date: '2024-02-29', scope: 'day' } });
-  invoke.mockResolvedValue({ '2024-02-29': day, '2024-02-28': day });
-  render(<ScreenTimeView/>);
+  invoke.mockImplementation(async command => command === 'screen_read' ? { '2024-02-29': day, '2024-02-28': day } : {});
   const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
   for (const period of ['日', '周', '月']) {
-    if (period !== '日') press(period);
-    const note = await screen.findByLabelText('流沙手记');
+    // 手记出现时应用图标可能还未请求。等本期读取和挂载副作用都完成再计数。
+    await act(async () => {
+      if (period === '日') render(<ScreenTimeView/>);
+      else press(period);
+    });
+    const note = screen.getByLabelText('流沙手记');
     const before = note.textContent;
     const reads = invoke.mock.calls.length;
     press('换一句');

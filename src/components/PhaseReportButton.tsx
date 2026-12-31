@@ -1,7 +1,9 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { ClipboardCopy, X } from 'lucide-react';
 import type { Project } from '../domain/types';
 import { useSandglassStore } from '../store/useSandglassStore';
+import { copyAiPrompt } from '../platform/copyAiPrompt';
+import { buildPhaseReportAiPrompt } from '../utils/aiCopyPrompts';
 import { buildProjectPhaseReportMarkdown } from '../utils/artifactExport';
 import { Dialog } from './Dialog';
 import { desktopBridge } from '../platform/desktop';
@@ -41,12 +43,19 @@ export function PhaseReportDialog({ project, milestoneId, close }: { project: Pr
     close();
   }
   const title = milestoneId ? '阶段汇报' : '项目汇报';
+  async function copyForAi() {
+    const prompt = buildPhaseReportAiPrompt(project, tasks, focusSessions, milestoneId, notes, links);
+    if (await copyAiPrompt(title, `report-${milestoneId ?? project.id}-ai.md`, prompt)) close();
+  }
   return <Dialog open containFocus onClose={close} size="md" ariaLabel={title}>
     <header className="flex items-center justify-between px-5 pt-4"><h2 className="sg-section-title">{title}</h2>
       <button type="button" tabIndex={0} onClick={close} aria-label="关闭汇报"><X size={16}/></button></header>
     <label className="flex items-center gap-2 px-5 py-3 text-xs"><input autoFocus type="checkbox" tabIndex={0} checked={links} onChange={e => setLinks(e.target.checked)}/>附上网页链接</label>
     <pre className="mx-5 min-h-0 overflow-y-auto whitespace-pre-wrap break-words rounded-[var(--radius-md)] bg-[var(--bg-elevated)] p-3 text-xs leading-relaxed">{markdown}</pre>
     <footer className="flex justify-end gap-3 px-5 py-3 text-xs"><button type="button" tabIndex={0} onClick={close}>关闭</button>
+      <button type="button" tabIndex={0} className="flex items-center gap-1.5 rounded-[var(--radius-btn)] px-2 py-1.5 text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]" onClick={() => void copyForAi()}>
+        <ClipboardCopy size={13} aria-hidden="true"/>复制给 AI
+      </button>
       <button type="button" tabIndex={0} className="px-btn-primary rounded-[var(--radius-btn)] bg-[var(--accent)] px-3 py-1.5" onClick={() => void copy()}>复制汇报</button></footer>
   </Dialog>;
 }

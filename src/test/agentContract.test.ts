@@ -9,6 +9,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { modelMaterials, prepareTurn } from '../assistant/answer';
 import { reportFor } from '../assistant/insights';
 import { AgentInputError, runAgentRead } from '../domain/agentApi';
+import { MCP_PROMPTS, MCP_RESOURCES } from '../domain/agentMcp';
 import { AGENT_READ_METHODS, AGENT_TOOLS, AGENT_WRITE_METHODS } from '../domain/agentTools';
 import { handleAgentRequest } from '../platform/agentService';
 import { useSandglassStore } from '../store/useSandglassStore';
@@ -60,7 +61,7 @@ function call(name: string, args: object = {}): Request {
   return { method: 'tools/call', params: { name, arguments: args } };
 }
 
-async function bridge(requests: Request[]) {
+async function rpc(requests: Request[]) {
   const run = promisify(execFile)(process.execPath, ['dist-mcp/sandglass-mcp.mjs', '--data-dir', dir], {
     env: { ...process.env, SANDGLASS_MCP_LIVE_ONLY: '0' }, timeout: 10_000,
   });
@@ -69,12 +70,21 @@ async function bridge(requests: Request[]) {
   // 各次查询独立完成，按 JSON-RPC id 对齐。
   const rows = stdout.trim().split('\n').map(line => JSON.parse(line)).sort((a, b) => a.id - b.id);
   expect(rows.map(row => row.id)).toEqual(requests.map((_, id) => id));
-  return rows.map(row => row.result);
+  return rows;
+}
+
+async function bridge(requests: Request[]) {
+  return (await rpc(requests)).map(row => {
+    expect(row.error).toBeUndefined();
+    return row.result;
+  });
 }
 
 it('所有工具保留契约中的名称、读写分类、必填参数、类型和嵌套枚举', async () => {
   const [hello, list] = await bridge([{ method: 'initialize', params: { protocolVersion: '2024-11-05' } }, { method: 'tools/list' }]);
   expect(hello).toMatchObject({ protocolVersion: '2024-11-05', serverInfo: { name: 'sandglass', version: __APP_VERSION__ } });
+  expect(hello.capabilities).toEqual({ tools: {}, resources: {}, prompts: {} });
+  expect(list.tools).toHaveLength(28);
   expect(hello.instructions).toContain('先读后写');
   expect([...AGENT_READ_METHODS].sort()).toEqual(Object.keys(reads).sort());
   expect([...AGENT_WRITE_METHODS].sort()).toEqual([...writes].sort());
@@ -83,6 +93,62 @@ it('所有工具保留契约中的名称、读写分类、必填参数、类型�
   const published = Object.fromEntries(AGENT_TOOLS.map(({ name, inputSchema }) => [name, inputSchema]));
   const contract = JSON.stringify(published, (key, v) => key === 'description' && typeof v === 'string' ? undefined : v);
   expect(JSON.parse(contract)).toEqual(schemas);
+});
+
+const resourceReads = ['sandglass://today', 'sandglass://weekly-report'].map(uri => ({ method: 'resources/read', params: { uri } }));
+
+async function checkResources(offline: boolean) {
+  const results = await bridge(resourceReads);
+  expect(JSON.stringify(results)).not.toMatch(/hidden-id|隐藏评审|隐藏正文|隐藏旧标题/);
+  const [today, week] = results.map(({ contents }, i) => {
+    expect(contents).toEqual([{ uri: resourceReads[i].params.uri, mimeType: 'application/json', text: expect.any(String) }]);
+    const facts = JSON.parse(contents[0].text);
+    if (offline) expect(facts).toMatchObject({ _offlineSnapshot: true, _note: expect.stringContaining('只读') });
+    else expect(facts).not.toHaveProperty('_offlineSnapshot');
+    return facts;
+  });
+  expect(today.todo).toContainEqual(expect.objectContaining({ id: child.id }));
+  if (offline) expect(today).not.toHaveProperty('timer');
+  else expect(today.timer.state).toBe('idle');
+  expect(week).toMatchObject(runAgentRead(data, 'get_report', { kind: 'week' }) as object);
+}
+
+it('只读资源和交接模板可独立发现，模板只插入该流程声明的可选参数', async () => {
+  const flows = [
+    { name: 'handoff_start', args: { project: '项目甲' }, step: 'latestHandoff' },
+    { name: 'handoff_finish', args: { project: '项目乙', task: '核对表头' }, step: 'update_subtask' },
+    { name: 'delivery_self_check', args: { project: '项目丙', deliverable: '评审表' }, step: 'list_deliverables' },
+    { name: 'weekly_report_rewrite', args: { audience: '导师' }, step: 'get_report' },
+  ];
+  const [resources, prompts, ...results] = await bridge([
+    { method: 'resources/list' }, { method: 'prompts/list' },
+    ...flows.map(({ name, args }) => ({ method: 'prompts/get', params: { name, arguments: { ...args, extra: '无关内容' } } })),
+    ...flows.map(({ name }) => ({ method: 'prompts/get', params: { name } })),
+  ]);
+  expect(resources.resources).toEqual(MCP_RESOURCES.map(r => r.resource));
+  expect(resources.resources.map((r: { uri: string }) => r.uri)).toEqual(resourceReads.map(r => r.params.uri));
+  expect(prompts.prompts).toEqual(MCP_PROMPTS);
+  expect(prompts.prompts).toHaveLength(4);
+  flows.forEach(({ name, args, step }, i) => {
+    const prompt = prompts.prompts[i];
+    expect(prompt).toMatchObject({ name, arguments: Object.keys(args).map(name => ({ name, required: false })) });
+    expect(results[i]).toEqual({ description: prompt.description, messages: [{ role: 'user', content: { type: 'text', text: expect.any(String) } }] });
+    const text = results[i].messages[0].content.text;
+    for (const part of [...Object.values(args), step, '先读后写', 'board_status: "review"', 'status: "review"', '不传 delivered',
+      'purpose: "handoff"', '不覆盖本人停手现场或手写复盘', '不调用 focus', '机器耗时']) expect(text).toContain(part);
+    expect(text).not.toContain('无关内容');
+    expect(results[i + flows.length].messages[0].content.text).toContain(step);
+  });
+});
+
+it('未知资源、未知模板和非法参数返回 JSON-RPC 无效参数错误', async () => {
+  const invalid = [
+    ...[undefined, 123, 'sandglass://other'].map(uri => ({ method: 'resources/read', params: { uri } })),
+    ...[undefined, 'missing', 1].map(name => ({ method: 'prompts/get', params: { name } })),
+    ...[null, [], 1, 'x', { project: false }, { project: '字'.repeat(201) }].map(args =>
+      ({ method: 'prompts/get', params: { name: 'handoff_start', arguments: args } })),
+  ];
+  for (const row of await rpc(invalid)) expect(row).toMatchObject({ error: { code: -32602 } });
 });
 
 it('搜索可按同名项目的 ID、阶段和日期交叉筛选，拒绝歧义和非法参数', () => {
@@ -241,6 +307,7 @@ it('在线经过应用的读取入口，旧调用省略日期，确认请求不�
     const rows = await bridge([...queries, call('delete_task', { task_id: 'child' })]);
     const confirmation = rows.pop();
     await checkFacts(rows, false);
+    await checkResources(false);
     await checkHidden(false);
     expect(useSandglassStore.getState().notes).toEqual(data.notes);
     expect(useSandglassStore.getState().pendingDeliveries).toHaveLength(0);
@@ -291,6 +358,10 @@ it('离线时所有写入工具均拒写，撤权后读写均拒绝', async () =
     expect(result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('写入需要') }] });
   }
   writeFileSync(access, 'disabled');
+  for (const row of await rpc(resourceReads)) {
+    expect(row).toMatchObject({ error: { code: -32000, message: expect.stringContaining('关着') } });
+    expect(row).not.toHaveProperty('result');
+  }
   for (const result of await bridge([...queries, ...writes.map(name => call(name))])) {
     expect(result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('关着') }] });
   }
@@ -314,6 +385,7 @@ it.runIf(sqlite || existsSync('/usr/bin/sqlite3'))('离线时所有读取工具�
   const before = readFileSync(dbPath);
   writeFileSync(join(dir, 'agent-access'), 'enabled');
   await checkFacts(await bridge(queries), true);
+  await checkResources(true);
   await checkHidden(true);
   expect(readFileSync(dbPath)).toEqual(before);
 });
