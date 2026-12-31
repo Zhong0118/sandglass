@@ -1,7 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { CalendarClock, ListPlus, Sunrise, Sunset, type LucideIcon } from 'lucide-react';
 import { useProactiveStore } from '../../assistant/proactiveStore';
-import { nextProactiveCheck } from '../../domain/assistant/proactive';
+import { nextProactiveCheck, type ProactiveKind, type ProactiveSuggestion } from '../../domain/assistant/proactive';
+import { useMainLeft } from '../../hooks/useMainLeft';
 import { useSandglassStore } from '../../store/useSandglassStore';
+import './proactive.css';
 
 const blocked = () => document.hidden || !!document.querySelector('[aria-modal="true"], dialog[open]');
 
@@ -73,15 +76,31 @@ export function ProactiveBanner({ enabled, quiet, full, visible }: {
       data.jumpTo('today');
     }
   }
-  return <aside aria-label="场景轻提醒" className="sg-l1 fixed bottom-5 left-1/2 z-40 flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 text-[13px]">
-    <div role="status" className="min-w-0">
-      <strong className="font-semibold">{active.title}</strong>
-      <div className="mt-0.5 text-[var(--ink-secondary)]">{active.summary}</div>
-    </div>
-    <div className="flex items-center gap-3">
-      <button type="button" className="px-btn-primary rounded-[var(--radius-btn)] bg-[var(--accent)] px-3 py-1.5" onClick={accept}>{active.actionLabel}</button>
-      <button type="button" className="sg-link" title="30 分钟后提醒" onClick={() => snoozeActive()}>稍后</button>
-      <button type="button" className="sg-link" title="今天不再提醒此类事项" onClick={dismissActive}>忽略</button>
+  return <Nudge suggestion={active} accept={accept} snooze={() => snoozeActive()} dismiss={dismissActive} />;
+}
+
+const icons: Record<ProactiveKind, LucideIcon> = { startDay: Sunrise, followUp: CalendarClock, afterFocus: ListPlus, endDay: Sunset };
+
+function Nudge({ suggestion, accept, snooze, dismiss }: {
+  suggestion: ProactiveSuggestion; accept: () => void; snooze: () => void; dismiss: () => void;
+}) {
+  const calm = useSandglassStore(s => s.view === 'today' && s.settings.homeMode === 'calm');
+  const still = useSandglassStore(s => s.settings.motion === 'reduce');
+  const left = useMainLeft();
+  const Icon = icons[suggestion.kind];
+  // 停靠时让内容区、操作反馈和更新提示一起上移，见 --dock-room。
+  useLayoutEffect(() => {
+    if (calm) return;
+    document.documentElement.toggleAttribute('data-nudge', true);
+    return () => { document.documentElement.toggleAttribute('data-nudge', false); };
+  }, [calm]);
+  return <aside aria-label="场景轻提醒" className="sg-nudge" data-calm={calm || undefined} data-still={still || undefined} style={calm ? undefined : { left }}>
+    <Icon size={15} aria-hidden="true" />
+    <div role="status" className="sg-nudge-text"><strong>{suggestion.title}</strong><span>{suggestion.summary}</span></div>
+    <div className="sg-nudge-actions">
+      <button type="button" onClick={accept}>{suggestion.actionLabel}</button>
+      <button type="button" title="30 分钟后提醒" onClick={snooze}>稍后</button>
+      <button type="button" title="今天不再提醒此类事项" onClick={dismiss}>忽略</button>
     </div>
   </aside>;
 }

@@ -457,7 +457,7 @@ export default function App() {
               initial={{ opacity: 0, y: 16, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 12, scale: 0.96 }}
-              className="fixed bottom-6 left-1/2 z-[70] -translate-x-1/2 rounded-[var(--radius-md)] px-4 py-2 text-xs font-semibold"
+              className="fixed bottom-[calc(24px+var(--dock-room,0px))] left-1/2 z-[70] -translate-x-1/2 rounded-[var(--radius-md)] px-4 py-2 text-xs font-semibold"
               style={{ background: 'var(--bg-chamber)', color: 'var(--ink-on-dark)', boxShadow: 'var(--shadow-float)' }}
             >
               {saveError ? <div role="alert" className="flex items-center gap-3">
@@ -867,7 +867,7 @@ export default function App() {
 
           {/* Active View Canvas */}
           <PageHeaderSlotsContext.Provider value={headerSlots}>
-          <main className={immersive ? 'min-h-0 flex-1 overflow-hidden' : 'min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-1'}>
+          <main className={immersive ? 'min-h-0 flex-1 overflow-hidden' : 'mb-[var(--dock-room,0px)] min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-1'}>
             {/* 后台 WebKit 会暂停动画，换页不等待旧视图退出。 */}
             <motion.div
               key={`${view}-${today}`}

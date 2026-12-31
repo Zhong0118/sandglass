@@ -541,7 +541,7 @@ export function SettingsView() {
         />
       </Section>
 
-      <Section title="项目助理" hint="只在你提问时工作。模型配置与外部 MCP 授权相互独立。">
+      <Section title="项目助理" hint="默认只在你提问时工作。模型配置与外部 MCP 授权相互独立。">
         <AssistantSettings />
       </Section>
 

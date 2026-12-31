@@ -1,0 +1,41 @@
+/* 场景轻提醒。启动就可能出现，不和按需加载的 assistant.css 放在一起。 */
+:root[data-nudge] { --dock-room: calc(48px + var(--ui-step, 0px) * 3); }
+
+/* 平时是主内容区底部的一条纸边，内容区让出同样的高度，不盖住任何内容。右侧留给悬浮形象 */
+.sg-nudge {
+  position: fixed; z-index: 29; right: 0; bottom: 0;
+  display: flex; align-items: center; gap: 10px;
+  height: var(--dock-room); padding: 0 104px 0 24px;
+  background: var(--bg-surface); border-top: 1px solid var(--hairline-strong);
+  font-size: calc(13px + var(--ui-step, 0px)); line-height: 1.45;
+}
+.sg-nudge > svg { flex: none; color: var(--accent-ink); }
+.sg-nudge-text { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.sg-nudge-text strong { flex: none; font-weight: 600; color: var(--ink-primary); }
+.sg-nudge-text span { color: var(--ink-secondary); text-wrap: pretty; }
+.sg-nudge-actions { display: flex; flex: none; align-items: center; gap: 2px; margin-left: 6px; }
+.sg-nudge-actions button { padding: 3px 8px; border-radius: var(--radius-btn); white-space: nowrap; color: var(--ink-muted); }
+.sg-nudge-actions button:hover { background: var(--bg-hover); color: var(--ink-primary); }
+.sg-nudge-actions button:first-child { margin-right: 4px; padding-inline: 10px; font-weight: 500; background: var(--accent-soft); color: var(--accent-ink); }
+.sg-nudge-actions button:first-child:hover { background: var(--accent-soft-hover); }
+
+/* 意境态没有侧栏，底部是今天的三个数，换成右上角留白处的一张小笺 */
+.sg-nudge[data-calm] {
+  inset: 64px 24px auto auto; width: 304px; height: auto; padding: 12px 14px 10px;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 8px 9px;
+  border: 1px solid var(--hairline-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-card);
+}
+.sg-nudge[data-calm] > svg { margin-top: 2px; }
+.sg-nudge[data-calm] .sg-nudge-text { display: grid; gap: 2px; }
+.sg-nudge[data-calm] .sg-nudge-actions { grid-column: 2; margin-left: 0; }
+
+/* 设置里的四个子开关：缩进一级，用一条细线挂在总开关下面 */
+.sg-nudge-kinds { margin: -2px 0 14px 2px; padding-left: 16px; border-left: 1px solid var(--hairline-strong); }
+.sg-nudge-kinds > div { display: flex; align-items: center; gap: 4px 16px; padding: 6px 0; font-size: calc(13px + var(--ui-step, 0px)); }
+.sg-nudge-kinds b { flex: none; width: 7em; font-weight: 400; color: var(--ink-secondary); }
+.sg-nudge-kinds small { flex: 1; min-width: 0; font-size: calc(12px + var(--ui-step, 0px)); color: var(--ink-muted); }
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes sg-nudge-in { from { opacity: 0; translate: 0 8px; } }
+  .sg-nudge:not([data-still]) { animation: sg-nudge-in var(--dur-slow) var(--ease-theme); }
+}

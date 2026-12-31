@@ -52,10 +52,10 @@ export function PhaseReportDialog({ project, milestoneId, close }: { project: Pr
       <button type="button" tabIndex={0} onClick={close} aria-label="关闭汇报"><X size={16}/></button></header>
     <label className="flex items-center gap-2 px-5 py-3 text-xs"><input autoFocus type="checkbox" tabIndex={0} checked={links} onChange={e => setLinks(e.target.checked)}/>附上网页链接</label>
     <pre className="mx-5 min-h-0 overflow-y-auto whitespace-pre-wrap break-words rounded-[var(--radius-md)] bg-[var(--bg-elevated)] p-3 text-xs leading-relaxed">{markdown}</pre>
-    <footer className="flex justify-end gap-3 px-5 py-3 text-xs"><button type="button" tabIndex={0} onClick={close}>关闭</button>
-      <button type="button" tabIndex={0} className="flex items-center gap-1.5 rounded-[var(--radius-btn)] px-2 py-1.5 text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]" onClick={() => void copyForAi()}>
+    <footer className="flex items-center justify-end gap-2 px-5 py-3 text-xs"><button type="button" tabIndex={0} className="h-[30px] rounded-[var(--radius-btn)] px-2.5 text-[var(--ink-muted)] hover:bg-[var(--bg-hover)]" onClick={close}>关闭</button>
+      <button type="button" tabIndex={0} className="flex h-[30px] items-center gap-1.5 rounded-[var(--radius-btn)] border border-[var(--hairline-strong)] px-2.5 text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]" onClick={() => void copyForAi()}>
         <ClipboardCopy size={13} aria-hidden="true"/>复制给 AI
       </button>
-      <button type="button" tabIndex={0} className="px-btn-primary rounded-[var(--radius-btn)] bg-[var(--accent)] px-3 py-1.5" onClick={() => void copy()}>复制汇报</button></footer>
+      <button type="button" tabIndex={0} className="px-btn-primary h-[30px] rounded-[var(--radius-btn)] bg-[var(--accent)] px-3" onClick={() => void copy()}>复制汇报</button></footer>
   </Dialog>;
 }

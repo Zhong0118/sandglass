@@ -186,6 +186,21 @@ it('专注汇总稍后跨重启时剔除已经处理的事项，在准确到点�
   expect(vi.getTimerCount()).toBe(1);
 });
 
+it('平时停靠底部并让内容区让位，意境态改为右上小笺，收起后恢复', () => {
+  enable();
+  render(<AssistantHost />);
+  const root = document.documentElement;
+  expect(root).toHaveAttribute('data-nudge');
+  expect(banner()).not.toHaveAttribute('data-calm');
+  act(() => useSandglassStore.setState({ view: 'today', settings: { ...settings, homeMode: 'calm' } }));
+  expect(root).not.toHaveAttribute('data-nudge');
+  expect(banner()).toHaveAttribute('data-calm');
+  act(() => useSandglassStore.setState({ view: 'projects' }));
+  expect(root).toHaveAttribute('data-nudge');
+  fireEvent.click(screen.getByText('忽略'));
+  expect(root).not.toHaveAttribute('data-nudge');
+});
+
 it('到达收工边界后可直接打开今日复盘，不用模型也不写历程', () => {
   vi.setSystemTime(new Date(today + 'T17:29'));
   enable();

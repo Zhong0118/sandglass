@@ -21,7 +21,7 @@ export function UpdateBanner() {
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 12 }}
-          className="fixed bottom-5 right-5 z-[60] w-[300px] rounded-[var(--radius-md)] p-4 text-xs"
+          className="fixed bottom-[calc(20px+var(--dock-room,0px))] right-5 z-[60] w-[300px] rounded-[var(--radius-md)] p-4 text-xs"
           style={{ background: 'var(--bg-elevated)', border: '1px solid var(--hairline)', boxShadow: 'var(--shadow-pop)' }}
         >
           <button type="button" onClick={dismiss} aria-label="关闭更新提示" className="absolute right-2 top-2 rounded p-1 hover:bg-[var(--bg-hover)]" style={{ color: 'var(--ink-muted)' }}>

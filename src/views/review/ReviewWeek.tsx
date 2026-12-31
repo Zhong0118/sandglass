@@ -18,7 +18,7 @@ import { RangeLayerCard, StrataBar } from './RangeLayerCard';
 import { WeekAttention } from './WeekAttention';
 import { ReviewExportMenu } from './ReviewExportMenu';
 
-const copyButton = 'flex h-7 items-center gap-1.5 rounded-[var(--radius-btn)] border border-[var(--hairline-strong)] px-2.5 text-xs text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]';
+const copyButton = 'flex h-7 shrink-0 items-center gap-1.5 rounded-[var(--radius-btn)] text-xs text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]';
 
 /** 复盘 · 周：一天一格（点一格进「日」），下面是排好版的周报，右边本周沙层 */
 export function ReviewWeek({ start, today }: { start: string; today: string }) {
@@ -98,20 +98,23 @@ export function ReviewWeek({ start, today }: { start: string; today: string }) {
               </div>
               <WeekAttention key={start} projects={projects} tasks={tasks} days={range.days} today={today} />
             </section>
-            <section className="sg-l1 min-w-0 p-5" aria-label="周报">
+            <section className="sg-l1 @container min-w-0 p-5" aria-label="周报">
               <div className="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-2">
                 <h2 className="sg-section-title">周报</h2>
-                <span className="num text-xs text-[var(--ink-muted)]">第 {report.weekNumber} 周 · {start.slice(5)} – {end.slice(5)}</span>
-                <label className="ml-auto flex items-center gap-1.5 text-xs text-[var(--ink-secondary)]">
-                  <input type="checkbox" className="h-3.5 w-3.5 accent-[var(--accent)]" checked={settings.weeklyReportMood} onChange={(e) => void updateSettings({ weeklyReportMood: e.target.checked })} />
-                  带上心情
-                </label>
-                <button type="button" onClick={() => void copy()} className={copyButton}>
-                  <Copy size={12} aria-hidden="true" />复制
-                </button>
-                <button type="button" onClick={copyForAi} className={copyButton}>
-                  <ClipboardCopy size={12} aria-hidden="true" />复制给 AI
-                </button>
+                <span className="num text-xs text-[var(--ink-muted)]">第 {report.weekNumber} 周<span className="hidden @min-[440px]:inline"> · {start.slice(5)} – {end.slice(5)}</span></span>
+                {/* 三样操作整组换行，不拆开 */}
+                <div className="-mr-2 ml-auto flex items-center gap-1">
+                  <label className="mr-2 flex shrink-0 items-center gap-1.5 text-xs text-[var(--ink-secondary)]">
+                    <input type="checkbox" className="h-3.5 w-3.5 accent-[var(--accent)]" checked={settings.weeklyReportMood} onChange={(e) => void updateSettings({ weeklyReportMood: e.target.checked })} />
+                    带上心情
+                  </label>
+                  <button type="button" onClick={() => void copy()} className={`${copyButton} border border-[var(--hairline-strong)] px-2.5`}>
+                    <Copy size={12} aria-hidden="true" />复制
+                  </button>
+                  <button type="button" onClick={copyForAi} className={`${copyButton} px-2`}>
+                    <ClipboardCopy size={12} aria-hidden="true" />复制给 AI
+                  </button>
+                </div>
               </div>
               <div className="sg-prose min-w-0 text-[13px]">
                 <ReactMarkdown remarkPlugins={[remarkGfm]}>{markdown.split('\n').slice(2).join('\n')}</ReactMarkdown>

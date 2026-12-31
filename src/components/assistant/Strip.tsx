@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { claimOf, emptyText, type Entry } from '../../assistant/evidence';
 import type { Turn } from '../../assistant/topics';
 import { names, useAssistant } from '../../assistant/state';
+import { useMainLeft } from '../../hooks/useMainLeft';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { Companion, type ArtProps } from './Companion';
 
@@ -21,18 +22,7 @@ export function Pet({ size, state, paused, className }: { size: number; state: A
 export function Strip({ state, paused, children }: { state: ArtProps['state']; paused: boolean; children: ReactNode }) {
   const motif = useSandglassStore(s => s.settings.motif);
   const animal = useAssistant(s => s.prefs.animal);
-  // 对齐主内容区。侧栏可以拖宽或收起，宽度变了跟着移。
-  const [left, setLeft] = useState(0);
-  useLayoutEffect(() => {
-    const main = document.querySelector('main');
-    if (!main) return;
-    const align = () => setLeft(main.getBoundingClientRect().left);
-    align();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(align);
-    observer.observe(main);
-    return () => observer.disconnect();
-  }, []);
+  const left = useMainLeft();
   return createPortal(<div className="as-dock" style={{ left }}><section role="dialog" aria-label={names[animal]} className="as-strip-bar" data-motif={motif} data-theme="dark">
     <Pet size={34} state={state} paused={paused} className="as-strip-pet"/>{children}
   </section></div>, document.body);

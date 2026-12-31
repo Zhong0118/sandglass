@@ -80,15 +80,18 @@ export function OverdueTriageDialog() {
               每一项决定一下：今天做、改到哪天、去掉截止日，或者其实已经做完了。
             </p>
           </div>
-          {triage && allIds.length > 0 && (
-            <button type="button" className={`${quick} ml-auto flex shrink-0 items-center gap-1.5 text-[var(--ink-secondary)]`}
-              onClick={() => void copyAiPrompt('逾期整理', `overdue-${today}-ai.md`, buildOverdueTriageAiPrompt(triage.groups, today))}>
-              <ClipboardCopy size={13} aria-hidden="true" />复制给 AI
+          {/* 和标题行对齐，关闭始终在最右 */}
+          <div className="-mr-1.5 -mt-1 flex shrink-0 items-center gap-1.5">
+            {triage && allIds.length > 0 && (
+              <button type="button" className={`${quick} flex h-7 items-center gap-1.5 text-[var(--ink-secondary)]`}
+                onClick={() => void copyAiPrompt('逾期整理', `overdue-${today}-ai.md`, buildOverdueTriageAiPrompt(triage.groups, today))}>
+                <ClipboardCopy size={13} aria-hidden="true" />复制给 AI
+              </button>
+            )}
+            <button type="button" className="sg-icon-btn" onClick={close} aria-label="关闭弹窗">
+              <X size={16} />
             </button>
-          )}
-          <button type="button" onClick={close} aria-label="关闭弹窗">
-            <X size={16} />
-          </button>
+          </div>
         </div>
 
         {allIds.length > 1 && (
