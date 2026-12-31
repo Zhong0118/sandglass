@@ -5,6 +5,7 @@ import { isWindows } from '../../platform/system';
 import { timerIsActive } from '../../platform/timerService';
 import { isImeKey } from '../../utils/ime';
 import { Companion, FloatingCompanion } from './Companion';
+import { ProactiveBanner } from './ProactiveBanner';
 import { switchEntry } from './switchEntry';
 
 const Conversation = lazy(() => import('./Conversation'));
@@ -48,6 +49,7 @@ export function AssistantHost() {
   }, [enabled, full, hide, open, visible]);
 
   return <>
+    <ProactiveBanner enabled={mode !== 'off' && ready} quiet={quiet} full={full} visible={visible} />
     {enabled && !visible && entry === 'float' && !quiet && <FloatingCompanion animal={animal} state="idle"
       hint={hint} paused={paused} onOpen={() => open()} onDock={switchEntry} />}
     {launch && <Suspense fallback={null}>

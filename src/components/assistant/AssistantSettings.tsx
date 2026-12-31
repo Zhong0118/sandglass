@@ -1,3 +1,4 @@
+import { ProactiveSettings } from './ProactiveSettings';
 import { MemorySettings } from './MemorySettings';
 import { useState } from 'react';
 import { Row, Toggle } from '../SettingsControls';
@@ -45,6 +46,7 @@ export function AssistantSettings() {
       <Row label="暂停形象动效"><Toggle label="暂停形象动效" checked={prefs.paused} onChange={paused => change({ paused })} /></Row>
     </>}
     <MemorySettings off={prefs.mode === 'off'}/>
+    {prefs.mode !== 'off' && <ProactiveSettings />}
     <Row label="本机对话记录" hint="快问不进记录，点「接着聊」后按话题保存。只存在这台电脑，不进工作台备份">
       <div className="flex gap-3">
         {prefs.mode !== 'off' && <button className="sg-link" onClick={() => open({ history: true })}>查看对话</button>}
