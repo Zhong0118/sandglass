@@ -1,5 +1,5 @@
 import { Insight, type Analysis } from './Insight';
-import { memo, useMemo, useState } from 'react';
+import { memo, useMemo, useState, type ReactNode } from 'react';
 import { ArrowUpRight, ChevronDown, Clock3, Copy, FileText, Flag, FolderClosed, NotebookPen, Package, Paperclip, Play, Search, SquareCheckBig, Undo2 } from 'lucide-react';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { timerIsActive } from '../../platform/timerService';
@@ -66,7 +66,6 @@ function Suggestion({ turn, prior, source: s, shorten, split, restore }: Props &
       {restore && <button className="as-action" onClick={restore}><Undo2 size={14}/>改回 {prior?.sources[0]?.minutes} 分钟</button>}
       {!restore && s.minutes! > 15 && shorten && <button className="as-action" onClick={shorten}>只剩 15 分钟</button>}
       {split && <button className="as-action" onClick={() => split(s)}>拆成步骤</button>}
-      <CopyReply turn={turn}/>
     </div>
   </div>;
 }
@@ -89,6 +88,13 @@ function Evidence({ turn, prior, entry, index, follow, superseded, walk }: Props
     {!superseded && s.focus && s.kind === 'task' && available && !busy &&
       <button className="as-action" onClick={() => void focus()}><Play size={12} />{s.minutes ? '专注 ' + s.minutes + ' 分钟' : '开始专注'}</button>}
   </li>;
+}
+
+export function Exchange({ question, streaming, children }: { question: string; streaming?: boolean; children: ReactNode }) {
+  return <article className={streaming ? 'as-turn as-stream' : 'as-turn'}>
+    <div className="as-msg-user"><div className="as-bubble-user">{question}</div></div>
+    <div className="as-msg-assistant">{children}</div>
+  </article>;
 }
 
 export const Reply = memo(function Reply({ restore, analysis, turn, prior, follow, shorten, split, superseded, walk }: Props) {
@@ -116,8 +122,7 @@ export const Reply = memo(function Reply({ restore, analysis, turn, prior, follo
   // 历史只留问题与参考标记，查证步骤随回答一起清掉，没有可复制的内容。
   const unsaved = !!turn.attachedMaterial && !turn.steps;
   const text = unsaved ? <p className="as-text as-unsaved">{turn.text}</p> : turn.model && <div className="as-markdown"><MarkdownText file text={turn.text} cite={cite}/></div>;
-  return <article className="as-turn">
-    <h3 className="as-question">{turn.question}</h3>
+  return <Exchange question={turn.question}>
     {turn.report ? <>
       <Insight query={turn.report} scope={turn.scope} analysis={analysis} walk={walk && ((i, list) => walk(turn, i, list))}/>
       {turn.model && <div className="as-analysis-output">{text}
@@ -135,10 +140,10 @@ export const Reply = memo(function Reply({ restore, analysis, turn, prior, follo
       {!checked && (turn.model || timed || !turn.list && !actions) ? basis && <div className="as-refs">{basis}{tour}</div> : <>{checked && basis}{tour}</>}
     </>}
     {turn.attachedMaterial && <p className="as-material"><Paperclip size={13}/><span className="min-w-0 break-words">本轮曾参考本地资料《{turn.attachedMaterial.label}》（用完已清除，未保存正文）</span></p>}
-    {!turn.report && !timed && <div className="as-byline">
-      <span className="truncate">{turn.model || '本机规则'}</span>
+    <div className="as-byline">
+      <span className="truncate">{turn.model || (turn.report ? '本机统计' : '本机规则')}</span>
       <time title={new Date(turn.time).toLocaleString('zh-CN')}>{new Date(turn.time).toTimeString().slice(0, 5)}</time>
-      {!unsaved && <CopyReply turn={turn}/>}
-    </div>}
-  </article>;
+      {!unsaved && (!turn.report || turn.model) && <CopyReply turn={turn}/>}
+    </div>
+  </Exchange>;
 });

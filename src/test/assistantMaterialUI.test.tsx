@@ -120,8 +120,11 @@ it('历史重开未保存的回答只留参考标记，不给复制', async () =
   fill('概括主要观点');
   await act(async () => { click('发送'); });
   expect(button('复制回复')).toBeInTheDocument();
-  await act(async () => { click('接着聊并保存'); });
-  vi.mocked(listTopics).mockResolvedValueOnce([historyTopic(vi.mocked(saveTopic).mock.calls[0][0])]);
+  expect(saveTopic).toHaveBeenCalledOnce();
+  const saved = vi.mocked(saveTopic).mock.calls[0][0];
+  expect(saved.turns[0]).toMatchObject({ question: '概括主要观点', attachedMaterial: { label: '审稿.txt' } });
+  expect(JSON.stringify(saved)).not.toMatch(/回答完成|仅本轮秘密|private/);
+  vi.mocked(listTopics).mockResolvedValueOnce([historyTopic(saved)]);
   click('新话题');
   await act(async () => { click('历史话题'); });
   fireEvent.click(document.querySelector('.as-topic')!);
@@ -129,6 +132,26 @@ it('历史重开未保存的回答只留参考标记，不给复制', async () =
   expect(screen.getByText(/本轮曾参考本地资料《审稿.txt》/)).toBeVisible();
   expect(screen.queryByText('回答完成')).toBeNull();
   expect(screen.queryByRole('button', { name: '复制回复' })).toBeNull();
+});
+
+it('双栏置顶只改话题信息，当前资料回答仍能阅读，历史搜索和重开都不带正文', async () => {
+  mount();
+  await act(async () => { click('放大对话窗'); });
+  await pick();
+  fill('概括主要观点');
+  run.mockResolvedValueOnce({ text: '模型复述仅本轮秘密', tokens: 2 });
+  await act(async () => { click('发送'); });
+  await act(async () => { click('置顶「概括主要观点」'); });
+  expect(screen.getByText('模型复述仅本轮秘密')).toBeVisible();
+  expect(vi.mocked(saveTopic).mock.calls[1][0].pinned).toBe(true);
+  expect(JSON.stringify(vi.mocked(saveTopic).mock.calls)).not.toMatch(/仅本轮秘密|private/);
+  const search = screen.getByLabelText('搜索对话');
+  fireEvent.change(search, { target: { value: '仅本轮秘密' } });
+  expect(screen.getByLabelText('历史对话')).toHaveTextContent('没有匹配的话题');
+  fireEvent.change(search, { target: { value: '' } });
+  click('概括主要观点');
+  expect(screen.queryByText('模型复述仅本轮秘密')).toBeNull();
+  expect(screen.getByText('为保护本地资料，本轮回答未保存。')).toBeVisible();
 });
 
 it('全局选文件后归属项目，预览逐字匹配首次发送，回答后清除，保存和追问不带复述', async () => {
@@ -149,7 +172,6 @@ it('全局选文件后归属项目，预览逐字匹配首次发送，回答后�
   expect(screen.getByText(/本轮曾参考本地资料《审稿.txt》/)).toBeVisible();
   expect(screen.getByText('模型复述仅本轮秘密')).toBeVisible();
   cleared();
-  await act(async () => { click('接着聊并保存'); });
   expect(JSON.stringify(vi.mocked(saveTopic).mock.calls[0])).not.toMatch(/private|仅本轮秘密/);
   expect(JSON.stringify(localStorage)).not.toContain('仅本轮秘密');
   expect(JSON.stringify(useSandglassStore.getState())).not.toContain('仅本轮秘密');

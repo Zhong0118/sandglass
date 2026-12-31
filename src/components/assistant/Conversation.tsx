@@ -22,9 +22,9 @@ import { runModel } from '../../platform/assistantModel';
 import { readPrompt, runReadOnlyTurn, type ReadAnswer } from '../../assistant/toolLoop';
 import { availableTools, type ReadStep } from '../../assistant/readTools';
 import { Frame } from './Frame';
-import { History, ProjectFilter } from './History';
+import { History } from './History';
 import { WalkStrip } from './Strip';
-import { Reply } from './Reply';
+import { Exchange, Reply } from './Reply';
 import { Planning } from './Planning';
 import { planIntent, type PlanKind } from '../../assistant/plan';
 import { Composer } from './Composer';
@@ -72,7 +72,13 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   const [fold, putFold] = useState(false);
   const [history, showHistory] = useState(!!launch.history);
   const [filter, setFilter] = useState(initial);
-  const [quick, setQuick] = useState(!launch.history);
+  const [wide, setWide] = useState(false);
+  const [collapsed, collapse] = useState(false);
+  const panel = wide ? !collapsed : history;
+  const changeWidth = useCallback((wide: boolean) => {
+    setWide(wide);
+    if (wide) { showHistory(false); collapse(false); }
+  }, []);
   const [draft, edit] = useState<Draft>({ scope: launch.scope, text: launch.text ?? '' });
   const [thread, setThread] = useState<Turn[]>([]);
   const [reopened, setReopened] = useState(false);
@@ -108,7 +114,6 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   const planned = !!planning && planState !== 'done';
   const folded = !!walk || !!planning && fold;
   const shown = visible && !folded;
-  const small = quick && !history && !planning;
   const { scope, text } = draft;
   const available = useMemo(() => resolveMemories(memories, { projects, tasks, notes, focusSessions: [] },
     { ...scope, skipMemories: false }, today), [memories, projects, tasks, notes, scope, today]);
@@ -249,25 +254,24 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     cheer(false);
   }
   function remember() {
-    if (topic && !quick) {
+    if (topic) {
       drafts.current.set(topic.id, draft);
-      if (scroll.current) positions.current.set(topic.id, scroll.current.scrollTop);
+      positions.current.set(topic.id, reading.current);
     }
   }
   function fresh(next: Launch) {
     remember();
     reset();
     select(undefined);
-    setQuick(!next.history);
     // 用模型问全局问题时默认附上项目概览，可以在范围里移除。
     const global = model && next.scope.overview === undefined && scopeMode(next.scope) === 'all';
     edit({ scope: global ? { ...next.scope, overview: true } : next.scope, text: next.text ?? '' });
-    showHistory(!!next.history);
+    showHistory(!wide && !!next.history);
   }
   useLayoutEffect(() => {
     if (previous.current === launch) return;
     previous.current = launch;
-    if (launch.history) { reset(); showHistory(true); }
+    if (launch.history) { reset(); collapse(false); showHistory(!wide); }
     else fresh(launch);
     // 唯有显式唤起才切换现场。切换页面、编辑项目、键入草稿均不重置。
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -290,12 +294,12 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     if (prefs.mode !== 'model' || !prefs.config.model) choose(false);
   }, [prefs.mode, prefs.config, clearMaterial]);
   useEffect(() => {
-    if (!history || !visible) return;
+    if (!panel || !shown) return;
     let stale = false;
     void listTopics().then(rows => { if (!stale) list(rows); })
       .catch(() => { if (!stale) warn('暂时无法读取对话记录'); });
     return () => { stale = true; };
-  }, [history, visible]);
+  }, [panel, shown]);
   useLayoutEffect(() => {
     const el = scroll.current;
     if (!el || history || planned) return;
@@ -312,15 +316,17 @@ export default function Conversation({ launch, visible, quiet, paused }: {
       return;
     }
     if (!stick.current && hit < 0) return;
-    const match = hit >= 0 ? el.querySelectorAll('article')[hit] : undefined;
+    const turns = el.querySelectorAll('.as-slot > .as-turn');
+    const match = hit >= 0 ? turns[hit] : undefined;
     if (match) match.scrollIntoView?.({ block: 'center' });
     else {
       // 长回答最多把本轮问题推到顶端。上翻阅读后不再跟随模型输出。
-      const start = el.querySelector(busy ? '.as-stream' : ':scope > :last-child .as-turn');
+      const start = turns[turns.length - 1];
       const followReply = () => {
         if (!stick.current) return;
-        if (start && start.clientHeight > el.clientHeight - 20) {
-          el.scrollTop += start.getBoundingClientRect().top - el.getBoundingClientRect().top - 14;
+        if (start) {
+          const top = el.scrollTop + start.getBoundingClientRect().top - el.getBoundingClientRect().top - 14;
+          el.scrollTop = Math.min(el.scrollHeight - el.clientHeight, Math.max(0, top));
         } else el.scrollTop = el.scrollHeight;
         reading.current = anchor.current = el.scrollTop;
       };
@@ -351,13 +357,18 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     reset();
     stick.current = true;
     highlight(index);
-    setQuick(false);
     select(endNoteSearch(t));
     setReopened(true);
     restore.current = index < 0 ? positions.current.get(t.id) : undefined;
     const saved = drafts.current.get(t.id) ?? { text: '', scope: t.turns.at(-1)!.scope };
     edit({ ...saved, scope: { ...saved.scope, linkedNotes: false, skipMemories: false } });
     showHistory(false);
+  }
+  function updateTopic(t: Topic) {
+    // 侧栏使用脱敏副本，管理操作只改元数据，保留窗口内仍可见的本轮回答。
+    const next = topic?.id === t.id ? { ...t, turns: topic.turns, updated: topic.updated } : t;
+    if (topic?.id === t.id) select(next);
+    void save(next);
   }
   async function remove(t: Topic) {
     if (!await get().requestConfirm({ title: '删除这段对话？', message: t.title, confirmLabel: '删除', danger: true })) return;
@@ -373,7 +384,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     if (!job.current) stick.current = true;
     const next = extendTopic(topic, turn);
     select(next);
-    if (!quick) void save(next);
+    void save(next);
     edit({ scope: scope.skipMemories ? { ...scope, skipMemories: false } : scope, text: '' });
     fail('');
     highlight(-1);
@@ -434,6 +445,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     setReopened(false);
     fail('');
     display('');
+    highlight(-1);
     stick.current = true;
     try {
       const current = () => active.current && job.current === controller && !controller.signal.aborted;
@@ -478,7 +490,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
         if (turn.report && topic) {
           const updated = { ...topic, updated: Date.now(), turns: [...topic.turns.slice(0, -1), reply] };
           select(updated);
-          if (!quick) void save(updated);
+          void save(updated);
         } else append(reply);
       }
     } catch (e) {
@@ -540,18 +552,23 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   const report = insightQuery(text, last && sameScope(last.scope, scope) ? last.report : undefined);
   const frameState = quiet || !visible ? 'quiet' : planning ? planState : history ? 'idle' : busy ? 'thinking' :
     text ? 'listening' : done ? 'done' : 'idle';
-  // 只有一问时，标题和问题是同一句，不重复说。
-  const title = topic && (topic.turns.length > 1 || topic.title !== topic.turns[0].question.replace(/\s+/g, ' ').slice(0, 48)) ? topic.title : small ? '快问' : '话题';
   const numbers = useMemo(() => ({ numbers: new Set(progress.flatMap(step => step.sources.map(s => s.number))) }), [progress]);
-  const startNew = () => { fresh({ scope: useAssistant.getState().current }); setQuick(false); };
-  const single = !history && (topic?.turns.length ?? 0) + (busy || planning ? 1 : 0) < 2;
+  function toggleHistory() {
+    if (wide) collapse(!collapsed);
+    else {
+      propose(undefined);
+      if (!history) restore.current = reading.current;
+      showHistory(!history);
+    }
+  }
   return <>{walk && visible && <WalkStrip turn={walk.turn} list={walk.list} at={walk.at} go={at => setWalk({ ...walk, at })} back={() => setWalk(undefined)} paused={paused || quiet}/>}
-  <Frame keep={quick && topic && !busy && !history ? () => { setQuick(false); void save(topic); } : undefined} hidden={!shown} quick={small} single={single} history={history} title={title}
-    filter={<ProjectFilter filter={filter} set={setFilter}/>} state={frameState} paused={paused || quiet || !shown} busy={busy || planned} onHistory={() => { propose(undefined); showHistory(!history); }}
-    onNew={topic || planning ? startNew : undefined} close={cancel}>
+  <Frame hidden={!shown} history={history} expanded={panel} onWide={changeWidth} title={topic?.title}
+    state={frameState} paused={paused || quiet || !shown} busy={busy || planned} onHistory={toggleHistory}
+    onNew={() => fresh({ scope: useAssistant.getState().current })} close={cancel}>
     {storage && <p role="status" className="as-failure">{storage}</p>}
-    {history && <History topics={topics} hiddenNotes={hiddenNotes} filter={filter} set={setFilter} select={openTopic} fresh={startNew}
-      update={t => { if (topic?.id === t.id) select(t); void save(t); }} remove={t => void remove(t)} />}
+    <div className="as-panes">
+    {panel && shown && <History topics={topics} hiddenNotes={hiddenNotes} filter={filter} set={setFilter} select={openTopic}
+      current={topic?.id} wide={wide} busy={busy || planned} update={updateTopic} remove={t => void remove(t)} />}
     <div className="as-content" hidden={history} inert={history}>
       <div className="as-scroll as-body" ref={scroll} onScroll={e => {
         const el = e.currentTarget;
@@ -571,9 +588,9 @@ export default function Conversation({ launch, visible, quiet, paused }: {
         </>}
         {topic?.turns.map((turn, i) => {
           // 历史回答可能复述笔记，隐藏整轮答复，不改写本人保存的对话。
-          if (turn.scope.notes.some(id => hiddenNotes.has(id))) return <article key={topic.id + ':' + i} className="as-turn">
-            <h3 className="as-question">{turn.question}</h3><p className="as-text">引用的笔记已隐藏</p>
-          </article>;
+          if (turn.scope.notes.some(id => hiddenNotes.has(id))) return <div key={topic.id + ':' + i} className="as-slot">
+            <Exchange question={turn.question}><p className="as-text">引用的笔记已隐藏</p></Exchange>
+          </div>;
           const prior = topic.turns[i - 1];
           const canAdjust = !attachment && !busy && !text && !planning && turn === last && sameScope(turn.scope, scope);
           const previousMinutes = prior?.sources[0]?.minutes;
@@ -587,13 +604,12 @@ export default function Conversation({ launch, visible, quiet, paused }: {
               follow={busy || planned ? undefined : follow}/>
           </div>;
         })}
-        {busy && <div className="as-slot"><div className="as-stream as-turn">
-          <h3 className="as-question">{text || '分析汇总'}</h3>
+        {busy && <div className="as-slot"><Exchange streaming question={text || '分析汇总'}>
           {stream && streamed && <div className="as-markdown"><MarkdownText file text={streamed} cite={numbers}/></div>}
           {progress.length > 0 && <ol className="as-notes" aria-label="正在查证">{progress.map(step => <li key={step.index} className="as-evidence" data-zero={step.status !== 'ok' || undefined}>
             <Search size={13}/><span className="as-found"><b>{step.summary}</b><small>{step.status === 'ok' ? step.sources.length + ' 条' : emptyText[step.status]}</small></span></li>)}</ol>}
           {!stream && <div className="as-thinking" role="status"><i/><i/><i/>{progress.length ? '已查 ' + progress.length + ' 处，正在整理' : '正在整理'}</div>}
-        </div></div>}
+        </Exchange></div>}
         {plan && planning && !busy && <div className="as-slot"><Planning key={planning + (suggested?.id ?? '')} onState={setPlanState} initial={planning} text={plan.text} requirements={plan.requirements} config={model ? config : undefined} back={planState === 'done' ? leavePlan : cancelPlan}
           visible={visible} fold={fold} onFold={putFold} paused={paused || quiet}
           scope={suggested ? { skipMemories: plan.skipMemories, projects: suggested.projectId ? [suggested.projectId] : [], taskId: suggested.id, notes: [] } : { ...scope, skipMemories: plan.skipMemories }}/></div>}
@@ -609,6 +625,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
         resumePrevious={canResume ? () => { setThread(resumeTurns(get(), scope, config, topic.turns, memories)); setReopened(false); } : undefined}
         change={value => { fail(''); edit(d => ({ ...d, text: value })); cheer(false); }}
         cite={cite} />}
+    </div>
     </div>
   </Frame></>;
 }

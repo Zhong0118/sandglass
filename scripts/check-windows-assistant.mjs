@@ -31,7 +31,6 @@ export async function checkAssistant(interaction) {
     await click('问问沙雀');
     await ask('有哪些待验收的交付物？', '本机查询');
     await until(() => paper().includes('Method 章节初稿') && paper().includes('商机漏斗看板'), 'local deliveries');
-    await click('接着聊并保存');
     await ask('帮我给待验收的交付安排两个时段', '本机查询');
     await click('验收时段 1');
     await fill('21:15', '开始时间 2');

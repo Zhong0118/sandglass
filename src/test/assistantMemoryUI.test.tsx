@@ -44,15 +44,16 @@ afterEach(() => {
 
 it('本机只在确认后保存，可改范围、正文和到期日，保留原句，下一问和新话题清理待确认卡', async () => {
   mount();
+  const send = () => act(async () => { click('提问'); });
   ask('记住：每周一审稿');
-  click('提问');
+  await send();
   expect(screen.getByLabelText('约定正文')).toHaveValue('每周一审稿');
   expect(screen.getByRole('combobox', { name: '约定范围' })).toHaveTextContent('论文');
   expect(readMemories()).toEqual([]);
   click('仅本次有效');
   expect(readMemories()).toEqual([]);
   ask('以后记住：每周二审稿');
-  click('提问');
+  await send();
   fill('约定正文', '周二下午审稿');
   fireEvent.click(screen.getByRole('combobox', { name: '约定范围' }));
   fireEvent.click(await screen.findByRole('option', { name: '全局' }));
@@ -62,10 +63,10 @@ it('本机只在确认后保存，可改范围、正文和到期日，保留原�
   expect(readMemories()).toMatchObject([{ text: '周二下午审稿', scope: { kind: 'global' }, expiresOn: '2099-02-28',
     source: { kind: 'conversation', quote: '以后记住：每周二审稿' } }]);
   expect(screen.queryByLabelText('确认工作约定')).toBeNull();
-  ask('默认英文'); click('提问');
-  ask('这个项目怎么排？'); click('提问');
+  ask('默认英文'); await send();
+  ask('这个项目怎么排？'); await send();
   expect(screen.queryByLabelText('确认工作约定')).toBeNull();
-  ask('以后提前半小时'); click('提问'); click('新话题');
+  ask('以后提前半小时'); await send(); click('新话题');
   expect(screen.queryByLabelText('确认工作约定')).toBeNull();
   expect(readMemories()).toHaveLength(1);
 });

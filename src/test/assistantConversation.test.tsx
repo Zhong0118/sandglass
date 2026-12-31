@@ -42,6 +42,7 @@ function click(name: string) {
   reveal(name);
   press(name);
 }
+const clickAndSave = (name: string) => act(async () => { click(name); });
 function inPanel(name: string) { reveal(name); return screen.getByRole('button', { name }); }
 const removeRef = (title: string) => click('移除引用 · ' + title);
 const fill = (value: string) => fireEvent.change(screen.getByLabelText('向项目助理提问'), { target: { value } });
@@ -86,7 +87,7 @@ it('工作台保持安静，专注时收起悬浮形象，停用后不响应快�
   expect(modelStatus).not.toHaveBeenCalled();
 });
 
-it('快问按实际选择提示回答方式，发问后收起提示', async () => {
+it('对话按实际选择提示回答方式，发问后收起提示', async () => {
   useAssistant.getState().update({ mode: 'model', config });
   mount();
   const local = /本机规则无需联网或密钥/;
@@ -103,16 +104,16 @@ it('快问按实际选择提示回答方式，发问后收起提示', async () =
   expect(screen.queryByText(model)).toBeNull();
 });
 
-it('快问不写话题，转到长对话才保存，手动改项目后引用取新值', async () => {
+it('首问自动保存，追问追加到同一话题，手动改项目后引用取新值', async () => {
   mount();
   expect(screen.getByText(/本机规则无需联网或密钥/)).toHaveTextContent('深查笔记或排期可到设置接入自有模型');
   fill('我有哪些项目');
   fireEvent.keyDown(screen.getByLabelText('向项目助理提问'), { key: 'Enter', isComposing: true });
   expect(screen.queryByRole('button', { name: '接着聊并保存' })).toBeNull();
-  click('提问');
-  expect(screen.queryByText(/本机规则无需联网或密钥/)).toBeNull();
   expect(saveTopic).not.toHaveBeenCalled();
-  await act(async () => { click('接着聊并保存'); });
+  await act(async () => { click('提问'); });
+  expect(screen.queryByText(/本机规则无需联网或密钥/)).toBeNull();
+  expect(screen.queryByRole('button', { name: '接着聊并保存' })).toBeNull();
   expect(saveTopic).toHaveBeenCalledTimes(1);
   const first = vi.mocked(saveTopic).mock.calls[0][0];
   act(() => useSandglassStore.setState({ projects: [{ ...project, title: '手动改过的标题' }] }));
@@ -180,7 +181,8 @@ it('停止后延迟到达的流式内容不能污染下一轮，原问题可交�
   click('仅用本机回答');
   await act(async () => { call[2]('迟到内容'); finish({ text: '已丢弃回复', tokens: 5 }); });
   expect(document.body.textContent).not.toMatch(/迟到内容|已丢弃回复/);
-  expect(screen.getByRole('button', { name: '接着聊并保存' })).toBeInTheDocument();
+  expect(saveTopic).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(saveTopic).mock.calls[0][0].turns[0].model).toBeUndefined();
 });
 
 it('断网失败直接保留可编辑的原问题，不自动重试', async () => {
@@ -191,14 +193,14 @@ it('断网失败直接保留可编辑的原问题，不自动重试', async () =
   expect(runModel).toHaveBeenCalledTimes(1);
 });
 
-it('旧回答中的开始专注会重新检查任务，新的等待状态下不能误启动', () => {
+it('旧回答中的开始专注会重新检查任务，新的等待状态下不能误启动', async () => {
   const startFocus = vi.fn(async () => {});
   const task = { ...data.tasks[0], done: false, boardStatus: 'todo' as const, taskId: undefined, projectId: project.id,
     scheduledDate: null, scheduledStart: null, scheduledEnd: null, milestoneId: null, waitingFor: null, waitingOn: null,
     personalTodoLane: null, estimatedMinutes: 15, estimateSource: 'manual' as const };
   useSandglassStore.setState({ tasks: [task], startFocus, projects: [{ ...project, status: 'active', startDate: '2020-01-01', attentionPause: undefined }] });
   mount();
-  click('我有 30 分钟');
+  await clickAndSave('我有 30 分钟');
   const button = screen.getByRole('button', { name: /专注 \d+ 分钟/ });
   act(() => useSandglassStore.setState({ tasks: [{ ...task, waitingFor: '等待同事' }] }));
   fireEvent.click(button);
@@ -208,11 +210,11 @@ it('旧回答中的开始专注会重新检查任务，新的等待状态下不�
   expect(startFocus).toHaveBeenCalledWith(task.id, 'pomodoro', Number(button.textContent!.match(/\d+/)![0]), store.timer.revision);
 });
 
-it('复盘来源跳转到原日期，保留原来的回程', () => {
+it('复盘来源跳转到原日期，保留原来的回程', async () => {
   useSandglassStore.setState({ dailyReviews: [{ ...data.dailyReviews[0], date: '2025-05-03', winNote: '试验申请通过' }], reviewTab: 'archive' });
   mount(blankScope());
   fill('查复盘「试验申请」');
-  click('提问');
+  await clickAndSave('提问');
   fireEvent.click(screen.getByRole('button', { name: /2025-05-03 复盘/ }));
   expect(useSandglassStore.getState()).toMatchObject({ view: 'telemetry', reviewTab: 'day', reviewDate: '2025-05-03' });
 });
@@ -261,6 +263,36 @@ it('等模型回复时回工作台编辑，回复完成不会抢走输入焦点'
   expect(editor).toHaveFocus();
 });
 
+it('短回复跟到底，长回复停在本轮提问，上翻后续流和完成都不抢位置', async () => {
+  let finish!: (r: { text: string; tokens: number }) => void;
+  const model = vi.mocked(runModel);
+  model.mockResolvedValueOnce({ text: '第一轮', tokens: 2 })
+    .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  sendFirst();
+  await screen.findByText('第一轮');
+  fill('继续');
+  click('发送');
+  const body = document.querySelector('.as-body')!;
+  const stream = body.querySelector('.as-stream')!;
+  expect(stream.querySelector('.as-msg-user > .as-bubble-user')).toHaveTextContent('继续');
+  let height = 800;
+  Object.defineProperties(body, { scrollHeight: { get: () => height }, clientHeight: { value: 400 } });
+  vi.spyOn(stream, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 600 - body.scrollTop, 420, height - 600));
+  const chunk = model.mock.calls[1][2];
+  await act(async () => { chunk('开头'); });
+  expect(body.scrollTop).toBe(400);
+  height = 1500;
+  await act(async () => { chunk('中间'); });
+  expect(body.scrollTop).toBe(586);
+  body.scrollTop = 180;
+  fireEvent.scroll(body);
+  await act(async () => { chunk('结尾'); });
+  expect(body.scrollTop).toBe(180);
+  await act(async () => { finish({ text: '开头中间结尾', tokens: 5 }); });
+  expect(body.scrollTop).toBe(180);
+  expect(body.querySelectorAll('.as-msg-assistant .as-byline')).toHaveLength(2);
+});
+
 it('流式途中按 Esc 会停止请求，旧回复不能覆盖新输入', async () => {
   let finish!: (r: { text: string; tokens: number }) => void;
   vi.mocked(runModel).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
@@ -273,7 +305,7 @@ it('流式途中按 Esc 会停止请求，旧回复不能覆盖新输入', async
   expect(screen.getByLabelText('向项目助理提问')).toHaveValue('我有新问题');
 });
 
-it('追问第二项后按上一轮的顺序复核并启动对应的任务', () => {
+it('追问第二项后按上一轮的顺序复核并启动对应的任务', async () => {
   vi.useFakeTimers();
   try {
     vi.setSystemTime(new Date(2026, 11, 28, 9));
@@ -285,10 +317,10 @@ it('追问第二项后按上一轮的顺序复核并启动对应的任务', () =
     }));
     useSandglassStore.setState({ tasks, startFocus, projects: [{ ...project, status: 'active', startDate: '2020-01-01', attentionPause: undefined }] });
     mount();
-    click('我有 30 分钟');
+    await clickAndSave('我有 30 分钟');
     const id = prepareTurn(useSandglassStore.getState(), scope, '我有 30 分钟').sources[1].id;
     fill('第二项怎么做？');
-    click('提问');
+    await clickAndSave('提问');
     const buttons = screen.getAllByRole('button', { name: '专注 10 分钟' });
     expect(buttons).toHaveLength(3);
     fireEvent.click(buttons[2]);
@@ -315,7 +347,7 @@ it('输入法提交全角＠和普通输入事件都能引用项目，方向键�
   expect(box).toHaveFocus();
 });
 
-it('移除项目再引用另一项目，拆解不会沿用旧推荐任务', () => {
+it('移除项目再引用另一项目，拆解不会沿用旧推荐任务', async () => {
   vi.useFakeTimers();
   try {
     vi.setSystemTime(new Date(2026, 11, 28, 9));
@@ -328,7 +360,7 @@ it('移除项目再引用另一项目，拆解不会沿用旧推荐任务', () =
     useSandglassStore.setState({ projects, tasks });
     useAssistant.getState().update({ mode: 'model', config });
     mount();
-    click('我有 30 分钟');
+    await clickAndSave('我有 30 分钟');
     expect(prepareTurn(useSandglassStore.getState(), scope, '我有 30 分钟').sources[0]).toMatchObject({ id: 'task-0', focus: true });
     removeRef('方案0');
     click('引用项目或笔记');
@@ -345,7 +377,7 @@ it('移除项目再引用另一项目，拆解不会沿用旧推荐任务', () =
   } finally { vi.useRealTimers(); }
 });
 
-it('同时引用两个项目时，点名第二个项目的任务优先于上轮推荐', () => {
+it('同时引用两个项目时，点名第二个项目的任务优先于上轮推荐', async () => {
   vi.useFakeTimers();
   try {
     vi.setSystemTime(new Date(2026, 11, 28, 9));
@@ -358,7 +390,7 @@ it('同时引用两个项目时，点名第二个项目的任务优先于上轮�
     useSandglassStore.setState({ projects, tasks });
     useAssistant.getState().update({ mode: 'model', config });
     mount({ projects: projects.map(p => p.id), notes: [] });
-    click('我有 30 分钟');
+    await clickAndSave('我有 30 分钟');
     click('AI 模型');
     fill('/拆解 摄影展的修照片');
     click('发送');
@@ -424,7 +456,8 @@ it('右键在顶栏和悬浮间来回切换，纸面标题栏也能切，专注�
 
 it('标题只是文字，历史有单独入口，点返回对话或按 Esc 回来', () => {
   mount();
-  expect(screen.getByText('快问').closest('button')).toBeNull();
+  expect(screen.getByRole('dialog', { name: '沙雀对话' })).toBeVisible();
+  expect(screen.getByText('沙雀对话').closest('button')).toBeNull();
   click('历史话题');
   expect(screen.getByLabelText('搜索对话')).toBeVisible();
   click('返回对话');
@@ -434,17 +467,17 @@ it('标题只是文字，历史有单独入口，点返回对话或按 Esc 回�
   expect(screen.getByLabelText('向项目助理提问')).toBeVisible();
 });
 
-it('本机回答也能折成细台逐处看，限时推荐不带这个入口', () => {
+it('本机回答也能折成细台逐处看，限时推荐不带这个入口', async () => {
   mount(blankScope());
   fill('我有哪些项目');
-  click('提问');
+  await clickAndSave('提问');
   click('在工作台逐处看');
   expect(useMarks.getState().mark).toMatchObject({ key: 'project:' + project.id, number: 1 });
   press('下一处');
   expect(useMarks.getState().mark).toMatchObject({ number: 2 });
   press('回到回答');
   click('新话题');
-  click('我有 30 分钟');
+  await clickAndSave('我有 30 分钟');
   expect(screen.queryByRole('button', { name: /^在工作台/ })).toBeNull();
 });
 
@@ -519,7 +552,7 @@ it('服务变更不沿用旧授权，明确关闭概览只发送问题', async (
   expect(document.querySelector('pre')!.textContent).not.toContain('旧服务答复');
 });
 
-it('空档建议给出能启动的任务和按可用时间分配的步骤，缩短后只留一个主操作', ({ onTestFinished }) => {
+it('空档建议给出能启动的任务和按可用时间分配的步骤，缩短后只留一个主操作', async ({ onTestFinished }) => {
   // 距午夜不足 30 分钟时会按当天剩余时间截短。
   vi.useFakeTimers({ toFake: ['Date'], now: new Date().setHours(9, 0) });
   onTestFinished(() => { vi.useRealTimers(); });
@@ -528,9 +561,9 @@ it('空档建议给出能启动的任务和按可用时间分配的步骤，缩�
     boardStatus: 'todo' as const, estimatedMinutes: 30, estimateSource: 'manual' as const };
   useSandglassStore.setState({ tasks: [task], projects: [{ ...project, status: 'active', startDate: '2020-01-01', attentionPause: undefined }] });
   mount();
-  click('我有 30 分钟');
+  await clickAndSave('我有 30 分钟');
   expect(screen.getByLabelText('30 分钟分配')).toBeInTheDocument();
-  click('只剩 15 分钟');
+  await clickAndSave('只剩 15 分钟');
   expect(screen.getByLabelText('15 分钟分配')).toBeInTheDocument();
   expect(screen.getAllByRole('button', { name: /专注 \d+ 分钟/ })).toHaveLength(1);
 });
@@ -666,8 +699,12 @@ it('先查本机统计再切换模型，授权分析后可以追问，改引用�
   vi.mocked(runModel).mockResolvedValueOnce({ text: '统计建议甲', tokens: 3 });
   click('让模型分析汇总');
   expect(await screen.findByText('统计建议甲')).toBeVisible();
-  await act(async () => { click('接着聊并保存'); });
-  expect(vi.mocked(saveTopic).mock.calls.at(-1)![0].turns.at(-1)?.text).toBe('统计建议甲');
+  expect(saveTopic).toHaveBeenCalledTimes(2);
+  const [report, analysis] = vi.mocked(saveTopic).mock.calls;
+  expect(report[0].turns[0].report).toBeDefined();
+  expect(analysis[0].id).toBe(report[0].id);
+  expect(analysis[0].turns).toHaveLength(1);
+  expect(analysis[0].turns[0].text).toBe('统计建议甲');
   fill('请继续');
   click('查看发送内容');
   expect(document.querySelector('pre')!.textContent).toContain('统计建议甲');
@@ -706,7 +743,6 @@ it('从展开的助理打开到期记录先收起聊天，定位到原页面，�
   await screen.findByLabelText('向项目助理提问');
   fill('最近有哪些到期事项？');
   click('本机查询');
-  click('接着聊并保存');
   fireEvent.doubleClick(document.querySelector('.as-head')!);
   const row = await screen.findByText('验收证书');
   const scroller = row.closest('.as-body') as HTMLElement;
@@ -731,17 +767,17 @@ it('从展开的助理打开到期记录先收起聊天，定位到原页面，�
   expect(document.querySelector('.as-window')).toHaveAttribute('data-full');
 });
 
-it('移除最后一个独立任务后保留空范围，只有主动恢复才回到全局', () => {
+it('移除最后一个独立任务后保留空范围，只有主动恢复才回到全局', async () => {
   const task = { ...data.tasks[0], title: '独立待办', projectId: null, milestoneId: null };
   useSandglassStore.setState({ tasks: [task] });
   mount({ ...blankScope(), taskId: task.id });
   removeRef('独立待办');
   fill('我有哪些项目？');
-  click('提问');
+  await clickAndSave('提问');
   expect(document.body).not.toHaveTextContent(project.title);
   click('恢复全部项目');
   fill('我有哪些项目？');
-  click('提问');
+  await clickAndSave('提问');
   expect(document.body).toHaveTextContent(project.title);
 });
 
@@ -774,13 +810,13 @@ it('关联笔记授权在引用栏和发送预览中一致，撤权时中断请�
   expect(inPanel(label)).toHaveAttribute('aria-pressed', 'false');
 });
 
-it('缩小项目范围立即清掉关联笔记片段，重新选择同一项目不恢复旧授权', () => {
+it('缩小项目范围立即清掉关联笔记片段，重新选择同一项目不恢复旧授权', async () => {
   const { data, projectId } = agentFixture();
   useSandglassStore.setState(data);
   mount({ projects: [projectId], notes: [] });
   click('按需检索关联笔记');
   fill('查找笔记「单位」');
-  click('提问');
+  await clickAndSave('提问');
   expect(document.body).toHaveTextContent('第二条需补单位');
   removeRef('论文');
   expect(document.body).not.toHaveTextContent('第二条需补单位');
@@ -796,8 +832,7 @@ it('授权查到的片段不存入历史，工作台解除关联时连同当前�
   mount({ projects: [projectId], notes: [] });
   click('按需检索关联笔记');
   fill('查找笔记「单位」');
-  click('提问');
-  await act(async () => click('接着聊并保存'));
+  await clickAndSave('提问');
   expect(document.body).toHaveTextContent('第二条需补单位');
   const saved = vi.mocked(saveTopic).mock.calls.at(-1)![0];
   expect(saved.turns[0].scope.linkedNotes).toBe(false);
@@ -831,14 +866,14 @@ it('只在工作台把显式笔记移走时，预览和后续请求同步移除�
   expect(vi.mocked(runModel).mock.calls[1][1]).toBe(preview);
 });
 
-it('任务查询逐条按 ID 回跳，另一个项目的同名任务不参与汇总', () => {
+it('任务查询逐条按 ID 回跳，另一个项目的同名任务不参与汇总', async () => {
   const { data, projectId } = agentFixture();
   const task = { ...data.tasks[0], boardStatus: 'review' as const };
   const other = { ...task, id: 'other', projectId: data.projects[1].id, milestoneId: null };
   useSandglassStore.setState({ ...data, tasks: [other, task] });
   mount({ projects: [projectId], notes: [] });
   fill('哪些任务待核验？');
-  click('本机查询');
+  await clickAndSave('本机查询');
   expect(screen.getByText('1 项任务')).toBeVisible();
   fireEvent.click(screen.getByText(task.title));
   expect(useSandglassStore.getState()).toMatchObject({ view: 'projects', selectedProjectId: projectId,
@@ -877,7 +912,6 @@ it('模型查待验收后按原交付物追问评审，先显示步骤，回跳�
   expect(model.mock.calls[0][1]).toEqual(prompt);
   expect(model.mock.calls[1][4]?.history[0].results[0].output).toMatchObject({ items: [{ id: 'form', sourceNumber: 1 }] });
   await act(async () => finish({ text: '待审表格[1]。', tokens: 4 }));
-  await act(async () => click('接着聊并保存'));
   const first = vi.mocked(saveTopic).mock.calls[0][0].turns[0];
   expect(first).toMatchObject({ tokens: 6, citations: [{ number: 1 }], steps: [{ sources: [{ id: 'form', number: 1 }] }] });
   expect(first.report).toBeUndefined();
@@ -1060,7 +1094,6 @@ it('重开同一话题不默认带入模型历史，眼睛里选择沿用上文�
   fill('官网周五上线不能改');
   click('发送');
   await screen.findByText('旧话题结论');
-  await act(async () => { click('接着聊并保存'); });
   const saved = vi.mocked(saveTopic).mock.calls.at(-1)![0];
   vi.mocked(listTopics).mockResolvedValueOnce([saved]);
   click('历史话题');
@@ -1143,12 +1176,12 @@ it.each([false, true])('隐藏正在使用的笔记，立即停止模型并撤�
   expect(inPanel('按需检索关联笔记')).toHaveAttribute('aria-pressed', 'false');
 });
 
-it('显式引用失效后，当前回答不再显示笔记标题和旧片段，也不会回退到全局概览', () => {
+it('显式引用失效后，当前回答不再显示笔记标题和旧片段，也不会回退到全局概览', async () => {
   const { data } = agentFixture();
   useSandglassStore.setState(data);
   mount({ projects: [], notes: ['note'] });
   fill('查找笔记「单位」');
-  click('提问');
+  await clickAndSave('提问');
   expect(document.body).toHaveTextContent('第二条需补单位');
   act(() => useSandglassStore.setState({ notes: [{ ...data.notes[0], private: true }] }));
   expect(document.body.textContent).not.toMatch(/评审意见|第二条需补单位/);
@@ -1158,6 +1191,6 @@ it('显式引用失效后，当前回答不再显示笔记标题和旧片段，�
   expect(findTopics([topic], data.projects, filter)).toHaveLength(1);
   expect(findTopics([topic], data.projects, filter, new Set(['note']))).toEqual([]);
   fill('有哪些项目');
-  click('提问');
+  await clickAndSave('提问');
   expect(document.body).toHaveTextContent('当前没有可用的引用');
 });

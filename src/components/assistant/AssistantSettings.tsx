@@ -47,7 +47,7 @@ export function AssistantSettings() {
     </>}
     <MemorySettings off={prefs.mode === 'off'}/>
     {prefs.mode !== 'off' && <ProactiveSettings />}
-    <Row label="本机对话记录" hint="快问不进记录，点「接着聊」后按话题保存。只存在这台电脑，不进工作台备份">
+    <Row label="本机对话记录" hint="收到回答后自动按话题保存在这台电脑，不进工作台备份">
       <div className="flex gap-3">
         {prefs.mode !== 'off' && <button className="sg-link" onClick={() => open({ history: true })}>查看对话</button>}
         <button className="sg-link" onClick={() => void clear()}>清空对话</button>
