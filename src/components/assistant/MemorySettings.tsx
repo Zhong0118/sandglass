@@ -27,6 +27,19 @@ export function MemorySettings({ off }: { off: boolean }) {
   function check(ok: boolean) {
     if (!ok) useSandglassStore.getState().showToast('约定变更未能写入本机，请重试');
   }
+  function remove(id: string) {
+    const index = store.memories.findIndex(m => m.id === id);
+    const removed = index >= 0 ? store.memories[index] : undefined;
+    if (!removed) return;
+    if (!store.removeMemory(id)) return check(false);
+    useSandglassStore.getState().showToast('已删除工作约定', {
+      label: '撤销',
+      run: () => {
+        const ok = useMemoryStore.getState().restoreMemory(removed, index);
+        useSandglassStore.getState().showToast(ok ? '已恢复这条工作约定' : '约定未能恢复，可能已存在或已达上限');
+      },
+    });
+  }
   async function clear() {
     const ok = await useSandglassStore.getState().requestConfirm({
       title: '清空全部约定？', message: '将删除全局和所有项目的工作约定，保留本机对话。', danger: true, confirmLabel: '清空',
@@ -70,7 +83,7 @@ export function MemorySettings({ off }: { off: boolean }) {
         </div>
         <div className="flex h-[22px] shrink-0 items-center gap-3.5">
           <button className={quiet} autoFocus={closed === m.id} onClick={() => edit(m.id)}>编辑</button>
-          <button className={quiet} onClick={() => check(store.removeMemory(m.id))}>删除</button>
+          <button className={quiet} onClick={() => remove(m.id)}>删除</button>
           <Toggle label={'启用约定 · ' + m.text} checked={m.enabled} onChange={() => check(store.toggleMemory(m.id))}/>
         </div>
       </div>;

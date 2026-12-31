@@ -227,3 +227,22 @@ it('眼睛浮层先列三条约定，其余收起，临时关闭时说明会恢�
   expect(screen.getByText('本次不附带，发送后自动恢复')).toBeInTheDocument();
   expect(screen.queryByText('约定一')).toBeNull();
 });
+
+it('删除单条约定后可通过提示撤销，原样恢复顺序和停用状态', () => {
+  const showToast = vi.fn();
+  useSandglassStore.setState({ showToast });
+  store().addMemory({ ...memory, scope: { kind: 'global' }, text: '第三条' });
+  store().addMemory({ ...memory, scope: { kind: 'global' }, text: '第二条' });
+  store().addMemory({ ...memory, scope: { kind: 'global' }, text: '第一条' });
+  const target = store().memories[1];
+  store().toggleMemory(target.id);
+  render(<AssistantSettings/>);
+  const region = within(screen.getByRole('region', { name: '工作约定与偏好' }));
+  fireEvent.click(region.getAllByRole('button', { name: '删除' })[1]);
+  expect(readMemories().map(m => m.text)).toEqual(['第一条', '第三条']);
+  const [, action] = showToast.mock.calls.at(-1)!;
+  expect(action?.label).toBe('撤销');
+  act(() => action.run());
+  expect(readMemories().map(m => m.text)).toEqual(['第一条', '第二条', '第三条']);
+  expect(readMemories()[1]).toMatchObject({ id: target.id, enabled: false });
+});

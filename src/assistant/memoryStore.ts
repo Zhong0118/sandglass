@@ -53,6 +53,7 @@ type State = {
   updateMemory: (id: string, patch: Partial<Pick<AssistantMemory, 'text' | 'scope' | 'expiresOn' | 'enabled'>>) => boolean;
   toggleMemory: (id: string) => boolean;
   removeMemory: (id: string) => boolean;
+  restoreMemory: (memory: AssistantMemory, index?: number) => boolean;
   clearMemories: () => boolean;
   pruneMissingProjects: (existingProjectIds: string[]) => boolean;
 };
@@ -82,6 +83,13 @@ export const useMemoryStore = create<State>((set, get) => {
       return !!old && get().updateMemory(id, { enabled: !old.enabled });
     },
     removeMemory: id => save(get().memories.filter(m => m.id !== id)),
+    restoreMemory(memory, index = 0) {
+      const current = get().memories;
+      const m = sanitize(memory);
+      if (!m || current.length >= memoryLimit || current.some(row => row.id === m.id)) return false;
+      const at = Math.max(0, Math.min(index, current.length));
+      return save([...current.slice(0, at), m, ...current.slice(at)]);
+    },
     clearMemories: () => save([]),
     pruneMissingProjects: ids => save(get().memories.filter(m => m.scope.kind === 'global' || ids.includes(m.scope.projectId))),
   };
