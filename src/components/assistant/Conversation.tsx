@@ -1,3 +1,8 @@
+import { detectMemoryProposal, memoryDigest, resolveMemories, type MemoryDraft } from '../../domain/assistant/memory';
+import { useMemoryStore } from '../../assistant/memoryStore';
+import { todayIso } from '../../utils/date';
+import { useToday } from '../../hooks/useToday';
+import { MemoryProposalCard } from './MemoryProposalCard';
 import { insightQuery } from '../../assistant/insights';
 import { emptyText, entries, visit, type Entry } from '../../assistant/evidence';
 import { useMarks } from '../../assistant/marks';
@@ -33,13 +38,18 @@ export default function Conversation({ launch, visible, quiet, paused }: {
 }) {
   const { prefs, hide } = useAssistant();
   const [model, choose] = useState(false);
+  const today = useToday();
+  const memories = useMemoryStore(s => s.memories);
+  const [proposal, propose] = useState<MemoryDraft>();
+  const projects = useSandglassStore(s => s.projects);
+  const tasks = useSandglassStore(s => s.tasks);
   const notes = useSandglassStore(s => s.notes);
   const hiddenNotes = useMemo(() => new Set(notes.filter(n => n.private).map(n => n.id)), [notes]);
   const [topic, select] = useState<Topic>();
   const [topics, list] = useState<Topic[]>([]);
   const [planState, setPlanState] = useState<'idle' | 'thinking' | 'pending' | 'done'>('idle');
   // 规划有自己的问题，输入框留给下一句。放弃时把原话还回去。
-  const [plan, setPlan] = useState<{ kind: PlanKind; text: string; requirements?: string[] }>();
+  const [plan, setPlan] = useState<{ kind: PlanKind; text: string; skipMemories?: boolean; requirements?: string[] }>();
   const planning = plan?.kind;
   const [suggested, suggest] = useState<AssistantSource>();
   const split = useCallback((source: AssistantSource) => { suggest(source); setPlanState('idle'); setPlan({ kind: 'steps', text: '' }); }, []);
@@ -53,8 +63,8 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     leavePlan();
     const requirements = contextTurn && !contextTurn.report
       ? conversationContext(thread, said, resolveScope(get(), scope).projects).requirements : undefined;
-    setPlan({ kind, text: said, requirements });
-    edit(d => ({ ...d, text: '' }));
+    setPlan({ kind, text: said, requirements, skipMemories: scope.skipMemories });
+    edit(d => ({ scope: { ...d.scope, skipMemories: false }, text: '' }));
   }
   // 指着工作台时纸面折成细台。walk 逐处看依据，fold 是草案标在页面上。
   const [walk, setWalk] = useState<{ turn: Turn; list: Entry[]; at: number }>();
@@ -95,7 +105,11 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   const shown = visible && !folded;
   const small = quick && !history && !planning;
   const { scope, text } = draft;
-  const contextTurn = previousModelTurn && previousModelTurn.service === serviceOf(config) && previousModelTurn.model === config.model && sameScope(previousModelTurn.scope, scope) ? previousModelTurn : undefined;
+  const available = useMemo(() => resolveMemories(memories, { projects, tasks, notes, focusSessions: [] },
+    { ...scope, skipMemories: false }, today), [memories, projects, tasks, notes, scope, today]);
+  const digest = useMemo(() => scope.skipMemories ? undefined : memoryDigest(available), [scope.skipMemories, available]);
+  const contextTurn = previousModelTurn && previousModelTurn.memoryDigest === digest &&
+    previousModelTurn.service === serviceOf(config) && previousModelTurn.model === config.model && sameScope(previousModelTurn.scope, scope) ? previousModelTurn : undefined;
   // 从全局本机统计切到模型时，输入框会默认勾上项目概览。分析本身仍然只发汇总。
   const canAnalyze = last?.report && !last.model && sameScope({ ...last.scope, overview: last.scope.overview ?? (scope.overview || undefined) }, scope);
   function switchEngine(useModel: boolean, id?: string) {
@@ -108,7 +122,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     }
   }
   const get = useSandglassStore.getState;
-  const canResume = reopened && topic && !busy && !contextTurn && resumeTurns(get(), scope, config, topic.turns).length > 0;
+  const canResume = reopened && topic && !busy && !contextTurn && resumeTurns(get(), scope, config, topic.turns, memories).length > 0;
   // 有聊过的内容或草稿就留着，空白窗口收起后下次按当前页面重新打开。
   const cancel = useDialogCancel(visible, () => hide(!!topic || !!planning || !!text.trim() || busy));
   useDialogEscape(visible, () => {
@@ -141,6 +155,16 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     select(t => t && endNoteSearch(t));
     edit(d => ({ ...d, scope: refs }));
   }, []);
+  const priorDigest = useRef(digest);
+  useLayoutEffect(() => {
+    if (priorDigest.current === digest) return;
+    priorDigest.current = digest;
+    setThread([]);
+    if (job.current && text) {
+      interrupt();
+      fail('工作约定已变化，原请求已停止');
+    }
+  }, [digest, text]);
   // 工作台可在对话期间编辑。记录被删、移出范围或取消关联时，同步作废在途请求和旧上下文。
   useLayoutEffect(() => {
     if (scopeMode(scope) === 'none') return;
@@ -164,6 +188,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     fail('已停止，问题还在');
   }
   function reset() {
+    propose(undefined);
     leavePlan();
     setReopened(false);
     setWalk(undefined);
@@ -283,7 +308,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     setReopened(true);
     restore.current = index < 0 ? positions.current.get(t.id) : undefined;
     const saved = drafts.current.get(t.id) ?? { text: '', scope: t.turns.at(-1)!.scope };
-    edit({ ...saved, scope: { ...saved.scope, linkedNotes: false } });
+    edit({ ...saved, scope: { ...saved.scope, linkedNotes: false, skipMemories: false } });
     showHistory(false);
   }
   async function remove(t: Topic) {
@@ -301,7 +326,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     const next = extendTopic(topic, turn);
     select(next);
     if (!quick) void save(next);
-    edit({ scope, text: '' });
+    edit({ scope: scope.skipMemories ? { ...scope, skipMemories: false } : scope, text: '' });
     fail('');
     highlight(-1);
     cheer(true);
@@ -309,12 +334,13 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   function inspect() {
     const data = get();
     const turn = prepareTurn(data, scope, text.trim(), last, true);
-    const prompt = modelPrompt(data, turn, contextTurn, thread.slice(0, -1));
+    const prompt = modelPrompt(data, turn, contextTurn, thread.slice(0, -1), memories);
     return scopeMode(scope) === 'none' ? prompt : readPrompt(prompt, availableTools(data, scope).some(t => t.name === 'notes'));
   }
   function ask(useModel: boolean, question = text.trim()) {
     if (!question || job.current) return;
     if (planning) leavePlan();
+    propose(detectMemoryProposal(question, get(), scope, memories, todayIso()));
     const intent = planIntent(question);
     if (intent) {
       startPlan(intent, question);
@@ -337,7 +363,8 @@ export default function Conversation({ launch, visible, quiet, paused }: {
       return;
     }
     edit(d => ({ ...d, text: question }));
-    void submit(turn, modelPrompt(data, turn, contextTurn, thread.slice(0, -1)));
+    const active = resolveMemories(memories, data, scope, todayIso());
+    void submit({ ...turn, memoryDigest: memoryDigest(active) }, modelPrompt(data, turn, contextTurn, thread.slice(0, -1), memories));
   }
   function analyze(summary: string) {
     if (job.current || !canAnalyze) return;
@@ -364,7 +391,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
       } else {
         result = await runReadOnlyTurn(config, prompt, () => {
           const data = get();
-          return { data: data.phase === 'ready' ? data : undefined, scope: turn.scope };
+          return { data: data.phase === 'ready' ? data : undefined, scope: turn.scope, memories: useMemoryStore.getState().memories };
         }, controller.signal, text => { if (current()) display(text); }, step => {
           if (current()) setProgress(steps => [...steps, step]);
         });
@@ -451,7 +478,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   const single = !history && (topic?.turns.length ?? 0) + (busy || planning ? 1 : 0) < 2;
   return <>{walk && visible && <WalkStrip turn={walk.turn} list={walk.list} at={walk.at} go={at => setWalk({ ...walk, at })} back={() => setWalk(undefined)} paused={paused || quiet}/>}
   <Frame keep={quick && topic && !busy && !history ? () => { setQuick(false); void save(topic); } : undefined} hidden={!shown} quick={small} single={single} history={history} title={title}
-    filter={<ProjectFilter filter={filter} set={setFilter}/>} state={frameState} paused={paused || quiet || !shown} busy={busy || planned} onHistory={() => showHistory(!history)}
+    filter={<ProjectFilter filter={filter} set={setFilter}/>} state={frameState} paused={paused || quiet || !shown} busy={busy || planned} onHistory={() => { propose(undefined); showHistory(!history); }}
     onNew={topic || planning ? startNew : undefined} close={cancel}>
     {storage && <p role="status" className="as-failure">{storage}</p>}
     {history && <History topics={topics} hiddenNotes={hiddenNotes} filter={filter} set={setFilter} select={openTopic} fresh={startNew}
@@ -500,15 +527,17 @@ export default function Conversation({ launch, visible, quiet, paused }: {
         </div></div>}
         {plan && planning && !busy && <div className="as-slot"><Planning key={planning + (suggested?.id ?? '')} onState={setPlanState} initial={planning} text={plan.text} requirements={plan.requirements} config={model ? config : undefined} back={planState === 'done' ? leavePlan : cancelPlan}
           visible={visible} fold={fold} onFold={putFold} paused={paused || quiet}
-          scope={suggested ? { projects: suggested.projectId ? [suggested.projectId] : [], taskId: suggested.id, notes: [] } : scope}/></div>}
+          scope={suggested ? { skipMemories: plan.skipMemories, projects: suggested.projectId ? [suggested.projectId] : [], taskId: suggested.id, notes: [] } : { ...scope, skipMemories: plan.skipMemories }}/></div>}
+        {!busy && proposal && <MemoryProposalCard key={proposal.source.kind === 'conversation' ? proposal.source.quote : ''}
+          draft={proposal} projects={resolveScope(get(), scope).projects} close={() => propose(undefined)}/>}
       </div>
       {!busy && failure && <div className="as-failure">
         <span role="status">{failure}</span>
         {text.trim() && <button className="as-action" onClick={() => ask(false)}>仅用本机回答</button>}
       </div>}
-      {!planned && <Composer stop={busy ? stop : undefined} continuing={!!topic} localReport={planIntent(text.trim()) === 'slots' || localReport(report, model && prefs.mode === 'model')} model={model} engine={config.model} choose={switchEngine} scope={scope} value={text} input={input} send={ask} plan={kind => startPlan(kind, text.trim())}
+      {!planned && <Composer memories={available} stop={busy ? stop : undefined} continuing={!!topic} localReport={planIntent(text.trim()) === 'slots' || localReport(report, model && prefs.mode === 'model')} model={model} engine={config.model} choose={switchEngine} scope={scope} value={text} input={input} send={ask} plan={kind => startPlan(kind, text.trim())}
         inspect={inspect} removePrevious={contextTurn ? () => { carry.current = false; setThread([]); } : undefined}
-        resumePrevious={canResume ? () => { setThread(resumeTurns(get(), scope, config, topic.turns)); setReopened(false); } : undefined}
+        resumePrevious={canResume ? () => { setThread(resumeTurns(get(), scope, config, topic.turns, memories)); setReopened(false); } : undefined}
         change={value => { fail(''); edit(d => ({ ...d, text: value })); cheer(false); }}
         cite={cite} />}
     </div>

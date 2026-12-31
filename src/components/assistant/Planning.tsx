@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemoryStore } from '../../assistant/memoryStore';
+import { memoryDigest } from '../../domain/assistant/memory';
+import { useToday } from '../../hooks/useToday';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, CalendarDays, Check, ChevronDown, FolderKanban, LayoutList } from 'lucide-react';
-import { applyDraft, dayFacts, draftPlan, labels, planKinds, planPrompt, selectedRows, suggestedDate,
+import { applyDraft, dayFacts, draftPlan, labels, planKinds, planMemories, planPrompt, selectedRows, suggestedDate,
   type PlanDraft, type PlanInput, type PlanKind, type Row } from '../../assistant/plan';
 import { applyReviews, proposeReviews, refreshReview, reviewIssue, slotEnd, type ReviewSlot } from '../../assistant/reviewSlots';
 import { useMarks } from '../../assistant/marks';
@@ -10,7 +13,7 @@ import { namedProjects } from '../../domain/assistant/context';
 import { keyOf, type ScheduleRequest, type Target } from '../../domain/schedule';
 import { runModel, type ModelConfig } from '../../platform/assistantModel';
 import { useSandglassStore } from '../../store/useSandglassStore';
-import { shiftIso, todayIso } from '../../utils/date';
+import { shiftIso } from '../../utils/date';
 import { DateField } from '../DateField';
 import { Mark } from '../DeliveryMaterial';
 import { Select } from '../Select';
@@ -43,11 +46,13 @@ function PlanEditor({ onState, initial: kind, text, requirements, scope, config,
   const allProjects = useSandglassStore(s => s.projects);
   const allTasks = useSandglassStore(s => s.tasks);
   const focusSessions = useSandglassStore(s => s.focusSessions);
-  const view = resolveScope({ projects: allProjects, tasks: allTasks, focusSessions, notes: [] }, scope);
+  const notes = useSandglassStore(s => s.notes);
+  const view = resolveScope({ projects: allProjects, tasks: allTasks, focusSessions, notes }, scope);
   const projects = view.projects.filter(p => p.status !== 'done');
   const tasks = view.tasks.filter(t => !t.done);
   const settings = useAssistant(s => s.prefs);
-  const day = todayIso();
+  const day = useToday();
+  const memories = useMemoryStore(s => s.memories);
   // 标题已经写着原话，表单里只留去掉口令后的内容。
   const [goal, setGoal] = useState(() => said(text)
     .replace(kind === 'review' ? /^(?:请)?(?:帮我)?(?:写|生成|整理|追加|做)(?:一下|一份|今天|今日|的)*复盘[，,：:\s]*/ :
@@ -97,11 +102,24 @@ function PlanEditor({ onState, initial: kind, text, requirements, scope, config,
   const panel = useRef<HTMLDivElement>(null);
   const input: PlanInput = { kind: kind === 'schedule' || kind === 'slots' ? 'project' : kind, goal: goal.trim(), day, deadline,
     task: kind === 'steps' ? task : undefined, project: kind === 'project' ? project : undefined,
+    reviewProjectId: kind === 'review' && view.mode === 'selected' && view.projects.length === 1 ? view.projects[0].id : undefined,
     review: kind === 'review' ? get().dailyReviews.find(r => r.date === day) : undefined };
   // 发送时只用范围内的阶段和交付物。确认写入仍须校验原项目对象，不能用裁剪后的副本覆盖项目。
   const original = project && allProjects.find(p => p.id === project.id);
   const facts = kind === 'review' ? dayFacts(get(), day, scope, goal) : '';
   const model = config && settings.mode === 'model' && kind !== 'schedule' ? config : undefined;
+  const allowed = scope.skipMemories || view.stale || view.mode === 'none' ? [] : memories;
+  const digest = memoryDigest(planMemories(input, allowed));
+  const prompt = model ? planPrompt(input, facts, allowed) : '';
+  useLayoutEffect(() => {
+    if (controller.current) {
+      controller.current.abort();
+      controller.current = null;
+      load(false);
+      lock(false);
+      fail('工作约定已变化，请重新生成');
+    }
+  }, [digest, lock]);
   const chosen = draft && selectedRows(draft.rows);
   const ready = kind === 'review' || (kind === 'steps' ? task :
     kind === 'project' ? (projectId ? !!project : !!goal.trim()) : !!project && ((!item && !keepDeadline) || phase || task) && oldDate && deadline !== oldDate);
@@ -145,7 +163,7 @@ function PlanEditor({ onState, initial: kind, text, requirements, scope, config,
     load(true);
     lock(true);
     try {
-      const output = remote && await runModel(remote, planPrompt(input, facts), () => {}, job.signal);
+      const output = remote && await runModel(remote, prompt, () => {}, job.signal);
       if (job.signal.aborted) return;
       preview(draftPlan(input.project ? { ...input, project: original } : input, facts, output?.text));
     } catch (e) {
@@ -336,7 +354,7 @@ function PlanEditor({ onState, initial: kind, text, requirements, scope, config,
         {kind === 'review' && <p>{facts || '今天还没有完成或专注记录，可以手动补充。'}</p>}
         {kind === 'schedule' ? <p>{keepDeadline && !item ? '项目截止日不动，当前没有未完成的阶段。可以选择有截止日的任务。' :
           oldDate ? '下一步查看联动范围，可以逐项排除。' : '这个项目没有截止日，可选择已有日期的阶段或任务。'}</p> :
-          model ? <details><summary>使用 {model.model} · 查看发送内容</summary><pre>{planPrompt(input, facts)}</pre></details>
+          model ? <details><summary>使用 {model.model} · 查看发送内容</summary><pre>{prompt}</pre></details>
             : <p>本机模板 · 生成后可以改字、改日期，按需采纳</p>}
       </>}
     </div>

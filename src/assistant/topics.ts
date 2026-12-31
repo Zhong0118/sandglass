@@ -13,6 +13,7 @@ export type Turn = AssistantAnswer & Partial<Pick<ReadAnswer, 'steps' | 'citatio
   model?: string;
   service?: string;
   continued?: boolean;
+  memoryDigest?: string;
   noteVersions?: Record<string, number>;
   local?: string;
 };

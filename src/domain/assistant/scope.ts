@@ -7,6 +7,7 @@ export type Scope = {
   taskId?: string;
   overview?: boolean;
   linkedNotes?: boolean;
+  skipMemories?: boolean;
 };
 
 // 保留旧话题格式。首次打开没有 overview，手动移除引用或概览后为 false。

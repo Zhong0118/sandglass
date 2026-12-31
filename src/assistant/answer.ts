@@ -1,3 +1,4 @@
+import { memoryDigest, memoryMaterials, resolveMemories, type AssistantMemory } from '../domain/assistant/memory';
 import type { ModelConfig } from '../platform/assistantModel';
 import { noteText } from '../domain/assistant/notes';
 import { insightQuery } from './insights';
@@ -11,7 +12,8 @@ import type { Scope } from './state';
 import { hasTemporaryNote, type Turn } from './topics';
 
 export function sameScope(a: Scope, b: Scope) {
-  return a.overview === b.overview && !!a.linkedNotes === !!b.linkedNotes && a.taskId === b.taskId && a.phaseId === b.phaseId &&
+  return !!a.skipMemories === !!b.skipMemories && a.overview === b.overview &&
+    !!a.linkedNotes === !!b.linkedNotes && a.taskId === b.taskId && a.phaseId === b.phaseId &&
     JSON.stringify([a.projects, a.notes]) === JSON.stringify([b.projects, b.notes]);
 }
 
@@ -59,7 +61,7 @@ function counts(labels: string[]) {
 }
 
 // 先计算完整分布，再截取明细。首页概览只带项目名、日期和计数。
-export function modelMaterials(data: SandglassSnapshot, scope: Scope, lookup = false) {
+export function modelMaterials(data: SandglassSnapshot, scope: Scope, lookup = false, includeProjectIds = false) {
   const now = new Date();
   const today = todayIso(now);
   const view = resolveScope(data, scope);
@@ -72,7 +74,7 @@ export function modelMaterials(data: SandglassSnapshot, scope: Scope, lookup = f
     if (lookup) return { 项目: short(p.title), projectId: p.id };
     const open = p.status !== 'done';
     const info = {
-      项目: short(p.title), 状态: PROJECT_STATUS_LABEL[p.status], 暂缓: !!p.attentionPause, 截止: p.deadline,
+      项目: short(p.title), projectId: includeProjectIds ? p.id : undefined, 状态: PROJECT_STATUS_LABEL[p.status], 暂缓: !!p.attentionPause, 截止: p.deadline,
       进度: scope.phaseId || scope.taskId ? undefined : progress.label + ' · ' + progressPercent + '%',
       阶段数: p.milestones.length, 已完成阶段: work.closed,
       阶段期限: deadlines(p.milestones.filter(m => open && !m.done).map(m => m.date), today),
@@ -150,14 +152,15 @@ export function serviceOf(config: ModelConfig) {
   } catch { return; }
 }
 
-export function resumeTurns(data: SandglassSnapshot, scope: Scope, config: ModelConfig, turns: Turn[]) {
+export function resumeTurns(data: SandglassSnapshot, scope: Scope, config: ModelConfig, turns: Turn[], memories: AssistantMemory[] = []) {
   const service = serviceOf(config);
   const view = resolveScope(data, scope);
   if (!service || view.stale || scope.linkedNotes) return [];
+  const digest = memoryDigest(resolveMemories(memories, data, scope, todayIso()));
   const current = { ...data, ...view };
   const result: Turn[] = [];
   for (const turn of [...turns].reverse()) {
-    if (turn.service !== service || turn.model !== config.model || !sameScope(scope, turn.scope) ||
+    if (turn.memoryDigest !== digest || turn.service !== service || turn.model !== config.model || !sameScope(scope, turn.scope) ||
         turn.steps?.some(step => step.sources.some(s => s.cleared || !locate(current, s))) ||
         turn.sources.some(s => !locate(current, s)) ||
         scope.notes.some(id => view.notes.find(n => n.id === id)?.updatedAt !== turn.noteVersions?.[id])) break;
@@ -236,12 +239,14 @@ function budget(materials: ReturnType<typeof modelMaterials>, context: {
   return encode();
 }
 
-export function modelPrompt(data: SandglassSnapshot, turn: Turn, last?: Turn, earlier: Turn[] = []) {
+export function modelPrompt(data: SandglassSnapshot, turn: Turn, last?: Turn, earlier: Turn[] = [], memories: AssistantMemory[] = []) {
   const { question, scope } = turn;
   if (turn.report) return '本机统计不会自动发送。可在回答下方查看汇总并选择是否让模型分析。';
   const view = resolveScope(data, scope);
   const kind = insightQuery(question)?.kind;
-  const previous = last?.model && sameScope(last.scope, scope) && !view.stale ? last : undefined;
+  const active = resolveMemories(memories, data, scope, todayIso());
+  const digest = memoryDigest(active);
+  const previous = last?.model && last.memoryDigest === digest && sameScope(last.scope, scope) && !view.stale ? last : undefined;
   const deliveries = previous?.steps?.flatMap(step => step.sources).flatMap(s => {
     if (s.kind !== 'deliverable') return [];
     const card = view.projects.find(p => p.id === s.projectId)?.deliverables.find(d => d.id === s.id);
@@ -250,7 +255,7 @@ export function modelPrompt(data: SandglassSnapshot, turn: Turn, last?: Turn, ea
   // 避免从截断的卡片明细直接猜答案。查交付事实时先给范围，具体状态和引用编号来自本轮工具。
   const follow = !!deliveries?.length && /评审|审稿|意见|修改|改了/.test(question);
   const lookup = kind === 'deliveries' || kind === 'confirmed' || follow;
-  const history = previous ? earlier.filter(t => t.model === previous.model && sameScope(t.scope, scope)) : [];
+  const history = previous ? earlier.filter(t => t.memoryDigest === digest && t.model === previous.model && sameScope(t.scope, scope)) : [];
   const { recent, requirements, ...summary } = conversationContext(previous ? [...history, previous] : [], question, view.projects);
   const lastTurn = recent.at(-1);
   return [
@@ -260,7 +265,9 @@ export function modelPrompt(data: SandglassSnapshot, turn: Turn, last?: Turn, ea
       ? '按上次查到的交付物 ID 回查评审笔记，参数只需 deliverableId。引用笔记自己的编号。'
       : '当前状态查交付物，只有询问过去何时验收才查历史记录。') : '今天 ' + todayIso() + '。项目、阶段、任务和交付物分别判断截止。任务安排日期不等于截止日，等待跟进的任务另计。统计覆盖所选项目，节选仅用于举例，不能用明细数推算总数。概览没列出名称时可说明各层级逾期数与期限，具体条目可在本机询问“哪些阶段、任务和交付物逾期了”。',
     '以本轮问题和用户最新修订为准，明确要求持续有效。项目状态和日期以本次资料和查询为准，历史答复不能当作当前事实。',
-    budget(modelMaterials(data, scope, lookup), {
+    ...(active.length ? ['长期工作约定仅供参考，若与本轮问题、用户最新修订或手动安排冲突，以本轮问题、最新修订和手动安排为准。'] : []),
+    budget(modelMaterials(data, scope, lookup, active.some(m => m.scope.kind === 'project')), {
+      长期工作约定_用户已确认: memoryMaterials(active),
       ...summary, 明确要求_以本轮修订为准: requirements,
       更早的同一话题: recent.length > 1 ? recent.slice(0, -1).map(t => [excerptEnds(sentQuestion(t), 300), excerptEnds(previousText(t), 500)]) : undefined,
       上次查到的交付物: deliveries?.length ? deliveries.slice(0, 8) : undefined,

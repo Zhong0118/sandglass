@@ -1,3 +1,5 @@
+import { memoryDigest, resolveMemories, type AssistantMemory } from '../domain/assistant/memory';
+import { todayIso } from '../utils/date';
 import { resolveScope, type Scope } from '../domain/assistant/scope';
 import type { SandglassSnapshot } from '../domain/types';
 import { runModel, type ModelConfig, type ToolRound } from '../platform/assistantModel';
@@ -14,7 +16,7 @@ const gaps = {
   interrupted: '模型回复中断，仅保留已查到的依据。',
 };
 type Stop = keyof typeof gaps;
-type Context = { data?: SandglassSnapshot; scope: Scope };
+type Context = { data?: SandglassSnapshot; scope: Scope; memories?: AssistantMemory[] };
 export type Citation = { number: number; start: number; end: number };
 export type ReadAnswer = {
   text: string;
@@ -55,7 +57,7 @@ export async function runReadOnlyTurn(
   onText?: (text: string) => void, onStep?: (step: ReadStep) => void,
 ): Promise<ReadAnswer> {
   const selected = { ...config };
-  const { data, scope: initial } = context();
+  const { data, scope: initial, memories } = context();
   const scope = { ...initial, projects: [...initial.projects], notes: [...initial.notes] };
   const now = new Date();
   const history: ToolRound[] = [];
@@ -79,11 +81,16 @@ export async function runReadOnlyTurn(
       view.notes.map(n => [n.id, n.projectId, n.updatedAt]), view.focusSessions.map(f => f.id)]);
   };
   const access = visible(data);
+  const day = todayIso(now);
+  const digest = memoryDigest(resolveMemories(memories ?? [], data, scope, day));
   let revoked = false;
   function authorized(streaming = false) {
     const current = context();
     // 流式增量沿用同一快照时无需逐字遍历工作台。每次真正发送和执行查询前仍完整复核。
+    const today = todayIso();
     if (!current.data || !sameScope(scope, current.scope) ||
+      ((!streaming || current.memories !== memories || current.data !== data || day !== today) &&
+        memoryDigest(resolveMemories(current.memories ?? [], current.data, scope, today)) !== digest) ||
       ((!streaming || current.data !== data) && visible(current.data) !== access)) {
       if (!revoked) onText?.('');
       revoked = true;
