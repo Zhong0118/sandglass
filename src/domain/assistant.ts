@@ -1,5 +1,6 @@
 import type { SandglassSnapshot } from './types';
 import { context, response, type Context } from './assistant/context';
+import { noteCatalogAnswer } from './assistant/notes';
 import { historyAnswer } from './assistant/history';
 import { calendarAnswer, duration, suggest } from './assistant/planning';
 import { diagnose, endDay, inventory, phases, startDay } from './assistant/status';
@@ -35,7 +36,11 @@ export type AssistantAnswer = { text: string; sources: AssistantSource[]; list?:
 export function answerLocally(data: SandglassSnapshot, q: AssistantQuery): AssistantAnswer {
   const c = context(data, q);
   if ('text' in c) return c;
-  const answer = answerQuestion(c);
+  const all = !q.projectIds && !c.task && !c.phase && c.projects.length === data.projects.length;
+  const answer = noteCatalogAnswer(data, {
+    projects: all ? [] : c.projects.map(p => p.id), overview: all, notes: q.noteIds ?? [],
+    taskId: c.task?.id, phaseId: c.phase?.id,
+  }, c.question) ?? answerQuestion(c);
   const restrictions = c.constraints.filter(rule => !rule.startsWith('可用 '));
   if (restrictions.length) {
     const detail = '本轮限制为' + restrictions.join('、') + '。';

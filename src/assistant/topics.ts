@@ -74,6 +74,11 @@ export function topicProjects(topic: Topic) {
   return [...new Set(topic.turns.flatMap(t => t.scope.projects))];
 }
 export type HistoryFilter = { query: string; project: string; tab: 'recent' | 'archive' | 'pin' };
+export function hasHiddenNote(turn: Turn, hidden: Set<string>) {
+  const hiddenSource = (s: Turn['sources'][number]) => s.kind === 'note' && hidden.has(s.id);
+  return turn.scope.notes.some(id => hidden.has(id)) || turn.sources.some(hiddenSource) ||
+    !!turn.steps?.some(step => step.sources.some(hiddenSource));
+}
 export function findTopics(topics: Topic[], projects: Project[], filter: HistoryFilter, hiddenNotes?: Set<string>) {
   const term = filter.query.trim().toLocaleLowerCase();
   const titles = new Map(projects.map(p => [p.id, p.title]));
@@ -86,7 +91,7 @@ export function findTopics(topics: Topic[], projects: Project[], filter: History
       let match = -1;
       let excerpt = '';
       if (term && !fields.some(t => t.toLocaleLowerCase().includes(term))) {
-        match = topic.turns.findIndex(t => !t.scope.notes.some(id => hiddenNotes?.has(id)) &&
+        match = topic.turns.findIndex(t => (!hiddenNotes || !hasHiddenNote(t, hiddenNotes)) &&
           [t.question, t.text, t.local].some(s => s?.toLocaleLowerCase().includes(term)));
         if (match < 0) return [];
         const t = topic.turns[match];

@@ -1194,3 +1194,33 @@ it('显式引用失效后，当前回答不再显示笔记标题和旧片段，�
   await clickAndSave('提问');
   expect(document.body).toHaveTextContent('当前没有可用的引用');
 });
+
+it('当前对话和历史搜索同步隐藏已转为隐私的目录来源，追问不再引用', async () => {
+  const { data } = agentFixture();
+  useSandglassStore.setState({ ...data, openNote: vi.fn() });
+  useAssistant.getState().update({ mode: 'model', config });
+  vi.mocked(runModel).mockResolvedValueOnce({ text: '', tokens: 1, toolCalls: [{ name: 'note_catalog', arguments: {} }] })
+    .mockResolvedValueOnce({ text: '评审意见[1]', tokens: 3 });
+  mount(blankScope());
+  click('AI 模型');
+  fill('我有哪些笔记');
+  click('查看发送内容');
+  const preview = document.querySelector('pre')!.textContent;
+  fireEvent.keyDown(window, { key: 'Escape' });
+  await clickAndSave('发送');
+  expect(vi.mocked(runModel).mock.calls[0][1]).toBe(preview);
+  expect(document.body).toHaveTextContent('评审意见');
+  const saved = vi.mocked(saveTopic).mock.calls[0][0];
+  const filter = { tab: 'recent' as const, project: '', query: '评审意见' };
+  expect(findTopics([saved], data.projects, filter)).toHaveLength(1);
+  click('依据 1');
+  expect(useSandglassStore.getState().openNote).toHaveBeenCalledWith('note');
+  expect(useMarks.getState().mark).toEqual({ key: 'note:note', number: 1, line: undefined });
+  act(() => useSandglassStore.setState({ notes: [{ ...data.notes[0], private: true }] }));
+  expect(useMarks.getState().mark).toBeUndefined();
+  expect(document.body).not.toHaveTextContent('评审意见');
+  expect(findTopics([saved], data.projects, filter, new Set(['note']))).toEqual([]);
+  fill('继续');
+  click('查看发送内容');
+  expect(document.querySelector('pre')).not.toHaveTextContent('评审意见');
+});

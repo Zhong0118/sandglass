@@ -15,11 +15,11 @@ import { useAssistant, type Scope } from '../../assistant/state';
 import { conversationContext, localReport, modelPrompt, modelRequest, prepareTurn, resumeTurns, sameScope, serviceOf } from '../../assistant/answer';
 import { resolveScope, scopeMode } from '../../domain/assistant/scope';
 import { materialKey, readMaterial, type AttachedMaterial, type MaterialChoice } from '../../assistant/materialRead';
-import { historyTopic, endNoteSearch, extendTopic, listTopics, saveTopic, removeTopic, type Topic, type Turn, type HistoryFilter } from '../../assistant/topics';
+import { hasHiddenNote, historyTopic, endNoteSearch, extendTopic, listTopics, saveTopic, removeTopic, type Topic, type Turn, type HistoryFilter } from '../../assistant/topics';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { useDialogCancel, useDialogEscape } from '../../hooks/useDialogKeyboard';
 import { runModel } from '../../platform/assistantModel';
-import { readPrompt, runReadOnlyTurn, type ReadAnswer } from '../../assistant/toolLoop';
+import { catalogAccess, readPrompt, runReadOnlyTurn, type ReadAnswer } from '../../assistant/toolLoop';
 import { availableTools, type ReadStep } from '../../assistant/readTools';
 import { Frame } from './Frame';
 import { History } from './History';
@@ -230,9 +230,16 @@ export default function Conversation({ launch, visible, quiet, paused }: {
         const kept = scope.notes.filter(id => !next.notes.some(n => n.id === id && n.private));
         cite(kept.length === scope.notes.length ? { ...scope, linkedNotes: false }
           : { ...scope, notes: kept, overview: false, linkedNotes: false });
+      } else if ((job.current || thread.length) &&
+        JSON.stringify(catalogAccess(next, scope)) !== JSON.stringify(catalogAccess(before, scope))) {
+        if (job.current) {
+          interrupt();
+          fail('笔记目录已变化，原请求已停止');
+        }
+        setThread([]);
       }
     });
-  }, [scope, cite, attachment, revokeMaterial]);
+  }, [scope, cite, attachment, revokeMaterial, thread.length]);
   function stop() {
     interrupt();
     requestFocus(n => n + 1);
@@ -394,7 +401,9 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     const data = get();
     const turn = prepareTurn(data, scope, text.trim(), last, true);
     const prompt = modelPrompt(data, turn, contextTurn, thread.slice(0, -1), memories, material);
-    return scopeMode(scope) === 'none' ? prompt : readPrompt(prompt, availableTools(data, scope).some(t => t.name === 'notes'));
+    const tools = availableTools(data, scope);
+    return scopeMode(scope) === 'none' ? prompt : readPrompt(prompt, tools.some(t => t.name === 'notes'), undefined,
+      tools.some(t => t.name === 'note_catalog'));
   }
   function ask(useModel: boolean, question = text.trim()) {
     if (!question || job.current || (attachment && !material)) return;
@@ -514,8 +523,13 @@ export default function Conversation({ launch, visible, quiet, paused }: {
       return { turn, list, at };
     });
   }, []);
+  const walkHidden = walk && hasHiddenNote(walk.turn, hiddenNotes);
   useLayoutEffect(() => {
     if (!walk || !visible) return;
+    if (walkHidden) {
+      setWalk(undefined);
+      return;
+    }
     const { source, number, cleared } = walk.list[walk.at];
     const key = source && !cleared && visit(source);
     if (key) {
@@ -531,7 +545,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
       hide(true);
     });
     return () => { unwatch(); useMarks.setState({ mark: undefined }); };
-  }, [walk, visible, hide]);
+  }, [walk, visible, hide, walkHidden]);
   const hint = planState === 'pending' ? '草案还没应用' : topic ? '回到对话' : undefined;
   useEffect(() => { useAssistant.setState({ hint }); return () => useAssistant.setState({ hint: undefined }); }, [hint]);
 
@@ -561,7 +575,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
       showHistory(!history);
     }
   }
-  return <>{walk && visible && <WalkStrip turn={walk.turn} list={walk.list} at={walk.at} go={at => setWalk({ ...walk, at })} back={() => setWalk(undefined)} paused={paused || quiet}/>}
+  return <>{walk && !walkHidden && visible && <WalkStrip turn={walk.turn} list={walk.list} at={walk.at} go={at => setWalk({ ...walk, at })} back={() => setWalk(undefined)} paused={paused || quiet}/>}
   <Frame hidden={!shown} history={history} expanded={panel} onWide={changeWidth} title={topic?.title}
     state={frameState} paused={paused || quiet || !shown} busy={busy || planned} onHistory={toggleHistory}
     onNew={() => fresh({ scope: useAssistant.getState().current })} close={cancel}>
@@ -588,7 +602,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
         </div>}
         {topic?.turns.map((turn, i) => {
           // 历史回答可能复述笔记，隐藏整轮答复，不改写本人保存的对话。
-          if (turn.scope.notes.some(id => hiddenNotes.has(id))) return <div key={topic.id + ':' + i} className="as-slot">
+          if (hasHiddenNote(turn, hiddenNotes)) return <div key={topic.id + ':' + i} className="as-slot">
             <Exchange question={turn.question}><p className="as-material"><EyeOff size={13}/><span>引用的笔记已隐藏</span></p></Exchange>
           </div>;
           const prior = topic.turns[i - 1];

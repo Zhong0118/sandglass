@@ -1,10 +1,10 @@
 import type { AssistantSource } from '../domain/assistant';
 import { brief, source, taskLabels } from '../domain/assistant/context';
-import { queryNotes } from '../domain/assistant/notes';
+import { queryNoteCatalog, queryNotes } from '../domain/assistant/notes';
 import { resolveScope, type Scope } from '../domain/assistant/scope';
 import { currentDeliverables, deliveryConfirmations } from '../domain/delivery';
 import { focusFacts, focusSecondsIn } from '../domain/focusFacts';
-import { DELIVERABLE_STATUS_LABEL, type Deliverable, type DeliverableStatus, type SandglassSnapshot, type TaskBoardStatus } from '../domain/types';
+import { DELIVERABLE_STATUS_LABEL, NOTE_TEMPLATE_LABEL, type NoteTemplate, type Deliverable, type DeliverableStatus, type SandglassSnapshot, type TaskBoardStatus } from '../domain/types';
 import { page, projectFacts, queryTasks } from '../domain/workFacts';
 import { daysFromToday, isoDateOfTs, parseIsoDate, shiftIso, todayIso } from '../utils/date';
 import type { ToolCall } from '../platform/assistantModel';
@@ -35,6 +35,9 @@ const tools = [
   tool('focus', '已记录的专注秒数，最多 31 天。ended 整轮归结束日，elapsed 按实际时段拆分。', {
     projectId: id, ...range, basis: choice('ended', 'elapsed'),
   }, ['from', 'to', 'basis']),
+  tool('note_catalog', '只查非隐私笔记的标题、归属项目、类型、置顶与更新时间目录，不含正文。query 仅匹配标题。读正文需用户通过 @/+ 选中笔记或开启按需检索关联笔记。', {
+    ...list, template: choice(...Object.keys(NOTE_TEMPLATE_LABEL)), pinned: choice('true', 'false'), query: id,
+  }),
   tool('notes', '只查已授权笔记的限长片段与行号，有交付物 ID 时先只传 deliverableId。query 是原文精确子串，不能传问题。', {
     ...list, noteId: id, deliverableId: id, query: id,
   }),
@@ -100,6 +103,8 @@ function describe(call: ToolCall) {
     case 'deliverables': return '查了' + (a.status ? DELIVERABLE_STATUS_LABEL[a.status as DeliverableStatus] + '的' : '') + '交付物';
     case 'confirmations': return '查了' + (dates && dates + '的') + '验收记录';
     case 'focus': return '查了' + dates + '的专注时长（' + (a.basis === 'ended' ? '按结束日' : '按实际时段') + '）';
+    case 'note_catalog': return a.query ? '按标题查了非隐私笔记目录' :
+      a.pinned === 'true' ? '查了置顶非隐私笔记目录' : '查了非隐私笔记目录';
     default: return a.deliverableId ? '查了交付物关联的笔记' : a.query ? '按关键词查了授权笔记' : '查了授权笔记';
   }
 }
@@ -120,10 +125,10 @@ export function numberEvidence(call: ToolCall, evidence: Evidence, index: number
 }
 
 function readFacts(data: SandglassSnapshot, scope: Scope, call: ToolCall, now: Date): Evidence {
-  const { projectId, phaseId, taskId, board, dateField, status, from, to, basis, noteId, query, deliverableId, offset } =
+  const { projectId, phaseId, taskId, board, dateField, status, from, to, basis, noteId, query, deliverableId, template, pinned, offset } =
     call.arguments as { projectId?: string; phaseId?: string; taskId?: string; board?: TaskBoardStatus;
       dateField?: 'scheduled' | 'due' | 'completed'; status?: DeliverableStatus; from: string; to: string;
-      basis: 'elapsed' | 'ended'; noteId?: string; query?: string; deliverableId?: string; offset?: number };
+      basis: 'elapsed' | 'ended'; noteId?: string; template?: NoteTemplate; pinned?: 'true' | 'false'; query?: string; deliverableId?: string; offset?: number };
   const projectIds = projectId ? [projectId] : undefined;
   const view = resolveScope(data, scope, projectIds);
   const options = { limit: 8, offset };
@@ -188,6 +193,13 @@ function readFacts(data: SandglassSnapshot, scope: Scope, call: ToolCall, now: D
         sources.push({ kind: 'session', id, label: owner ? brief(owner.title) : '专注记录', detail });
       }
       return { output: { ...facts, sessions: sessionIds.length, projects: page(byProject, options) }, sources };
+    }
+    case 'note_catalog': {
+      const rows = queryNoteCatalog(data, scope, { projectId, template, pinned, query }, options);
+      if (rows.status === 'ok') {
+        for (const n of rows.items) sources.push(source('note', n, n.projectId, n.project ?? n.template));
+      }
+      return { output: rows, sources };
     }
     case 'notes': {
       const rows = queryNotes(data, scope, { projectIds, query, noteId,

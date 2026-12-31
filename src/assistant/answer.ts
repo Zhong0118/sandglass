@@ -10,7 +10,7 @@ import { DELIVERABLE_STATUS_LABEL, PROJECT_STATUS_LABEL, type SandglassSnapshot 
 import { todayIso } from '../utils/date';
 import type { Scope } from './state';
 import type { AttachedMaterial } from './materialRead';
-import { materialRecord, hasTemporaryMaterial, hasTemporaryNote, type Turn } from './topics';
+import { materialRecord, hasHiddenNote, hasTemporaryMaterial, hasTemporaryNote, type Turn } from './topics';
 
 export function sameScope(a: Scope, b: Scope) {
   return !!a.skipMemories === !!b.skipMemories && a.overview === b.overview &&
@@ -32,7 +32,8 @@ export function prepareTurn(data: SandglassSnapshot, scope: Scope, question: str
   }
   if (report) return { report, text: '本机统计', sources: [], question, scope, time: Date.now() };
   if (view.mode === 'none') return { text: '当前没有可用的引用，请重新选择项目或笔记。', sources: [], question, scope, time: Date.now() };
-  const result = answerLocally({ ...data, ...view }, {
+  // 目录按当前范围单独裁剪，正文仍只授权 view.notes 中的 ID。
+  const result = answerLocally({ ...data, ...view, notes: data.notes }, {
     question, projectIds: view.mode === 'all' ? undefined : view.projects.map(p => p.id),
     phaseId: scope.phaseId, taskId: scope.taskId, noteIds: view.notes.map(n => n.id),
     previous: follow?.sources, constraints: follow?.constraints,
@@ -278,7 +279,8 @@ export function modelRequest(data: SandglassSnapshot, turn: Turn, last?: Turn, e
   const kind = insightQuery(question)?.kind;
   const active = resolveMemories(memories, data, scope, todayIso());
   const digest = memoryDigest(active);
-  const previous = last?.model && !hasTemporaryMaterial(last) && last.memoryDigest === digest && sameScope(last.scope, scope) && !view.stale ? last : undefined;
+  const hidden = new Set(data.notes.filter(n => n.private).map(n => n.id));
+  const previous = last?.model && !hasHiddenNote(last, hidden) && !hasTemporaryMaterial(last) && last.memoryDigest === digest && sameScope(last.scope, scope) && !view.stale ? last : undefined;
   const deliveries = previous?.steps?.flatMap(step => step.sources).flatMap(s => {
     if (s.kind !== 'deliverable') return [];
     const card = view.projects.find(p => p.id === s.projectId)?.deliverables.find(d => d.id === s.id);
@@ -287,7 +289,7 @@ export function modelRequest(data: SandglassSnapshot, turn: Turn, last?: Turn, e
   // 避免从截断的卡片明细直接猜答案。查交付事实时先给范围，具体状态和引用编号来自本轮工具。
   const follow = !!deliveries?.length && /评审|审稿|意见|修改|改了/.test(question);
   const lookup = kind === 'deliveries' || kind === 'confirmed' || follow;
-  const history = previous ? earlier.filter(t => t.memoryDigest === digest && t.model === previous.model && sameScope(t.scope, scope)) : [];
+  const history = previous ? earlier.filter(t => !hasHiddenNote(t, hidden) && t.memoryDigest === digest && t.model === previous.model && sameScope(t.scope, scope)) : [];
   const { recent, requirements, ...summary } = conversationContext(previous ? [...history, previous] : [], question, view.projects);
   const lastTurn = recent.at(-1);
   const file = material && {

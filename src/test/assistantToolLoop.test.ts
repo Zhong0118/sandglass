@@ -259,3 +259,42 @@ it('未授权的笔记查询不执行，不将它当成零结果或参数错误'
   expect(requests).toHaveLength(1);
   expect(requests[0].tools.definitions.map(t => t.name)).not.toContain('notes');
 });
+
+it('概览与项目可查目录，正文仍要另行授权，目录仅提供标题来源', async () => {
+  for (const scope of [selected, { projects: [], notes: [] }]) {
+    const names = availableTools(data, scope).map(t => t.name);
+    expect(names).toContain('note_catalog');
+    expect(names).not.toContain('notes');
+  }
+  expect(availableTools(data, { projects: [], notes: ['note'] }).map(t => t.name)).toEqual(['notes']);
+  expect(availableTools(data, { projects: [], notes: [], overview: false })).toEqual([]);
+  const { requests } = desktop((_, i) => i ? { text: '评审意见[1]', tokens: 3 } : calls(call('note_catalog')));
+  const result = await run();
+  expect(requests[0].prompt).toMatch(/note_catalog.*不含正文.*@\/\+.*按需检索关联笔记/);
+  expect(requests[1].tools.history[0].results[0].output).toMatchObject({
+    items: [{ id: 'note', projectId, project: '论文', title: '评审意见', sourceNumber: 1 }],
+  });
+  expect(result.steps[0]).toMatchObject({ summary: '查了非隐私笔记目录',
+    sources: [{ kind: 'note', id: 'note', label: '评审意见', projectId, number: 1 }] });
+  expect(result.citations[0].number).toBe(1);
+  expect(JSON.stringify([requests, result])).not.toMatch(/第二条需补单位|"line"|"snippet"/);
+});
+
+it('目录笔记隐藏、删除、改名或移出时中断回传，单改正文不撤销目录', async () => {
+  const note = data.notes[0];
+  for (const notes of [[], [{ ...note, private: true }], [{ ...note, title: '新标题' }], [{ ...note, projectId: null }]]) {
+    let snapshot = data;
+    const { requests } = desktop(() => calls(call('note_catalog')), i => { if (i) snapshot = { ...data, notes }; });
+    await expect(runReadOnlyTurn(config, '查证', () => ({ data: snapshot, scope: selected }), new AbortController().signal))
+      .rejects.toMatchObject({ name: 'AbortError' });
+    expect(requests).toHaveLength(1);
+    expect(JSON.stringify(requests)).not.toContain('评审意见');
+  }
+  let snapshot = data;
+  desktop(() => {
+    snapshot = { ...data, notes: [{ ...note, content: '更新', updatedAt: note.updatedAt + 1 }] };
+    return answer;
+  });
+  expect(await runReadOnlyTurn(config, '查证', () => ({ data: snapshot, scope: selected }), new AbortController().signal))
+    .toMatchObject(answer);
+});

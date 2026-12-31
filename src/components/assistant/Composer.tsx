@@ -205,13 +205,13 @@ export function Composer({ attachment, pickMaterial, memories, stop, continuing,
               {r.color ? <i style={{ background: r.color }}/> : null}<span className="min-w-0 flex-1 truncate" title={r.title}>{r.title}</span><small>{r.kind}</small>
               <button className="as-icon" title={'移除引用 · ' + r.title} aria-label={'移除引用 · ' + r.title} onClick={r.remove}><X size={13}/></button>
             </div>)}
-            {!refs.length && useModel && projects.length > 0 && <div className="as-inspect-row"><span className="flex-1">项目概览<small>{projects.length} 个项目的名称、进度和截止统计</small></span>
+            {!refs.length && useModel && projects.length > 0 && <div className="as-inspect-row"><span className="flex-1">项目概览<small>{projects.length} 个项目的名称、进度和截止统计{scope.overview && '，可按需查非隐私笔记标题目录，不含正文'}</small></span>
               <button className="as-switch" role="switch" aria-checked={!!scope.overview} aria-label="附上项目概览" title={scope.overview ? '移除项目概览，只发送问题' : '附上项目概览'}
                 onClick={() => cite({ ...scope, overview: !scope.overview })}/></div>}
             {!refs.length && !useModel && <div className="as-inspect-row"><span className="flex-1">{scope.overview === false ? '没有引用资料' : '全部项目'}</span>
               {scope.overview === false && <button className="as-action" onClick={() => cite(blankScope())}>恢复全部项目</button>}</div>}
             {canSearch && <div className="as-inspect-row"><span className="flex-1">按需查关联笔记<small>{search ? useModel ?
-              '可按需检索关联笔记。只限所选项目，查到时向模型发送限长片段和行号，不发送全文、路径或原图' : '可按需检索所选项目的关联笔记' : '笔记范围 · 仅显式引用'}</small></span>
+              '可按需检索关联笔记。只限所选项目，查到时向模型发送限长片段和行号，不发送全文、路径或原图' : '可按需检索所选项目的关联笔记' : '默认可查非隐私笔记标题目录，正文仅显式引用时可读。开启后可按需查关联笔记片段'}</small></span>
               <button className="as-switch" aria-label="按需检索关联笔记" aria-pressed={search} disabled={!!stop && !search}
                 onClick={() => cite({ ...scope, linkedNotes: !search })}/></div>}
             {(memories.length > 0 || scope.skipMemories) && <div className="as-inspect-memory">

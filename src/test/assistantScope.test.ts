@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest';
+import { catalogNotes, queryNoteCatalog } from '../domain/assistant/notes';
+import { isoDateOfTs } from '../utils/date';
 import { prepareRead } from '../assistant/readTools';
 import { answerLocally } from '../domain/assistant';
 import { resolveScope } from '../domain/assistant/scope';
@@ -121,4 +123,67 @@ it('隐藏笔记即使显式引用或关联到交付物，也不进入统计、�
   const prompt = modelPrompt(snapshot, prepareTurn(snapshot, explicit, '继续'), previous, [previous]);
   expect(prompt).toContain(visible.title);
   expect(prompt).not.toMatch(/隐私标题|隐私正文|旧问题/);
+});
+
+it('目录只读清洗后的标题及元数据，不能通过查询命中正文、路径或隐私标题', () => {
+  const note = { ...data.notes[0], title: '[评审](file:///隐藏路径)', pinned: true, template: 'meeting' as const, purpose: 'handoff' as const };
+  const hidden = { ...note, id: 'hidden', private: true, title: '隐私标题' };
+  const snapshot = { ...data, notes: [hidden, note] };
+  for (const key of ['content', 'versions', 'literature']) {
+    Object.defineProperty(note, key, { get() { throw new Error('越权读取 ' + key); } });
+  }
+  const read = (args: Record<string, unknown>) =>
+    prepareRead({ name: 'note_catalog', arguments: args }, snapshot, project, new Date())!.read();
+  const result = read({ query: '评审', template: 'meeting', pinned: 'true' });
+  expect(result.output).toEqual({ status: 'ok', items: [{
+    id: 'note', title: '评审', projectId, project: '论文', template: '会议纪要', purpose: '外部交接', pinned: true,
+    updatedAt: isoDateOfTs(note.updatedAt), refs: [{ kind: 'deliverable', id: 'form', label: '待审表格' }],
+  }], meta: { total: 1, nextOffset: null } });
+  expect(result.sources).toMatchObject([{ id: 'note', label: '评审', projectId }]);
+  expect(JSON.stringify(result)).not.toMatch(/隐藏路径|隐私标题|hidden|content|snippet|line/);
+  for (const args of [{ query: '单位' }, { query: '隐私标题' }, { query: '隐藏路径' }, { pinned: 'false' }, { template: 'quick' }]) {
+    expect(read(args)).toMatchObject({ output: { status: 'ok', items: [], meta: { total: 0 } }, sources: [] });
+  }
+  expect(read({ projectId: other }).output).toEqual({ status: 'unauthorized' });
+});
+
+it('概览可列未归属笔记，项目、阶段和任务依次收窄，不回退到全量目录', () => {
+  const note = data.notes[0];
+  const phaseId = data.tasks[0].milestoneId!;
+  const snapshot = { ...data, notes: [note,
+    { ...note, id: 'free', projectId: null, title: '' }, { ...note, id: 'outside', projectId: other },
+    { ...note, id: 'unlinked', refs: [] },
+    { ...note, id: 'phase', refs: [{ kind: 'milestone' as const, id: phaseId }] },
+    { ...note, id: 'task', refs: [{ kind: 'task' as const, id: 'child' }, { kind: 'deliverable' as const, id: 'other' }] },
+  ] };
+  const list = (scope: Scope, projectId?: string) => queryNoteCatalog(snapshot, scope, { projectId });
+  expect(list(blankScope())).toMatchObject({ meta: { total: 6 }, items: expect.arrayContaining([
+    expect.objectContaining({ id: 'free', title: '无标题笔记', refs: [] }),
+  ]) });
+  expect(list(blankScope(), projectId)).toMatchObject({ meta: { total: 4 } });
+  expect(list(project)).toMatchObject({ meta: { total: 4 } });
+  expect(list({ ...project, phaseId })).toMatchObject({ items: [{ id: 'note' }, { id: 'phase' }, { id: 'task' }] });
+  expect(list({ ...project, taskId: 'child' })).toMatchObject({ items: [{ id: 'task', refs: [{ id: 'child' }] }] });
+  for (const rows of [list(empty), list({ ...blankScope(), notes: ['note'] }), list(project, other),
+    list(blankScope(), 'missing'), catalogNotes(snapshot, project, [projectId, other])]) {
+    expect(rows).toEqual({ status: 'unauthorized' });
+  }
+});
+
+it('目录按更新时间倒序分页，本机只对纯清单问题列出可跳转的非隐私标题', () => {
+  const notes = Array.from({ length: 10 }, (_, i) => ({ ...data.notes[0], id: String(i), title: '标题' + i,
+    updatedAt: i, pinned: i === 2, private: i === 9 }));
+  const snapshot = { ...data, notes };
+  expect(queryNoteCatalog(snapshot, project, {})).toMatchObject({ meta: { total: 9, nextOffset: 8 } });
+  expect(queryNoteCatalog(snapshot, project, { offset: 8 })).toMatchObject({ items: [{ id: '0' }], meta: { nextOffset: null } });
+  for (const question of ['你能看到我现在有哪些笔记吗？', '我有哪些笔记', '列出我的笔记']) {
+    const turn = prepareTurn(snapshot, blankScope(), question);
+    expect(turn.sources).toHaveLength(8);
+    expect(turn.sources[0]).toMatchObject({ kind: 'note', id: '8', projectId, label: '标题8' });
+    expect(turn.text).toMatch(/非隐私.*@\/\+/);
+    expect(turn.text).not.toMatch(/标题9|单位/);
+  }
+  expect(prepareTurn(snapshot, project, '有哪些置顶笔记').sources).toMatchObject([{ id: '2' }]);
+  expect(prepareTurn(snapshot, project, '查找笔记「单位」').sources).toEqual([]);
+  expect(prepareTurn(snapshot, { ...project, linkedNotes: true }, '查找笔记「单位」').sources[0].line).toBe(1);
 });
