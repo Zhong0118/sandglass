@@ -12,9 +12,10 @@ import type { AssistantSource } from '../../domain/assistant';
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { useAssistant, type Scope } from '../../assistant/state';
-import { conversationContext, localReport, modelPrompt, prepareTurn, resumeTurns, sameScope, serviceOf } from '../../assistant/answer';
+import { conversationContext, localReport, modelPrompt, modelRequest, prepareTurn, resumeTurns, sameScope, serviceOf } from '../../assistant/answer';
 import { resolveScope, scopeMode } from '../../domain/assistant/scope';
-import { endNoteSearch, extendTopic, listTopics, saveTopic, removeTopic, type Topic, type Turn, type HistoryFilter } from '../../assistant/topics';
+import { materialKey, readMaterial, type AttachedMaterial, type MaterialChoice } from '../../assistant/materialRead';
+import { historyTopic, endNoteSearch, extendTopic, listTopics, saveTopic, removeTopic, type Topic, type Turn, type HistoryFilter } from '../../assistant/topics';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { useDialogCancel, useDialogEscape } from '../../hooks/useDialogKeyboard';
 import { runModel } from '../../platform/assistantModel';
@@ -95,6 +96,10 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   const drafts = useRef(new Map<string, Draft>());
   const positions = useRef(new Map<string, number>());
   const restore = useRef<number | undefined>(undefined);
+  // 不放入 Draft、Scope 或话题，换话题不能恢复授权。
+  const [attachment, attach] = useState<{ file: MaterialChoice; material?: AttachedMaterial }>();
+  const pending = useRef<AbortController | null>(null);
+  const material = attachment?.material;
   const job = useRef<AbortController | null>(null);
   const previous = useRef(launch);
   const active = useRef(true);
@@ -113,6 +118,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   // 从全局本机统计切到模型时，输入框会默认勾上项目概览。分析本身仍然只发汇总。
   const canAnalyze = last?.report && !last.model && sameScope({ ...last.scope, overview: last.scope.overview ?? (scope.overview || undefined) }, scope);
   function switchEngine(useModel: boolean, id?: string) {
+    revokeMaterial();
     if (scope.linkedNotes) cite({ ...scope, linkedNotes: false });
     if (id) setAlternate(id);
     choose(useModel);
@@ -144,7 +150,20 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     display(undefined);
     setProgress([]);
   }
+  const clearMaterial = useCallback(() => {
+    pending.current?.abort();
+    pending.current = null;
+    attach(undefined);
+  }, []);
+  const revokeMaterial = useCallback(() => {
+    clearMaterial();
+    if (job.current) {
+      interrupt();
+      fail('本地资料授权已移除，原请求已停止');
+    }
+  }, [clearMaterial]);
   const cite = useCallback((refs: Scope) => {
+    if (attachment && !materialKey(get(), refs, attachment.file)) clearMaterial();
     if (job.current) {
       interrupt();
       fail('引用范围已变更，原请求已停止');
@@ -154,7 +173,32 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     setWalk(undefined);
     select(t => t && endNoteSearch(t));
     edit(d => ({ ...d, scope: refs }));
-  }, []);
+  }, [attachment, clearMaterial, get]);
+  async function pickMaterial(file?: MaterialChoice) {
+    if (!file) return revokeMaterial();
+    if (!model || prefs.mode !== 'model' || !prefs.config.model || job.current) return;
+    const refs = scope.projects.includes(file.projectId) ? scope : { ...scope, overview: false, projects: [file.projectId] };
+    if (!resolveScope(get(), scope).projects.some(p => p.id === file.projectId) || !materialKey(get(), refs, file)) return;
+    if (refs !== scope) cite(refs);
+    clearMaterial();
+    fail('');
+    const controller = new AbortController();
+    pending.current = controller;
+    attach({ file });
+    try {
+      const loaded = await readMaterial(file, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!materialKey(get(), refs, file)) return clearMaterial();
+      attach({ file, material: loaded });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      clearMaterial();
+      fail((error as Error).message);
+    }
+  }
+  useLayoutEffect(() => {
+    if (attachment && (!visible || history || planning || !materialKey(get(), scope, attachment.file))) revokeMaterial();
+  }, [attachment, visible, history, planning, scope, get, revokeMaterial]);
   const priorDigest = useRef(digest);
   useLayoutEffect(() => {
     if (priorDigest.current === digest) return;
@@ -169,7 +213,9 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   useLayoutEffect(() => {
     if (scopeMode(scope) === 'none') return;
     return useSandglassStore.subscribe((next, before) => {
-      if (next.projects === before.projects && next.tasks === before.tasks && next.notes === before.notes) return;
+      const changed = next.projects !== before.projects || next.tasks !== before.tasks;
+      if (attachment && (next.phase !== 'ready' || changed && !materialKey(next, scope, attachment.file))) revokeMaterial();
+      if (!changed && next.notes === before.notes) return;
       const current = resolveScope(next, scope);
       const prior = resolveScope(before, scope);
       const ids = new Set(current.projects.map(p => p.id));
@@ -181,13 +227,14 @@ export default function Conversation({ launch, visible, quiet, paused }: {
           : { ...scope, notes: kept, overview: false, linkedNotes: false });
       }
     });
-  }, [scope, cite]);
+  }, [scope, cite, attachment, revokeMaterial]);
   function stop() {
     interrupt();
     requestFocus(n => n + 1);
     fail('已停止，问题还在');
   }
   function reset() {
+    clearMaterial();
     propose(undefined);
     leavePlan();
     setReopened(false);
@@ -227,9 +274,10 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   }, [launch]);
   useLayoutEffect(() => {
     active.current = true;
-    return () => { active.current = false; job.current?.abort(); job.current = null; };
+    return () => { active.current = false; pending.current?.abort(); job.current?.abort(); job.current = null; };
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    clearMaterial();
     setThread([]);
     setWalk(undefined);
     if (job.current) {
@@ -240,7 +288,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     select(t => t && endNoteSearch(t));
     setAlternate('');
     if (prefs.mode !== 'model' || !prefs.config.model) choose(false);
-  }, [prefs.mode, prefs.config]);
+  }, [prefs.mode, prefs.config, clearMaterial]);
   useEffect(() => {
     if (!history || !visible) return;
     let stale = false;
@@ -291,7 +339,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   }, [planning, planState, shown]);
 
   async function save(current: Topic) {
-    const t = endNoteSearch(current);
+    const t = historyTopic(current);
     try {
       await saveTopic(t);
       list(old => [...old.filter(v => v.id !== t.id), t]);
@@ -334,14 +382,20 @@ export default function Conversation({ launch, visible, quiet, paused }: {
   function inspect() {
     const data = get();
     const turn = prepareTurn(data, scope, text.trim(), last, true);
-    const prompt = modelPrompt(data, turn, contextTurn, thread.slice(0, -1), memories);
+    const prompt = modelPrompt(data, turn, contextTurn, thread.slice(0, -1), memories, material);
     return scopeMode(scope) === 'none' ? prompt : readPrompt(prompt, availableTools(data, scope).some(t => t.name === 'notes'));
   }
   function ask(useModel: boolean, question = text.trim()) {
-    if (!question || job.current) return;
+    if (!question || job.current || (attachment && !material)) return;
+    if (material && !materialKey(get(), scope, material)) {
+      clearMaterial();
+      fail('本地资料绑定已变化，请重新选择');
+      return;
+    }
+    if (!useModel) clearMaterial();
     if (planning) leavePlan();
     propose(detectMemoryProposal(question, get(), scope, memories, todayIso()));
-    const intent = planIntent(question);
+    const intent = material && useModel ? undefined : planIntent(question);
     if (intent) {
       startPlan(intent, question);
       if (intent === 'steps' && !scope.taskId && last?.sources[0]?.focus && sameScope(last.scope, scope) &&
@@ -353,6 +407,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     const data = get();
     const turn = prepareTurn(data, scope, question, last, useModel && prefs.mode === 'model');
     if (turn.report) {
+      clearMaterial();
       append(turn);
       return;
     }
@@ -364,7 +419,8 @@ export default function Conversation({ launch, visible, quiet, paused }: {
     }
     edit(d => ({ ...d, text: question }));
     const active = resolveMemories(memories, data, scope, todayIso());
-    void submit({ ...turn, memoryDigest: memoryDigest(active) }, modelPrompt(data, turn, contextTurn, thread.slice(0, -1), memories));
+    const { prompt, attachedMaterial } = modelRequest(data, turn, contextTurn, thread.slice(0, -1), memories, material);
+    void submit({ ...turn, memoryDigest: memoryDigest(active), attachedMaterial }, prompt);
   }
   function analyze(summary: string) {
     if (job.current || !canAnalyze) return;
@@ -391,12 +447,25 @@ export default function Conversation({ launch, visible, quiet, paused }: {
       } else {
         result = await runReadOnlyTurn(config, prompt, () => {
           const data = get();
-          return { data: data.phase === 'ready' ? data : undefined, scope: turn.scope, memories: useMemoryStore.getState().memories };
+          const key = material && materialKey(data, turn.scope, material);
+          if (material && !key) {
+            clearMaterial();
+            throw new DOMException('本地资料绑定已变化', 'AbortError');
+          }
+          return { data: data.phase === 'ready' ? data : undefined, scope: turn.scope, materialKey: key,
+            memories: useMemoryStore.getState().memories };
         }, controller.signal, text => { if (current()) display(text); }, step => {
           if (current()) setProgress(steps => [...steps, step]);
         });
       }
       if (current()) {
+        if (material) {
+          if (result.stop === 'unavailable') {
+            fail(result.text);
+            return;
+          }
+          clearMaterial();
+        }
         const checked = result.steps.length > 0 || !!result.stop;
         const reply: Turn = { ...turn, ...result, model: config.model, service: serviceOf(config),
           continued: carry.current,
@@ -405,7 +474,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
           local: checked ? undefined : turn.text,
           sources: checked && !turn.sources.some(s => s.focus) ? result.steps.flatMap(step => step.sources) : turn.sources };
         // 等待期间用户可能已从发送范围移除上文。
-        setThread(current => reply.continued ? [...current, reply] : [reply]);
+        setThread(current => reply.attachedMaterial ? [] : reply.continued ? [...current, reply] : [reply]);
         if (turn.report && topic) {
           const updated = { ...topic, updated: Date.now(), turns: [...topic.turns.slice(0, -1), reply] };
           select(updated);
@@ -497,7 +566,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
             ? '已选自有模型，发送前可点眼睛核对范围，随时可切回本机规则'
             : '本机规则无需联网或密钥，深查笔记或排期可' + (prefs.mode === 'model' && prefs.config.model ? '在右下切到自有模型' : '到设置接入自有模型')}</p>
           <div className="as-examples">
-            {examples.map(q => <button key={q} onClick={() => ask(model, q)} disabled={!!text.trim()}>{q}</button>)}
+            {examples.map(q => <button key={q} onClick={() => ask(model, q)} disabled={!!text.trim() || !!attachment}>{q}</button>)}
           </div>
         </>}
         {topic?.turns.map((turn, i) => {
@@ -506,10 +575,10 @@ export default function Conversation({ launch, visible, quiet, paused }: {
             <h3 className="as-question">{turn.question}</h3><p className="as-text">引用的笔记已隐藏</p>
           </article>;
           const prior = topic.turns[i - 1];
-          const canAdjust = !busy && !text && !planning && turn === last && sameScope(turn.scope, scope);
+          const canAdjust = !attachment && !busy && !text && !planning && turn === last && sameScope(turn.scope, scope);
           const previousMinutes = prior?.sources[0]?.minutes;
           return <div key={topic.id + ':' + i} className={'as-slot' + (hit === i ? ' as-hit' : '')}>
-            <Reply analysis={turn === last && canAnalyze && !busy && !planned && !text && model && prefs.mode === 'model' ? { config, run: analyze } : undefined}
+            <Reply analysis={!attachment && turn === last && canAnalyze && !busy && !planned && !text && model && prefs.mode === 'model' ? { config, run: analyze } : undefined}
               turn={turn} prior={prior} superseded={i < recentTimed} walk={go}
               split={canAdjust ? split : undefined}
               restore={canAdjust && previousMinutes && prior.sources[0]?.focus && duration(prior.question) &&
@@ -535,7 +604,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
         <span role="status">{failure}</span>
         {text.trim() && <button className="as-action" onClick={() => ask(false)}>仅用本机回答</button>}
       </div>}
-      {!planned && <Composer memories={available} stop={busy ? stop : undefined} continuing={!!topic} localReport={planIntent(text.trim()) === 'slots' || localReport(report, model && prefs.mode === 'model')} model={model} engine={config.model} choose={switchEngine} scope={scope} value={text} input={input} send={ask} plan={kind => startPlan(kind, text.trim())}
+      {!planned && <Composer attachment={attachment} pickMaterial={pickMaterial} memories={available} stop={busy ? stop : undefined} continuing={!!topic} localReport={!attachment && planIntent(text.trim()) === 'slots' || localReport(report, model && prefs.mode === 'model')} model={model} engine={config.model} choose={switchEngine} scope={scope} value={text} input={input} send={ask} plan={kind => startPlan(kind, text.trim())}
         inspect={inspect} removePrevious={contextTurn ? () => { carry.current = false; setThread([]); } : undefined}
         resumePrevious={canResume ? () => { setThread(resumeTurns(get(), scope, config, topic.turns, memories)); setReopened(false); } : undefined}
         change={value => { fail(''); edit(d => ({ ...d, text: value })); cheer(false); }}

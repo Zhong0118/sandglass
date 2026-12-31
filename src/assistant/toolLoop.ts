@@ -16,7 +16,7 @@ const gaps = {
   interrupted: '模型回复中断，仅保留已查到的依据。',
 };
 type Stop = keyof typeof gaps;
-type Context = { data?: SandglassSnapshot; scope: Scope; memories?: AssistantMemory[] };
+type Context = { data?: SandglassSnapshot; scope: Scope; memories?: AssistantMemory[]; materialKey?: string };
 export type Citation = { number: number; start: number; end: number };
 export type ReadAnswer = {
   text: string;
@@ -57,7 +57,7 @@ export async function runReadOnlyTurn(
   onText?: (text: string) => void, onStep?: (step: ReadStep) => void,
 ): Promise<ReadAnswer> {
   const selected = { ...config };
-  const { data, scope: initial, memories } = context();
+  const { data, scope: initial, memories, materialKey } = context();
   const scope = { ...initial, projects: [...initial.projects], notes: [...initial.notes] };
   const now = new Date();
   const history: ToolRound[] = [];
@@ -88,7 +88,7 @@ export async function runReadOnlyTurn(
     const current = context();
     // 流式增量沿用同一快照时无需逐字遍历工作台。每次真正发送和执行查询前仍完整复核。
     const today = todayIso();
-    if (!current.data || !sameScope(scope, current.scope) ||
+    if (!current.data || current.materialKey !== materialKey || !sameScope(scope, current.scope) ||
       ((!streaming || current.memories !== memories || current.data !== data || day !== today) &&
         memoryDigest(resolveMemories(current.memories ?? [], current.data, scope, today)) !== digest) ||
       ((!streaming || current.data !== data) && visible(current.data) !== access)) {
@@ -113,7 +113,7 @@ export async function runReadOnlyTurn(
       }, signal, { definitions: stop ? [] : definitions, history: [...history] }, checkScope);
     } catch (error) {
       checkScope();
-      if (!steps.length || error instanceof DOMException && error.name === 'AbortError') throw error;
+      if (materialKey || !steps.length || error instanceof DOMException && error.name === 'AbortError') throw error;
       return fallback(stop ?? 'interrupted');
     }
     checkScope();

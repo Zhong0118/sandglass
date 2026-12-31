@@ -137,5 +137,6 @@ export const Reply = memo(function Reply({ restore, analysis, turn, prior, follo
         <CopyReply turn={turn}/>
       </div>}
     </>}
+    {turn.attachedMaterial && <p className="as-hint break-all">本轮曾参考本地资料《{turn.attachedMaterial.label}》（用完已清除，未保存正文）</p>}
   </article>;
 });

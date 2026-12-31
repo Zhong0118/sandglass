@@ -1,5 +1,6 @@
 import type { AssistantAnswer } from '../domain/assistant';
 import type { Project } from '../domain/types';
+import type { AttachedMaterial } from './materialRead';
 import type { Scope } from './state';
 import type { ReadAnswer } from './toolLoop';
 import type { ReadSource } from './readTools';
@@ -15,6 +16,7 @@ export type Turn = AssistantAnswer & Partial<Pick<ReadAnswer, 'steps' | 'citatio
   continued?: boolean;
   memoryDigest?: string;
   noteVersions?: Record<string, number>;
+  attachedMaterial?: Pick<AttachedMaterial, 'projectId' | 'id' | 'label' | 'format' | 'truncated'>;
   local?: string;
 };
 export type Topic = {
@@ -31,6 +33,24 @@ export function extendTopic(topic: Topic | undefined, turn: Turn): Topic {
     updated: turn.time, archived: false, turns: [...(topic?.turns ?? []), turn],
   };
 }
+export function hasTemporaryMaterial(turn: Turn) {
+  return !!turn.attachedMaterial;
+}
+
+export function materialRecord({ projectId, id, label, format, truncated }: NonNullable<Turn['attachedMaterial']>) {
+  return { projectId, id, label, format, truncated };
+}
+
+// 回答也可能逐字复述文件。持久化和历史列表只保留问题与参考标记。
+export function historyTopic(topic: Topic): Topic {
+  const saved = endNoteSearch(topic);
+  if (!saved.turns.some(hasTemporaryMaterial)) return saved;
+  return { ...saved, turns: saved.turns.map(t => t.attachedMaterial ? {
+    question: t.question, scope: t.scope, time: t.time, model: t.model, sources: [],
+    attachedMaterial: materialRecord(t.attachedMaterial), text: '为保护本地资料，本轮回答未保存。',
+  } : t) };
+}
+
 export function hasTemporaryNote(turn: Turn) {
   const temporary = (s: Turn['sources'][number]) => s.kind === 'note' && !turn.scope.notes.includes(s.id);
   return !!turn.scope.linkedNotes && (turn.sources.some(temporary) || turn.steps?.some(step => step.sources.some(temporary)));
@@ -97,7 +117,7 @@ async function transaction<T>(mode: IDBTransactionMode, action: (store: IDBObjec
     tx.onabort = () => reject(tx.error);
   });
 }
-export const saveTopic = (t: Topic) => transaction('readwrite', store => store.put(endNoteSearch(t)));
+export const saveTopic = (t: Topic) => transaction('readwrite', store => store.put(historyTopic(t)));
 export const removeTopic = (id: string) => transaction('readwrite', store => store.delete(id));
 export const eraseTopics = async () => {
   if (typeof indexedDB !== 'undefined') await transaction('readwrite', store => store.clear());
@@ -106,5 +126,5 @@ export async function listTopics(): Promise<Topic[]> {
   const rows = await transaction('readonly', store => store.getAll());
   return rows.filter(t => typeof t?.title === 'string' && typeof t.id === 'string' && Array.isArray(t.turns) &&
     t.turns.length && t.turns.every((v: Turn) => typeof v?.text === 'string' && typeof v.question === 'string' &&
-      Array.isArray(v.scope?.projects) && Array.isArray(v.scope?.notes) && Array.isArray(v.sources))).map(endNoteSearch);
+      Array.isArray(v.scope?.projects) && Array.isArray(v.scope?.notes) && Array.isArray(v.sources))).map(historyTopic);
 }
