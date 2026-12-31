@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>更新日志 · 流沙 Sandglass</title>
-  <meta name="description" content="流沙 · Sandglass 每个版本的新增、改进与修复。最新版本 v4.2.0（2026-12-31）。">
+  <meta name="description" content="流沙 · Sandglass 每个版本的新增、改进与修复。最新版本 v4.3.0（2026-12-31）。">
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="stylesheet" href="style.css?v=3.0.0">
 </head>
@@ -27,6 +27,7 @@
     <aside class="g-toc cl-toc">
       <div class="eyebrow">版本</div>
       <ol>
+          <li><a href="#v4-3-0"><span>v4.3.0</span><time>2026-12-31</time></a></li>
           <li><a href="#v4-2-0"><span>v4.2.0</span><time>2026-12-31</time></a></li>
           <li><a href="#v4-1-0"><span>v4.1.0</span><time>2026-12-30</time></a></li>
           <li><a href="#v4-0-0"><span>v4.0.0</span><time>2026-12-30</time></a></li>
@@ -84,8 +85,24 @@
     <article class="g-body">
       <h1 class="g-title">更新日志</h1>
       <p class="sub">每个版本的新增、改进与修复。已安装的流沙可以在「设置 › 关于与更新」里检查更新；安装包在 <a href="https://github.com/Zhong0118/sandglass/releases/latest">GitHub Releases</a> 下载。</p>
+        <section class="g-sec cl-sec" id="v4-3-0">
+          <h2>v4.3.0 <span class="cl-latest">最新</span></h2>
+          <div class="cl-meta"><time>2026-12-31</time></div>
+          <h3>工作约定与偏好</h3>
+<ul>
+<li>和沙雀说起长期偏好，或直接说「记住：周报只列进展和风险」，回答末尾会出现确认卡。可以改正文、选全局或某个项目，也可以填到期日。点「记住」才会保存，临时破例一次不会自动记成约定。</li>
+<li>在「设置 › 项目助理 › 工作约定与偏好」里可以筛选、就地编辑、停用或删除约定。单条删除后可撤销。项目删掉后，可以清理已失效的约定，也可以清空全部约定。</li>
+<li>约定只存本机，不进工作台备份，外部 MCP 看不到。发送前点眼睛图标可核对约定，或关闭本次附带。手动安排始终优先。约定修改、停用、删除或过期后，沙雀会停止沿用相关的旧问答，拦下仍在处理的相关请求。</li>
+</ul>
+<h3>单份本地资料读取</h3>
+<ul>
+<li>在桌面端切到自有模型，输入 <code>@</code>，勾选当前范围内项目已绑定的一份文件。支持纯文本、DOCX、PPTX、XLSX、CSV、TSV 和有文字层的 PDF。最多提取 8,000 字，PDF 最多读前 20 页。不读文件夹、音视频或没有文字层的扫描件。</li>
+<li>沙雀只向模型发送文件显示名、类型、关联交付物和正文节选，本机绝对路径会脱敏。回答完成后自动清除授权和内存中的摘录，摘录不写入磁盘。历史只保留问题和参考标记，不保存可能复述文件内容的回答，追问时也不会沿用这份资料或回答。</li>
+<li>修正了拖高对话窗口时，发送范围浮层可能超出屏幕边界的问题。</li>
+</ul>
+        </section>
         <section class="g-sec cl-sec" id="v4-2-0">
-          <h2>v4.2.0 <span class="cl-latest">最新</span></h2>
+          <h2>v4.2.0</h2>
           <div class="cl-meta"><time>2026-12-31</time></div>
           <h3>笔记</h3>
 <ul>
