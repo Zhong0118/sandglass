@@ -10,7 +10,7 @@ import { MarkdownText } from '../MarkdownText';
 import { duration } from '../../domain/assistant/planning';
 import type { AssistantSource } from '../../domain/assistant';
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Search } from 'lucide-react';
+import { EyeOff, Search } from 'lucide-react';
 import { useAssistant, type Scope } from '../../assistant/state';
 import { conversationContext, localReport, modelPrompt, modelRequest, prepareTurn, resumeTurns, sameScope, serviceOf } from '../../assistant/answer';
 import { resolveScope, scopeMode } from '../../domain/assistant/scope';
@@ -327,7 +327,7 @@ export default function Conversation({ launch, visible, quiet, paused }: {
         if (start) {
           const top = el.scrollTop + start.getBoundingClientRect().top - el.getBoundingClientRect().top - 14;
           el.scrollTop = Math.min(el.scrollHeight - el.clientHeight, Math.max(0, top));
-        } else el.scrollTop = el.scrollHeight;
+        } else if (el.querySelector('.as-slot')) el.scrollTop = el.scrollHeight;
         reading.current = anchor.current = el.scrollTop;
       };
       followReply();
@@ -578,18 +578,18 @@ export default function Conversation({ launch, visible, quiet, paused }: {
         anchor.current = -1;
         stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
       }}>
-        {!topic && !busy && !planning && <>
+        {!topic && !busy && !planning && <div className="as-welcome">
           <p className="as-hint">{model && prefs.mode === 'model'
             ? '已选自有模型，发送前可点眼睛核对范围，随时可切回本机规则'
             : '本机规则无需联网或密钥，深查笔记或排期可' + (prefs.mode === 'model' && prefs.config.model ? '在右下切到自有模型' : '到设置接入自有模型')}</p>
           <div className="as-examples">
             {examples.map(q => <button key={q} onClick={() => ask(model, q)} disabled={!!text.trim() || !!attachment}>{q}</button>)}
           </div>
-        </>}
+        </div>}
         {topic?.turns.map((turn, i) => {
           // 历史回答可能复述笔记，隐藏整轮答复，不改写本人保存的对话。
           if (turn.scope.notes.some(id => hiddenNotes.has(id))) return <div key={topic.id + ':' + i} className="as-slot">
-            <Exchange question={turn.question}><p className="as-text">引用的笔记已隐藏</p></Exchange>
+            <Exchange question={turn.question}><p className="as-material"><EyeOff size={13}/><span>引用的笔记已隐藏</span></p></Exchange>
           </div>;
           const prior = topic.turns[i - 1];
           const canAdjust = !attachment && !busy && !text && !planning && turn === last && sameScope(turn.scope, scope);

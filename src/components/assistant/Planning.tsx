@@ -37,7 +37,7 @@ export function Planning(props: Props) {
   const [locked, lock] = useState(false);
   const picker = <Select ariaLabel="草案类型" variant="ghost" options={modes} value={kind} onChange={set} disabled={locked} menuWidth={150} className="as-kind"/>;
   return <section className="as-planning" aria-label="规划工作区">
-    <h3 className="as-question">{said(props.text) || planKinds[props.initial]}</h3>
+    {said(props.text) && <div className="as-msg-user"><div className="as-bubble-user">{said(props.text)}</div></div>}
     <PlanEditor {...props} initial={kind} text={kind === props.initial ? props.text : ''} key={kind} lock={lock} picker={picker}/>
   </section>;
 }
@@ -53,7 +53,7 @@ function PlanEditor({ onState, initial: kind, text, requirements, scope, config,
   const settings = useAssistant(s => s.prefs);
   const day = useToday();
   const memories = useMemoryStore(s => s.memories);
-  // 标题已经写着原话，表单里只留去掉口令后的内容。
+  // 气泡里已经是原话，表单里只留去掉口令后的内容。
   const [goal, setGoal] = useState(() => said(text)
     .replace(kind === 'review' ? /^(?:请)?(?:帮我)?(?:写|生成|整理|追加|做)(?:一下|一份|今天|今日|的)*复盘[，,：:\s]*/ :
       kind === 'steps' ? /^(?:请)?(?:帮我)?(?:拆解|拆分)(?:一下)?[，,：:\s]*/ : /^(?:请)?(?:帮我)?(?:创建|新建)(?:一个)?项目[：:\s]*/, '').slice(0, 120));

@@ -84,14 +84,14 @@ export function Frame({ title, hidden, history, expanded, onWide, state, paused,
       {history && <button className="as-action as-back" onClick={onHistory}><ArrowLeft size={14}/>返回对话</button>}
       <span className="as-title truncate" title={history ? undefined : title}>{history ? '历史话题' : title ?? label}</span>
       <span className="flex-1" />
-      <button className="as-icon" onClick={onNew} disabled={busy} aria-label="新话题" title="新话题"><SquarePen size={15} /></button>
-      {!history && <>
-        <button className="as-icon" onClick={onHistory} disabled={busy && !wide} aria-expanded={expanded} aria-label="历史话题" title="历史话题"><History size={15} /></button>
-        <button className="as-icon" onClick={switchEntry} aria-label={dock} title={entry === 'float' ? '停靠顶栏，收起后回到顶部' : '悬浮显示，收起后停在页面上'}>
-          {entry === 'float' ? <PanelTopClose size={15} /> : <PictureInPicture2 size={15} />}</button>
-      </>}
-      <button className="as-icon" aria-label={zoom} title={zoom} onClick={() => fill(!full)}>{full ? <Minimize2 size={15}/> : <Maximize2 size={15}/>}</button>
-      <button className="as-icon" aria-label="收起助理" title="收起，内容留着" onClick={close}><PanelBottomClose size={16} /></button>
+      <button className="as-icon" onClick={onNew} disabled={busy} aria-label="新话题" title="新话题"><SquarePen size={16} /></button>
+      {!history && <button className="as-icon" onClick={onHistory} disabled={busy && !wide} aria-expanded={expanded} aria-label="历史话题" title="历史话题"><History size={16} /></button>}
+      <span className="as-head-window">
+        {!history && <button className="as-icon" onClick={switchEntry} aria-label={dock} title={entry === 'float' ? '停靠顶栏，收起后回到顶部' : '悬浮显示，收起后停在页面上'}>
+          {entry === 'float' ? <PanelTopClose size={16} /> : <PictureInPicture2 size={16} />}</button>}
+        <button className="as-icon" aria-label={zoom} title={zoom} onClick={() => fill(!full)}>{full ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}</button>
+        <button className="as-icon" aria-label="收起助理" title="收起，内容留着" onClick={close}><PanelBottomClose size={16} /></button>
+      </span>
     </div>
     {children}
     {!full && edges.map(edge => <div key={edge} aria-hidden className="as-resize" data-edge={edge}

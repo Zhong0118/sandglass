@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { blankScope } from '../assistant/state';
@@ -204,4 +205,40 @@ it('宽窗即时同步，置顶、归档及恢复，行内改名保护输入法�
   expect(button('乙')).toBeVisible();
   expect(input()).toHaveValue('');
   expect(screen.queryByRole('article')).toBeNull();
+});
+
+it('搜索可一键清空并留在输入框，窄窗与宽窗的历史按钮如实标出展开状态', async () => {
+  seed('甲');
+  seed('乙');
+  mount();
+  expect(button('历史话题')).toHaveAttribute('aria-expanded', 'false');
+  await click('历史话题');
+  const search = screen.getByLabelText('搜索对话');
+  expect(screen.queryByRole('button', { name: '清空搜索' })).toBeNull();
+  fireEvent.change(search, { target: { value: '甲' } });
+  expect(screen.queryByRole('button', { name: '乙' })).toBeNull();
+  await click('清空搜索');
+  expect(search).toHaveValue('');
+  expect(search).toHaveFocus();
+  expect(button('乙')).toBeVisible();
+  await click('放大对话窗');
+  expect(button('历史话题')).toHaveAttribute('aria-expanded', 'true');
+});
+
+it('草案里的原话和提问用同一种气泡，从菜单打开时不重复草案类型', async () => {
+  mount();
+  fireEvent.change(input(), { target: { value: '帮我拆解一下任务' } });
+  await click('提问');
+  const planning = () => screen.getByRole('region', { name: '规划工作区' });
+  expect(planning().querySelector('.as-msg-user > .as-bubble-user')).toHaveTextContent('帮我拆解一下任务');
+  await click('不用了');
+  fireEvent.change(input(), { target: { value: '' } });
+  await click('草拟计划或引用资料');
+  await click('拆任务');
+  expect(planning().querySelector('.as-bubble-user')).toBeNull();
+});
+
+it('会话窗配色只取主题令牌', () => {
+  const css = readFileSync('src/components/assistant/assistant.css', 'utf8');
+  expect(css.replaceAll('#000', '').match(/#[\da-f]{3,8}\b/gi)).toBeNull();
 });

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { ArchiveRestore, ChevronDown, Ellipsis, Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
+import { ArchiveRestore, ChevronDown, Ellipsis, Pencil, Pin, PinOff, Search, Trash2, X } from 'lucide-react';
 import { findTopics, type Topic, type HistoryFilter } from '../../assistant/topics';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { isoDateOfTs, shiftIso, todayIso } from '../../utils/date';
@@ -15,7 +15,7 @@ function TopicActions({ topic, update, remove, rename }: {
   return <div className="as-topic-actions" data-open={open || undefined}>
     <button className="as-icon" aria-label={pin + '「' + topic.title + '」'} title={pin}
       onClick={() => update({ ...topic, pinned: !topic.pinned })}>{topic.pinned ? <PinOff size={14}/> : <Pin size={14}/>}</button>
-    <button className="as-icon" aria-label={'删除「' + topic.title + '」'} title="删除" onClick={remove}><Trash2 size={14}/></button>
+    <button className="as-icon" data-danger aria-label={'删除「' + topic.title + '」'} title="删除" onClick={remove}><Trash2 size={14}/></button>
     <button className="as-icon" ref={anchor} aria-expanded={open} aria-label={'管理「' + topic.title + '」'} onClick={() => set(!open)}><Ellipsis size={15}/></button>
     <AnchoredPopover anchor={anchor} open={open} onClose={() => set(false)} align="end" width={156}>
       <div className="flex flex-col">
@@ -41,10 +41,11 @@ function ProjectFilter({ filter, set }: { filter: HistoryFilter; set: (f: Histor
   const [search, type] = useState('');
   const options = [{ id: '', title: '全部项目', color: '' }, { id: '-', title: '未关联项目', color: '' }, ...projects];
   const choices = options.filter(p => p.title.toLowerCase().includes(search.trim().toLowerCase()));
+  const active = options.find(p => p.id === filter.project);
   function pick(project: string) { set({ ...filter, project }); toggle(false); type(''); }
   return <>
-    <button className="as-action min-w-0 max-w-full" ref={anchor} aria-expanded={open} aria-label="按项目筛选" onClick={() => toggle(!open)}>
-      <span className="truncate">{options.find(p => p.id === filter.project)?.title ?? '已删除项目'}</span><ChevronDown size={12} />
+    <button className="as-action min-w-0" ref={anchor} data-on={!!filter.project || undefined} aria-expanded={open} aria-label="按项目筛选" title={active?.title} onClick={() => toggle(!open)}>
+      <span className="truncate">{active?.title ?? '已删除项目'}</span><ChevronDown size={12} />
     </button>
     <AnchoredPopover open={open} anchor={anchor} align="end" onClose={() => toggle(false)}>
       <input aria-label="筛选项目" className="mb-1 w-full p-1 text-xs" autoFocus placeholder="输入项目名" value={search} onChange={e => type(e.target.value)}
@@ -67,6 +68,7 @@ export function History({ topics, hiddenNotes, filter, set, select, update, remo
   const projectById = useMemo(() => new Map(projects.map(p => [p.id, p])), [projects]);
   const archived = topics.filter(t => t.archived).length;
   const [editing, edit] = useState<{ id: string; title: string }>();
+  const search = useRef<HTMLInputElement>(null);
   function save(topic: Topic) {
     const title = editing?.title.trim();
     if (!title || busy) return;
@@ -74,21 +76,25 @@ export function History({ topics, hiddenNotes, filter, set, select, update, remo
     edit(undefined);
   }
   return <div className="as-history" role="region" aria-label="历史对话">
-    <div className="as-tabs">
+    <label className="as-find">
+      <Search size={14}/>
+      <input ref={search} className="sg-bare" autoFocus={!wide} placeholder="搜标题、聊过的话或项目" aria-label="搜索对话"
+        value={filter.query} onKeyDown={e => {
+          if (!busy && e.key === 'Enter' && !isImeKey(e.nativeEvent) && matches.length) select(matches[0].topic, matches[0].match);
+        }} onChange={e => set({ ...filter, query: e.target.value })} />
+      {filter.query && <button className="as-icon" aria-label="清空搜索" title="清空搜索" onClick={() => { set({ ...filter, query: '' }); search.current?.focus(); }}><X size={13}/></button>}
+    </label>
+    <div className="as-filters">
       {(['recent', 'pin', 'archive'] as const).map(tab => <button key={tab} className="as-action" aria-pressed={filter.tab === tab}
         onClick={() => { edit(undefined); set({ ...filter, tab }); }}>
         {tab === 'recent' ? '全部' : tab === 'pin' ? '置顶' : archived ? '归档 ' + archived : '归档'}
       </button>)}
+      <div className="as-project-filter"><ProjectFilter filter={filter} set={set}/></div>
     </div>
-    <input className="as-find sg-bare" autoFocus={!wide} placeholder="搜标题、聊过的话或项目" aria-label="搜索对话"
-      value={filter.query} onKeyDown={e => {
-        if (!busy && e.key === 'Enter' && !isImeKey(e.nativeEvent) && matches.length) select(matches[0].topic, matches[0].match);
-      }} onChange={e => set({ ...filter, query: e.target.value })} />
-    <div className="as-project-filter"><ProjectFilter filter={filter} set={set}/></div>
     <div className="as-scroll as-topics">
       {matches.map(({ topic, ids, match, excerpt }) => <div className="as-row" key={topic.id} data-active={current === topic.id || undefined}>
         {editing?.id === topic.id ? <div className="as-rename">
-          <input autoFocus aria-label="话题名称" maxLength={80} value={editing.title} onChange={e => edit({ ...editing, title: e.target.value })}
+          <input autoFocus aria-label="话题名称" title="回车保存，Esc 取消" maxLength={80} onFocus={e => e.currentTarget.select()} value={editing.title} onChange={e => edit({ ...editing, title: e.target.value })}
             onKeyDown={e => {
               if (isImeKey(e.nativeEvent)) return;
               if (e.key === 'Enter') save(topic);
