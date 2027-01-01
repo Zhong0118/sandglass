@@ -472,8 +472,11 @@ export function NotesView() {
       </aside>
 
       {/* Right Editor / Preview Canvas */}
+      {/* 纸色铺满整张笔记卡片：题头、关联、正文、大纲与状态条同在一张纸上。 */}
       <div
-        className="sg-l1 @container flex min-h-0 min-w-0 flex-col p-5"
+        className={'sg-l1 @container flex min-h-0 min-w-0 flex-col p-5' + (activeNote ? ' sg-note-paper' : '')}
+        {...activeNote && { 'data-paper': activeNote.paper ?? appearance.paper, 'data-width': appearance.width,
+          'data-size': appearance.size, 'data-font': appearance.font }}
       >
         {!activeNote ? (
           <div className="flex flex-1 items-center justify-center">
@@ -621,7 +624,7 @@ export function NotesView() {
             )}
 
             <NoteCanvas key={'canvas-' + activeNote.id} note={activeNote} edit={editActive} origin={origin} mode={editorMode}
-              appearance={appearance} outline={outline} focused={focused} setFocused={setFocused}
+              outline={outline} focused={focused} setFocused={setFocused}
               autoFocus={pendingNoteEdit && pendingNoteId === activeNote.id && editorMode === 'edit'}
               project={activeNote.projectId ? projectById.get(activeNote.projectId) : undefined} />
           </>

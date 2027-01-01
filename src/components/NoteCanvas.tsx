@@ -3,16 +3,15 @@ import { EditorView } from '@codemirror/view';
 import { ArrowDown, ArrowUp, CaseSensitive, ChevronRight, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import { isImeKey } from '../utils/ime';
 import { noteOutline, noteWords } from '../domain/noteText';
-import type { Appearance } from './NoteAppearance';
 import { NoteEditor } from './NoteEditor';
 import { NotePreview } from './NotePreview';
 import { findText, highlight, replacements, searchMarks } from './noteSearch';
 
 type CanvasProps = ComponentProps<typeof NoteEditor> & {
-  focused: boolean; setFocused: Dispatch<SetStateAction<boolean>>; outline: boolean; appearance: Appearance;
+  focused: boolean; setFocused: Dispatch<SetStateAction<boolean>>; outline: boolean;
 };
 
-export function NoteCanvas({ focused, setFocused, outline, appearance, ...props }: CanvasProps) {
+export function NoteCanvas({ focused, setFocused, outline, ...props }: CanvasProps) {
   const { note, mode } = props;
   const read = mode === 'preview';
   const view = useRef<EditorView>(null);
@@ -130,9 +129,8 @@ export function NoteCanvas({ focused, setFocused, outline, appearance, ...props 
     <div className="relative flex min-h-0 flex-1 gap-2">
       {findBar}
       {/* 阅读时保留编辑器实例、滚动与撤销栈。 */}
-      <div ref={paper} tabIndex={-1} data-paper={note.paper ?? appearance.paper} data-width={appearance.width}
-        data-size={appearance.size} data-font={appearance.font}
-        className={'sg-note-paper sg-note-sheet grid min-h-0 min-w-0 flex-1 grid-rows-1 overflow-hidden rounded-[var(--radius-md)] outline-none ' +
+      <div ref={paper} tabIndex={-1}
+        className={'grid min-h-0 min-w-0 flex-1 grid-rows-1 overflow-hidden rounded-[var(--radius-md)] outline-none ' +
           (mode === 'split' ? 'grid-cols-2' : 'grid-cols-1')}>
         <NoteEditor {...props} ref={view} />
         {(read || mode === 'split') && <NotePreview note={note} split={!read} edit={props.edit} origin={props.origin}

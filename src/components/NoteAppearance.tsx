@@ -25,7 +25,7 @@ export function NoteAppearance({ value, save, paper, change }: {
     <button ref={anchor} className="sg-icon-btn relative text-sm" aria-label="显示设置" aria-expanded={open}
       title={paper ? `显示设置 · 本篇纸色「${names[paper]}」` : '显示设置'} onClick={() => setOpen(!open)}>
       Aa
-      {paper && <span aria-hidden="true" data-paper={paper} className="sg-note-paper sg-paper-dot" />}
+      {paper && <span aria-hidden="true" className="sg-paper-dot" />}
     </button>
     <AnchoredPopover anchor={anchor} open={open} onClose={() => setOpen(false)} label="笔记显示设置" align="end" width={312} avoidEdges>
       <div className="flex max-h-[var(--popover-room)] flex-col gap-3 overflow-y-auto p-3 text-xs">

@@ -706,8 +706,18 @@ button {
 .sg-draft b { color: var(--accent-ink); font-weight: 600; }
 .sg-draft[data-off] b { color: var(--ink-muted); text-decoration: line-through; }
 
-/* 笔记正文独立纸色。菜单、标题栏与其他 Markdown 表面仍使用界面主题。
- * 正文对比度 ≥ 10.5:1，辅助文字约 4.7:1，语义色在独立纸上与纸墨混合后 ≥ 4.6:1（4 主题 × 浅 / 深 × 6 档）。 */
+/* 笔记纸色：承载层是笔记页右侧整张卡片（NotesView 的 .sg-l1），题头、关联条、查找条、正文、大纲和状态条同用一张纸。
+ * 左侧列表、应用外框和挂到 body 的浮层（Aa、/、@、选区浮条、下拉、版本历史）仍用界面主题。
+ * 正文对比度 ≥ 10.5:1，辅助文字约 5:1，语义色在独立纸上与纸墨混合后 ≥ 4.6:1（4 主题 × 浅 / 深 × 6 档）。 */
+/* 在主题根上先记下界面主题的语义色，纸里重映射同名变量时才不会自引用。 */
+[data-theme] {
+  --note-theme-accent: var(--accent);
+  --note-theme-accent-ink: var(--accent-ink);
+  --note-theme-success: var(--success);
+  --note-theme-warning: var(--warning);
+  --note-theme-danger: var(--danger);
+  --note-theme-hairline-strong: var(--hairline-strong);
+}
 .sg-note-paper {
   --note-paper-bg: var(--bg-surface);
   --note-paper-ink: var(--ink-primary);
@@ -715,20 +725,15 @@ button {
   --note-paper-border: color-mix(in srgb, var(--note-paper-ink) 14%, var(--note-paper-bg));
   --note-paper-strong: color-mix(in srgb, var(--note-paper-ink) 24%, var(--note-paper-bg));
   --note-paper-code-bg: color-mix(in srgb, var(--note-paper-ink) 5%, var(--note-paper-bg));
-  --note-paper-accent: var(--accent-ink);
+  --note-paper-accent: var(--note-theme-accent-ink, var(--accent-ink));
   --note-paper-hit: color-mix(in srgb, #f5c542 42%, var(--note-paper-bg));
   --note-size: calc(15px + var(--ui-step, 0px));
   --note-width: 740px;
   --note-font: var(--font-ui, var(--font-sans));
-  /* 先记下界面主题的语义色，正文里再按纸色混合。 */
-  --note-theme-accent: var(--accent);
-  --note-theme-success: var(--success);
-  --note-theme-warning: var(--warning);
-  --note-theme-danger: var(--danger);
   background: var(--note-paper-bg);
   color: var(--note-paper-ink);
   border-color: var(--note-paper-border);
-  transition: background-color 200ms ease, color 200ms ease, box-shadow 200ms ease;
+  transition: background-color 200ms ease, color 200ms ease;
 }
 [data-paper=paper] { --note-paper-bg: #fff; --note-paper-ink: #222630; }
 [data-paper=warm] { --note-paper-bg: #faf2df; --note-paper-ink: #433624; }
@@ -744,29 +749,41 @@ button {
 :is([data-theme=dark] .sg-note-paper, .sg-note-paper[data-paper=ink]) {
   --note-paper-hit: color-mix(in srgb, #f5c542 26%, var(--note-paper-bg));
 }
-/* 独立纸色像一张纸放在画布上：细边线、轻阴影，正文离纸边多留一点。 */
+/* 独立纸色：卡片里的表面、文字、边线、控件和语义色都按这张纸重算。 */
 .sg-note-paper:not([data-paper=theme]) {
-  --note-paper-accent: color-mix(in srgb, var(--accent-ink) 45%, var(--note-paper-ink));
-}
-.sg-note-sheet:not([data-paper=theme]) {
-  --note-pad-x: 30px;
-  --note-pad-top: 24px;
-  border-radius: var(--radius-lg);
-  box-shadow: 0 0 0 1px var(--hairline), 0 8px 22px -16px rgba(0, 0, 0, 0.32);
-}
-[data-theme=dark] .sg-note-sheet:not([data-paper=theme]) {
-  box-shadow: 0 0 0 1px var(--hairline-strong), 0 10px 26px -14px rgba(0, 0, 0, 0.7);
-}
-.sg-note-paper:not([data-paper=theme]) :is(.sg-note-body, .sg-note-preview) {
+  --note-paper-accent: color-mix(in srgb, var(--note-theme-accent-ink) 45%, var(--note-paper-ink));
+  --bg-surface: var(--note-paper-bg);
+  --bg-elevated: var(--note-paper-bg);
+  --bg-popover: var(--note-paper-bg);
+  --bg-window: color-mix(in srgb, var(--note-paper-ink) 4%, var(--note-paper-bg));
+  --bg-hover: color-mix(in srgb, var(--note-paper-ink) 7%, var(--note-paper-bg));
+  --bg-field: color-mix(in srgb, var(--note-paper-ink) 3%, var(--note-paper-bg));
+  --field-border: color-mix(in srgb, var(--note-paper-ink) 24%, var(--note-paper-bg));
+  --field-border-hover: color-mix(in srgb, var(--note-paper-ink) 36%, var(--note-paper-bg));
+  --badge-bg: color-mix(in srgb, var(--note-paper-ink) 5%, var(--note-paper-bg));
+  --ink-primary: var(--note-paper-ink);
+  --ink-secondary: color-mix(in srgb, var(--note-paper-ink) 86%, var(--note-paper-bg));
+  --ink-muted: var(--note-paper-muted);
+  --hairline: var(--note-paper-border);
+  --hairline-strong: var(--note-paper-strong);
   --accent: color-mix(in srgb, var(--note-theme-accent) 60%, var(--note-paper-ink));
+  --accent-hover: color-mix(in srgb, var(--note-theme-accent) 48%, var(--note-paper-ink));
+  --accent-ink: var(--note-paper-accent);
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, var(--note-paper-bg));
+  --accent-soft-hover: color-mix(in srgb, var(--accent) 20%, var(--note-paper-bg));
+  --on-accent: var(--note-paper-bg);
   --success: color-mix(in srgb, var(--note-theme-success) 60%, var(--note-paper-ink));
   --warning: color-mix(in srgb, var(--note-theme-warning) 60%, var(--note-paper-ink));
   --danger: color-mix(in srgb, var(--note-theme-danger) 60%, var(--note-paper-ink));
-  --accent-soft: color-mix(in srgb, var(--accent) 14%, var(--note-paper-bg));
-  --on-accent: var(--note-paper-bg);
-  --bg-hover: color-mix(in srgb, var(--note-paper-ink) 7%, var(--note-paper-bg));
-  --badge-bg: color-mix(in srgb, var(--note-paper-ink) 7%, var(--note-paper-bg));
-  --bg-field: var(--note-paper-bg);
+  --success-soft: color-mix(in srgb, var(--success) 12%, var(--note-paper-bg));
+  --warning-soft: color-mix(in srgb, var(--warning) 12%, var(--note-paper-bg));
+  --danger-soft: color-mix(in srgb, var(--danger) 12%, var(--note-paper-bg));
+}
+/* 整张卡片换纸：外缘描边仍取界面主题，画在纸外，浅色画布上的深纸和深色画布上的浅纸都收得住。 */
+.sg-l1.sg-note-paper:not([data-paper=theme]) {
+  background: var(--note-paper-bg);
+  background-clip: padding-box;
+  border-color: var(--note-theme-hairline-strong);
 }
 @media (prefers-reduced-motion: reduce) {
   .sg-note-paper { transition: none; }
@@ -949,16 +966,16 @@ button {
     linear-gradient(var(--note-paper-muted), var(--note-paper-muted)) 0 100% / 52% 2px no-repeat;
   opacity: .55;
 }
-/* 本篇另设纸色时，工具栏 Aa 右下角一颗纸色小点。 */
+/* 本篇另设纸色时，工具栏 Aa 右上角一颗强调色小点（整张卡片已是这张纸，小点只提示「单独设置过」）。 */
 .sg-paper-dot {
+  background: var(--accent);
   position: absolute;
   top: 3px;
   right: 2px;
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  box-shadow: 0 0 0 1px var(--bg-surface), 0 0 0 2px var(--hairline-strong);
-  transition: none;
+  box-shadow: 0 0 0 1.5px var(--bg-surface);
 }
 @media (prefers-reduced-motion: reduce) {
   .sg-paper-swatch { transition: none; }
