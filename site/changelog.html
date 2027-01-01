@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>更新日志 · 流沙 Sandglass</title>
-  <meta name="description" content="流沙 · Sandglass 每个版本的新增、改进与修复。最新版本 v4.4.0（2026-12-31）。">
+  <meta name="description" content="流沙 · Sandglass 每个版本的新增、改进与修复。最新版本 v4.4.1（2027-01-01）。">
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="stylesheet" href="style.css?v=3.0.0">
 </head>
@@ -27,6 +27,7 @@
     <aside class="g-toc cl-toc">
       <div class="eyebrow">版本</div>
       <ol>
+          <li><a href="#v4-4-1"><span>v4.4.1</span><time>2027-01-01</time></a></li>
           <li><a href="#v4-4-0"><span>v4.4.0</span><time>2026-12-31</time></a></li>
           <li><a href="#v4-3-0"><span>v4.3.0</span><time>2026-12-31</time></a></li>
           <li><a href="#v4-2-0"><span>v4.2.0</span><time>2026-12-31</time></a></li>
@@ -86,8 +87,25 @@
     <article class="g-body">
       <h1 class="g-title">更新日志</h1>
       <p class="sub">每个版本的新增、改进与修复。已安装的流沙可以在「设置 › 关于与更新」里检查更新；安装包在 <a href="https://github.com/Zhong0118/sandglass/releases/latest">GitHub Releases</a> 下载。</p>
+        <section class="g-sec cl-sec" id="v4-4-1">
+          <h2>v4.4.1 <span class="cl-latest">最新</span></h2>
+          <div class="cl-meta"><time>2027-01-01</time></div>
+          <h3>笔记排版与整页纸色</h3>
+<ul>
+<li>即时编辑与阅读态统一了标题层次、段前留白、分割线、引用块与提示块（Callout）以及代码块卡片样式；阅读态代码块新增语言标签与一键复制按钮。</li>
+<li>右上角新增「Aa」显示设置浮层，提供 6 档纸感底色（跟随主题、纸白、暖羊皮、豆沙绿、雾蓝灰、深夜墨纸），以及字号、版心宽度（舒适居中 / 宽屏）与字体风格切换。纸色支持<strong>全局默认 + 单篇独立覆盖</strong>，切换纸色时右侧整张笔记卡片（含题头、操作栏、项目关联、文献信息、正文、大纲与底部状态条）会一体换色，且校准了四套主题 × 浅深模式及跨明暗组合的可读性。更改单篇纸色不会产生正文版本历史。</li>
+<li>左侧笔记列表在标题下方补入 1 行淡色正文摘要预览，更易辨认。</li>
+</ul>
+<h3>写作手感、查找替换与大纲</h3>
+<ul>
+<li>新增高频 Markdown 格式快捷键：加粗（⌘/Ctrl+B）、斜体（⌘/Ctrl+I）、行内代码（⌘/Ctrl+E）、删除线（⌘/Ctrl+⇧+X）、插入链接（⌘/Ctrl+⇧+K，避开全局 ⌘K）、标题层级（⌘/Ctrl+1/2/3/0）、列表与待办（⌘/Ctrl+⇧+7/8/9）、列表 Tab/Shift+Tab 缩进，以及选区成对符号自动包裹（兼容中文输入法）。</li>
+<li>行首或空白后输入 <code>/</code> 可唤起 15 项斜杠命令面板，支持中英文关键词筛选插入标题、待办、列表、引用、提示块、分割线、代码块、表格模板、日期时间、本地贴图，以及直接唤起 <code>@</code> 项目关联。</li>
+<li>编辑态选中非空文本时上方出现紧凑选区格式浮条；按 ⌘/Ctrl+F 可在即时、源码、分屏与阅读四种模式下进行篇内查找与高亮跳转，编辑态支持 ⌥⌘F / Ctrl+H 展开替换与全部替换。</li>
+<li>新增右侧可折叠标题大纲（点击定位并滚动到对应标题）与底部轻状态条（字数、预计阅读时长，以及 ⌘/Ctrl+\ 专注收起左侧笔记列表）。</li>
+</ul>
+        </section>
         <section class="g-sec cl-sec" id="v4-4-0">
-          <h2>v4.4.0 <span class="cl-latest">最新</span></h2>
+          <h2>v4.4.0</h2>
           <div class="cl-meta"><time>2026-12-31</time></div>
           <h3>助理会话窗与笔记目录</h3>
 <ul>
