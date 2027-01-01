@@ -2,11 +2,13 @@ import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { NoteHistory } from '../components/NoteHistory';
-import { NotePreview } from '../components/NotePreview';
+import { NoteCanvas } from '../components/NoteCanvas';
+import { NoteAppearance, type Appearance } from '../components/NoteAppearance';
+import { noteSummary } from '../domain/noteText';
 import { Segmented } from '../components/Segmented';
-import { NoteEditor } from '../components/NoteEditor';
-import { Pin, EyeOff, Plus, Search, Trash2, ExternalLink, BookOpen, FlaskConical, FileText, Users, ChevronDown, NotebookPen, SearchX, PanelLeftOpen, PanelLeftClose } from 'lucide-react';
+import { ListTree, Pin, EyeOff, Plus, Search, Trash2, ExternalLink, BookOpen, FlaskConical, FileText, Users, ChevronDown, NotebookPen, SearchX, PanelLeftOpen, PanelLeftClose } from 'lucide-react';
 import {
+  notePapers,
   NOTE_TEMPLATE_LABEL,
   READING_STATUS_LABEL,
   type NoteItem,
@@ -113,6 +115,7 @@ const NoteRow = memo(function NoteRow({ note: n, project: proj, isSel, group, he
   note: NoteItem; project?: Project; isSel: boolean; group: string | null; heading: string | null; first: boolean;
   sortBy: NoteSort; order: string; today: string; select: (id: string) => void;
 }) {
+  const summary = useMemo(() => n.private ? '' : noteSummary(n.content), [n.content, n.private]);
   const stamp = sortBy === 'created' ? n.createdAt : n.updatedAt;
   const pinned = isPinned(n);
   return (
@@ -155,6 +158,7 @@ const NoteRow = memo(function NoteRow({ note: n, project: proj, isSel, group, he
             <span className="min-w-0 flex-1 truncate">{n.title || '未命名笔记'}</span>
             {n.private && <EyeOff size={12} aria-label="对 AI 和 MCP 隐藏" className="shrink-0 text-[var(--ink-muted)]" />}
           </div>
+          {summary && <div aria-hidden="true" className="mt-1 truncate pl-[19px] text-xs text-[var(--ink-muted)]">{summary}</div>}
           {/* 与标题文字左对齐，组标题写过的不再重复 */}
           <div className="num mt-1 flex items-center justify-between gap-2 pl-[19px] text-[12px]" style={{ color: 'var(--ink-muted)' }}>
             <span className="flex min-w-0 items-center gap-1.5">
@@ -185,7 +189,17 @@ const NoteRow = memo(function NoteRow({ note: n, project: proj, isSel, group, he
   );
 });
 
+const defaults: Appearance = { paper: 'theme', size: 'md', width: 'narrow', font: 'theme' };
+function validAppearance(value: unknown): value is Appearance {
+  const pref = value as Appearance;
+  return !!pref && notePapers.includes(pref.paper) && ['sm', 'md', 'lg'].includes(pref.size)
+    && ['narrow', 'wide'].includes(pref.width) && ['theme', 'sans', 'serif'].includes(pref.font);
+}
+
 export function NotesView() {
+  const [appearance, saveAppearance] = useLocalPref('sandglass.notes.appearance', defaults, validAppearance);
+  const [focused, setFocused] = useState(false);
+  const [outline, setOutline] = useState(false);
   const [listWidth, setListWidth] = useLocalPref('sandglass.notes.listWidth', NOTE_LIST_DEFAULT, isNoteListWidth);
   const [listPreview, setListPreview] = useState<number | null>(null);
   const listW = listPreview ?? listWidth;
@@ -310,13 +324,13 @@ export function NotesView() {
 
   return (
     <motion.div
-      className={`grid h-[calc(100vh-88px)] min-h-[480px] grid-cols-1 gap-4 ${compactSplit
+      className={`grid h-[calc(100vh-88px)] min-h-[480px] grid-cols-1 gap-4 ${focused && activeNote ? '' : compactSplit
         ? 'xl:grid-cols-[min(var(--note-list-w),37%)_minmax(0,1fr)]'
         : 'md:grid-cols-[min(var(--note-list-w),37%)_minmax(0,1fr)]'}`}
       style={{ '--note-list-w': `${listW}px` } as React.CSSProperties}
     >
       {/* Left Note Index */}
-      <aside className={`relative min-h-0 flex-col pt-1 ${compactSplit ? 'hidden xl:flex' : 'flex'}`}>
+      <aside className={`relative min-h-0 flex-col pt-1 ${focused && activeNote ? 'hidden' : compactSplit ? 'hidden xl:flex' : 'flex'}`}>
         <ResizeHandle
           label="调整笔记列表宽度"
           value={listW}
@@ -477,7 +491,7 @@ export function NotesView() {
 
               <div className="flex grow items-center justify-between gap-3 @min-[600px]:grow-0">
                 <div className="flex items-center gap-1.5">
-                  {editorMode === 'split' && <button type="button" className="sg-icon-btn xl:hidden"
+                  {editorMode === 'split' && !focused && <button type="button" className="sg-icon-btn xl:hidden"
                     aria-expanded={showSplitList} title={showSplitList ? '收起笔记列表' : '展开笔记列表'}
                     aria-label={showSplitList ? '收起笔记列表' : '展开笔记列表'} onClick={() => setShowSplitList(v => !v)}>
                     {showSplitList ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
@@ -488,6 +502,11 @@ export function NotesView() {
                   }} />
                 </div>
                 <div className="flex items-center gap-0.5">
+                  <NoteAppearance key={'appearance-' + activeNote.id} value={appearance} save={saveAppearance} paper={activeNote.paper}
+                    change={paper => editActive({ paper })} />
+                  <button className="sg-icon-btn" title="大纲" aria-label="大纲" aria-pressed={outline} onClick={() => setOutline(v => !v)}>
+                    <ListTree size={15} />
+                  </button>
                   {!activeHandoff && <>
                     <button type="button" className="sg-icon-btn" aria-label="置顶笔记" aria-pressed={!!activeNote.pinned}
                       title={activeNote.pinned ? '取消置顶' : '置顶笔记'} onClick={() => editActive({ pinned: !activeNote.pinned })}>
@@ -600,16 +619,10 @@ export function NotesView() {
               </div>
             )}
 
-            {/* 阅读时隐藏编辑区，返回时保留光标、滚动位置和撤销栈。 */}
-            <div className={`grid min-h-0 flex-1 grid-rows-1 gap-4 overflow-hidden ${editorMode === 'split' ? 'grid-cols-2' : 'grid-cols-1'}`}>
-              <NoteEditor key={activeNote.id} note={activeNote} edit={editActive} origin={origin} mode={editorMode}
-                autoFocus={pendingNoteEdit && pendingNoteId === activeNote.id && editorMode === 'edit'}
-                project={activeNote.projectId ? projectById.get(activeNote.projectId) : undefined} />
-              {(editorMode === 'split' || editorMode === 'preview') && (
-                <NotePreview key={'preview-' + activeNote.id} note={activeNote} split={editorMode === 'split'} edit={editActive}
-                  origin={origin} />
-              )}
-            </div>
+            <NoteCanvas key={'canvas-' + activeNote.id} note={activeNote} edit={editActive} origin={origin} mode={editorMode}
+              appearance={appearance} outline={outline} focused={focused} setFocused={setFocused}
+              autoFocus={pendingNoteEdit && pendingNoteId === activeNote.id && editorMode === 'edit'}
+              project={activeNote.projectId ? projectById.get(activeNote.projectId) : undefined} />
           </>
         )}
       </div>

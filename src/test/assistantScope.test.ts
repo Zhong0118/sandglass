@@ -126,7 +126,7 @@ it('隐藏笔记即使显式引用或关联到交付物，也不进入统计、�
 });
 
 it('目录只读清洗后的标题及元数据，不能通过查询命中正文、路径或隐私标题', () => {
-  const note = { ...data.notes[0], title: '[评审](file:///隐藏路径)', pinned: true, template: 'meeting' as const, purpose: 'handoff' as const };
+  const note = { ...data.notes[0], title: '[评审](file:///隐藏路径)', pinned: true, paper: 'sage' as const, template: 'meeting' as const, purpose: 'handoff' as const };
   const hidden = { ...note, id: 'hidden', private: true, title: '隐私标题' };
   const snapshot = { ...data, notes: [hidden, note] };
   for (const key of ['content', 'versions', 'literature']) {

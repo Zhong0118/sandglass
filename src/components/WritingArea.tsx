@@ -5,6 +5,9 @@ import { history, historyKeymap, standardKeymap } from '@codemirror/commands';
 import { syntaxTree } from '@codemirror/language';
 import { markdownKeymap, markdownLanguage } from '@codemirror/lang-markdown';
 import { isImeKey } from '../utils/ime';
+import { hasMatch, searchMarks } from './noteSearch';
+import { writingKey } from './noteCommands';
+import { calloutType } from '../domain/noteText';
 import { liveTable } from './liveTable';
 import type { MarkdownFieldProps } from './MarkdownField';
 
@@ -52,7 +55,25 @@ function layout(view: EditorView, widgets?: MarkdownWidgets) {
     syntaxTree(state).iterate({ ...range, enter({ name, node, from, to }) {
       if (from >= to) return;
       if (inline[name]) marks.push(Decoration.mark({ tagName: inline[name] }).range(from, to));
-      if (name.startsWith('ATXHeading')) {
+      if (name === 'Blockquote' || name === 'FencedCode') {
+        const first = state.doc.lineAt(from);
+        const last = state.doc.lineAt(to);
+        const quote = name === 'Blockquote';
+        const callout = quote && calloutType(state.sliceDoc(from, first.to));
+        const language = !quote && node.getChild('CodeInfo');
+        for (let i = Math.max(first.number, state.doc.lineAt(range.from).number);
+          i <= Math.min(last.number, state.doc.lineAt(range.to).number); i++) {
+          const edge = (i === first.number ? ' sg-block-start' : '') + (i === last.number ? ' sg-block-end' : '');
+          marks.push(Decoration.line({ attributes: {
+            class: (quote ? 'sg-quote-row' : 'sg-code-row') + edge,
+            ...(callout && { 'data-callout': callout }),
+            ...(language && i === first.number && { 'data-language': state.sliceDoc(language.from, language.to).split(/\s/)[0] }),
+          } }).range(state.doc.line(i).from));
+        }
+      } else if (name === 'HorizontalRule') {
+        marks.push(Decoration.mark({ class: 'sg-writing-rule' }).range(from, to));
+      } else if (name.startsWith('ATXHeading')) {
+        marks.push(Decoration.line({ class: 'sg-title-row sg-title-' + name.slice(-1) }).range(state.doc.lineAt(from).from));
         marks.push(Decoration.mark({ class: 'sg-heading sg-h' + name.slice(-1) }).range(from, to));
       } else if (name === 'HeaderMark' && node.parent?.to !== to) {
         hide(from, to + (state.sliceDoc(to, to + 1) === ' ' ? 1 : 0));
@@ -88,20 +109,22 @@ function layout(view: EditorView, widgets?: MarkdownWidgets) {
       } else if (name === 'QuoteMark') {
         marks.push(Decoration.mark({ class: 'sg-writing-quote' }).range(from, to));
       } else if (name === 'CodeMark' || name === 'CodeInfo') {
-        marks.push(Decoration.mark({ class: 'sg-writing-marker' }).range(from, to));
+        marks.push(Decoration.mark({ class: name === 'CodeInfo' ? 'sg-language' : 'sg-writing-marker' }).range(from, to));
       } else if (name === 'CodeText') {
         marks.push(Decoration.mark({ tagName: 'code' }).range(from, to));
       }
     } });
   }
-  return { marks: Decoration.set([...marks, ...hidden], true), hidden: Decoration.set(hidden, true) };
+  const collapsed = hidden.filter(r => !hasMatch(state, r.from, r.to));
+  return { marks: Decoration.set([...marks, ...collapsed], true), hidden: Decoration.set(collapsed, true) };
 }
 
 const liveMarkdown = (widgets?: MarkdownWidgets) => [liveTable, ViewPlugin.fromClass(class {
   current;
   constructor(view: EditorView) { this.current = layout(view, widgets); }
   update(update: ViewUpdate) {
-    if (update.docChanged || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state)) {
+    if (update.docChanged || update.viewportChanged || update.state.field(searchMarks, false) !== update.startState.field(searchMarks, false) ||
+        syntaxTree(update.startState) !== syntaxTree(update.state)) {
       this.current = layout(update.view, widgets);
     }
   }
@@ -168,6 +191,10 @@ export default function WritingArea({ value, onChange, label, placeholder: hint,
 
   return <div ref={host} onKeyDownCapture={e => {
     // 选词的 Enter 交给输入法，不执行编辑器的换行或列表续写。
-    if (e.key === 'Enter' && isImeKey(e.nativeEvent)) e.stopPropagation();
+    if (isImeKey(e.nativeEvent)) { e.stopPropagation(); return; }
+    if (editor.current && writingKey(editor.current, e.nativeEvent)) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
   }} />;
 }

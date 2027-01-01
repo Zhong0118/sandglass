@@ -1,6 +1,6 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useId, useImperativeHandle, type Ref, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Flag, Package, SquareCheck } from 'lucide-react';
+import { Bold, Italic, Code, Strikethrough, Link, Flag, Package, SquareCheck } from 'lucide-react';
 import { noteLink } from '../domain/noteLinks';
 import { noteRefGroups, sameRef, type ResolvedNoteRef } from '../domain/noteRefs';
 import type { NoteItem, Project } from '../domain/types';
@@ -14,9 +14,11 @@ import { imagePaste } from './noteImages';
 import { markedLine, setMarkedLine } from './noteMark';
 import { useMarks } from '../assistant/marks';
 import { isImeKey } from '../utils/ime';
+import { formatInline, inlineFormats, slashCommands, slashText, type InlineKey } from './noteCommands';
+import { searchMarks } from './noteSearch';
 import './markdownField.css';
 
-const extensions = [imagePaste, markedLine];
+const formatIcons = { b: Bold, i: Italic, e: Code, x: Strikethrough, k: Link };
 const icons = { task: SquareCheck, milestone: Flag, deliverable: Package };
 
 function positionMenu(view: EditorView, start: number, menu: HTMLDivElement) {
@@ -31,13 +33,45 @@ function positionMenu(view: EditorView, start: number, menu: HTMLDivElement) {
   menu.style.left = Math.max(10, Math.min(x, window.innerWidth - menu.offsetWidth - 10)) + 'px';
 }
 
-export function NoteEditor({ note, project, edit, origin, mode, autoFocus }: {
+export function NoteEditor({ note, project, edit, origin, mode, autoFocus, ref }: {
+  ref?: Ref<EditorView>;
   autoFocus?: boolean;
   note: NoteItem; project?: Project; edit: (patch: Partial<NoteItem>) => void;
   origin: NavigationOrigin; mode: 'edit' | 'source' | 'split' | 'preview';
 }) {
   const tasks = useSandglassStore((s) => s.tasks);
   const area = useRef<EditorView>(null);
+  useImperativeHandle(ref, () => area.current!);
+  const picker = useRef<HTMLInputElement>(null);
+  const [selection, setSelection] = useState<number | null>(null);
+  const extensions = useMemo(() => [imagePaste, markedLine, searchMarks, EditorView.updateListener.of(update => {
+    const { main } = update.state.selection;
+    if (update.selectionSet || update.focusChanged || update.docChanged) {
+      setSelection(!main.empty && update.view.hasFocus && !update.view.composing ? main.from : null);
+    }
+  })], []);
+  const bar = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const view = area.current;
+    const el = bar.current;
+    if (!view || !el || selection == null) return;
+    function position() {
+      if (!view || !el || selection == null || selection > view.state.doc.length) return;
+      const rect = typeof Range.prototype.getClientRects === 'function' && view.coordsAtPos(selection);
+      const bounds = view.scrollDOM.getBoundingClientRect();
+      const { top, left } = rect || bounds;
+      el.style.visibility = top < bounds.top || top > bounds.bottom ? 'hidden' : 'visible';
+      el.style.top = Math.max(4, top - el.offsetHeight - 6) + 'px';
+      el.style.left = Math.max(6, Math.min(left, window.innerWidth - el.offsetWidth - 6)) + 'px';
+    }
+    position();
+    view.scrollDOM.addEventListener('scroll', position);
+    window.addEventListener('resize', position);
+    return () => {
+      view.scrollDOM.removeEventListener('scroll', position);
+      window.removeEventListener('resize', position);
+    };
+  }, [selection, mode]);
   useLayoutEffect(() => { if (autoFocus) area.current?.focus(); }, [autoFocus]);
   const inserting = useRef<NoteItem['refs'] | undefined>(undefined);
   const { open, convert, notice } = useNoteActions(note, project, tasks, origin, (offset, converted) => {
@@ -61,17 +95,19 @@ export function NoteEditor({ note, project, edit, origin, mode, autoFocus }: {
   }), [project, tasks]);
   const menu = useRef<HTMLDivElement>(null);
   const listId = useId();
-  const [mention, setMention] = useState<{ start: number; end: number; query: string } | null>(null);
+  const [mention, setMention] = useState<{ start: number; end: number; query: string; slash: boolean } | null>(null);
   const [index, setIndex] = useState(0);
   const options = useMemo(() => {
-    if (!project || !mention) return [];
+    if (!project || !mention || mention.slash) return [];
     return noteRefGroups(project, tasks, mention.query)
       .flatMap((group) => group.items.map((item) => ({
         ...item, type: group.title, linked: note.refs.some((r) => sameRef(item.ref, r)),
       })))
       .sort((a, b) => Number(a.done) - Number(b.done) || Number(a.linked) - Number(b.linked));
   }, [project, tasks, mention, note.refs]);
-  const selected = Math.min(index, options.length - 1);
+  const commands = mention?.slash ? slashCommands(mention.query) : [];
+  const count = mention?.slash ? commands.length : options.length;
+  const selected = Math.min(index, count - 1);
 
   function change(content: string) {
     const view = area.current!;
@@ -79,8 +115,10 @@ export function NoteEditor({ note, project, edit, origin, mode, autoFocus }: {
     edit(refs ? { content, refs } : { content });
     const { head: end, empty } = view.state.selection.main;
     const line = view.state.doc.lineAt(end);
-    const match = !refs && empty && /(?:^|[^\w@＠.])[@＠]([^\s@＠，。！？、：；()[\]{}]*)$/u.exec(line.text.slice(0, end - line.from));
-    setMention(match ? { start: end - 1 - match[1].length, end, query: match[1] } : null);
+    const before = line.text.slice(0, end - line.from);
+    const slash = /(?:^|\s)\/([^\s/@＠]*)$/u.exec(before);
+    const match = !refs && empty && (slash ?? /(?:^|[^\w@＠.])[@＠]([^\s@＠，。！？、：；()[\]{}]*)$/u.exec(before));
+    setMention(match ? { start: end - 1 - match[1].length, end, query: match[1], slash: !!slash } : null);
     setIndex(0);
   }
 
@@ -88,6 +126,7 @@ export function NoteEditor({ note, project, edit, origin, mode, autoFocus }: {
     const view = area.current;
     if (!view) return;
     setMention(null);
+    setSelection(null);
     if (mode !== 'preview') view.requestMeasure();
   }, [mode]);
 
@@ -122,6 +161,24 @@ export function NoteEditor({ note, project, edit, origin, mode, autoFocus }: {
     menu.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
   }, [selected, options]);
 
+  function runCommand(command: typeof commands[number]) {
+    const view = area.current;
+    if (!mention?.slash || !view || view.composing) return;
+    const { start: from, end: to } = mention;
+    if (view.state.selection.main.head !== to || view.state.sliceDoc(from, to) !== '/' + mention.query) return;
+    const before = view.state.sliceDoc(view.state.doc.lineAt(from).from, from);
+    const prefix = before.trim() && command.template && command.id !== 'link' ? '\n' : '';
+    const insert = prefix + slashText(command);
+    setMention(null);
+    view.dispatch({
+      changes: { from, to, insert },
+      selection: { anchor: from + (command.id === 'code' ? prefix.length + 4 : insert.length) },
+      scrollIntoView: true, userEvent: 'input.complete',
+    });
+    view.focus();
+    if (command.id === 'img') picker.current?.click();
+  }
+
   function insert({ ref, label }: ResolvedNoteRef) {
     const view = area.current;
     if (!mention || !view || !view.state.selection.main.empty || view.state.selection.main.head !== mention.end ||
@@ -143,16 +200,25 @@ export function NoteEditor({ note, project, edit, origin, mode, autoFocus }: {
 
   return (
     <div hidden={mode === 'preview'} className={mode === 'preview' ? 'hidden' : 'flex min-h-0 min-w-0 flex-col'}>
-      <div className={'sg-writing sg-note-body min-h-0 flex-1 ' + (mode === 'edit' ? 'text-sm' : 'sg-note-source text-[13px]')}
+      <div className={'sg-writing sg-note-body min-h-0 flex-1 ' + (mode === 'edit' ? '' : 'sg-note-source')}
         onPointerDown={() => setMention(null)}
-        onBlur={() => setMention(null)}
+        onBlur={() => { setMention(null); setSelection(null); }}
         onKeyDownCapture={(e) => {
-          if (!mention || isImeKey(e.nativeEvent)) return;
+          if (isImeKey(e.nativeEvent) || area.current?.composing) return;
+          if (!mention && selection != null && e.key === 'Escape') {
+            setSelection(null);
+            e.stopPropagation();
+            e.preventDefault();
+            return;
+          }
+          if (!mention) return;
           if (e.key === 'Escape') setMention(null);
-          else if (e.key === 'Enter' && selected >= 0) insert(options[selected]);
-          else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && options.length) {
+          else if (e.key === 'Enter' && selected >= 0) {
+            if (mention.slash) runCommand(commands[selected]);
+            else insert(options[selected]);
+          } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && count) {
             const dir = e.key === 'ArrowDown' ? 1 : -1;
-            setIndex((selected + dir + options.length) % options.length);
+            setIndex((selected + dir + count) % count);
           } else {
             if (['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Tab'].includes(e.key)) setMention(null);
             return;
@@ -161,22 +227,43 @@ export function NoteEditor({ note, project, edit, origin, mode, autoFocus }: {
           e.preventDefault();
         }}
       >
-        <WritingArea ref={area} label="笔记正文" placeholder="直接写正文，支持 Markdown，输入 @ 关联任务、交付物或阶段…"
+        <WritingArea ref={area} label="笔记正文" placeholder="直接写正文，支持 Markdown，输入 / 插入内容，@ 关联任务、交付物或阶段…"
           value={note.content} onChange={change} source={mode !== 'edit'} widgets={widgets} extension={extensions} />
       </div>
+      <input hidden type="file" ref={picker} accept="image/png,image/jpeg,image/webp" onChange={event => {
+        const file = event.target.files?.[0];
+        const view = area.current;
+        if (file && view) void view.plugin(imagePaste)?.insert(view, file);
+        event.target.value = '';
+      }} />
       {notice}
+      {mode !== 'preview' && selection != null && !mention && createPortal(
+        <div ref={bar} className="sg-menu fixed z-50 flex p-1" role="toolbar" aria-label="选区格式" onMouseDown={e => e.preventDefault()}>
+          {(Object.keys(formatIcons) as InlineKey[]).map(key => {
+            const Icon = formatIcons[key];
+            return <button key={key} type="button" className="sg-icon-btn" aria-label={inlineFormats[key][2]} title={inlineFormats[key][2]}
+              onClick={() => area.current && formatInline(area.current, key)}><Icon size={15} /></button>;
+          })}
+        </div>, document.body)}
       {mention && createPortal(
         <div ref={menu} className="sg-menu fixed z-50 flex w-[min(344px,calc(100vw-20px))] flex-col p-1.5 text-[12px] text-[var(--ink-muted)]"
           onMouseDown={(e) => e.preventDefault()}>
-          {project && (
+          {project && !mention.slash && (
             <div className="flex items-center gap-2 px-2 py-1.5">
               <span className="size-2 shrink-0 rounded-[1px]" style={{ background: project.color }} />
               <span className="flex-1 truncate">{project.title}</span>插入关联
             </div>
           )}
-          <div id={listId} role="listbox" aria-label="插入关联" className="min-h-0 overflow-y-auto">
-            {!options.length && <div role="status" className="px-2 py-3">
-              {project ? '没有匹配的任务、交付物或阶段' : '先在标题下选择所属项目，再输入 @ 关联'}
+          <div id={listId} role="listbox" aria-label={mention.slash ? '插入指令' : '插入关联'} className="min-h-0 overflow-y-auto">
+            {commands.map((command, i) => (
+              <div role="option" id={listId + '-' + i} key={command.id} aria-selected={i === selected}
+                className="sg-menu-item cursor-pointer aria-selected:bg-[var(--accent-soft)]"
+                onMouseMove={() => setIndex(i)} onClick={() => runCommand(command)}>
+                <span className="flex-1">{command.label}</span>/{command.id}
+              </div>
+            ))}
+            {!count && <div role="status" className="px-2 py-3">
+              {mention.slash ? '没有匹配的指令' : project ? '没有匹配的任务、交付物或阶段' : '先在标题下选择所属项目，再输入 @ 关联'}
             </div>}
             {options.map((item, i) => {
               const Icon = icons[item.ref.kind];
@@ -191,7 +278,7 @@ export function NoteEditor({ note, project, edit, origin, mode, autoFocus }: {
               );
             })}
           </div>
-          {!!options.length && <div className="mt-1 border-t border-[var(--hairline)] px-2 pb-1 pt-2"><span>↑ ↓ 选择</span><span className="mx-4">↵ 插入</span>Esc 收起</div>}
+          {!!count && <div className="mt-1 border-t border-[var(--hairline)] px-2 pb-1 pt-2"><span>↑ ↓ 选择</span><span className="mx-4">↵ 插入</span>Esc 收起</div>}
         </div>, document.body,
       )}
     </div>

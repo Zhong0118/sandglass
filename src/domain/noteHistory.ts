@@ -1,10 +1,10 @@
 import { uid } from './taskPatch';
-import type { NoteItem, NoteVersion } from './types';
+import { notePapers, type NoteItem, type NoteVersion } from './types';
 import { unlinkNote } from './noteLinks';
 
-// 旧快照没有这两个字段。关闭时移除键，交接始终可供外部读取。
-export function normalizeNoteFlags({ pinned, private: hidden, ...note }: NoteItem): NoteItem {
-  return { ...note, ...(pinned === true && { pinned }), ...(hidden === true && note.purpose !== 'handoff' && { private: true }) };
+// 旧快照没有这些字段。关闭时移除键，交接始终可供外部读取。
+export function normalizeNoteFlags({ paper, pinned, private: hidden, ...note }: NoteItem): NoteItem {
+  return { ...note, ...(paper && notePapers.includes(paper) && { paper }), ...(pinned === true && { pinned }), ...(hidden === true && note.purpose !== 'handoff' && { private: true }) };
 }
 
 const edits = new WeakMap<NoteItem, number>();
@@ -24,8 +24,14 @@ export function versionsFor(note: NoteItem, now: number, name?: string): NoteVer
 export function editNote(note: NoteItem, patch: Partial<NoteItem>, now: number, separate = false): NoteItem {
   const next = normalizeNoteFlags({ ...note, ...patch, updatedAt: now });
   if (next.projectId !== note.projectId) { next.refs = []; next.content = unlinkNote(next.content); }
-  if (patch.versions || (next.title === note.title && next.content === note.content)) return next;
   const start = edits.get(note);
+  // 仅换纸色保留最近编辑时间及正在进行的连续编辑。
+  if ('paper' in patch && Object.keys(patch).length === 1) {
+    next.updatedAt = note.updatedAt;
+    if (start != null) edits.set(next, start);
+    return next;
+  }
+  if (patch.versions || (next.title === note.title && next.content === note.content)) return next;
   const continued = start != null && !separate && now >= note.updatedAt && now - note.updatedAt < 60_000 && now - start < 300_000;
   if (!continued && (note.title || note.content)) next.versions = versionsFor(note, now);
   if (!separate) edits.set(next, continued ? start : now);

@@ -2,6 +2,7 @@ import { Prec, StateEffect, StateField, type EditorState } from '@codemirror/sta
 import { Decoration, EditorView, keymap, WidgetType, type DecorationSet } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 import { markdownLanguage } from '@codemirror/lang-markdown';
+import { hasMatch } from './noteSearch';
 import { markedLine } from './noteMark';
 
 type SyntaxNode = ReturnType<typeof markdownLanguage.parser.parse>['topNode'];
@@ -79,7 +80,7 @@ function tables(state: EditorState, focused: boolean): DecorationSet {
     const start = state.doc.lineAt(node.from).from;
     const end = state.doc.lineAt(node.to).to;
     // 正在编辑或被助理引用的表格显示原文。
-    if (focused && from <= end && to >= start || mark >= start && mark <= end) return [];
+    if (focused && from <= end && to >= start || mark >= start && mark <= end || hasMatch(state, start, end)) return [];
     return Decoration.replace({ widget: new TableWidget(state.sliceDoc(start, end)), block: true }).range(start, end);
   }));
 }

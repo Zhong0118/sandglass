@@ -248,7 +248,11 @@ export interface NoteVersion {
   projectId: string | null;
 }
 
+export const notePapers = ['theme', 'paper', 'warm', 'sage', 'slate', 'ink'] as const;
+export type NotePaper = typeof notePapers[number];
+
 export interface NoteItem {
+  paper?: NotePaper;
   pinned?: boolean;
   private?: boolean;
   purpose?: 'handoff';

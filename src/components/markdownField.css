@@ -39,16 +39,6 @@
 .sg-writing-link { color: var(--accent-ink); text-decoration: underline; }
 .sg-writing-marker { color: var(--accent-ink); }
 .sg-writing-bullet, .sg-writing-quote { font-size: 0; }
-.sg-writing-quote::before {
-  content: '';
-  display: inline-block;
-  width: 3px;
-  height: 15px;
-  margin-right: 3px;
-  border-radius: 2px;
-  vertical-align: -3px;
-  background: var(--accent);
-}
 .sg-writing-check {
   display: inline-grid;
   place-items: center;
@@ -125,11 +115,6 @@
   line-height: 1.8;
 }
 .sg-note-body > div { height: 100%; }
-.sg-note-body .cm-content { padding: 4px 8px 32px 4px; }
-.sg-note-body .sg-heading { line-height: 1.9; }
-.sg-note-body .sg-h1 { font-size: 1.5em; }
-.sg-note-body .sg-h2 { font-size: 1.27em; }
-.sg-note-source .cm-content { font-family: var(--font-ui, var(--font-mono)); }
 .sg-note-body .sg-note-link { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
 .sg-note-body .sg-writing-convert {
   font-size: 0.86em;
@@ -137,3 +122,43 @@
   line-height: 1.45;
   color: var(--accent-ink);
 }
+
+.sg-writing .sg-heading { font-family: var(--font-display); line-height: 1.4; }
+.sg-writing .sg-h1 { font-size: 1.85em; }
+.sg-writing .sg-h2 { font-size: 1.5em; }
+.sg-writing .sg-h3 { font-size: 1.23em; }
+.sg-writing .sg-title-1 { padding-top: 1.3em; }
+.sg-writing .sg-title-2 { padding-top: 1em; }
+.sg-writing .sg-title-3 { padding-top: .75em; }
+.sg-writing .sg-title-row:first-child { padding-top: 0; }
+.sg-writing .sg-writing-rule {
+  display: block;
+  color: transparent;
+  background: linear-gradient(var(--hairline), var(--hairline)) center / 100% 1px no-repeat;
+}
+.sg-writing .sg-code-row {
+  padding-inline: 12px;
+  background: var(--note-paper-code-bg, var(--badge-bg));
+  border-inline: 1px solid var(--hairline);
+  font: .92em/1.7 var(--font-mono);
+}
+.sg-code-row code { font: inherit; background: none; }
+.sg-code-row.sg-block-start {
+  border-top: 1px solid var(--hairline);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+.sg-code-row.sg-block-end {
+  border-bottom: 1px solid var(--hairline);
+  border-bottom-left-radius: var(--radius-md);
+  border-bottom-right-radius: var(--radius-md);
+}
+.sg-code-row .sg-writing-marker { color: var(--ink-muted); }
+.sg-code-row .sg-language {
+  margin-left: .5em;
+  padding-inline: .5em;
+  border-radius: var(--radius-sm);
+  background: var(--hairline);
+  color: var(--ink-muted);
+  font-size: .9em;
+}
+.sg-writing .cm-line.sg-quote-row { padding-inline: .8em; }

@@ -1,11 +1,13 @@
-import { createContext, useContext, useEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { imageHash, mountNoteImage } from './noteImages';
 import { useNoteActions } from '../hooks/useNoteActions';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
 import rehypeSanitize from 'rehype-sanitize';
-import { ArrowUpRight, Flag, ListPlus, Package, Square, SquareCheck } from 'lucide-react';
+import { calloutType } from '../domain/noteText';
+import { findText } from './noteSearch';
+import { Copy, ArrowUpRight, Flag, ListPlus, Package, Square, SquareCheck } from 'lucide-react';
 import { parseNoteLink, todoLine } from '../domain/noteLinks';
 import { resolveNoteRef } from '../domain/noteRefs';
 import { TASK_BOARD_LABEL, type NoteItem, type NoteRef, type Project, type Task } from '../domain/types';
@@ -22,18 +24,65 @@ interface PreviewContext {
   convert: (offset: number) => void;
   edit?: (patch: Partial<NoteItem>) => void;
 }
-type HtmlNode = { type: string; position?: { start: { line: number } }; properties?: Record<string, unknown>; children?: HtmlNode[] };
+type HtmlNode = { type: string; value?: string; tagName?: string; position?: { start: { line: number } }; properties?: Record<string, unknown>; children?: HtmlNode[] };
 // 记下每块正文在原文里的起始行，来源定位时使用。
-const lines = () => (tree: HtmlNode) => {
+const lines = (query: string, sensitive: boolean) => () => (tree: HtmlNode) => {
   function walk(node: HtmlNode) {
     if (node.type === 'element' && node.position) node.properties = { ...node.properties, dataLine: node.position.start.line };
-    node.children?.forEach(walk);
+    if (!node.children) return;
+    node.children.forEach(walk);
+    if (!query) return;
+    node.children = node.children.flatMap(child => {
+      if (child.type !== 'text' || !child.value) return [child];
+      const parts: HtmlNode[] = [];
+      let cursor = 0;
+      for (const { from, to } of findText(child.value, query, sensitive)) {
+        if (from > cursor) parts.push({ type: 'text', value: child.value.slice(cursor, from) });
+        parts.push({ type: 'element', tagName: 'mark', properties: { className: ['sg-hit'] },
+          children: [{ type: 'text', value: child.value.slice(from, to) }] });
+        cursor = to;
+      }
+      if (!cursor) return [child];
+      if (cursor < child.value.length) parts.push({ type: 'text', value: child.value.slice(cursor) });
+      return parts;
+    });
   }
   walk(tree);
 };
 const Preview = createContext<PreviewContext>(null!);
 
 const components: Components = {
+  blockquote: function Quote({ node, ...props }) {
+    const { note } = useContext(Preview);
+    const start = node?.position?.start.offset ?? 0;
+    return <blockquote {...props} data-callout={calloutType(note.content.slice(start, start + 40))} />;
+  },
+  pre: function CodeBlock({ node, children, ...props }) {
+    const [copied, setCopied] = useState(false);
+    const code = useRef<HTMLPreElement>(null);
+    const language = node?.children[0]?.type === 'element' && node.children[0].properties.className;
+    const label = Array.isArray(language) && String(language[0]).replace(/^language-/, '');
+    useEffect(() => {
+      if (!copied) return;
+      const timeout = setTimeout(() => setCopied(false), 1500);
+      return () => clearTimeout(timeout);
+    }, [copied]);
+    async function copy() {
+      try {
+        await navigator.clipboard.writeText((code.current?.textContent ?? '').replace(/\n$/, ''));
+        setCopied(true);
+      } catch { useSandglassStore.getState().showToast('复制失败，请手动选择代码'); }
+    }
+    return <div className="sg-code-block">
+      <div className="flex items-center justify-between px-3 pt-2 text-xs">
+        <span>{label || '代码'}</span>
+        <button type="button" className="flex items-center gap-1" onClick={copy}>
+          <Copy size={13} />{copied ? '已复制' : '复制代码'}
+        </button>
+      </div>
+      <pre ref={code} {...props}>{children}</pre>
+    </div>;
+  },
   img: function NoteImage({ src, alt }) {
     const host = useRef<HTMLSpanElement>(null);
     const hash = imageHash(src);
@@ -106,7 +155,8 @@ const components: Components = {
 };
 
 /** 笔记页与项目中的只读预览共用。项目中可以转换待办，但不能改写普通清单。 */
-export function NotePreview({ note, origin, edit, split }: {
+export function NotePreview({ note, origin, edit, split, query = '', sensitive = false }: {
+  query?: string; sensitive?: boolean;
   note: NoteItem; origin: NavigationOrigin; edit?: PreviewContext['edit']; split?: boolean;
 }) {
   const project = useSandglassStore((s) => s.projects.find((p) => p.id === note.projectId));
@@ -122,12 +172,14 @@ export function NotePreview({ note, origin, edit, split }: {
     return () => target?.removeAttribute('data-mark');
   }, [mark, pane, note.content]);
   return (
-    <div className={edit ? 'flex h-full min-h-0 min-w-0 flex-col' : undefined} style={{ borderLeft: split ? '1px solid var(--hairline)' : undefined }}>
-      <div ref={pane} className={'sg-prose text-sm [overflow-wrap:anywhere]' + (edit ? ' min-h-0 flex-1 overflow-y-auto px-4 py-1' : '')}>
+    <div className={edit ? 'flex h-full min-h-0 min-w-0 flex-col' : undefined} style={{ borderLeft: split ? '1px solid var(--note-paper-border, var(--hairline))' : undefined }}>
+      <div ref={pane} className={'sg-prose sg-note-preview [overflow-wrap:anywhere]' + (edit ? ' min-h-0 flex-1 overflow-y-auto' : ' text-sm')}>
         <Preview.Provider value={{ note, project, tasks, open, convert, edit }}>
-          <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} rehypePlugins={[rehypeSanitize, lines]} components={components}>
-            {note.content || '*暂无正文内容*'}
-          </ReactMarkdown>
+          <article>
+            <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} rehypePlugins={[rehypeSanitize, lines(note.content ? query : '', sensitive)]} components={components}>
+              {note.content || '*暂无正文内容*'}
+            </ReactMarkdown>
+          </article>
         </Preview.Provider>
       </div>
       {notice}
