@@ -219,3 +219,37 @@ it('正文编辑中通过 Aa 换纸色，短时间继续编辑仍只保留最初
   expect(current().versions).toBe(first.versions);
   expect(current().content).toBe('第二稿');
 });
+
+it('粗体正文选区切换斜体保留粗体和选区，再按恢复原文', () => {
+  const bold = EditorState.create({ doc: '**正文**', selection: { anchor: 2, head: 4 } });
+  const both = bold.update(wrapSelection(bold, '*', '*')).state;
+  expect(both.doc.toString()).toBe('***正文***');
+  expect(both.selection.main).toMatchObject({ from: 3, to: 5 });
+  const restored = both.update(wrapSelection(both, '*', '*')).state;
+  expect(restored.doc.toString()).toBe('**正文**');
+  expect(restored.selection.main).toMatchObject({ from: 2, to: 4 });
+});
+
+it('完整选中短链接时按实际边界解包，保留标签选区', () => {
+  const link = EditorState.create({ doc: '[x](a)', selection: { anchor: 0, head: 6 } });
+  const result = link.update(wrapSelection(link, '[', '](url)')).state;
+  expect(result.doc.toString()).toBe('x');
+  expect(result.selection.main).toMatchObject({ from: 0, to: 1 });
+});
+
+it('笔记快捷键对完整粗体切换斜体，对完整短链接解包', () => {
+  render(<NotesView />);
+  const view = noteBody();
+  function selectAll(text: string) {
+    writeNote(text);
+    act(() => view.dispatch({ selection: { anchor: 0, head: text.length } }));
+  }
+  selectAll('**正文**');
+  key('i', { metaKey: true });
+  expect(current().content).toBe('***正文***');
+  key('i', { metaKey: true });
+  expect(current().content).toBe('**正文**');
+  selectAll('[x](a)');
+  key('K', { metaKey: true, shiftKey: true });
+  expect(current().content).toBe('x');
+});

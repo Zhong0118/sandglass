@@ -14,7 +14,7 @@ import { imagePaste } from './noteImages';
 import { markedLine, setMarkedLine } from './noteMark';
 import { useMarks } from '../assistant/marks';
 import { isImeKey } from '../utils/ime';
-import { formatInline, inlineFormats, slashCommands, slashText, type InlineKey } from './noteCommands';
+import { formatInline, inlineFormats, slashCommands, slashText, writingKey, type InlineKey } from './noteCommands';
 import { searchMarks } from './noteSearch';
 import './markdownField.css';
 
@@ -204,7 +204,15 @@ export function NoteEditor({ note, project, edit, origin, mode, autoFocus, ref }
         onPointerDown={() => setMention(null)}
         onBlur={() => { setMention(null); setSelection(null); }}
         onKeyDownCapture={(e) => {
-          if (isImeKey(e.nativeEvent) || area.current?.composing) return;
+          if (isImeKey(e.nativeEvent)) { e.stopPropagation(); return; }
+          const view = area.current;
+          if (!view || view.composing) return;
+          if (writingKey(view, e.nativeEvent)) {
+            setMention(null);
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
           if (!mention && selection != null && e.key === 'Escape') {
             setSelection(null);
             e.stopPropagation();

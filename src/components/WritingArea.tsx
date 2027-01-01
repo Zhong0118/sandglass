@@ -6,7 +6,6 @@ import { syntaxTree } from '@codemirror/language';
 import { markdownKeymap, markdownLanguage } from '@codemirror/lang-markdown';
 import { isImeKey } from '../utils/ime';
 import { hasMatch, searchMarks } from './noteSearch';
-import { writingKey } from './noteCommands';
 import { calloutType } from '../domain/noteText';
 import { liveTable } from './liveTable';
 import type { MarkdownFieldProps } from './MarkdownField';
@@ -191,10 +190,6 @@ export default function WritingArea({ value, onChange, label, placeholder: hint,
 
   return <div ref={host} onKeyDownCapture={e => {
     // 选词的 Enter 交给输入法，不执行编辑器的换行或列表续写。
-    if (isImeKey(e.nativeEvent)) { e.stopPropagation(); return; }
-    if (editor.current && writingKey(editor.current, e.nativeEvent)) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
+    if (e.key === 'Enter' && isImeKey(e.nativeEvent)) e.stopPropagation();
   }} />;
 }

@@ -15,15 +15,20 @@ export function wrapSelection(state: EditorState, left: string, right: string, t
   let anchor = from + left.length;
   if (toggle) {
     const link = left === '[';
+    const before = state.sliceDoc(Math.max(0, from - 3), from);
     const after = state.sliceDoc(to, state.doc.lineAt(to).to);
+    // ** 是粗体边界，只有 * 或 *** 才能移除一层斜体。
+    const boldOnly = (prefix: string, suffix: string) => left === '*' && prefix.endsWith('**') && suffix.startsWith('**')
+      && !(prefix.endsWith('***') && suffix.startsWith('***'));
     const suffix = link ? /^\]\([^)\n]*\)/.exec(after)?.[0] : after.startsWith(right) && right;
-    if (suffix && from >= left.length && state.sliceDoc(from - left.length, from) === left) {
+    if (suffix && before.endsWith(left) && !boldOnly(before, after)) {
       from -= left.length;
       to += suffix.length;
       insert = selected;
       anchor = from;
-    } else if (selected.startsWith(left) && selected.length >= left.length + right.length &&
-        (link ? /^\[.*\]\([^)]*\)$/.test(selected) : selected.endsWith(right))) {
+    } else if (link ? /^\[.*\]\([^)]*\)$/.test(selected) :
+      selected.length >= left.length + right.length && selected.startsWith(left) && selected.endsWith(right)
+      && !boldOnly(selected, selected)) {
       insert = selected.slice(left.length, link ? selected.lastIndexOf('](') : -right.length);
       anchor = from;
     }

@@ -89,3 +89,19 @@ it('表格直接排成表格，点一格回到原文编辑，离开后重新排�
   expect(v.state.doc.toString()).toBe(raw);
   expect(onChange).not.toHaveBeenCalled();
 });
+
+it('共用长文本输入框不接管笔记格式键、选区配对和列表缩进', async () => {
+  const onChange = vi.fn();
+  const onKeyDown = vi.fn();
+  render(<div onKeyDown={onKeyDown}><MarkdownField label="阶段结论" value="- 正文" onChange={onChange} /></div>);
+  const view = await editor();
+  act(() => view.dispatch({ selection: { anchor: 2, head: 4 } }));
+  for (const event of [{ key: 'b', metaKey: true }, { key: 'K', metaKey: true, shiftKey: true },
+    { key: '1', ctrlKey: true }, { key: '(' }, { key: 'Tab' }]) {
+    fireEvent.keyDown(view.contentDOM, event);
+    expect(view.state.doc.toString()).toBe('- 正文');
+    expect(onKeyDown).toHaveBeenCalled();
+    onKeyDown.mockClear();
+  }
+  expect(onChange).not.toHaveBeenCalled();
+});
