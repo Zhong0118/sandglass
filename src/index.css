@@ -369,7 +369,8 @@ button {
   z-index: 100;
   width: 6px;
   border-radius: 3px;
-  background: color-mix(in srgb, var(--ink-muted) 45%, transparent);
+  color: var(--ink-muted);
+  background: color-mix(in srgb, currentColor 45%, transparent);
   opacity: 0;
   pointer-events: none;
   transition: opacity 180ms ease, background-color 120ms ease;
@@ -380,7 +381,7 @@ button {
 }
 .sg-scroll-thumb:hover,
 .sg-scroll-thumb.is-dragging {
-  background: color-mix(in srgb, var(--ink-muted) 75%, transparent);
+  background: color-mix(in srgb, currentColor 75%, transparent);
 }
 
 /* PDF.js 的透明文字层必须能接收拖选，桌面端其他区域默认不可选。 */
@@ -705,20 +706,29 @@ button {
 .sg-draft b { color: var(--accent-ink); font-weight: 600; }
 .sg-draft[data-off] b { color: var(--ink-muted); text-decoration: line-through; }
 
-/* 笔记正文独立纸色。菜单、标题栏与其他 Markdown 表面仍使用界面主题。 */
+/* 笔记正文独立纸色。菜单、标题栏与其他 Markdown 表面仍使用界面主题。
+ * 正文对比度 ≥ 10.5:1，辅助文字约 4.7:1，语义色在独立纸上与纸墨混合后 ≥ 4.6:1（4 主题 × 浅 / 深 × 6 档）。 */
 .sg-note-paper {
   --note-paper-bg: var(--bg-surface);
   --note-paper-ink: var(--ink-primary);
-  --note-paper-muted: color-mix(in srgb, var(--note-paper-ink) 69%, var(--note-paper-bg));
-  --note-paper-border: color-mix(in srgb, var(--note-paper-ink) 16%, var(--note-paper-bg));
+  --note-paper-muted: color-mix(in srgb, var(--note-paper-ink) 74%, var(--note-paper-bg));
+  --note-paper-border: color-mix(in srgb, var(--note-paper-ink) 14%, var(--note-paper-bg));
+  --note-paper-strong: color-mix(in srgb, var(--note-paper-ink) 24%, var(--note-paper-bg));
   --note-paper-code-bg: color-mix(in srgb, var(--note-paper-ink) 5%, var(--note-paper-bg));
-  --note-paper-accent: color-mix(in srgb, var(--accent-ink) 45%, var(--note-paper-ink));
+  --note-paper-accent: var(--accent-ink);
+  --note-paper-hit: color-mix(in srgb, #f5c542 42%, var(--note-paper-bg));
   --note-size: calc(15px + var(--ui-step, 0px));
   --note-width: 740px;
   --note-font: var(--font-ui, var(--font-sans));
+  /* 先记下界面主题的语义色，正文里再按纸色混合。 */
+  --note-theme-accent: var(--accent);
+  --note-theme-success: var(--success);
+  --note-theme-warning: var(--warning);
+  --note-theme-danger: var(--danger);
   background: var(--note-paper-bg);
   color: var(--note-paper-ink);
   border-color: var(--note-paper-border);
+  transition: background-color 200ms ease, color 200ms ease, box-shadow 200ms ease;
 }
 [data-paper=paper] { --note-paper-bg: #fff; --note-paper-ink: #222630; }
 [data-paper=warm] { --note-paper-bg: #faf2df; --note-paper-ink: #433624; }
@@ -730,6 +740,37 @@ button {
 [data-theme=dark] [data-paper=sage] { --note-paper-bg: #23322c; --note-paper-ink: #deede1; }
 [data-theme=dark] [data-paper=slate] { --note-paper-bg: #242f3b; --note-paper-ink: #deeaf5; }
 [data-theme=dark] [data-paper=ink] { --note-paper-bg: #111722; --note-paper-ink: #dbe2ed; }
+/* 深色纸上的查找底色调淡，浅色正文仍 ≥ 4.5:1。 */
+:is([data-theme=dark] .sg-note-paper, .sg-note-paper[data-paper=ink]) {
+  --note-paper-hit: color-mix(in srgb, #f5c542 26%, var(--note-paper-bg));
+}
+/* 独立纸色像一张纸放在画布上：细边线、轻阴影，正文离纸边多留一点。 */
+.sg-note-paper:not([data-paper=theme]) {
+  --note-paper-accent: color-mix(in srgb, var(--accent-ink) 45%, var(--note-paper-ink));
+}
+.sg-note-sheet:not([data-paper=theme]) {
+  --note-pad-x: 30px;
+  --note-pad-top: 24px;
+  border-radius: var(--radius-lg);
+  box-shadow: 0 0 0 1px var(--hairline), 0 8px 22px -16px rgba(0, 0, 0, 0.32);
+}
+[data-theme=dark] .sg-note-sheet:not([data-paper=theme]) {
+  box-shadow: 0 0 0 1px var(--hairline-strong), 0 10px 26px -14px rgba(0, 0, 0, 0.7);
+}
+.sg-note-paper:not([data-paper=theme]) :is(.sg-note-body, .sg-note-preview) {
+  --accent: color-mix(in srgb, var(--note-theme-accent) 60%, var(--note-paper-ink));
+  --success: color-mix(in srgb, var(--note-theme-success) 60%, var(--note-paper-ink));
+  --warning: color-mix(in srgb, var(--note-theme-warning) 60%, var(--note-paper-ink));
+  --danger: color-mix(in srgb, var(--note-theme-danger) 60%, var(--note-paper-ink));
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, var(--note-paper-bg));
+  --on-accent: var(--note-paper-bg);
+  --bg-hover: color-mix(in srgb, var(--note-paper-ink) 7%, var(--note-paper-bg));
+  --badge-bg: color-mix(in srgb, var(--note-paper-ink) 7%, var(--note-paper-bg));
+  --bg-field: var(--note-paper-bg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-note-paper { transition: none; }
+}
 .sg-note-paper[data-size=sm] { --note-size: calc(13px + var(--ui-step, 0px)); }
 .sg-note-paper[data-size=lg] { --note-size: calc(18px + var(--ui-step, 0px)); }
 .sg-note-paper[data-width=wide] { --note-width: 100%; }
@@ -748,35 +789,305 @@ button {
   width: 100%;
   max-width: var(--note-width);
   margin-inline: auto;
-  padding: 12px 18px 32px;
+  padding: var(--note-pad-top, 12px) var(--note-pad-x, 18px) 40px;
 }
-.sg-note-preview :is(h1,h2,h3) { font-family: var(--font-display); line-height: 1.4; margin-bottom: .25em; }
-.sg-note-preview h1 { font-size: 1.85em; margin-top: 1.3em; }
-.sg-note-preview h2 { font-size: 1.5em; margin-top: 1em; }
-.sg-note-preview h3 { font-size: 1.23em; margin-top: .75em; }
+/* 宽屏版心按纸宽留边，舒适居中保持 740px 一行。 */
+.sg-note-paper[data-width=wide] { --note-pad-x: clamp(20px, 4%, 52px); }
+.sg-note-paper ::selection { background: color-mix(in srgb, var(--note-paper-accent) 24%, var(--note-paper-bg)); }
+
+/* 标题：即时与阅读共用字号、字重与行高；段前留白按正文字号计，两种模式节奏一致。 */
+.sg-note-paper { --note-heading-font: var(--font-display); }
+.sg-note-paper[data-font=sans] { --note-heading-font: var(--font-sans); }
+.sg-note-paper[data-font=serif] { --note-heading-font: var(--note-font); }
+.sg-note-preview :is(h1,h2,h3) {
+  font-family: var(--note-heading-font, var(--font-display));
+  color: var(--ink-primary);
+  margin-bottom: .4em;
+}
+.sg-note-preview h1 { font-size: 1.75em; font-weight: 700; line-height: 1.35; margin-top: calc(var(--note-size, 14px) * 2.4); }
+.sg-note-preview h2 { font-size: 1.4em; font-weight: 650; line-height: 1.4; margin-top: calc(var(--note-size, 14px) * 2); }
+.sg-note-preview h3 { font-size: 1.18em; font-weight: 600; line-height: 1.45; margin-top: calc(var(--note-size, 14px) * 1.6); }
 .sg-note-preview article > :first-child { margin-top: 0; }
-.sg-note-preview hr { margin-block: 1em; border-color: var(--hairline); }
-.sg-note-preview :not(pre) > code { background: var(--note-paper-code-bg, var(--badge-bg)); }
+.sg-note-preview :is(p, ul, ol, blockquote, table) { margin-block: .75em; line-height: inherit; }
+.sg-note-preview .sg-code-block { margin-block: .75em; }
+.sg-note-preview :is(ul, ol) { padding-left: 1.5em; }
+.sg-note-preview li { margin-block: .2em; }
+.sg-note-preview li::marker { color: var(--ink-muted); }
+.sg-note-preview li > :is(ul, ol) { margin-block: .2em; }
+.sg-note-preview .sg-note-todo { min-height: 2.1em; padding-block: .1em; }
+.sg-note-preview hr { margin-block: 1.6em; border: 0; border-top: 1px solid var(--hairline); }
+.sg-note-preview :not(pre) > code, .sg-note-body .cm-line:not(.sg-code-row) code {
+  padding: .1em .32em;
+  border-radius: var(--radius-sm);
+  background: var(--note-paper-code-bg, var(--badge-bg));
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  font: .88em var(--font-mono);
+}
+.sg-note-preview a:not(.sg-note-link) {
+  text-decoration-color: color-mix(in srgb, var(--accent-ink) 45%, transparent);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 120ms ease;
+}
+.sg-note-preview a:not(.sg-note-link):hover { text-decoration-color: currentColor; }
+.sg-note-paper .sg-note-link {
+  border-radius: var(--radius-sm);
+  text-decoration-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  transition: background-color 120ms ease;
+}
+.sg-note-preview table { width: auto; min-width: min(100%, 420px); font-size: .92em; line-height: 1.55; }
+.sg-note-preview :is(th, td) { padding: .4em .9em .4em 0; vertical-align: top; }
+.sg-note-preview :is(th, td) + :is(th, td) { padding-left: .9em; }
+.sg-note-preview th { border-bottom-color: var(--hairline-strong); font-weight: 600; color: var(--ink-secondary); }
+.sg-note-preview tbody tr:hover td { background: var(--bg-hover); }
+
+/* 待办：即时与阅读同色，完成后勾选框用完成色、正文划掉变淡。 */
+.sg-note-paper .sg-note-todo[data-done] > [role='checkbox'] { color: var(--success); }
+.sg-note-body .sg-writing-check { border-color: color-mix(in srgb, var(--ink-muted) 80%, transparent); }
+.sg-note-body .sg-writing-check[aria-checked=true] { border-color: var(--success); background: var(--success); }
+.sg-note-body .cm-line:has(> .sg-writing-check[aria-checked=true]) {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--ink-muted) 60%, transparent);
+}
+.sg-note-body .sg-writing-bullet::before { font-size: var(--note-size); color: var(--ink-muted); }
+
+/* 代码块：顶栏写语言，阅读态复制按钮平时收起，悬停或聚焦时出现。 */
 .sg-code-block {
-  margin-block: .75em;
   background: var(--note-paper-code-bg, var(--badge-bg));
   border: 1px solid var(--hairline);
   border-radius: var(--radius-md);
 }
-.sg-code-block > div { color: var(--ink-muted); }
-.sg-code-block pre { background: none; border: 0; margin: 0; }
-.sg-code-block button:hover { color: var(--ink-primary); }
-.sg-note-preview blockquote { padding: .25em .85em; }
+.sg-code-block > div { min-height: 30px; color: var(--ink-muted); }
+.sg-code-lang { font: 500 12px/1 var(--font-mono); letter-spacing: .02em; }
+.sg-code-block pre { background: none; border: 0; margin: 0; padding-top: .25rem; }
+.sg-code-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border-radius: var(--radius-sm);
+  transition: opacity 150ms ease, background-color 120ms ease, color 120ms ease;
+}
+.sg-code-copy:hover { background: var(--bg-hover); color: var(--ink-primary); }
+.sg-code-copy[data-copied] { color: var(--success); }
+@media (hover: hover) and (pointer: fine) {
+  .sg-code-block:not(:hover, :focus-within) .sg-code-copy:not([data-copied]) { opacity: 0; }
+}
+
+/* 引用与 Callout：左竖线 + 同色淡底，Callout 多一行类型名。 */
+.sg-note-preview blockquote { padding: .5em 1em; }
 .sg-writing .sg-quote-row, .sg-note-preview blockquote {
   --quote-color: var(--ink-muted);
   color: var(--ink-secondary);
   border-left: 3px solid var(--quote-color);
-  background: color-mix(in srgb, var(--quote-color) 9%, transparent);
+  background: color-mix(in srgb, var(--quote-color) 6%, transparent);
 }
-:is(.sg-quote-row, blockquote)[data-callout] { --quote-color: var(--accent); }
+.sg-note-preview blockquote { border-radius: 0 var(--radius-md) var(--radius-md) 0; }
+.sg-writing .sg-quote-row.sg-block-start { border-top-right-radius: var(--radius-md); padding-top: .3em; }
+.sg-writing .sg-quote-row.sg-block-end { border-bottom-right-radius: var(--radius-md); padding-bottom: .3em; }
+:is(.sg-quote-row, blockquote)[data-callout] { --quote-color: var(--accent); background: color-mix(in srgb, var(--quote-color) 9%, transparent); }
 :is(.sg-quote-row, blockquote)[data-callout=tip] { --quote-color: var(--success); }
 :is(.sg-quote-row, blockquote)[data-callout=warning] { --quote-color: var(--warning); }
 :is(.sg-quote-row, blockquote)[data-callout=caution] { --quote-color: var(--danger); }
 :is(.sg-quote-row, blockquote)[data-callout=important] { --quote-color: var(--accent-ink); }
-.sg-note-paper .sg-hit { color: inherit; background: color-mix(in srgb, #ffce40 40%, transparent); }
-.sg-note-paper .sg-hit.sg-current { background: #ffbf45; color: #241805; outline: 1px solid currentColor; }
+.sg-note-preview blockquote[data-callout]::before, .sg-callout-tag {
+  color: var(--quote-color);
+  font-weight: 650;
+  font-size: .86em;
+  letter-spacing: .04em;
+}
+.sg-note-preview blockquote[data-callout]::before { display: block; margin-bottom: .1em; }
+.sg-note-preview blockquote[data-callout=note]::before { content: '说明'; }
+.sg-note-preview blockquote[data-callout=tip]::before { content: '提示'; }
+.sg-note-preview blockquote[data-callout=important]::before { content: '重要'; }
+.sg-note-preview blockquote[data-callout=warning]::before { content: '注意'; }
+.sg-note-preview blockquote[data-callout=caution]::before { content: '警告'; }
+.sg-note-preview blockquote > :first-child { margin-top: 0; }
+.sg-note-preview blockquote > :last-child { margin-bottom: 0; }
+
+/* 查找：全部命中用淡黄底，当前命中实色并描一圈，深浅纸上都清楚。 */
+.sg-note-paper .sg-hit {
+  color: inherit;
+  background: var(--note-paper-hit);
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--note-paper-hit);
+}
+.sg-note-paper .sg-hit.sg-current { background: #ffbf45; color: #241805; box-shadow: 0 0 0 1.5px #d98f12; }
+
+/* Aa 浮层的纸色色卡：纸底 + Aa + 两道文字横杠，选中时描强调色。 */
+.sg-paper-swatch {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  color: var(--ink-secondary);
+  text-align: center;
+  transition: background-color 120ms ease, transform 120ms ease;
+}
+.sg-paper-swatch:hover { background: var(--bg-hover); }
+.sg-paper-swatch:active { transform: scale(.97); }
+.sg-paper-swatch[aria-pressed=true] { color: var(--accent-ink); font-weight: 600; }
+.sg-paper-sample {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  height: 46px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--note-paper-border);
+  text-align: left;
+}
+.sg-paper-swatch[aria-pressed=true] .sg-paper-sample { box-shadow: 0 0 0 2px var(--accent); color: var(--note-paper-accent); }
+.sg-paper-aa { font: 600 13px/1 var(--font-display); color: var(--note-paper-ink); }
+.sg-paper-lines {
+  height: 9px;
+  background:
+    linear-gradient(var(--note-paper-muted), var(--note-paper-muted)) 0 0 / 80% 2px no-repeat,
+    linear-gradient(var(--note-paper-muted), var(--note-paper-muted)) 0 100% / 52% 2px no-repeat;
+  opacity: .55;
+}
+/* 本篇另设纸色时，工具栏 Aa 右下角一颗纸色小点。 */
+.sg-paper-dot {
+  position: absolute;
+  top: 3px;
+  right: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--bg-surface), 0 0 0 2px var(--hairline-strong);
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-paper-swatch { transition: none; }
+  .sg-paper-swatch:active { transform: none; }
+}
+
+/* 篇内查找：浮在纸面右上角的一条，输入框、计数与图标按钮同高。 */
+.sg-find-bar {
+  position: absolute;
+  top: 10px;
+  z-index: 10;
+  max-width: calc(100% - 20px);
+  padding: 4px;
+  font-size: 12px;
+}
+.sg-find-input {
+  min-width: 0;
+  width: 11rem;
+  flex: 1;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-md);
+  background: var(--bg-field);
+  color: var(--ink-primary);
+}
+.sg-find-input::placeholder { color: var(--ink-muted); }
+.sg-find-count { min-width: 3.2em; text-align: center; color: var(--ink-muted); }
+.sg-find-count[data-empty] { color: var(--danger); }
+.sg-find-sep { width: 1px; height: 16px; margin-inline: 2px; background: var(--hairline); }
+.sg-find-bar .sg-icon-btn:disabled { opacity: .4; pointer-events: none; }
+.sg-find-btn {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--radius-btn, var(--radius-md));
+  color: var(--accent-ink);
+  font-weight: 550;
+  white-space: nowrap;
+  transition: background-color 120ms ease;
+}
+.sg-find-btn:hover:not(:disabled) { background: var(--accent-soft); }
+.sg-find-btn:disabled { color: var(--ink-muted); opacity: .6; }
+
+/* 大纲：层级缩进，二三级左侧一道细引导线，当前悬停和键盘焦点用浅底。 */
+.sg-outline-item {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  color: var(--ink-secondary);
+  line-height: 1.5;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.sg-outline-item[data-level='1'] { color: var(--ink-primary); font-weight: 600; }
+.sg-outline-item[data-level='2'] { padding-left: 20px; }
+.sg-outline-item[data-level='3'] { padding-left: 32px; color: var(--ink-muted); }
+.sg-outline-item:not([data-level='1'])::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 10px;
+  width: 1px;
+  background: var(--hairline);
+}
+.sg-outline-item[data-level='3']::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 22px;
+  width: 1px;
+  background: var(--hairline);
+}
+.sg-outline-item:hover { background: var(--bg-hover); color: var(--ink-primary); }
+.sg-outline-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* 底部状态条：字数、阅读时长和专注入口，低一级的小字。 */
+.sg-note-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 6px 4px 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.sg-note-status-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.sg-note-status-btn:hover { background: var(--bg-hover); color: var(--ink-primary); }
+.sg-note-status-btn[aria-pressed=true] { color: var(--accent-ink); }
+
+/* 斜杠与 @ 菜单共用的图标格和按键提示。 */
+.sg-menu-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  background: var(--badge-bg);
+  color: var(--ink-muted);
+  transition: color 120ms ease, background-color 120ms ease;
+}
+.sg-menu-item[aria-selected='true'] .sg-menu-icon { background: var(--bg-surface); color: var(--accent-ink); }
+.sg-menu-keys kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  margin-right: 2px;
+  padding: 0 4px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  font: 12px/1 var(--font-mono);
+}
+.sg-format-bar { box-shadow: var(--shadow-float); }
+.sg-format-bar .sg-icon-btn:active { transform: scale(.94); }
+@media (prefers-reduced-motion: reduce) {
+  .sg-format-bar .sg-icon-btn:active { transform: none; }
+}

@@ -7,7 +7,7 @@ import remarkBreaks from 'remark-breaks';
 import rehypeSanitize from 'rehype-sanitize';
 import { calloutType } from '../domain/noteText';
 import { findText } from './noteSearch';
-import { Copy, ArrowUpRight, Flag, ListPlus, Package, Square, SquareCheck } from 'lucide-react';
+import { Check, Copy, ArrowUpRight, Flag, ListPlus, Package, Square, SquareCheck } from 'lucide-react';
 import { parseNoteLink, todoLine } from '../domain/noteLinks';
 import { resolveNoteRef } from '../domain/noteRefs';
 import { TASK_BOARD_LABEL, type NoteItem, type NoteRef, type Project, type Task } from '../domain/types';
@@ -46,10 +46,26 @@ function LinkLabel({ text }: { text: string }) {
 }
 
 type HtmlNode = { type: string; value?: string; tagName?: string; position?: { start: { line: number } }; properties?: Record<string, unknown>; children?: HtmlNode[] };
+// Callout 的类型名由样式写成标题，正文里去掉 [!NOTE] 和紧跟的换行。
+function stripCallout(quote: HtmlNode) {
+  const first = quote.children?.find(child => child.type === 'element');
+  const text = first?.tagName === 'p' ? first.children?.[0] : undefined;
+  const marker = text?.type === 'text' && /^\s*\[!(NOTE|TIP|WARNING|IMPORTANT|CAUTION)\][^\S\n]*/i.exec(text.value ?? '');
+  if (!first?.children || !text || !marker) return;
+  text.value = text.value!.slice(marker[0].length);
+  let rest = first.children;
+  if (!text.value) rest = rest.slice(1);
+  while (rest[0]?.type === 'text' && !rest[0].value?.trim()) rest = rest.slice(1);
+  if (rest[0]?.tagName === 'br') rest = rest.slice(1);
+  if (rest[0]?.type === 'text') rest[0].value = rest[0].value!.replace(/^\n/, '');
+  first.children = rest;
+}
+
 // 记下每块正文在原文里的起始行，来源定位时使用。
 const lines = (query: string, sensitive: boolean) => () => (tree: HtmlNode) => {
   function walk(node: HtmlNode) {
     if (node.type === 'element' && node.position) node.properties = { ...node.properties, dataLine: node.position.start.line };
+    if (node.tagName === 'blockquote') stripCallout(node);
     if (!node.children) return;
     node.children.forEach(walk);
     if (!query) return;
@@ -88,10 +104,10 @@ const components: Components = {
       } catch { useSandglassStore.getState().showToast('复制失败，请手动选择代码'); }
     }
     return <div className="sg-code-block">
-      <div className="flex items-center justify-between px-3 pt-2 text-xs">
-        <span>{label || '代码'}</span>
-        <button type="button" className="flex items-center gap-1" onClick={copy}>
-          <Copy size={13} />{copied ? '已复制' : '复制代码'}
+      <div className="flex items-center justify-between pl-3 pr-1.5 pt-1.5 text-xs">
+        <span className="sg-code-lang">{label || '代码'}</span>
+        <button type="button" className="sg-code-copy" data-copied={copied || undefined} onClick={copy}>
+          {copied ? <Check size={13} /> : <Copy size={13} />}<span aria-live="polite">{copied ? '已复制' : '复制代码'}</span>
         </button>
       </div>
       <pre ref={code} {...props}>{children}</pre>

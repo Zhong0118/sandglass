@@ -89,6 +89,8 @@ export function installOverlayScrollbar() {
       resize?.disconnect();
       resize?.observe(el);
       target = el;
+      // 笔记独立纸色会覆盖文字色，细条跟着滚动区取色，深纸上也看得见。
+      thumb.style.color = getComputedStyle(el).getPropertyValue('--ink-muted');
     }
     // 模态 <dialog> 在顶层渲染：细条要挂进同一个 dialog，否则会被压在下面
     const host = el.closest('dialog[open]') ?? document.body;

@@ -95,57 +95,62 @@ export function NoteCanvas({ focused, setFocused, outline, appearance, ...props 
     }
   }
 
-  return <>
-    {bar && <div className="sg-menu z-10 mb-1 max-w-full self-end p-1.5 text-xs" role="search" aria-label="篇内查找"
-      onKeyDown={e => {
-        if (isImeKey(e.nativeEvent) || e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return;
-        e.preventDefault();
-        step(e.shiftKey ? -1 : 1);
-      }}>
-      <div className="flex items-center gap-1">
-        {!read && <button className="sg-icon-btn" aria-label="展开替换" aria-expanded={bar === 'replace'}
-          onClick={() => setBar(bar === 'replace' ? 'find' : 'replace')}>
-          <ChevronRight size={14} className={bar === 'replace' ? 'rotate-90' : ''} />
-        </button>}
-        <input autoFocus ref={input} className="min-w-0 w-32 flex-1 px-1.5 py-1" aria-label="查找" placeholder="查找" value={query}
-          onChange={e => { setQuery(e.target.value); setIndex(0); }} />
-        <span role="status" className="num">{total ? current + 1 : 0}/{total}</span>
-        <button className="sg-icon-btn" aria-label="区分大小写" aria-pressed={sensitive}
-          onClick={() => { setSensitive(!sensitive); setIndex(0); }}><CaseSensitive size={16} /></button>
-        <button className="sg-icon-btn" aria-label="上一个" onClick={() => step(-1)}><ArrowUp size={14} /></button>
-        <button className="sg-icon-btn" aria-label="下一个" onClick={() => step(1)}><ArrowDown size={14} /></button>
-        <button className="sg-icon-btn" aria-label="关闭查找" onClick={closeSearch}><X size={14} /></button>
-      </div>
-      {!read && bar === 'replace' && <div className="mt-1 flex items-center gap-2">
-        <input className="min-w-0 flex-1 px-1.5 py-1" aria-label="替换为" placeholder="替换为" value={replacement}
-          onChange={e => setReplacement(e.target.value)} />
-        <button className="sg-link" disabled={!total} onClick={() => replace(false)}>替换</button>
-        <button className="sg-link" disabled={!total} onClick={() => replace(true)}>全部替换</button>
-      </div>}
+  // 查找条浮在纸面右上角，不把正文往下顶。
+  const findBar = bar && <div className="sg-menu sg-find-bar" role="search" aria-label="篇内查找"
+    style={{ right: outline ? 'calc(min(28%, 200px) + 18px)' : 10 }}
+    onKeyDown={e => {
+      if (isImeKey(e.nativeEvent) || e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return;
+      e.preventDefault();
+      step(e.shiftKey ? -1 : 1);
+    }}>
+    <div className="flex items-center gap-1">
+      {!read && <button className="sg-icon-btn" aria-label="展开替换" aria-expanded={bar === 'replace'}
+        onClick={() => setBar(bar === 'replace' ? 'find' : 'replace')}>
+        <ChevronRight size={14} className={'transition-transform motion-reduce:transition-none ' + (bar === 'replace' ? 'rotate-90' : '')} />
+      </button>}
+      <input autoFocus ref={input} className="sg-find-input" aria-label="查找" placeholder="查找" value={query}
+        onChange={e => { setQuery(e.target.value); setIndex(0); }} />
+      <span role="status" className="num sg-find-count" data-empty={!!query && !total || undefined}>{total ? current + 1 : 0}/{total}</span>
+      <button className="sg-icon-btn" aria-label="区分大小写" title="区分大小写" aria-pressed={sensitive}
+        onClick={() => { setSensitive(!sensitive); setIndex(0); }}><CaseSensitive size={16} /></button>
+      <span aria-hidden="true" className="sg-find-sep" />
+      <button className="sg-icon-btn" aria-label="上一个" title="上一个 · Shift + 回车" disabled={!total} onClick={() => step(-1)}><ArrowUp size={14} /></button>
+      <button className="sg-icon-btn" aria-label="下一个" title="下一个 · 回车" disabled={!total} onClick={() => step(1)}><ArrowDown size={14} /></button>
+      <button className="sg-icon-btn" aria-label="关闭查找" title="关闭 · Esc" onClick={closeSearch}><X size={14} /></button>
+    </div>
+    {!read && bar === 'replace' && <div className="mt-1 flex items-center gap-1 pl-[32px]">
+      <input className="sg-find-input" aria-label="替换为" placeholder="替换为" value={replacement}
+        onChange={e => setReplacement(e.target.value)} />
+      <button className="sg-find-btn" disabled={!total} onClick={() => replace(false)}>替换</button>
+      <button className="sg-find-btn" disabled={!total} onClick={() => replace(true)}>全部替换</button>
     </div>}
-    <div className="flex min-h-0 flex-1 gap-2">
+  </div>;
+
+  return <>
+    <div className="relative flex min-h-0 flex-1 gap-2">
+      {findBar}
       {/* 阅读时保留编辑器实例、滚动与撤销栈。 */}
       <div ref={paper} tabIndex={-1} data-paper={note.paper ?? appearance.paper} data-width={appearance.width}
         data-size={appearance.size} data-font={appearance.font}
-        className={'sg-note-paper grid min-h-0 min-w-0 flex-1 grid-rows-1 overflow-hidden rounded-[var(--radius-md)] outline-none ' +
+        className={'sg-note-paper sg-note-sheet grid min-h-0 min-w-0 flex-1 grid-rows-1 overflow-hidden rounded-[var(--radius-md)] outline-none ' +
           (mode === 'split' ? 'grid-cols-2' : 'grid-cols-1')}>
         <NoteEditor {...props} ref={view} />
         {(read || mode === 'split') && <NotePreview note={note} split={!read} edit={props.edit} origin={props.origin}
           query={bar ? query : ''} sensitive={sensitive} current={read && bar ? current : undefined}
           countMatches={setPreviewCount} />}
       </div>
-      {outline && <nav aria-label="笔记大纲" className="w-[min(28%,200px)] overflow-y-auto border-l border-[var(--hairline)] pl-2 text-xs">
-        <h3 className="sg-label py-2">大纲</h3>
-        {!headings.length && <span className="text-[var(--ink-muted)]">暂无标题</span>}
-        {headings.map(h => <button className="block w-full truncate rounded-[var(--radius-sm)] py-1.5 text-left hover:bg-[var(--bg-hover)]"
-          key={h.line} style={{ paddingLeft: (h.level - 1) * 12 + 4 }} title={h.label} onClick={() => jump(h.line)}>{h.label}</button>)}
+      {outline && <nav aria-label="笔记大纲" className="sg-outline w-[min(28%,200px)] shrink-0 overflow-y-auto border-l border-[var(--hairline)] pl-2 text-xs">
+        <h3 className="sg-label px-2 py-2">大纲</h3>
+        {!headings.length && <p className="px-2 leading-relaxed text-[var(--ink-muted)]">暂无标题<br />用 # 开头的行会列在这里</p>}
+        {headings.map(h => <button className="sg-outline-item" data-level={Math.min(h.level, 3)}
+          key={h.line} title={h.label} onClick={() => jump(h.line)}>{h.label}</button>)}
       </nav>}
     </div>
-    <div className="num flex items-center gap-3 pt-2 text-xs text-[var(--ink-muted)]">
-      <span>{words} 字</span><span>预计阅读 {Math.ceil(words / 400)} 分钟</span>
-      <button className="ml-auto flex items-center gap-1 hover:text-[var(--ink-primary)]" aria-pressed={focused}
+    <div className="num sg-note-status">
+      <span>{words} 字</span><span aria-hidden="true">·</span><span>预计阅读 {Math.ceil(words / 400)} 分钟</span>
+      <button className="sg-note-status-btn ml-auto" aria-pressed={focused}
         title="专注 · ⌘/Ctrl + 反斜线" onClick={() => setFocused(v => !v)}>
-        {focused ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}{focused ? '退出专注' : '专注'}
+        {focused ? <PanelLeftOpen size={13} /> : <PanelLeftClose size={13} />}{focused ? '退出专注' : '专注'}
       </button>
     </div>
   </>;

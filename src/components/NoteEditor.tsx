@@ -1,6 +1,7 @@
 import { useId, useImperativeHandle, type Ref, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bold, Italic, Code, Strikethrough, Link, Flag, Package, SquareCheck } from 'lucide-react';
+import { AtSign, Bold, CalendarDays, Clock, Code, CodeXml, Flag, Heading1, Heading2, Heading3, ImagePlus, Info, Italic, Link, List,
+  ListOrdered, ListTodo, Minus, Package, SquareCheck, Strikethrough, Table, TextQuote } from 'lucide-react';
 import { noteLink } from '../domain/noteLinks';
 import { noteRefGroups, sameRef, type ResolvedNoteRef } from '../domain/noteRefs';
 import type { NoteItem, Project } from '../domain/types';
@@ -20,6 +21,14 @@ import './markdownField.css';
 
 const formatIcons = { b: Bold, i: Italic, e: Code, x: Strikethrough, k: Link };
 const icons = { task: SquareCheck, milestone: Flag, deliverable: Package };
+// 斜杠菜单每项一枚图标和一句说明，和 @ 关联菜单同一行式。
+const slashMeta: Record<string, [typeof Bold, string]> = {
+  h1: [Heading1, '章节大标题'], h2: [Heading2, '小节标题'], h3: [Heading3, '段落小标题'],
+  todo: [ListTodo, '可勾选，也能转成任务'], ul: [List, '圆点列表'], ol: [ListOrdered, '编号列表'],
+  quote: [TextQuote, '摘录或他人观点'], callout: [Info, '带类型名的说明块'], hr: [Minus, '细线分隔上下文'],
+  code: [CodeXml, '等宽代码，可写语言'], table: [Table, '三列两行起步'], date: [CalendarDays, '插入今天的日期'],
+  time: [Clock, '插入现在的时间'], img: [ImagePlus, '从本机选一张图片'], link: [AtSign, '关联任务、交付物或阶段'],
+};
 
 function positionMenu(view: EditorView, start: number, menu: HTMLDivElement) {
   const rect = typeof Range.prototype.getClientRects === 'function' && view.coordsAtPos(start);
@@ -246,11 +255,14 @@ export function NoteEditor({ note, project, edit, origin, mode, autoFocus, ref }
       }} />
       {notice}
       {mode !== 'preview' && selection != null && !mention && createPortal(
-        <div ref={bar} className="sg-menu fixed z-50 flex p-1" role="toolbar" aria-label="选区格式" onMouseDown={e => e.preventDefault()}>
+        <div ref={bar} className="sg-menu sg-format-bar fixed z-50 flex items-center gap-0.5 p-1" role="toolbar" aria-label="选区格式" onMouseDown={e => e.preventDefault()}>
           {(Object.keys(formatIcons) as InlineKey[]).map(key => {
             const Icon = formatIcons[key];
-            return <button key={key} type="button" className="sg-icon-btn" aria-label={inlineFormats[key][2]} title={inlineFormats[key][2]}
-              onClick={() => area.current && formatInline(area.current, key)}><Icon size={15} /></button>;
+            return <span key={key} className="contents">
+              {key === 'k' && <span aria-hidden="true" className="sg-find-sep" />}
+              <button type="button" className="sg-icon-btn" aria-label={inlineFormats[key][2]} title={inlineFormats[key][2]}
+                onClick={() => area.current && formatInline(area.current, key)}><Icon size={15} /></button>
+            </span>;
           })}
         </div>, document.body)}
       {mention && createPortal(
@@ -263,13 +275,20 @@ export function NoteEditor({ note, project, edit, origin, mode, autoFocus, ref }
             </div>
           )}
           <div id={listId} role="listbox" aria-label={mention.slash ? '插入指令' : '插入关联'} className="min-h-0 overflow-y-auto">
-            {commands.map((command, i) => (
-              <div role="option" id={listId + '-' + i} key={command.id} aria-selected={i === selected}
-                className="sg-menu-item cursor-pointer aria-selected:bg-[var(--accent-soft)]"
-                onMouseMove={() => setIndex(i)} onClick={() => runCommand(command)}>
-                <span className="flex-1">{command.label}</span>/{command.id}
-              </div>
-            ))}
+            {mention.slash && !!count && <div className="sg-menu-group" aria-hidden="true">插入内容</div>}
+            {commands.map((command, i) => {
+              const [Icon, hint] = slashMeta[command.id] ?? [Code, ''];
+              return (
+                <div role="option" id={listId + '-' + i} key={command.id} aria-selected={i === selected}
+                  className="sg-menu-item cursor-pointer aria-selected:bg-[var(--accent-soft)]"
+                  onMouseMove={() => setIndex(i)} onClick={() => runCommand(command)}>
+                  <span className="sg-menu-icon"><Icon size={14} /></span>
+                  <span className="shrink-0">{command.label}</span>
+                  <span className="min-w-0 flex-1 truncate text-[12px] text-[var(--ink-muted)]">{hint}</span>
+                  <span className="num shrink-0 text-[12px] text-[var(--ink-muted)]">/{command.id}</span>
+                </div>
+              );
+            })}
             {!count && <div role="status" className="px-2 py-3">
               {mention.slash ? '没有匹配的指令' : project ? '没有匹配的任务、交付物或阶段' : '先在标题下选择所属项目，再输入 @ 关联'}
             </div>}
@@ -279,14 +298,16 @@ export function NoteEditor({ note, project, edit, origin, mode, autoFocus, ref }
                 <div role="option" id={listId + '-' + i} key={item.ref.kind + item.ref.id} aria-selected={i === selected}
                   className="sg-menu-item cursor-pointer" style={{ background: i === selected ? 'var(--accent-soft)' : undefined }}
                   onMouseMove={() => setIndex(i)} onClick={() => insert(item)}>
-                  <Icon size={14} className="shrink-0" />
+                  <span className="sg-menu-icon"><Icon size={14} /></span>
                   <span className="min-w-0 flex-1 truncate" title={item.label}>{item.label}</span>
                   <span className="text-[12px] text-[var(--ink-muted)]">{item.linked && '已关联 · '}{item.type}</span>
                 </div>
               );
             })}
           </div>
-          {!!count && <div className="mt-1 border-t border-[var(--hairline)] px-2 pb-1 pt-2"><span>↑ ↓ 选择</span><span className="mx-4">↵ 插入</span>Esc 收起</div>}
+          {!!count && <div className="sg-menu-keys mt-1 flex gap-4 border-t border-[var(--hairline)] px-2 pb-1 pt-2">
+            <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span><span><kbd>↵</kbd> 插入</span><span><kbd>Esc</kbd> 收起</span>
+          </div>}
         </div>, document.body,
       )}
     </div>

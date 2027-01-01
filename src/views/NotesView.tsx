@@ -158,9 +158,10 @@ const NoteRow = memo(function NoteRow({ note: n, project: proj, isSel, group, he
             <span className="min-w-0 flex-1 truncate">{n.title || '未命名笔记'}</span>
             {n.private && <EyeOff size={12} aria-label="对 AI 和 MCP 隐藏" className="shrink-0 text-[var(--ink-muted)]" />}
           </div>
-          {summary && <div aria-hidden="true" className="mt-1 truncate pl-[19px] text-xs text-[var(--ink-muted)]">{summary}</div>}
+          {summary && <div aria-hidden="true" className="mt-0.5 truncate pl-[19px] text-xs leading-normal"
+            style={{ color: 'color-mix(in srgb, var(--ink-secondary) 78%, transparent)' }}>{summary}</div>}
           {/* 与标题文字左对齐，组标题写过的不再重复 */}
-          <div className="num mt-1 flex items-center justify-between gap-2 pl-[19px] text-[12px]" style={{ color: 'var(--ink-muted)' }}>
+          <div className="num mt-1 flex items-center justify-between gap-2 pl-[19px] text-[12px] leading-normal" style={{ color: 'var(--ink-muted)' }}>
             <span className="flex min-w-0 items-center gap-1.5">
               {proj && group !== proj.title ? (
                 <>

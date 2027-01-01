@@ -81,6 +81,14 @@ function layout(view: EditorView, widgets?: MarkdownWidgets) {
         hide(from, to);
       } else if (name === 'Link' || name === 'Image') {
         if (state.doc.lineAt(from).to < to) return;
+        // Callout 的 [!NOTE] 不是链接，收起括号后按类型名显示。
+        if (name === 'Link' && /^\[![a-z]+\]$/i.test(state.sliceDoc(from, to)) &&
+            calloutType(state.sliceDoc(state.doc.lineAt(from).from, to))) {
+          hide(from, from + 2);
+          hide(to - 1, to);
+          marks.push(Decoration.mark({ class: 'sg-callout-tag' }).range(from + 2, to - 1));
+          return false;
+        }
         const link = widgets && (name === 'Link' ? widgets.link(state.sliceDoc(from, to), from)
           : widgets.image(state.sliceDoc(from, to)));
         if (link) {

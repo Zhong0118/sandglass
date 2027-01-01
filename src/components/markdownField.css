@@ -123,13 +123,14 @@
   color: var(--accent-ink);
 }
 
-.sg-writing .sg-heading { font-family: var(--font-display); line-height: 1.4; }
-.sg-writing .sg-h1 { font-size: 1.85em; }
-.sg-writing .sg-h2 { font-size: 1.5em; }
-.sg-writing .sg-h3 { font-size: 1.23em; }
-.sg-writing .sg-title-1 { padding-top: 1.3em; }
-.sg-writing .sg-title-2 { padding-top: 1em; }
-.sg-writing .sg-title-3 { padding-top: .75em; }
+.sg-writing .sg-heading { font-family: var(--note-heading-font, var(--font-display)); line-height: 1.4; }
+.sg-writing .sg-h1 { font-size: 1.75em; font-weight: 700; line-height: 1.35; }
+.sg-writing .sg-h2 { font-size: 1.4em; font-weight: 650; }
+.sg-writing .sg-h3 { font-size: 1.18em; font-weight: 600; line-height: 1.45; }
+/* 即时态标题前通常还有一行空行，合起来和阅读态的段前留白相当。 */
+.sg-writing .sg-title-1 { padding-top: .6em; }
+.sg-writing .sg-title-2 { padding-top: .4em; }
+.sg-writing .sg-title-3 { padding-top: .2em; }
 .sg-writing .sg-title-row:first-child { padding-top: 0; }
 .sg-writing .sg-writing-rule {
   display: block;
@@ -152,13 +153,17 @@
   border-bottom-left-radius: var(--radius-md);
   border-bottom-right-radius: var(--radius-md);
 }
-.sg-code-row .sg-writing-marker { color: var(--ink-muted); }
+.sg-code-row .sg-writing-marker { color: var(--ink-muted); opacity: .6; }
 .sg-code-row .sg-language {
   margin-left: .5em;
-  padding-inline: .5em;
+  padding: .1em .5em;
   border-radius: var(--radius-sm);
-  background: var(--hairline);
+  background: var(--badge-bg, var(--hairline));
   color: var(--ink-muted);
-  font-size: .9em;
+  font: 500 12px/1 var(--font-mono);
+  letter-spacing: .02em;
 }
+.sg-writing .sg-code-row.sg-block-start { padding-top: .35em; }
+.sg-writing .sg-code-row.sg-block-end { padding-bottom: .35em; }
+.sg-writing .sg-callout-tag { text-transform: uppercase; }
 .sg-writing .cm-line.sg-quote-row { padding-inline: .8em; }
