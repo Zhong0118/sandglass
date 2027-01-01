@@ -9,6 +9,7 @@ import type { NoteItem, NoteRef } from '../domain/types';
 import { useSandglassStore as store } from '../store/useSandglassStore';
 import { NotesView } from '../views/NotesView';
 import { ProjectsView } from '../views/ProjectsView';
+import { useMarks } from '../assistant/marks';
 import { ProjectNotesPanel } from '../views/projects/ProjectNotesPanel';
 
 const initial = store.getState();
@@ -192,6 +193,8 @@ describe('从笔记生成任务', () => {
     store.setState({ view: 'projects', selectedProjectId: project.id });
     render(<ProjectNotesPanel projectId={project.id} notes={[current()]} phase={phase.id} />);
     expect(screen.getByRole('checkbox', { name: '后续行动' })).toBeDisabled();
+    expect(document.querySelector('.sg-note-todo')).toHaveAttribute('data-line', '1');
+    expect(document.querySelector('.sg-note-link')?.closest('p')).toHaveAttribute('data-line', '3');
     fireEvent.click(btn('转成任务'));
     expect(current().content).toContain('#sg/task/');
     fireEvent.click(btn(/阶段2/));
@@ -365,4 +368,30 @@ describe('笔记即时编辑', () => {
     expect(noteBody().state.selection.main.head).toBe(current().content.indexOf(' 后文'));
     expect(store.getState().persist).toHaveBeenCalledTimes(2);
   });
+});
+
+it('阅读查找按最新关联标题高亮，保留待办原文、来源行和跳转目标', () => {
+  const source = { ...seed.tasks[0], id: task.id, projectId: project.id, title: '核对计划', done: false };
+  const content = [noteLink(task, '旧名称'), '', '- [ ] ' + noteLink(task, '旧名称', true), '- [ ] 核对**结果**'].join('\n');
+  setNote(content, { refs: [task] });
+  store.setState({ tasks: [source] });
+  useMarks.setState({ mark: { key: `note:${base.id}`, number: 5, line: 4 } });
+  onTestFinished(() => useMarks.setState({ mark: undefined }));
+  render(<NotesView />);
+  fireEvent.click(btn('阅读'));
+  const before = document.querySelector('.sg-note-preview')!.textContent;
+  fireEvent.keyDown(window, { key: 'f', metaKey: true });
+  fireEvent.change(screen.getByLabelText('查找'), { target: { value: '核对' } });
+  expect(document.querySelector('.sg-note-preview')!.textContent).toBe(before);
+  expect(document.querySelector('li[data-line="4"]')).toHaveAttribute('data-mark', '5');
+  expect(preview().getByRole('checkbox', { name: '核对**结果**' })).toBeInTheDocument();
+  expect(current().content).toBe(content);
+  expect(current().refs).toEqual([task]);
+  expect(screen.getByText('1/3')).toBeInTheDocument();
+  expect(document.querySelectorAll('.sg-note-link mark')).toHaveLength(2);
+  act(() => store.setState({ tasks: [{ ...source, title: '复查计划' }] }));
+  expect(screen.getByText('1/1')).toBeInTheDocument();
+  expect(document.querySelector('.sg-current')?.closest('li')).toHaveAttribute('data-line', '4');
+  fireEvent.click(preview().getByRole('button', { name: '复查计划' }));
+  expect(store.getState().taskDialog.taskId).toBe(task.id);
 });

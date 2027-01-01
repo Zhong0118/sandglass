@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { imageHash, mountNoteImage } from './noteImages';
 import { useNoteActions } from '../hooks/useNoteActions';
 import ReactMarkdown, { type Components } from 'react-markdown';
@@ -17,6 +17,8 @@ import { useSandglassStore } from '../store/useSandglassStore';
 import { useMarks } from '../assistant/marks';
 
 interface PreviewContext {
+  query: string;
+  sensitive: boolean;
   note: NoteItem;
   project?: Project;
   tasks: Task[];
@@ -24,6 +26,25 @@ interface PreviewContext {
   convert: (offset: number) => void;
   edit?: (patch: Partial<NoteItem>) => void;
 }
+// 只分割展示文字，关联 ID、待办原文和行号始终从原始 Markdown 读取。
+function textParts(value: string, query: string, sensitive: boolean) {
+  const parts: { text: string; hit: boolean }[] = [];
+  let cursor = 0;
+  for (const { from, to } of findText(value, query, sensitive)) {
+    if (from > cursor) parts.push({ text: value.slice(cursor, from), hit: false });
+    parts.push({ text: value.slice(from, to), hit: true });
+    cursor = to;
+  }
+  if (cursor < value.length) parts.push({ text: value.slice(cursor), hit: false });
+  return parts;
+}
+
+function LinkLabel({ text }: { text: string }) {
+  const { query, sensitive } = useContext(Preview);
+  return query ? textParts(text, query, sensitive).map((part, i) =>
+    part.hit ? <mark className="sg-hit" key={i}>{part.text}</mark> : part.text) : text;
+}
+
 type HtmlNode = { type: string; value?: string; tagName?: string; position?: { start: { line: number } }; properties?: Record<string, unknown>; children?: HtmlNode[] };
 // 记下每块正文在原文里的起始行，来源定位时使用。
 const lines = (query: string, sensitive: boolean) => () => (tree: HtmlNode) => {
@@ -34,17 +55,10 @@ const lines = (query: string, sensitive: boolean) => () => (tree: HtmlNode) => {
     if (!query) return;
     node.children = node.children.flatMap(child => {
       if (child.type !== 'text' || !child.value) return [child];
-      const parts: HtmlNode[] = [];
-      let cursor = 0;
-      for (const { from, to } of findText(child.value, query, sensitive)) {
-        if (from > cursor) parts.push({ type: 'text', value: child.value.slice(cursor, from) });
-        parts.push({ type: 'element', tagName: 'mark', properties: { className: ['sg-hit'] },
-          children: [{ type: 'text', value: child.value.slice(from, to) }] });
-        cursor = to;
-      }
-      if (!cursor) return [child];
-      if (cursor < child.value.length) parts.push({ type: 'text', value: child.value.slice(cursor) });
-      return parts;
+      return textParts(child.value, query, sensitive).map(({ text, hit }) => {
+        const value = { type: 'text', value: text };
+        return hit ? { type: 'element', tagName: 'mark', properties: { className: ['sg-hit'] }, children: [value] } : value;
+      });
     });
   }
   walk(tree);
@@ -100,8 +114,8 @@ const components: Components = {
     const Icon = ref.kind === 'task' ? SquareCheck : ref.kind === 'deliverable' ? Package : Flag;
     const id = 'note-link-' + node?.position?.start.offset;
     return (
-      <button type="button" id={id} className="sg-note-link" onClick={() => open(ref, id)}>
-        <Icon size={13} className="mr-1 inline align-[-1px]" />{target.label}
+      <button type="button" id={id} aria-label={target.label} data-line={node?.position?.start.line} className="sg-note-link" onClick={() => open(ref, id)}>
+        <Icon size={13} className="mr-1 inline align-[-1px]" /><LinkLabel text={target.label} />
       </button>
     );
   },
@@ -134,7 +148,7 @@ const components: Components = {
         {task && row.taskOnly && !multiline ? (
           <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left" id={id}
             onClick={() => open({ kind: 'task', id: task.id }, id)}>
-            <span className="sg-note-link">{task.title}</span>
+            <span className="sg-note-link"><LinkLabel text={task.title} /></span>
             <span className="ml-auto flex shrink-0 items-center gap-1 text-[12px] text-[var(--ink-muted)]">
               {TASK_BOARD_LABEL[task.boardStatus]} <ArrowUpRight size={13} />
             </span>
@@ -155,7 +169,8 @@ const components: Components = {
 };
 
 /** 笔记页与项目中的只读预览共用。项目中可以转换待办，但不能改写普通清单。 */
-export function NotePreview({ note, origin, edit, split, query = '', sensitive = false }: {
+export function NotePreview({ note, origin, edit, split, query = '', sensitive = false, current, countMatches }: {
+  current?: number; countMatches?: (count: number) => void;
   query?: string; sensitive?: boolean;
   note: NoteItem; origin: NavigationOrigin; edit?: PreviewContext['edit']; split?: boolean;
 }) {
@@ -164,6 +179,16 @@ export function NotePreview({ note, origin, edit, split, query = '', sensitive =
   const pane = useSessionScroll('note.preview.' + note.id);
   const { open, convert, notice } = useNoteActions(note, project, tasks, origin, pos => 'note-link-' + pos);
   const mark = useMarks(s => s.mark?.key === `note:${note.id}` ? s.mark : undefined);
+  useLayoutEffect(() => {
+    if (!countMatches || current == null) return;
+    const hits = pane.current?.querySelectorAll<HTMLElement>('mark.sg-hit');
+    countMatches(hits?.length ?? 0);
+    const active = hits?.[current];
+    active?.classList.add('sg-current');
+    active?.scrollIntoView?.({ block: 'center' });
+    return () => active?.classList.remove('sg-current');
+  }, [current, countMatches, pane, query, sensitive, note.content, project, tasks]);
+
   useEffect(() => {
     if (!mark) return;
     const blocks = [...pane.current?.querySelectorAll<HTMLElement>(':is(p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, tr)[data-line]') ?? []];
@@ -174,7 +199,7 @@ export function NotePreview({ note, origin, edit, split, query = '', sensitive =
   return (
     <div className={edit ? 'flex h-full min-h-0 min-w-0 flex-col' : undefined} style={{ borderLeft: split ? '1px solid var(--note-paper-border, var(--hairline))' : undefined }}>
       <div ref={pane} className={'sg-prose sg-note-preview [overflow-wrap:anywhere]' + (edit ? ' min-h-0 flex-1 overflow-y-auto' : ' text-sm')}>
-        <Preview.Provider value={{ note, project, tasks, open, convert, edit }}>
+        <Preview.Provider value={{ note, project, tasks, open, convert, edit, query, sensitive }}>
           <article>
             <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} rehypePlugins={[rehypeSanitize, lines(note.content ? query : '', sensitive)]} components={components}>
               {note.content || '*暂无正文内容*'}

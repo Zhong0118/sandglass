@@ -203,3 +203,19 @@ it('围栏与提示块即时排版，项目只读预览保留行号、复制及�
   expect(await screen.findByText('已复制')).toBeTruthy();
   expect(writeText).toHaveBeenCalledWith('let n = 1');
 });
+
+it('正文编辑中通过 Aa 换纸色，短时间继续编辑仍只保留最初的正文', () => {
+  render(<NotesView />);
+  writeNote('第一稿');
+  const first = current();
+  expect(first.versions?.map(v => v.content)).toEqual([note.content]);
+  click('显示设置');
+  click('本篇纸色');
+  click('豆沙绿');
+  expect(current().paper).toBe('sage');
+  expect(current().updatedAt).toBe(first.updatedAt);
+  fireEvent.keyDown(window, { key: 'Escape' });
+  writeNote('第二稿');
+  expect(current().versions).toBe(first.versions);
+  expect(current().content).toBe('第二稿');
+});

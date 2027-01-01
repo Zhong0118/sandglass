@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { noteBody } from './writing';
 import { CommandPalette } from '../components/CommandPalette';
 import { TaskDialog } from '../components/TaskDialog';
 import { createSeedSnapshot } from '../data/seed';
@@ -248,4 +249,17 @@ it('⌘K 新建随手记，从置顶和阅读视图切回全部并聚焦空白�
   expect(state.notes[0]).toMatchObject({ template: 'quick', content: '', projectId: null });
   expect(screen.getByRole('button', { name: '全部' })).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByRole('textbox', { name: '笔记正文' })).toHaveFocus();
+});
+
+it.each(['metaKey', 'ctrlKey'])('%s + Shift + K 仅插入链接，普通快捷键仍能从正文打开命令面板', mod => {
+  useSandglassStore.setState({ cmdkOpen: false, view: 'notes', notes: [{ ...note, content: '资料' }], persist: async () => {} });
+  render(<><NotesView /><CommandPalette /></>);
+  const editor = noteBody();
+  act(() => { editor.focus(); editor.dispatch({ selection: { anchor: 0, head: 2 } }); });
+  fireEvent.keyDown(editor.contentDOM, { key: 'K', code: 'KeyK', [mod]: true, shiftKey: true });
+  expect(editor.state.doc.toString()).toBe('[资料](url)');
+  expect(useSandglassStore.getState().cmdkOpen).toBe(false);
+  fireEvent.keyDown(editor.contentDOM, { key: 'k', code: 'KeyK', [mod]: true });
+  expect(screen.getByRole('dialog', { name: '搜索或命令' })).toBeInTheDocument();
+  expect(editor.state.doc.toString()).toBe('[资料](url)');
 });

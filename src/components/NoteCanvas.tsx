@@ -37,16 +37,6 @@ export function NoteCanvas({ focused, setFocused, outline, appearance, ...props 
     else if (view.current?.state.field(searchMarks).size) highlight(view.current, [], 0);
   }, [matches, current, read, bar, mode]);
 
-  useLayoutEffect(() => {
-    if (!read || !bar) return;
-    const marks = paper.current?.querySelectorAll<HTMLElement>('mark.sg-hit');
-    setPreviewCount(marks?.length ?? 0);
-    const mark = marks?.[current];
-    mark?.classList.add('sg-current');
-    mark?.scrollIntoView?.({ block: 'center' });
-    return () => mark?.classList.remove('sg-current');
-  }, [current, read, query, bar, sensitive, text]);
-
   const closeSearch = useCallback(() => {
     setBar(null);
     if (read) paper.current?.focus();
@@ -141,7 +131,8 @@ export function NoteCanvas({ focused, setFocused, outline, appearance, ...props 
           (mode === 'split' ? 'grid-cols-2' : 'grid-cols-1')}>
         <NoteEditor {...props} ref={view} />
         {(read || mode === 'split') && <NotePreview note={note} split={!read} edit={props.edit} origin={props.origin}
-          query={bar ? query : ''} sensitive={sensitive} />}
+          query={bar ? query : ''} sensitive={sensitive} current={read && bar ? current : undefined}
+          countMatches={setPreviewCount} />}
       </div>
       {outline && <nav aria-label="笔记大纲" className="w-[min(28%,200px)] overflow-y-auto border-l border-[var(--hairline)] pl-2 text-xs">
         <h3 className="sg-label py-2">大纲</h3>
