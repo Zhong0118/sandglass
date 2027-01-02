@@ -267,10 +267,31 @@ export default function App() {
 
   useEffect(() => {
     if (isPopoverWindow || settings.soundMode === 'off') return;
-    const unlock = () => soundEngine.unlock();
-    window.addEventListener('pointerdown', unlock, { once: true });
-    return () => window.removeEventListener('pointerdown', unlock);
-  }, [isPopoverWindow, settings.soundMode]);
+    const onPointerDown = () => soundEngine.unlock();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (timer.running || e.key === ' ' || e.key === 'Enter') soundEngine.unlock();
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    if (!timer.running) {
+      return () => {
+        window.removeEventListener('pointerdown', onPointerDown);
+        window.removeEventListener('keydown', onKeyDown);
+      };
+    }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') soundEngine.recover();
+    };
+    const onFocus = () => soundEngine.recover();
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [isPopoverWindow, settings.soundMode, timer.running]);
 
   // 主窗口就绪并开始监听后，再恢复本机的 Agent 授权。
   useEffect(() => {
