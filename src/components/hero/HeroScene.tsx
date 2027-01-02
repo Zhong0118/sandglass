@@ -38,7 +38,7 @@ export interface HeroSceneProps {
 }
 
 /**
- * 主题主视觉：方形点阵画布，尺寸随容器自适应。
+ * 主题主视觉：方形画布，尺寸随容器自适应。
  * 渲染循环只依赖主题与引擎，进度 / 运行态 / 卫星数据经 ref 读取，数据每秒变化不会重建循环。
  */
 export function HeroScene({
@@ -87,6 +87,8 @@ export function HeroScene({
     if (!wrap || !canvas) return;
     const dc = new DotCanvas(canvas);
     const palette = HERO_PALETTES[motif][appearance];
+    const dpr = () => Math.min(motif === 'slate' ? 4 : 2, window.devicePixelRatio || 1);
+    let drawnProgress = -1;
     let css = 0;
     let visible = true;
     // 减少动态效果时也要立即画出首帧，画布调整尺寸后同样需要重绘。
@@ -94,9 +96,12 @@ export function HeroScene({
     const measure = () => {
       // 用布局尺寸而非 getBoundingClientRect：共享元素形变时外层带 transform，不能把缩放算进画布分辨率
       const size = Math.min(wrap.clientWidth, wrap.clientHeight);
-      if (size !== css) last = -Infinity;
+      if (size !== css || dc.size !== Math.round(size * dpr())) {
+        last = -Infinity;
+        drawnProgress = -1;
+      }
       css = size;
-      dc.resize(css, Math.min(2, window.devicePixelRatio || 1));
+      dc.resize(css, dpr());
       canvas.style.width = `${css}px`;
       canvas.style.height = `${css}px`;
     };
@@ -123,18 +128,19 @@ export function HeroScene({
       // 布局过渡期间容器尺寸在变，逐帧对齐
       const size = Math.min(wrap.clientWidth, wrap.clientHeight);
       if (Math.abs(size - css) > 0.5) {
-        css = size;
-        dc.resize(css, Math.min(2, window.devicePixelRatio || 1));
-        canvas.style.width = `${css}px`;
-        canvas.style.height = `${css}px`;
+        measure();
       }
       const input = inputRef.current;
       const bursting = engine.bursting;
+      const progress = typeof input.progress === 'number' ? input.progress : input.progress(Date.now());
+      // 银砚没有待机动画，静止时无需重复绘制阴影。
+      if (motif === 'slate' && !bursting && progress === drawnProgress) return;
+      drawnProgress = bursting ? -1 : progress;
       engine.draw(dc, reduce ? frozenT : now / 1000, {
         running: input.running,
         paused: input.paused,
         reducedMotion: reduce,
-        progress: typeof input.progress === 'number' ? input.progress : input.progress(Date.now()),
+        progress,
         palette,
         satellites: satRef.current,
       });
@@ -150,7 +156,7 @@ export function HeroScene({
 
   return (
     <div ref={wrapRef} className={`relative flex items-center justify-center ${className}`} role="img" aria-label={label}>
-      <canvas ref={canvasRef} className="pixel-canvas block" />
+      <canvas ref={canvasRef} className={motif === 'slate' ? 'block' : 'pixel-canvas block'} />
     </div>
   );
 }

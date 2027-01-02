@@ -83,8 +83,8 @@ export function AnchoredPopover({ anchor, open, onClose, width = 260, label, ali
 
   if (!open || !pos || !host) return null;
   return createPortal(
-    <div ref={panel} data-theme={darkMotif ? 'dark' : undefined} data-motif={darkMotif} role={label ? 'dialog' : undefined} aria-label={label} onKeyDown={avoidEdges ? containDialogFocus : undefined}
-      className="sg-menu fixed z-[90] p-2.5" style={{ ...pos, width, ...(avoidEdges && { maxWidth: 'calc(100vw - 16px)', maxHeight:'calc(100vh - 16px)', overflowY:'auto' }) }}>
+    <div ref={panel} data-theme={darkMotif ? 'dark' : undefined} data-motif={darkMotif} data-side={pos.bottom != null ? 'top' : 'bottom'} role={label ? 'dialog' : undefined} aria-label={label} onKeyDown={avoidEdges ? containDialogFocus : undefined}
+      className="sg-menu sg-popover fixed z-[90] p-2.5" style={{ ...pos, width, ...(avoidEdges && { maxWidth: 'calc(100vw - 16px)', maxHeight:'calc(100vh - 16px)', overflowY:'auto' }) }}>
       {children}
     </div>,
     host,

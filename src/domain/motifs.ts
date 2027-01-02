@@ -67,6 +67,33 @@ export const MOTIFS: Record<MotifKey, MotifCopy> = {
     exportFooter: 'SANDGLASS · 本地生成',
     exportTagline: '每一次专注，都在为长期目标叠上一层真实的沙。',
   },
+  slate: {
+    key: 'slate',
+    name: '银砚',
+    english: 'Mineral Slate',
+    subtitle: '矿物冷灰 · 深黛青 · 建筑石材感',
+    kicker: '把这一件做扎实',
+    statHours: '今日专注',
+    statStreak: '连续天数',
+    statusVerb: '完成',
+    progressVerb: '今日完成',
+    artifactTitle: '今日刻度',
+    chamberKicker: '沉 住 气',
+    completeToast: '已完成，记入今日刻度',
+    expandLabel: '推进视图',
+    calmLabel: '意境',
+    defaultSound: 'piano',
+    preferredAppearance: 'light',
+    tray: {
+      show: '打开银砚工作台',
+      hyperfocus: '进入全屏专注',
+      review: '查看今日刻度',
+      quit: '退出流沙',
+      tooltip: '银砚 · Mineral Slate',
+    },
+    exportFooter: 'MINERAL SLATE · SANDGLASS',
+    exportTagline: '每一段专注，都留下清晰的刻度。',
+  },
   tide: {
     key: 'tide',
     name: '潮汐',
@@ -150,7 +177,7 @@ export const MOTIFS: Record<MotifKey, MotifCopy> = {
   },
 };
 
-export const MOTIF_LIST: MotifCopy[] = [MOTIFS.sandglass, MOTIFS.tide, MOTIFS.meridian, MOTIFS.forest];
+export const MOTIF_LIST: MotifCopy[] = [MOTIFS.sandglass, MOTIFS.slate, MOTIFS.tide, MOTIFS.meridian, MOTIFS.forest];
 
 /** 沙层卡标题：「今日沙层」换成「当日 / 本周 / 本月沙层」，潮汐、航迹同理 */
 export const layerTitle = (m: MotifCopy, when: '今日' | '当日' | '本周' | '本月') => m.artifactTitle.replace(/^今日/, when);

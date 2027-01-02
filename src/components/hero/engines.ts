@@ -1,7 +1,7 @@
 /**
- * 高分辨率细点阵主视觉引擎（流沙 / 潮汐 / 星轨 / 松林）。
+ * 高分辨率主视觉引擎。银砚直接绘制抗锯齿曲线，其余主题使用细点阵。
  *
- * 一切都在一张方形点阵上采样绘制：每个格子要么空，要么画一个小方点（保留像素基因）。
+ * 点阵主题在方形画布上采样绘制：每个格子要么空，要么画一个小方点（保留像素基因）。
  * 引擎状态（沙粒、气泡、卫星相位）只存在引擎实例里，与画布尺寸无关（坐标均为 [-1, 1] 归一化），
  * 因此同一个实例可以在首页意境态的大画布与推进态的小画布之间无缝延续。
  */
@@ -27,7 +27,14 @@ export interface MeridianPalette {
   star: string;
   trail: string;
 }
-export type HeroPalette = SandPalette | TidePalette | MeridianPalette | ForestPalette;
+export interface SlatePalette {
+  disc: string;
+  shadow: string;
+  line: string;
+  marks: string;
+  accent: string;
+}
+export type HeroPalette = SlatePalette | SandPalette | TidePalette | MeridianPalette | ForestPalette;
 
 export interface Satellite {
   color: string;
@@ -53,7 +60,7 @@ const hash = (i: number, j: number) => {
 };
 
 export class DotCanvas {
-  private ctx: CanvasRenderingContext2D;
+  readonly ctx: CanvasRenderingContext2D;
   private buckets = new Map<string, Path2D>();
   size = 0;
   N = 48;
@@ -440,7 +447,86 @@ class MeridianEngine implements HeroEngine {
   }
 }
 
+// 银砚以 200 × 200 为设计尺寸，坐标直接缩放到设备像素。
+class SlateEngine implements HeroEngine {
+  private flash = 0;
+  get bursting() { return this.flash > 0; }
+  burst() { this.flash = 1; }
+
+  draw(d: DotCanvas, _t: number, input: HeroInput) {
+    const { ctx, size } = d;
+    const colors = input.palette as SlatePalette;
+    const p = Math.max(0, Math.min(1, input.progress));
+    const start = -Math.PI / 2;
+    const turn = 2 * Math.PI;
+    const end = start + turn * p;
+    const scale = size / 200;
+    const circle = (radius: number, color: string, width: number) => {
+      ctx.beginPath();
+      ctx.arc(100, 100, radius, 0, turn);
+      ctx.lineWidth = width;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+    };
+
+    ctx.clearRect(0, 0, size, size);
+    ctx.save();
+    ctx.scale(scale, scale);
+    ctx.lineCap = 'round';
+    circle(90, colors.line, 1);
+    ctx.beginPath();
+    for (let i = 0; i < 12; i++) {
+      const a = start + i * turn / 12;
+      const r = i % 3 === 0 ? 97 : 94.5;
+      ctx.moveTo(100 + 90 * Math.cos(a), 100 + 90 * Math.sin(a));
+      ctx.lineTo(100 + r * Math.cos(a), 100 + r * Math.sin(a));
+    }
+    ctx.strokeStyle = colors.marks;
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+    if (input.reducedMotion) this.flash = 0;
+    if (this.flash) {
+      ctx.globalAlpha = this.flash;
+      ctx.strokeStyle = colors.accent;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      this.flash = Math.max(0, this.flash - 0.08);
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(100, 100, 60, 0, turn);
+    ctx.fillStyle = colors.disc;
+    ctx.shadowColor = colors.shadow;
+    ctx.shadowOffsetY = 6 * scale;
+    ctx.shadowBlur = 14 * scale;
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.clip();
+    ctx.globalAlpha = 0.07;
+    ctx.fillStyle = colors.accent;
+    ctx.fillRect(40, 160 - 120 * p, 120, 120 * p);
+    ctx.restore();
+    circle(60, colors.marks, 1);
+
+    circle(80, colors.line, 2);
+    if (p > 0) {
+      ctx.beginPath();
+      ctx.arc(100, 100, 80, start, end);
+      ctx.strokeStyle = colors.accent;
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(100 + 80 * Math.cos(end), 100 + 80 * Math.sin(end), 4, 0, turn);
+    ctx.fillStyle = colors.accent;
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
 export function createEngine(motif: MotifKey): HeroEngine {
+  if (motif === 'slate') return new SlateEngine();
   if (motif === 'forest') return new ForestEngine();
   if (motif === 'tide') return new TideEngine();
   if (motif === 'meridian') return new MeridianEngine();
@@ -451,6 +537,10 @@ export const HERO_PALETTES: Record<MotifKey, Record<'light' | 'dark', HeroPalett
   sandglass: {
     light: { sand: ['#d9b27a', '#c8965a', '#b37a3e', '#9b632c'], glass: 'rgba(74,52,26,0.32)', cap: '#3b2f22', faint: 'rgba(74,52,26,0.08)', spark: '#f6e2bd' },
     dark: { sand: ['#a87a46', '#c6935a', '#ddb07a', '#f0cf9e'], glass: 'rgba(241,220,190,0.30)', cap: '#e9dcc6', faint: 'rgba(241,220,190,0.07)', spark: '#fff1d6' },
+  },
+  slate: {
+    light: { disc: '#fafafa', shadow: 'rgba(26,32,40,0.12)', line: 'rgba(26,32,40,0.08)', marks: 'rgba(26,32,40,0.14)', accent: '#2d4f58' },
+    dark: { disc: '#22262c', shadow: 'rgba(0,0,0,0.45)', line: 'rgba(220,228,236,0.06)', marks: 'rgba(220,228,236,0.11)', accent: '#8fb3ba' },
   },
   tide: {
     light: { water: ['#bfe6df', '#7fcdc3', '#3fa9a2', '#13807d', '#0d5d63'], foam: '#f4fffd', rim: 'rgba(14,60,66,0.22)', mist: 'rgba(14,90,96,0.10)' },

@@ -1,7 +1,7 @@
 import type { ProjectTemplate } from './projectTemplates';
 import type { NavPrefs } from './nav';
 export type ThemeMode = 'system' | 'light' | 'dark';
-export type MotifKey = 'sandglass' | 'tide' | 'meridian' | 'forest';
+export type MotifKey = 'sandglass' | 'slate' | 'tide' | 'meridian' | 'forest';
 export type MotionMode = 'system' | 'full' | 'reduce';
 export type SoundMode = keyof typeof SOUND_LABEL;
 export type SoundTrack = Exclude<SoundMode, 'off'>;

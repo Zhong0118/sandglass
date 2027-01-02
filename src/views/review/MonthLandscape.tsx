@@ -5,6 +5,16 @@ const pine = 'M0 0h1v2h1v2h1v1H2v1h1v1h1v2H3v1h1v1h1v2H1v2H0v-2h-4v-2h1v-1h1V9h-
 const spark = 'M0 -2h1v2h2v1H1v2H0V1h-2V0h2z';
 
 export function MonthLandscape({ motif, compact = false }: { motif: MotifKey; compact?: boolean }) {
+  if (motif === 'slate') {
+    return (
+      <svg aria-hidden className={compact ? 'device-scene' : 'sg-month-scene'} viewBox={compact ? '100 0 96 40' : '0 0 196 40'}
+        preserveAspectRatio="xMaxYMax slice" fill="none" stroke="var(--accent)">
+        <circle cx="144" cy="19" r="12" fill="var(--bg-surface)" stroke="var(--hairline-strong)" />
+        <circle cx="144" cy="19" r="16" opacity=".5" strokeWidth=".6" />
+        <path d="M0 32H196M144 0v5m0 28v5m-19-19h5m28 0h5" strokeWidth=".6" />
+      </svg>
+    );
+  }
   const stars = motif === 'meridian';
   const sea = motif === 'tide';
   return (

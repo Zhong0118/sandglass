@@ -52,6 +52,7 @@ export function useHomeModel() {
 
   const homeMotion = useMemo(() => {
     const tm = THEME_MOTION[settings.motif];
+    if (settings.motif === 'slate') return tm;
     return { ...tm, item: quickItem(tm.item) };
   }, [settings.motif]);
 
@@ -86,18 +87,20 @@ export type HomeModel = ReturnType<typeof useHomeModel>;
  * 冷启动和从别的页面回来时直接显示（页面本身已有一次淡入），避免看起来「加载了两遍」。
  */
 export function useHomeEntrance() {
+  const slate = useSandglassStore((s) => s.settings.motif === 'slate');
   const switchedAt = useSandglassStore((s) => s.homeModeSwitchedAt);
   const [animate] = useState(() => Date.now() - switchedAt < 900);
   return {
     initial: animate ? ('hidden' as const) : false,
-    variants: { container: { hidden: {}, show: { transition: { staggerChildren: 0.012, delayChildren: 0.04 } } } },
+    variants: { container: slate ? THEME_MOTION.slate.container : { hidden: {}, show: { transition: { staggerChildren: 0.012, delayChildren: 0.04 } } } },
   };
 }
 
 /** 首页模块的入场比主题默认更短：切换形态时模块和共享元素几乎同时到位 */
 function quickItem(item: Variants): Variants {
   const show = item.show as { transition?: Record<string, unknown> };
-  return { ...item, show: { ...show, transition: { ...show.transition, duration: 0.3 } } };
+  const base = typeof show.transition?.duration === 'number' ? show.transition.duration : 0.22;
+  return { ...item, show: { ...show, transition: { ...show.transition, duration: Math.min(base, 0.22) } } };
 }
 
 export function usePrimaryActions(m: HomeModel, immersive = false) {

@@ -165,7 +165,7 @@ export function ReviewDay({ date, isToday }: { date: string; isToday: boolean })
             </div>
             <p className="sg-display mb-4 break-words text-[15px] leading-relaxed">{card.summary}</p>
             <div data-mark={markOf(mark, `focus:${date}`)} data-dark data-room className="flex flex-wrap items-baseline gap-x-2 text-xs text-[var(--ink-on-dark-muted)]"><span>专注</span><span className="font-mono-num text-base font-semibold text-[var(--ink-on-dark)]">{card.focus}</span><span className="num ml-auto">{card.goal}</span></div>
-            <div className="my-2 flex h-3 overflow-hidden rounded-[var(--radius-sm)] bg-[color-mix(in_srgb,var(--ink-on-dark)_12%,transparent)]" aria-hidden="true">
+            <div className="sg-strata my-2 flex h-3 overflow-hidden rounded-[var(--radius-sm)] bg-[color-mix(in_srgb,var(--ink-on-dark)_12%,transparent)]" aria-hidden="true">
               {card.strata.map((s) => <span key={s.projectId ?? 'general'} style={{ width: `${s.width * 100}%`, background: s.color }} />)}
             </div>
             <div className="mb-3 grid gap-1 text-[12px] text-[var(--ink-on-dark-muted)]">

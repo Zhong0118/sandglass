@@ -286,7 +286,7 @@ export function SettingsView() {
         <p className="mt-0.5 text-xs" style={{ color: 'var(--ink-muted)' }}>
           每套主题都有自己的色板、材质、主视觉、动效与用词；卡片里就是它在当前明暗下的样子。
         </p>
-        <div className="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
           {MOTIF_LIST.map((m) => (
             <ThemeCard
               key={m.key}

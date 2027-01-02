@@ -356,11 +356,12 @@ export default function App() {
     };
   }, [setHyperfocusOpen, setView]);
 
-  // Apply theme & motif attributes to <html>
+  // Apply theme, motif & motion attributes to <html>
   useLayoutEffect(() => {
     const apply = () => {
       document.documentElement.dataset.theme = resolveTheme(settings.themeMode);
       document.documentElement.dataset.motif = settings.motif;
+      document.documentElement.dataset.motion = settings.motion;
     };
     apply();
     if (settings.themeMode === 'system' && window.matchMedia) {
@@ -368,7 +369,7 @@ export default function App() {
       mq.addEventListener('change', apply);
       return () => mq.removeEventListener('change', apply);
     }
-  }, [settings.motif, settings.themeMode]);
+  }, [settings.motif, settings.themeMode, settings.motion]);
 
   useEffect(() => {
     if (isPopoverWindow) document.body.classList.add('popover-mode');

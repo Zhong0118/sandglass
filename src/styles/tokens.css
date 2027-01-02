@@ -1,6 +1,6 @@
 /*
  * 流沙 · Sandglass 主题包设计变量
- * 四套主题（流沙 sandglass / 潮汐 tide / 星轨 meridian / 松林 forest）× 浅色 / 深色。
+ * 五套主题（流沙 sandglass / 银砚 slate / 潮汐 tide / 星轨 meridian / 松林 forest）× 浅色 / 深色。
  * 共用同一套布局，各自拥有色板、材质、圆角、阴影、字体语气与动效节奏。
  * 页面组件只引用变量，不写死色值。项目色使用 --proj-1..6 色槽，随主题协调变化。
  */
@@ -41,8 +41,8 @@
   --label-track: 0.02em;
   --label-case: none;
   --kicker-track: 0.18em;
-  --ease-theme: cubic-bezier(0.2, 0.9, 0.25, 1);
-  --dur-theme: 560ms;
+  --ease-theme: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-theme: 280ms;
 }
 
 /* 潮汐：大圆角、胶囊按钮、圆体、呼吸 */
@@ -60,8 +60,8 @@
   --label-track: 0;
   --label-case: none;
   --kicker-track: 0.04em;
-  --ease-theme: cubic-bezier(0.45, 0.05, 0.25, 1);
-  --dur-theme: 720ms;
+  --ease-theme: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-theme: 320ms;
 }
 
 /* 星轨：近直角、细线、等宽大写小标签、精确无回弹 */
@@ -79,8 +79,8 @@
   --label-track: 0.12em;
   --label-case: uppercase;
   --kicker-track: 0.22em;
-  --ease-theme: cubic-bezier(0.65, 0, 0.35, 1);
-  --dur-theme: 620ms;
+  --ease-theme: cubic-bezier(0.2, 0.9, 0.25, 1);
+  --dur-theme: 260ms;
 }
 
 /* ============================================================
@@ -526,8 +526,8 @@
   --label-track: 0.05em;
   --label-case: uppercase;
   --kicker-track: 0.14em;
-  --ease-theme: cubic-bezier(0.16, 0.8, 0.24, 1);
-  --dur-theme: 240ms;
+  --ease-theme: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-theme: 220ms;
   --bg-chamber: #152b21;
   --ink-on-dark: #e2ebd9;
   --ink-on-dark-muted: #a9beaa;
@@ -634,4 +634,149 @@
   --proj-4: #cdb884;
   --proj-5: #97b6ce;
   --proj-6: #d19ca8;
+}
+
+/* 银砚 · Mineral Slate */
+[data-motif='slate'] {
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
+  --radius-btn: 9px;
+  --radius-bar: 999px;
+  --radius-dot: 999px;
+  --font-display: var(--font-sans);
+  --display-weight: 600;
+  --label-font: var(--font-sans);
+  --label-track: 0.02em;
+  --label-case: none;
+  --kicker-track: 0.06em;
+  --ease-theme: var(--ease-spring);
+  --dur-theme: 240ms;
+  --ground: none;
+  --dot-color: transparent;
+  --progress: var(--accent);
+  --bg-field: var(--bg-elevated);
+  --field-border: var(--hairline-strong);
+  --field-border-hover: var(--ink-muted);
+}
+
+[data-motif='slate'][data-theme='light'] {
+  --bg-window: #eceff2;
+  --bg-sidebar: #e3e7eb;
+  --bg-surface: #fafafa;
+  --bg-elevated: #f3f5f7;
+  --bg-hover: #e0e4e8;
+  --bg-popover: #fafafa;
+  --bg-chamber: #15181c;
+
+  --ink-primary: #1a1e23;
+  --ink-secondary: #3c434b;
+  --ink-muted: #5b636e;
+  --ink-on-dark: #e8ebee;
+  --ink-on-dark-muted: #959ca5;
+  --ink-on-dark-accent: #9fbfc6;
+
+  --accent: #2d4f58;
+  --accent-ink: #2a4952;
+  --accent-soft: #dde6e8;
+  --on-accent: #f7f9fa;
+  --accent-hover: #243f47;
+  --accent-soft-hover: #cfdde0;
+
+  --success: #3c7456;
+  --success-soft: #e2eee7;
+  --warning: #8f6015;
+  --warning-soft: #f4ebda;
+  --danger: #a9392f;
+  --danger-soft: #f6e4e2;
+
+  --hairline: rgba(26, 32, 40, 0.08);
+  --hairline-strong: rgba(26, 32, 40, 0.14);
+  --badge-bg: rgba(26, 32, 40, 0.08);
+  --dot-inactive: rgba(26, 32, 40, 0.08);
+
+  --heat-0: #e3e7eb;
+  --heat-1: #c5d5d9;
+  --heat-2: #92aeb5;
+  --heat-3: #557983;
+  --heat-4: #2d4f58;
+
+  --mood-1: #a9392f;
+  --mood-2: #ac694b;
+  --mood-3: #99712d;
+  --mood-4: #71815a;
+  --mood-5: #3c7456;
+
+  --proj-1: #2d4f58;
+  --proj-2: #6a6f86;
+  --proj-3: #7b8a6e;
+  --proj-4: #8a7f72;
+  --proj-5: #536f8c;
+  --proj-6: #946477;
+
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(26, 32, 40, 0.06), 0 12px 26px -16px rgba(26, 32, 40, 0.2);
+  --shadow-btn: 0 1px 2px rgba(26, 32, 40, 0.08);
+  --shadow-chamber: 0 8px 24px -12px rgba(26, 32, 40, 0.24);
+  --shadow-float: 0 2px 4px rgba(26, 32, 40, 0.06), 0 22px 46px -18px rgba(26, 32, 40, 0.28);
+}
+
+[data-motif='slate'][data-theme='dark'] {
+  --bg-window: #17191d;
+  --bg-sidebar: #131518;
+  --bg-surface: #202329;
+  --bg-elevated: #252830;
+  --bg-hover: #2a2e35;
+  --bg-popover: #252830;
+  --bg-chamber: #0f1114;
+
+  --ink-primary: #e8eaed;
+  --ink-secondary: #c3c8ce;
+  --ink-muted: #9097a1;
+  --ink-on-dark: #e8eaed;
+  --ink-on-dark-muted: #9097a1;
+  --ink-on-dark-accent: #a6c4ca;
+
+  --accent: #8fb3ba;
+  --accent-ink: #a6c4ca;
+  --accent-soft: rgba(143, 179, 186, 0.14);
+  --on-accent: #12181a;
+  --accent-hover: #a6c4ca;
+  --accent-soft-hover: rgba(143, 179, 186, 0.21);
+
+  --success: #86c09e;
+  --success-soft: rgba(134, 192, 158, 0.13);
+  --warning: #dcb066;
+  --warning-soft: rgba(220, 176, 102, 0.13);
+  --danger: #ea8d84;
+  --danger-soft: rgba(234, 141, 132, 0.13);
+
+  --hairline: rgba(220, 228, 236, 0.06);
+  --hairline-strong: rgba(220, 228, 236, 0.11);
+  --badge-bg: rgba(220, 228, 236, 0.06);
+  --dot-inactive: rgba(220, 228, 236, 0.08);
+
+  --heat-0: #2d3239;
+  --heat-1: #384d54;
+  --heat-2: #50717a;
+  --heat-3: #72959e;
+  --heat-4: #a6c4ca;
+
+  --mood-1: #ea8d84;
+  --mood-2: #d6a07d;
+  --mood-3: #dcb066;
+  --mood-4: #afbc8c;
+  --mood-5: #86c09e;
+
+  --proj-1: #8fb3ba;
+  --proj-2: #a3a8c2;
+  --proj-3: #aebd9c;
+  --proj-4: #bfb4a6;
+  --proj-5: #9bb4ce;
+  --proj-6: #caa2ac;
+
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 14px 30px -16px rgba(0, 0, 0, 0.6);
+  --shadow-btn: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-chamber: 0 8px 24px -12px rgba(0, 0, 0, 0.5);
+  --shadow-float: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 22px 46px -16px rgba(0, 0, 0, 0.72);
 }

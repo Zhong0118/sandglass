@@ -8,7 +8,7 @@ import { formatHoursShort } from '../../utils/date';
 /** 按项目分色的一条；scale 是满格的分钟数 */
 export function StrataBar({ strata, scale, className, track }: { strata: RangeStratum[]; scale: number; className: string; track: string }) {
   return (
-    <span aria-hidden="true" className={`flex overflow-hidden ${className}`} style={{ background: track }}>
+    <span aria-hidden="true" className={`sg-strata flex overflow-hidden ${className}`} style={{ background: track }}>
       {strata.map((s) => <span key={s.projectId ?? 'general'} style={{ width: `${(s.minutes / Math.max(1, scale)) * 100}%`, background: s.color }} />)}
     </span>
   );

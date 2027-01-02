@@ -25,6 +25,11 @@ it('引导中换主题、明暗和重复点选保留焦点与当前页面，只�
   render(<App />);
   const dialog = within(await screen.findByRole('dialog', { name: '欢迎使用流沙' }, { timeout: 3000 }));
   const heading = dialog.getByRole('heading', { name: '欢迎使用流沙' });
+  const cards = dialog.getAllByRole('button').filter(b => b.hasAttribute('data-motif'));
+  expect(cards.map(b => b.dataset.motif)).toEqual(['sandglass', 'slate', 'tide', 'meridian', 'forest']);
+  fireEvent.click(cards[1]);
+  expect(heading).toHaveTextContent('欢迎使用银砚');
+  expect(document.documentElement.dataset.motif).toBe('slate');
   const tide = dialog.getByRole('button', { name: /^潮汐/ });
   tide.focus();
   fireEvent.click(tide);

@@ -5,7 +5,7 @@ import { Mark } from '../../components/DeliveryMaterial';
 import { Dialog } from '../../components/Dialog';
 import { Segmented } from '../../components/Segmented';
 import { Row, Toggle } from '../../components/SettingsControls';
-import { MOTIFS } from '../../domain/motifs';
+import { MOTIF_LIST } from '../../domain/motifs';
 import { desktopBridge } from '../../platform/desktop';
 import { useSandglassStore } from '../../store/useSandglassStore';
 import { duration } from './model';
@@ -97,7 +97,7 @@ function ReportDialog({ card, close }: { card: ReturnType<typeof reportSnapshot>
       </div>
       <div className="overflow-y-auto p-5">
         <h3 className="mb-3 text-[13px] font-medium">长图主题</h3>
-        <Segmented label="长图主题" options={Object.values(MOTIFS).map(({ key, name }) => ({ key, label: name }))}
+        <Segmented label="长图主题" options={MOTIF_LIST.map(({ key, name }) => ({ key, label: name }))}
           value={options.motif} onChange={motif => setOptions({ ...options, motif })}/>
         <div className="mt-4">
           <Row label="具体数值">

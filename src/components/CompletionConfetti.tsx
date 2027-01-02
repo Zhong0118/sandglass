@@ -36,6 +36,7 @@ interface Piece {
 
 const PHYSICS: Record<MotifKey, { count: number; gravity: number; drag: number; speed: [number, number]; spread: number }> = {
   sandglass: { count: 42, gravity: 1500, drag: 0.9, speed: [380, 720], spread: 1.05 },
+  slate: { count: 18, gravity: 840, drag: 1.35, speed: [220, 480], spread: 0.9 },
   tide: { count: 34, gravity: 520, drag: 1.6, speed: [260, 520], spread: 1.25 },
   forest: { count: 22, gravity: 540, drag: 1.65, speed: [210, 440], spread: 1.05 },
   meridian: { count: 30, gravity: 900, drag: 1.1, speed: [460, 860], spread: 0.95 },
@@ -44,6 +45,7 @@ const PHYSICS: Record<MotifKey, { count: number; gravity: number; drag: number; 
 function themeColors(): string[] {
   const cs = getComputedStyle(document.documentElement);
   const read = (name: string) => cs.getPropertyValue(name).trim();
+  if (document.documentElement.dataset.motif === 'slate') return [read('--accent'), read('--proj-2'), read('--proj-5')];
   if (document.documentElement.dataset.motif === 'forest') return [read('--accent'), read('--proj-2'), read('--proj-4')];
   const list = [read('--accent'), read('--accent'), ...[1, 2, 3, 4, 5, 6].map((i) => read(`--proj-${i}`)), read('--warning')];
   return list.filter(Boolean);
@@ -62,7 +64,14 @@ function drawPiece(ctx: CanvasRenderingContext2D, p: Piece, motif: MotifKey) {
   ctx.fillStyle = p.color;
   ctx.strokeStyle = p.color;
   const s = p.size;
-  if (motif === 'forest') {
+  if (motif === 'slate') {
+    ctx.lineCap = 'round';
+    ctx.lineWidth = s * 0.32;
+    ctx.beginPath();
+    ctx.moveTo(-s / 2, 0);
+    ctx.lineTo(s / 2, 0);
+    ctx.stroke();
+  } else if (motif === 'forest') {
     ctx.beginPath();
     ctx.moveTo(-s, 0);
     ctx.quadraticCurveTo(0, -s, s, 0);

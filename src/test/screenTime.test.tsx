@@ -58,13 +58,13 @@ it('屏幕时间的空白页与概览都随工作台主题切换插画', async (
   const { container } = render(<ScreenTimeView/>);
   async function scenes(panel: string) {
     const graphics = new Set<string>();
-    for (const motif of ['sandglass', 'tide', 'forest', 'meridian'] as const) {
+    for (const motif of ['sandglass', 'slate', 'tide', 'meridian', 'forest'] as const) {
       await act(async () => useSandglassStore.setState({ settings: { ...start.settings, motif } }));
       const art = container.querySelector(panel + ' > .device-scene');
       expect(art).toBeTruthy();
       graphics.add(art!.outerHTML);
     }
-    expect(graphics.size).toBe(4);
+    expect(graphics.size).toBe(5);
   }
   await scenes('.device-empty');
   mac();

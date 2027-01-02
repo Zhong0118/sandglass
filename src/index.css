@@ -82,34 +82,89 @@ html.sg-to-orb #root {
   background-size: 10px 10px;
 }
 
+[data-motif='slate'] .bg-dot-surface {
+  background-image: none;
+}
+
+.sg-slate-clock {
+  display: inline-flex;
+  align-items: baseline;
+  font-family: var(--font-sans);
+  font-weight: 200;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  white-space: nowrap;
+  user-select: none;
+}
+.sg-slate-clock > span {
+  padding-inline: 0.02em;
+  transform: translateY(-0.06em);
+}
+[data-motif='slate'] .sg-strata {
+  display: flex;
+  gap: 2px;
+  height: 5px;
+  overflow: hidden;
+  border-radius: var(--radius-bar);
+}
+[data-motif='slate'] .sg-strata > span {
+  border-radius: inherit;
+}
+@keyframes sg-colon {
+  50% { opacity: 0.35; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='reduce']) .sg-slate-clock > [data-running='true'] {
+    animation: sg-colon 2s ease-in-out infinite;
+  }
+  [data-motif='slate'] .sg-strata > span {
+    transition: width 240ms var(--ease-spring);
+  }
+}
+:root[data-motion='reduce'] .sg-strata > span {
+  transition: none;
+}
+
 .pixel-canvas {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
 
-/* Crisp hardware-detent primary & secondary buttons */
+/* Tactile primary & secondary buttons */
 .px-btn {
   border: 1px solid var(--hairline-strong);
   box-shadow: var(--shadow-card);
-  transition: transform 75ms steps(2), box-shadow 75ms steps(2), background-color 120ms ease;
+  transition:
+    transform 180ms var(--ease-spring),
+    box-shadow 180ms var(--ease-spring),
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
 }
-.px-btn:active {
-  transform: translateY(1px);
+.px-btn:active:not(:disabled) {
+  transform: scale(0.975);
   box-shadow: none;
+  transition-duration: 85ms;
 }
 
 .px-btn-primary {
   color: var(--on-accent);
   border: 1px solid rgba(0, 0, 0, 0.1);
   box-shadow: var(--shadow-btn);
-  transition: transform 75ms steps(2), box-shadow 75ms steps(2), filter 120ms ease;
+  transition:
+    transform 180ms var(--ease-spring),
+    box-shadow 180ms var(--ease-spring),
+    filter 140ms ease,
+    background-color 140ms ease;
 }
-.px-btn-primary:hover {
+.px-btn-primary:hover:not(:disabled) {
   filter: brightness(1.06);
 }
-.px-btn-primary:active {
-  transform: translateY(1px);
+.px-btn-primary:active:not(:disabled) {
+  transform: scale(0.975);
   box-shadow: none;
+  transition-duration: 85ms;
 }
 
 .num {
@@ -193,6 +248,34 @@ button {
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-float);
 }
+.sg-popover {
+  transform-origin: top center;
+  animation: sg-popover-in-down 140ms var(--ease-spring);
+}
+.sg-popover[data-side='top'] {
+  transform-origin: bottom center;
+  animation-name: sg-popover-in-up;
+}
+@keyframes sg-popover-in-down {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes sg-popover-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
 .sg-menu-item {
   display: flex;
   align-items: center;
@@ -203,6 +286,7 @@ button {
   font-size: 12.5px;
   color: var(--ink-primary);
   user-select: none;
+  transition: background-color 120ms ease, color 120ms ease;
 }
 .sg-menu-item[data-active] {
   background: var(--bg-hover);
@@ -220,15 +304,39 @@ button {
     height: 28px;
     border-radius: var(--radius-sm);
     color: var(--ink-muted);
-    transition: background-color 120ms ease, color 120ms ease;
+    transition: transform 180ms var(--ease-spring), background-color 120ms ease, color 120ms ease;
   }
   .sg-icon-btn:hover {
     background: var(--bg-hover);
     color: var(--ink-primary);
   }
+  .sg-icon-btn:active:not(:disabled) {
+    transform: scale(0.94);
+    transition-duration: 80ms;
+  }
   .sg-icon-btn[aria-pressed='true'] {
     background: var(--accent-soft);
     color: var(--accent-ink);
+  }
+}
+:root[data-motion='reduce'] :is(.px-btn, .px-btn-primary, .sg-icon-btn) {
+  transition: none;
+}
+:root[data-motion='reduce'] :is(.px-btn, .px-btn-primary, .sg-icon-btn):active:not(:disabled) {
+  transform: none;
+}
+:root[data-motion='reduce'] .sg-popover {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='full']) :is(.px-btn, .px-btn-primary, .sg-icon-btn) {
+    transition: none;
+  }
+  :root:not([data-motion='full']) :is(.px-btn, .px-btn-primary, .sg-icon-btn):active:not(:disabled) {
+    transform: none;
+  }
+  :root:not([data-motion='full']) .sg-popover {
+    animation: none;
   }
 }
 .sg-menu-group {

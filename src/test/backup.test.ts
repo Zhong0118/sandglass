@@ -4,6 +4,12 @@ import { createSeedSnapshot } from '../data/seed';
 import { normalizeSnapshot, sandglassRepository } from '../data/repository';
 
 describe('自动备份', () => {
+  it('银砚缺省音景为轻钢琴，备份往返保留深色偏好', () => {
+    const data = normalizeSnapshot({ settings: { motif: 'slate', themeMode: 'dark' } });
+    expect(normalizeSnapshot(JSON.parse(backupPayload(data))).settings).toMatchObject({
+      motif: 'slate', themeMode: 'dark', preferredSound: 'piano',
+    });
+  });
   it('试用版墨稿迁移到松林，保留其他设置', () => {
     const old = JSON.parse('{"settings":{"motif":"ink","themeMode":"dark"}}');
     expect(normalizeSnapshot(old).settings).toMatchObject({ motif: 'forest', themeMode: 'dark' });

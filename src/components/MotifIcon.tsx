@@ -1,7 +1,14 @@
 import type { MotifKey } from '../domain/types';
 
-/** 主题小图标：流沙像素沙漏 / 潮汐双波 / 星轨行星与轨道 / 松林 */
+/** 主题小图标：流沙像素沙漏 / 银砚刻度环 / 潮汐双波 / 星轨行星与轨道 / 松林 */
 export function MotifIcon({ motif, size = 16, className = '' }: { motif: MotifKey; size?: number; className?: string }) {
+  if (motif === 'slate') {
+    return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className={className} aria-hidden>
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M12 2.5V5m9.5 7H19m-7 9.5V19M2.5 12H5" />
+      <circle cx="12" cy="12" r="4" />
+    </svg>;
+  }
   if (motif === 'forest') {
     return <svg width={size} height={size} viewBox="0 0 16 16" fill="currentColor" className={className} aria-hidden>
       <path d="M8 0.7 3.8 6h2L2.6 10H5l-3 3.5h5v2h2v-2h5L11 10h2.4L10.2 6h2Z" />

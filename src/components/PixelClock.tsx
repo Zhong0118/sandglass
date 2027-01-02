@@ -1,3 +1,5 @@
+import type { MotifKey } from '../domain/types';
+
 const GLYPHS: Record<string, string[]> = {
   '0': ['01110', '10001', '10011', '10101', '11001', '10001', '01110'],
   '1': ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
@@ -13,6 +15,7 @@ const GLYPHS: Record<string, string[]> = {
 };
 
 interface PixelClockProps {
+  motif?: MotifKey;
   value: string; // e.g. "25:00"
   dotSize?: number;
   gap?: number;
@@ -24,11 +27,9 @@ interface PixelClockProps {
   round?: number;
 }
 
-/**
- * Crisp 5x7 dot-matrix hardware LED readout for timers (Nothing OS / Braun aesthetic).
- * Pure inline SVG — razor sharp at any DPI with zero external font dependencies.
- */
+/** 银砚用等宽数字，其他主题保留 5×7 点阵。 */
 export function PixelClock({
+  motif,
   value,
   dotSize = 4.5,
   gap = 1.5,
@@ -40,6 +41,15 @@ export function PixelClock({
 }: PixelClockProps) {
   const chars = value.split('');
   const step = dotSize + gap;
+  if (motif === 'slate') {
+    return (
+      <span role="img" aria-label={value} className="sg-slate-clock" style={{ fontSize: step * 10, color: activeColor }}>
+        {chars.map((ch, i) => ch === ':'
+          ? <span key={i} style={{ color: colonColor }} data-running={running}>:</span>
+          : ch)}
+      </span>
+    );
+  }
   const charGap = step * 1.15;
 
   let cursorX = 0;

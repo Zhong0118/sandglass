@@ -125,6 +125,7 @@ export function HyperfocusOverlay() {
 
             <motion.div variants={tm.item} className="mt-5">
               <PixelClock
+                motif={settings.motif}
                 value={formatTimerMMSS(showCompleted ? finishedDisplaySeconds(feedback, timer) : displaySeconds)}
                 dotSize={9}
                 gap={2.6}

@@ -41,6 +41,7 @@ export function HomeTimer({ m, dotSize }: { m: HomeModel; dotSize: number }) {
         <div className="sg-label mb-1 w-0 min-w-full truncate" title={m.finishedProjectLabel}>本轮 · {m.finishedProjectLabel}</div>
       )}
       <PixelClock
+        motif={m.settings.motif}
         value={formatTimerMMSS(m.feedback ? finishedDisplaySeconds(m.feedback, m.clock.timer) : m.clock.displaySeconds)}
         dotSize={dotSize}
         gap={dotSize * 0.32}

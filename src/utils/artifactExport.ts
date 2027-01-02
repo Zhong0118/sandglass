@@ -283,7 +283,7 @@ export function renderDailyArtifactPng(
     '-apple-system, "PingFang SC", sans-serif';
   const sans = '-apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
   const mono = '"SF Mono", Menlo, monospace';
-  const radius = motif === 'forest' ? 10 : motif === 'tide' ? 22 : motif === 'meridian' ? 3 : 6;
+  const radius = motif === 'slate' ? 14 : motif === 'forest' ? 10 : motif === 'tide' ? 22 : motif === 'meridian' ? 3 : 6;
 
   ctx.fillStyle = bgColor;
   ctx.fillRect(0, 0, width, height);
@@ -308,7 +308,7 @@ export function renderDailyArtifactPng(
     glow.addColorStop(1, withAlpha(accent, 0));
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, width, height);
-  } else {
+  } else if (motif === 'meridian') {
     ctx.strokeStyle = withAlpha(ink, 0.06);
     ctx.lineWidth = 1;
     for (let gx = 0; gx <= width; gx += 40) {
@@ -367,15 +367,25 @@ export function renderDailyArtifactPng(
   ctx.textAlign = 'right';
   label(card.goal, width - pad, top + 69, `22px ${sans}`, inkMuted);
   ctx.textAlign = 'left';
+  const bar = (left: number, length: number) => {
+    if (motif !== 'slate') return ctx.fillRect(left, top + 89, length, 22);
+    roundRect(ctx, left, top + 95, length, 10, Math.min(5, length / 2));
+    ctx.fill();
+  };
+  const gap = motif === 'slate' ? 4 : 0;
+  const available = Math.max(0, inner - gap * Math.max(0, card.strata.length - 1));
   ctx.fillStyle = withAlpha(ink, 0.12);
-  ctx.fillRect(pad, top + 89, inner, 22);
+  bar(pad, inner);
   let x = pad;
   let y = top + 149;
   for (const seg of card.strata) {
     ctx.fillStyle = resolveCssColor(seg.color);
-    ctx.fillRect(x, top + 89, inner * seg.width, 22);
-    x += inner * seg.width;
-    ctx.fillRect(pad, y - 14, 14, 14);
+    bar(x, available * seg.width);
+    x += available * seg.width + gap;
+    if (motif === 'slate') {
+      roundRect(ctx, pad, y - 14, 14, 14, 7);
+      ctx.fill();
+    } else ctx.fillRect(pad, y - 14, 14, 14);
     label(seg.label, pad + 26, y, `22px ${sans}`, inkMuted, inner - 180);
     ctx.textAlign = 'right';
     if (card.strata.length > 1) label(`${seg.minutes} 分钟`, width - pad, y, `22px ${sans}`, inkMuted);

@@ -23,6 +23,7 @@ export interface ReportOptions {
 const names = { day: '日报', week: '周报', month: '月报' };
 const palettes = {
   sandglass: ['#fff7e9', '#352719', '#846b50', '#ad5125', '#f5ab46', '#f2cd90', '#d88a51'],
+  slate: ['#eceff2', '#1a1e23', '#5b636e', '#2d4f58', '#fafafa', '#dde6e8', '#6f8590'],
   tide: ['#eefaf9', '#103b45', '#50737a', '#08797d', '#f6b368', '#a2ddd9', '#56b7bb'],
   forest: ['#f4f7eb', '#203a30', '#587260', '#21624d', '#eac76e', '#b8d3ae', '#659878'],
   meridian: ['#171d36', '#f5f5ff', '#b5bddc', '#b6adff', '#ffdda7', '#323865', '#535496'],
@@ -90,8 +91,19 @@ export function renderReport(card: Report, options: ReportOptions) {
   text(numbers ? primary?.value ?? duration(card.seconds) : '时间留下的纹理', 62, 307, numbers ? 92 : 70, ink, 650, false, 650);
   text(numbers ? primary?.label ?? timeStory(card.seconds) : MOTIFS[motif].exportTagline, 66, 374, 28, muted, 500, false, 690);
 
-  // A small pixel landscape extends across the page under the title.
-  for (let x = 0; x < 120; x++) {
+  if (motif === 'slate') {
+    ctx.beginPath();
+    ctx.arc(828, 340, 68, 0, 2 * Math.PI);
+    ctx.fillStyle = sun;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(828, 340, 90, 0, 2 * Math.PI);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    rect(0, 500, 960, 2, ridge);
+    for (let i = 0; i < 24; i++) rect(19 + i * 40, 502, 2, i % 3 ? 12 : 24, ridge);
+  } else for (let x = 0; x < 120; x++) {
     const half = Math.floor(Math.sqrt(Math.max(0, 100 - (x - 101) ** 2)));
     rect(x * 8, 344 - half * 8, 8, half * 16, sun);
     const wave = motif === 'tide' ? 0.24 : 0.068;

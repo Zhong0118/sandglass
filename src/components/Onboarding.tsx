@@ -37,15 +37,15 @@ export function Onboarding() {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.3 }}
-      className="bg-dot-grid fixed inset-0 z-[55] flex flex-col items-center justify-center overflow-y-auto px-6 py-10"
+      className="bg-dot-grid fixed inset-0 z-[55] flex flex-col items-center justify-start overflow-y-auto px-6 py-10"
       style={{ color: 'var(--ink-primary)' }}
     >
       <div data-tauri-drag-region className="absolute inset-x-0 top-0 h-10" />
 
-      <motion.div key={step} variants={tm.container} initial="hidden" animate="show" className="flex w-full max-w-[640px] flex-col items-center text-center">
+      <motion.div key={step} variants={tm.container} initial="hidden" animate="show" className="my-auto flex w-full max-w-[680px] shrink-0 flex-col items-center text-center">
         <motion.div
           variants={tm.item}
-          style={step === 0 ? { width: 'clamp(150px, 28vh, 230px)', height: 'clamp(150px, 28vh, 230px)' } : { width: 'clamp(90px, 13vh, 130px)', height: 'clamp(90px, 13vh, 130px)' }}
+          style={step === 0 ? { width: 'clamp(110px, 23vh, 200px)', height: 'clamp(110px, 23vh, 200px)' } : { width: 'clamp(90px, 13vh, 130px)', height: 'clamp(90px, 13vh, 130px)' }}
         >
           <HeroScene
             motif={settings.motif}
@@ -71,7 +71,7 @@ export function Onboarding() {
               把几个长期项目放在一张桌上：专注计时、阶段推进、交付验收和每日复盘，全部只存在本机。先挑一个你看着舒服的样子。
             </motion.p>
 
-            <motion.div variants={tm.item} className="mt-6 grid w-full grid-cols-4 gap-2.5">
+            <motion.div variants={tm.item} className="mt-6 flex w-full flex-wrap justify-center gap-2.5">
               {MOTIF_LIST.map((m) => {
                 const on = settings.motif === m.key;
                 return (
@@ -82,7 +82,7 @@ export function Onboarding() {
                     onClick={() => { if (!on) void updateSettings({ motif: m.key }); }}
                     data-motif={m.key}
                     data-theme={appearance}
-                    className="flex flex-col items-start gap-1 rounded-[var(--radius-lg)] p-3 text-left transition-transform active:translate-y-[1px]"
+                    className="flex basis-[calc(50%-5px)] flex-col items-start gap-1 rounded-[var(--radius-lg)] p-3 sm:basis-[calc((100%-20px)/3)] text-left transition-transform active:translate-y-[1px]"
                     style={{
                       background: 'var(--bg-surface)',
                       color: 'var(--ink-primary)',

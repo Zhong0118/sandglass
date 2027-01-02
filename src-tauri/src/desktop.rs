@@ -229,7 +229,7 @@ pub struct TrayLabels {
     review: String,
     quit: String,
     tooltip: String,
-    /// 当前主题，决定菜单栏图标（sandglass / tide / meridian / forest）
+    /// 当前主题，决定菜单栏图标（sandglass / slate / tide / meridian / forest）
     #[serde(default)]
     motif: String,
 }
@@ -237,6 +237,7 @@ pub struct TrayLabels {
 /// 菜单栏模板图：每个主题一张，黑色 + 透明，交给系统按明暗着色
 fn tray_icon_bytes(motif: &str) -> &'static [u8] {
     match motif {
+        "slate" => include_bytes!("../icons/tray-icon-slate.png"),
         "tide" => include_bytes!("../icons/tray-icon-tide.png"),
         "forest" => include_bytes!("../icons/tray-icon-forest.png"),
         "meridian" => include_bytes!("../icons/tray-icon-meridian.png"),

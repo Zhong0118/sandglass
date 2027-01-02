@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+
 interface Segment {
   percent: number;
   color: string;
@@ -14,9 +16,6 @@ interface PixelMeterProps {
   emptyColor?: string;
 }
 
-/**
- * Crisp discrete segmented pixel-block meter replacing generic smooth progress bars.
- */
 export function PixelMeter({
   blocks = 20,
   height = 8,
@@ -26,6 +25,29 @@ export function PixelMeter({
   segments,
   emptyColor = 'var(--heat-0)',
 }: PixelMeterProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [continuous, setContinuous] = useState(false);
+  // 局部主题预览优先于窗口主题，切换时只渲染当前形态。
+  useLayoutEffect(() => {
+    const scope = ref.current?.closest('[data-motif]') ?? document.documentElement;
+    const sync = () => setContinuous(scope.getAttribute('data-motif') === 'slate');
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(scope, { attributeFilter: ['data-motif'] });
+    return () => observer.disconnect();
+  }, []);
+
+  if (continuous) {
+    const parts = segments?.length ? segments.filter(s => s.percent > 0) : [{ percent: value, color }];
+    return (
+      <div ref={ref} aria-hidden="true" className="sg-strata"
+        style={{ background: emptyColor, width: dots ? Math.max(32, blocks * (height + 2) - 2) : '100%' }}>
+        {parts.map((part, i) => (
+          <span key={i} style={{ background: part.color, width: `${Math.max(0, Math.min(100, part.percent))}%` }} />
+        ))}
+      </div>
+    );
+  }
   const fills: string[] = [];
 
   if (segments && segments.length > 0) {
@@ -48,6 +70,7 @@ export function PixelMeter({
 
   return (
     <div
+      ref={ref}
       className={dots ? 'grid shrink-0 gap-0.5' : 'grid w-full gap-[2.5px]'}
       style={{ gridTemplateColumns: `repeat(${blocks}, ${dots ? height + 'px' : 'minmax(0, 1fr)'})` }}
       aria-hidden="true"

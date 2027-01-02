@@ -20,6 +20,27 @@ describe('专注主视觉', () => {
   const tide = HERO_PALETTES.tide.dark as TidePalette;
   const water = new Set([...tide.water, tide.foam]);
 
+  it.each(['light', 'dark'] as const)('银砚 %s 绘制十二刻度、四分之一圆弧和对应水位', appearance => {
+    const ctx = {
+      save: vi.fn(), restore: vi.fn(), scale: vi.fn(), clearRect: vi.fn(), beginPath: vi.fn(),
+      arc: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), fill: vi.fn(), stroke: vi.fn(), clip: vi.fn(), fillRect: vi.fn(),
+    };
+    const element = document.createElement('canvas');
+    vi.spyOn(element, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+    const canvas = new DotCanvas(element);
+    canvas.resize(200, 2);
+    const engine = createEngine('slate');
+    engine.burst();
+    engine.draw(canvas, 1, {
+      progress: 0.25, palette: HERO_PALETTES.slate[appearance], running: false, reducedMotion: true, satellites: [],
+    });
+    expect(ctx.scale).toHaveBeenCalledWith(2, 2);
+    expect(ctx.lineTo).toHaveBeenCalledTimes(12);
+    expect(ctx.arc).toHaveBeenCalledWith(100, 100, 80, -Math.PI / 2, 0);
+    expect(ctx.fillRect).toHaveBeenCalledWith(40, 130, 120, 30);
+    expect(engine.bursting).toBe(false);
+  });
+
   it('松林待机时有风，暂停时静止，减少动态效果时只随进度改变', () => {
     const forest = createEngine('forest');
     const frame = (t: number, progress = 0, paused = false, reduce = false) =>

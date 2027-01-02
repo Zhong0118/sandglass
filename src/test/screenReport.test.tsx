@@ -71,11 +71,21 @@ function fixture() {
 
 function mockDrawing() {
   const fillText = vi.fn();
-  const ctx = { fillRect: vi.fn(), fillText };
+  const ctx = { fillRect: vi.fn(), fillText, beginPath: vi.fn(), arc: vi.fn(), fill: vi.fn(), stroke: vi.fn() };
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
   vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(() => 'data:image/png;base64,' + fillText.mock.calls.length);
   return fillText;
 }
+
+it('长图按工作台顺序列出五套主题，银砚可以独立预览', () => {
+  const text = mockDrawing();
+  render(<ScreenReport {...fixture()}/>);
+  fireEvent.click(screen.getByRole('button', { name: '分享长图' }));
+  const buttons = screen.getByRole('group', { name: '长图主题' }).querySelectorAll('button');
+  expect(Array.from(buttons, b => b.textContent)).toEqual(['流沙', '银砚', '潮汐', '星轨', '松林']);
+  fireEvent.click(buttons[1]);
+  expect(text.mock.calls.flat()).toContain('S A N D G L A S S    /    银砚');
+});
 
 it('跨日专注按比例归入项目，隐藏数值后不出现时长或换算文案', () => {
   const text = mockDrawing();
