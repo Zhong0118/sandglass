@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>更新日志 · 流沙 Sandglass</title>
-  <meta name="description" content="流沙 · Sandglass 每个版本的新增、改进与修复。最新版本 v4.4.1（2027-01-01）。">
+  <meta name="description" content="流沙 · Sandglass 每个版本的新增、改进与修复。最新版本 v4.4.2（2027-01-02）。">
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="stylesheet" href="style.css?v=3.0.0">
 </head>
@@ -27,6 +27,7 @@
     <aside class="g-toc cl-toc">
       <div class="eyebrow">版本</div>
       <ol>
+          <li><a href="#v4-4-2"><span>v4.4.2</span><time>2027-01-02</time></a></li>
           <li><a href="#v4-4-1"><span>v4.4.1</span><time>2027-01-01</time></a></li>
           <li><a href="#v4-4-0"><span>v4.4.0</span><time>2026-12-31</time></a></li>
           <li><a href="#v4-3-0"><span>v4.3.0</span><time>2026-12-31</time></a></li>
@@ -87,8 +88,17 @@
     <article class="g-body">
       <h1 class="g-title">更新日志</h1>
       <p class="sub">每个版本的新增、改进与修复。已安装的流沙可以在「设置 › 关于与更新」里检查更新；安装包在 <a href="https://github.com/Zhong0118/sandglass/releases/latest">GitHub Releases</a> 下载。</p>
+        <section class="g-sec cl-sec" id="v4-4-2">
+          <h2>v4.4.2 <span class="cl-latest">最新</span></h2>
+          <div class="cl-meta"><time>2027-01-02</time></div>
+          <h3>专注音景稳定性</h3>
+<ul>
+<li>修复 macOS 等环境下番茄钟结束并开启下一轮后，背景音景可能持续无声、需重启应用才恢复的问题：隔离分段音乐与淡出清理时的底层节点异常，避免 <code>fadeOut</code> 清理抛错卡死后续所有切歌与重播。</li>
+<li>补全音频上下文进入 <code>interrupted</code>、<code>suspended</code>、<code>closed</code> 或硬件时钟停滞后的有界恢复与自动重建逻辑；上下文尚未被系统或手势放行时不再误显示为「正在播放」，并在窗口恢复可见、重新聚焦或再次交互时自动续播。</li>
+</ul>
+        </section>
         <section class="g-sec cl-sec" id="v4-4-1">
-          <h2>v4.4.1 <span class="cl-latest">最新</span></h2>
+          <h2>v4.4.1</h2>
           <div class="cl-meta"><time>2027-01-01</time></div>
           <h3>笔记排版与整页纸色</h3>
 <ul>
